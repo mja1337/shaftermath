@@ -1,0 +1,259 @@
+// Item instances: rolling, naming, stats and tooltips. Items are plain JSON so they save as they are.
+import { BASES, TYPE_WEIGHT, WEAPON_TYPES } from '../data/bases.js';
+import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
+import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
+import { STATS, ELEMENTS, ELEMENT_COLOR, addStats, fmtStat, fmtProc } from '../data/stats.js';
+import { rng, uid } from '../core/util.js';
+
+export const RARITY = {
+  normal: { name: 'Normal', color: '#e6e6e6', rank: 0 },
+  magic: { name: 'Magic', color: '#7a9bff', rank: 1 },
+  rare: { name: 'Rare', color: '#ffe45c', rank: 2 },
+  set: { name: 'Set', color: '#3fdc5a', rank: 3 },
+  unique: { name: 'Unique', color: '#d9a441', rank: 4 },
+};
+export const PROTOCOL_COLOR = '#ff9d5c';
+export const CHIP_COLOR = '#ffa24d';
+const SOCKETED_COLOR = '#9aa3ad';
+
+// One-in-N odds for each item, before Rare Tech bonuses. These are the slot machine's reels.
+export const ODDS = { unique: 320, set: 240, rare: 18, magic: 3.4 };
+
+export const isWeapon = (it) => WEAPON_TYPES.includes(BASES[it.base].type);
+export const baseOf = (it) => BASES[it.base];
+
+const rollRange = ([a, b], r) => r.int(a, b);
+const rollStats = (stats, r) => Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, rollRange(v, r)]));
+
+function pickBase(ilvl, r, type) {
+  const pool = Object.values(BASES).filter((b) => b.type !== 'chip' && b.lvl <= ilvl && (!type || b.type === type));
+  // Higher tiers are favoured once unlocked, but old junk still turns up.
+  const best = {};
+  for (const b of pool) best[b.type] = Math.max(best[b.type] ?? 0, b.tier);
+  return r.weighted(pool, (b) => TYPE_WEIGHT[b.type] * [6, 3, 1, 0.5][best[b.type] - b.tier]);
+}
+
+function rollRarity(ilvl, mf, r, boost) {
+  const m = 1 + mf / 100;
+  // Diminishing returns on the best tiers, as in D2.
+  const mfU = 1 + (mf / 100) * (250 / (mf + 250)), mfS = 1 + (mf / 100) * (500 / (mf + 500));
+  if (r.chance((boost * mfU) / ODDS.unique)) return 'unique';
+  if (r.chance((boost * mfS) / ODDS.set)) return 'set';
+  if (r.chance((Math.sqrt(boost) * mfS) / ODDS.rare)) return 'rare';
+  if (r.chance((Math.sqrt(boost) * m) / ODDS.magic)) return 'magic';
+  return 'normal';
+}
+
+function rollAffixes(base, ilvl, count, r) {
+  const out = [], groups = new Set();
+  let pre = 0, suf = 0;
+  const cap = Math.ceil(count / 2);
+  for (let i = 0; i < count; i++) {
+    const wantPre = count === 2 ? i === 0 : count === 1 ? r.chance(0.5) : pre >= cap ? false : suf >= cap ? true : r.chance(0.5);
+    const from = (list) => list.filter((a) => a.lvl <= ilvl && a.types.includes(base.type) && !groups.has(a.group));
+    let pool = from(wantPre ? PREFIXES : SUFFIXES);
+    if (!pool.length) pool = from(wantPre ? SUFFIXES : PREFIXES);
+    if (!pool.length) break;
+    const a = r.weighted(pool);
+    groups.add(a.group);
+    if (a.kind === 'prefix') pre++; else suf++;
+    out.push(a);
+  }
+  return out;
+}
+
+function newItem(base, ilvl, r) {
+  const it = { uid: uid(), base: base.id, ilvl, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] };
+  if (base.dmg) it.dmg = [...base.dmg];
+  if (base.armour) it.armour = r.int(base.armour[0], base.armour[1]);
+  return it;
+}
+
+const maxSockets = (base, ilvl) => Math.min(base.sockets, ilvl < 6 ? 2 : ilvl < 12 ? 3 : 4);
+
+export function makeUnique(id, ilvl = 30, r = rng) {
+  const u = UNIQUE[id], it = newItem(BASES[u.base], ilvl, r);
+  return Object.assign(it, { rarity: 'unique', unique: id, known: false, stats: rollStats(u.stats, r) });
+}
+export function makeSetPiece(id, ilvl = 30, r = rng) {
+  const p = SET_PIECE[id], it = newItem(BASES[p.base], ilvl, r);
+  return Object.assign(it, { rarity: 'set', set: p.set.id, piece: id, known: false, stats: rollStats(p.stats, r) });
+}
+export function makeChip(id) {
+  return { uid: uid(), base: 'chip', chip: id, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] };
+}
+export function rollChip(ilvl, r = rng) {
+  return makeChip(r.weighted(CHIPS.filter((c) => c.lvl <= ilvl)).id);
+}
+
+/**
+ * Pull the lever.
+ * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice)
+ */
+export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
+  const base = pickBase(ilvl, r, type);
+  let q = rarity || rollRarity(ilvl, mf, r, boost);
+  if (q === 'normal' && base.jewel) q = 'magic';
+
+  if (q === 'unique') {
+    const pool = UNIQUES.filter((u) => u.lvl <= ilvl && (!type || BASES[u.base].type === type));
+    if (pool.length) return makeUnique(r.weighted(pool).id, ilvl, r);
+    q = 'rare';
+  }
+  if (q === 'set') {
+    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w }))).filter((p) => !type || BASES[p.base].type === type);
+    if (pool.length) return makeSetPiece(r.weighted(pool).id, ilvl, r);
+    q = 'rare';
+  }
+
+  const it = newItem(base, ilvl, r);
+  it.rarity = q;
+  if (q === 'magic' || q === 'rare') {
+    const affixes = rollAffixes(base, ilvl, q === 'magic' ? (r.chance(0.45) ? 2 : 1) : r.int(3, base.jewel ? 5 : 6), r);
+    for (const a of affixes) addStats(it.stats, rollStats(a.stats, r));
+    it.known = false;
+    if (q === 'rare') it.name = `${r.pick(RARE_FIRST)} ${r.pick(RARE_LAST[base.slot])}`;
+    else {
+      const p = affixes.find((a) => a.kind === 'prefix'), s = affixes.find((a) => a.kind === 'suffix');
+      it.name = [p?.name, base.name, s?.name].filter(Boolean).join(' ');
+      if (base.sockets && r.chance(0.08)) it.sockets = r.int(1, Math.min(2, maxSockets(base, ilvl)));
+    }
+  } else {
+    if (base.sockets && r.chance(0.34)) it.sockets = r.int(1, maxSockets(base, ilvl));
+    const g = r.next();
+    if (g < 0.14) { // Mil-spec: better plain items, worth socketing
+      it.quality = 'Mil-Spec';
+      const k = 1 + r.int(5, 15) / 100;
+      if (it.dmg) it.dmg = it.dmg.map((d) => Math.ceil(d * k));
+      if (it.armour) it.armour = Math.ceil(it.armour * k);
+    } else if (g < 0.32 && !it.sockets) {
+      it.quality = 'Salvaged';
+      if (it.dmg) it.dmg = it.dmg.map((d) => Math.max(1, Math.floor(d * 0.75)));
+      if (it.armour) it.armour = Math.max(1, Math.floor(it.armour * 0.75));
+    }
+  }
+  return it;
+}
+
+// ---------- sockets and Protocols ----------
+
+export function matchProtocol(it) {
+  if (it.rarity !== 'normal' || !it.sockets || it.chips.length !== it.sockets) return null;
+  const type = baseOf(it).type;
+  return PROTOCOLS.find((p) => p.chips.length === it.sockets && p.types.includes(type) && p.chips.every((c, i) => c === it.chips[i])) || null;
+}
+
+export const canSocket = (it, chipItem) => Boolean(chipItem?.chip && it && !it.chip && it.known && it.chips.length < it.sockets);
+
+/** Slots a chip for good. Returns the Protocol it completed, if any. */
+export function socketChip(it, chipItem) {
+  if (!canSocket(it, chipItem)) return null;
+  it.chips.push(chipItem.chip);
+  const p = matchProtocol(it);
+  if (p) it.protocol = p.id;
+  return p;
+}
+
+// ---------- stats ----------
+
+/** Everything the item adds to its wearer. Weapon damage and armour on the item itself are handled below. */
+export function itemStats(it) {
+  const s = {};
+  if (!it.known) return s;
+  const b = baseOf(it);
+  if (b.implicit) addStats(s, b.implicit);
+  addStats(s, it.stats);
+  for (const c of it.chips) addStats(s, isWeapon(it) ? CHIP[c].weapon : CHIP[c].armour);
+  if (it.protocol) addStats(s, PROTOCOL[it.protocol].stats);
+  return s;
+}
+
+export const itemProcs = (it) => (!it.known ? [] : [...(it.unique ? UNIQUE[it.unique].procs || [] : []), ...(it.protocol ? PROTOCOL[it.protocol].procs || [] : [])]);
+
+export function weaponDamage(it) {
+  const s = itemStats(it), k = 1 + (s.dmgPct || 0) / 100;
+  const lo = Math.max(1, Math.round(it.dmg[0] * k + (s.dmgMin || 0)));
+  return [lo, Math.max(lo + 1, Math.round(it.dmg[1] * k + (s.dmgMax || 0)))];
+}
+export const itemArmour = (it) => Math.round((it.armour || 0) * (1 + (itemStats(it).defPct || 0) / 100));
+
+export function reqLevel(it) {
+  let l = baseOf(it).reqLvl;
+  if (it.unique) l = Math.max(l, Math.round(UNIQUE[it.unique].lvl * 0.85));
+  if (it.set) l = Math.max(l, Math.round(SET[it.set].lvl * 0.85));
+  for (const c of it.chips) l = Math.max(l, Math.round(CHIP[c].lvl * 0.8));
+  if (it.chip) l = Math.round(CHIP[it.chip].lvl * 0.8) || 1;
+  return Math.max(1, l);
+}
+
+// ---------- names, prices, tooltips ----------
+
+export function itemColor(it) {
+  if (it.chip) return CHIP_COLOR;
+  if (it.protocol) return PROTOCOL_COLOR;
+  if (it.rarity === 'normal' && it.sockets) return SOCKETED_COLOR;
+  return RARITY[it.rarity].color;
+}
+
+export function itemName(it) {
+  const b = baseOf(it);
+  if (it.chip) return `${it.chip} Chip`;
+  if (it.protocol) return PROTOCOL[it.protocol].name;
+  if (!it.known) return b.name;
+  if (it.unique) return UNIQUE[it.unique].name;
+  if (it.set) return SET_PIECE[it.piece].name;
+  if (it.name) return it.name;
+  return it.quality ? `${it.quality} ${b.name}` : b.name;
+}
+
+export function itemPrice(it) {
+  const b = baseOf(it);
+  if (it.chip) return 30 * CHIP[it.chip].rank ** 2;
+  const base = 12 * (b.tier + 1) ** 2.4 * (b.w * b.h) ** 0.5;
+  const mult = { normal: 1, magic: 3.2, rare: 8, set: 14, unique: 22 }[it.rarity];
+  const chips = it.chips.reduce((a, c) => a + 30 * CHIP[c].rank ** 2, 0) * (it.protocol ? 3 : 1);
+  return Math.round((base + it.ilvl * 4) * (it.known ? mult : 1.5) * (1 + it.sockets * 0.25) + chips);
+}
+export const sellPrice = (it) => Math.max(1, Math.round(itemPrice(it) * 0.22));
+
+/** Tooltip as a list of { t: text, c: css class or color }. `ctx` carries wearer info: meets(it), setCount(id). */
+export function itemLines(it, ctx = {}) {
+  const b = baseOf(it), L = [], add = (t, c = '') => L.push({ t, c });
+  add(itemName(it), itemColor(it));
+  if (it.chip) {
+    const c = CHIP[it.chip];
+    add(`Data Chip, rank ${c.rank} of ${CHIPS.length}`, 'dim');
+    add(`Weapon: ${Object.entries(c.weapon).map(([k, v]) => fmtStat(k, v)).join(', ')}`, 'stat');
+    add(`Armour: ${Object.entries(c.armour).map(([k, v]) => fmtStat(k, v)).join(', ')}`, 'stat');
+    add('Slot into socketed gear. Permanent.', 'dim');
+    if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');
+    return L;
+  }
+  if (it.known && (it.name || it.unique || it.set || it.protocol) && it.rarity !== 'magic') add(b.name, itemColor(it));
+  if (it.protocol) add(it.chips.join(' · '), CHIP_COLOR);
+  add(b.kind, 'dim');
+  if (it.dmg) {
+    const [lo, hi] = weaponDamage(it);
+    add(`Damage: ${lo}-${hi}${b.pellets ? ` × ${b.pellets}` : ''}`, 'base');
+    add(`Attacks per Second: ${b.speed.toFixed(2)}`, 'base');
+  }
+  if (it.armour) add(`Armour: ${itemArmour(it)}`, 'base');
+  if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');
+  for (const k in b.req) add(`Requires ${b.req[k]} ${STATS[k](0).slice(3)}`, ctx.attrs && ctx.attrs[k] < b.req[k] ? 'bad' : 'dim');
+  if (!it.known) { add('Unscanned', 'bad'); return L; }
+  const s = itemStats(it);
+  for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat');
+  for (const p of itemProcs(it)) add(fmtProc(p), 'stat');
+  if (it.sockets) add(`Socketed (${it.sockets})${it.chips.length && !it.protocol ? `: ${it.chips.join(' · ')}` : ''}`, 'stat');
+  if (it.set) {
+    const set = SET[it.set], have = ctx.setPieces?.(it.set) || [];
+    add('');
+    add(set.name, RARITY.set.color);
+    for (const p of set.pieces) add(p.name, have.includes(p.id) ? RARITY.set.color : 'off');
+    for (const n in set.bonus) add(`(${n}) ${Object.entries(set.bonus[n]).map(([k, v]) => fmtStat(k, v)).join(', ')}`, have.length >= n ? RARITY.set.color : 'off');
+  }
+  if (it.unique) add(UNIQUE[it.unique].flavour, 'flavour');
+  return L;
+}
+
+export { ELEMENTS, ELEMENT_COLOR };

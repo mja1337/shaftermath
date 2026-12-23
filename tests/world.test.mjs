@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../src/game/world.js';
+import { createHero } from '../src/game/hero.js';
+import { SLOTS } from '../src/data/bases.js';
+import { floorLevel } from '../src/data/monsters.js';
+import { generateFloor, buildTown, FLOORS } from '../src/game/mapgen.js';
+import { findPath, hasLOS, isRock, isFree, nearestFree } from '../src/game/path.js';
+import { hurtPlayer, hurtMonster } from '../src/game/combat.js';
+import { makeMonster, spawnFloor } from '../src/game/monsters.js';
+import { rollItem } from '../src/game/items.js';
+import { autoPlace } from '../src/game/grid.js';
+
+const stub = () => { const log = { saved: 0, died: null, panels: [] }; return { log, banner() {}, message() {}, rumble() {}, changed() {}, openPanel: (id) => log.panels.push(id), save(h) { log.saved++; log.hero = JSON.parse(JSON.stringify(h)); }, died: (d) => { log.died = d; } }; };
+const start = (cls = 'marine', hc = false) => { const ui = stub(); return { ui, G: new Game(createHero('T', cls, hc), ui) }; };
+const idle = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } });
+const run = (G, s) => { for (let t = 0; t < s; t += 1 / 30) G.update(1 / 30, idle(G)); };
+const kill = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {}, slow: 0 }); };
+const worn = (h) => SLOTS.filter((s) => h.equip[s]).map((s) => h.equip[s].uid).sort();
+const find = (G, type) => G.level.objs.find((o) => o.type === type);
+
+test('300 random mines: every lift, exit, chest and monster can be reached', () => {
+  for (let seed = 1; seed <= 75; seed++) for (let f = 1; f <= FLOORS; f++) {
+    const L = generateFloor(f, seed * 7919);
+    for (const o of L.objs.filter((x) => ['lift', 'down', 'up', 'chest', 'sealed'].includes(x.type))) { const q = nearestFree(L, o.x, o.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${o.type} is cut off`); }
+    L.born = []; spawnFloor(L, 5); assert.ok(L.mons.length > 15); for (const m of L.mons) { const q = nearestFree(L, m.x, m.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${m.key} is cut off`); }
+    assert.ok(L.objs.some((o) => o.type === 'lift')); assert.equal(L.objs.some((o) => o.type === 'down'), f < FLOORS);
+  }
+  const T = buildTown(); for (const o of T.objs.filter((x) => ['npc', 'lift', 'stash', 'fabricator'].includes(x.type))) { const q = nearestFree(T, o.x, o.y, 0.3); assert.ok(findPath(T, T.start.x, T.start.y, q.x, q.y), o.name); }
+});
+
+test('the same seed gives the same mine, so a body stays where it fell', () => {
+  const a = generateFloor(2, 1234), b = generateFloor(2, 1234); assert.deepEqual([...a.tiles], [...b.tiles]); assert.notDeepEqual([...a.tiles], [...generateFloor(2, 1235).tiles]);
+});
+
+test('sight lines are exact: never through rock, and the same both ways', () => {
+  const L = generateFloor(1, 42); let n = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x0 = Math.random() * L.w, y0 = Math.random() * L.h, x1 = x0 + Math.random() * 10 - 5, y1 = y0 + Math.random() * 10 - 5; if (isRock(L, x0, y0) || isRock(L, x1, y1)) continue;
+    if (hasLOS(L, x0, y0, x1, y1)) { n++; for (let t = 0; t <= 1; t += 0.01) assert.equal(isRock(L, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t), false); assert.equal(hasLOS(L, x1, y1, x0, y0), true); }
+  }
+  assert.ok(n > 100);
+});
+
+test('death leaves the gear on the body, and picking it up returns everything', () => {
+  const { G, ui } = start(), before = worn(G.hero); G.hero.credits = 500; G.enter(2, 'start'); run(G, 0.1); const at = { x: G.p.x, y: G.p.y }; kill(G);
+  assert.equal(G.p.dead, true); assert.equal(G.hero.credits, 450); assert.deepEqual(worn(G.hero), []); assert.equal(ui.log.died.killer, 'Test');
+  G.respawn(); assert.equal(G.level.floor, 0); assert.equal(G.p.life, G.S.maxLife);
+  // Close the browser and come back
+  const again = new Game(ui.log.hero, stub()); again.enter(2, 'start'); const body = find(again, 'corpse');
+  assert.ok(Math.hypot(body.x - at.x, body.y - at.y) < 0.01); assert.equal(isFree(again.level, body.x, body.y, 0.2), true);
+  again.interact(body); assert.deepEqual(worn(again.hero), before); assert.equal(again.hero.run.corpses.length, 0); assert.equal(find(again, 'corpse'), undefined);
+});
+
+test('a body whose gear does not fit keeps the rest', () => {
+  const { G } = start('engineer'); G.enter(1, 'start'); const mine = worn(G.hero); kill(G); G.respawn();
+  for (const s of ['weapon', 'chest']) { const it = rollItem({ ilvl: 1, type: s === 'weapon' ? 'tool' : 'chest', rarity: 'normal' }); G.hero.equip[s] = it; }
+  while (autoPlace(G.hero.inv, rollItem({ ilvl: 1, type: 'implant', rarity: 'magic' })));
+  G.enter(1, 'start'); G.interact(find(G, 'corpse')); const left = G.hero.run.corpses[0]; assert.ok(left && Object.keys(left.items).length > 0);
+  const have = [...worn(G.hero), ...Object.values(left.items).map((i) => i.uid)]; for (const u of mine) assert.ok(have.includes(u), 'gear lost');
+});
+
+test('a new shift brings bodies up to town and closes the old lifts', () => {
+  const { G } = start(); G.enter(3, 'start'); const lift = find(G, 'lift'); G.interact(lift); assert.ok(G.hero.run.lifts.includes(3)); const seed = G.hero.run.seed; kill(G); G.respawn();
+  G.newShift(1); assert.notEqual(G.hero.run.seed, seed); assert.deepEqual(G.hero.run.lifts, [1]); const b = find(G, 'corpse'); assert.ok(b, 'body is in town'); assert.equal(isFree(G.level, b.x, b.y, 0.2), true);
+  const q = findPath(G.level, G.p.x, G.p.y, b.x, b.y); assert.ok(q, 'body can be reached'); G.interact(b); assert.equal(G.hero.run.corpses.length, 0);
+});
+
+test('hardcore death is final and drops nothing to recover', () => {
+  const { G, ui } = start('psion', true); G.enter(1, 'start'); kill(G); assert.equal(G.hero.dead, true); assert.equal(ui.log.hero.dead, true); assert.equal(G.hero.run.corpses.length, 0); assert.equal(ui.log.died.hardcore, true);
+});
+
+test('a recall beacon goes to town and back to the same spot once', () => {
+  const { G } = start(); G.enter(2, 'start'); const n = G.hero.beacons, at = { x: G.p.x, y: G.p.y }; G.openBeacon(); assert.equal(G.hero.beacons, n - 1);
+  G.interact(find(G, 'portal')); assert.equal(G.level.floor, 0); G.interact(find(G, 'portal')); assert.equal(G.level.floor, 2); assert.ok(Math.hypot(G.p.x - at.x, G.p.y - at.y) < 3); assert.equal(find(G, 'portal'), undefined);
+  G.enter(0); G.openBeacon(); assert.equal(G.hero.beacons, n - 1, 'no beacon spent in town');
+});
+
+test('killing the Foreman pays out once per Threat Level and opens the next', () => {
+  const { G } = start(), sp = G.hero.skillPoints; G.enter(4, 'start'); let boss = G.level.mons.find((m) => m.def.boss && m.key !== 'cutter'); assert.ok(boss, 'boss is on floor 4');
+  G.hero.level = 40; hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 2); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6);
+  G.newShift(1); G.enter(4, 'start'); boss = G.level.mons.find((m) => m.def.boss && m.key !== 'cutter'); hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.equal(G.hero.skillPoints, sp + 2, 'reward is not repeatable');
+});
+
+test('floors get steadily harder, and each Threat Level starts above the last', () => {
+  let last = 0; for (let t = 1; t <= 3; t++) for (let f = 1; f <= FLOORS; f++) { assert.ok(floorLevel(f, t) > last); last = floorLevel(f, t); }
+  const a = makeMonster('miner', 1, 0, 0), b = makeMonster('miner', 10, 0, 0); assert.ok(b.maxLife > a.maxLife * 3);
+});
+
+test('a minute on every floor with every class leaves no broken numbers', () => {
+  for (const cls of ['marine', 'psion', 'engineer']) for (let f = 1; f <= FLOORS; f++) {
+    const { G } = start(cls); G.enter(f, 'start'); G.level.mons.forEach((m) => { m.state = 'chase'; });
+    for (let i = 0; i < 1800 && !G.p.dead; i++) { G.p.life = G.S.maxLife; G.update(1 / 30, { ...idle(G), held: [true, i % 40 === 0, false, false, false, false] }); }
+    for (const e of [G.p, ...G.level.mons]) assert.ok(Number.isFinite(e.x + e.y + e.life), `${cls} floor ${f}`);
+  }
+});
+
+/** An empty hall on a real floor, with one monster in it and nothing else. */
+const hall = (G, key, dx, dy) => {
+  G.enter(1); const L = G.level, m = makeMonster(key, 1, 20.5 + dx, 20.5 + dy); L.objs = []; L.born = []; L.block.fill(0); m.id = 9999; m.state = 'chase'; m.cd = 1e9;
+  for (let y = 10; y < 32; y++) for (let x = 10; x < 32; x++) L.tiles[y * L.w + x] = 1;
+  L.mons = [m]; G.p.x = 20.5; G.p.y = 20.5; G.flowAt = null; return m;
+};
+
+test('a shot hits a monster that is standing right on top of you', () => {
+  for (const cls of ['marine', 'psion', 'engineer']) for (let i = 0; i < 12; i++) {
+    const { G } = start(cls), a = (i / 12) * 6.283, m = hall(G, 'skitter', Math.cos(a) * 0.12, Math.sin(a) * 0.12); m.def = { ...m.def, speed: 0 }; m.life = m.maxLife = 1e6;
+    for (let t = 0; t < 45; t++) G.update(1 / 30, { ...idle(G), order: { type: 'use', slot: 0, target: m }, keepPath: true, aim: { x: m.x, y: m.y, target: m } });
+    assert.ok(m.life < 1e6, `${cls} from ${i}`);
+  }
+});
+
+test('a wide monster walks around corners it can see past', () => {
+  // Real spots where loaders used to hang on a corner for good: floor, seed, player x and y, loader x and y.
+  for (const [floor, seed, px, py, x, y] of [[1, 101, 14.11, 43.22, 15.96, 49.8], [1, 401, 7.91, 21.42, 5.04, 17.06], [1, 701, 8.23, 40.72, 11.8, 42.43], [3, 603, 24.37, 41.44, 26.64, 45.64], [3, 303, 20.43, 24.69, 21.47, 30.73], [2, 202, 44.12, 15.37, 47.86, 11.08], [3, 503, 52.24, 17.24, 56.27, 19.25], [2, 802, 37.97, 11.9, 40.69, 13.32]]) {
+    const { G } = start(); G.run.seed = seed; G.enter(floor); G.p.x = px; G.p.y = py; G.p.safe = 1e9;
+    const m = makeMonster('loader', 1, x, y); m.id = 1; m.state = 'chase'; m.cd = 1e9; G.level.mons = [m]; G.level.born = [];
+    run(G, 13); assert.ok(Math.hypot(m.x - px, m.y - py) < 2.2, `floor ${floor}, seed ${seed}: stuck at ${m.x.toFixed(1)}, ${m.y.toFixed(1)}`);
+  }
+});

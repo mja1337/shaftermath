@@ -1,0 +1,59 @@
+// Finding each other on the same network, through the small server that also hands out the game (tools/lan.mjs).
+import { Link } from './link.js';
+import { VERSION, packLook } from './pack.js';
+
+const post = async (what, data) => {
+  const r = await fetch(`lan/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'The game’s local server did not answer');
+  return d;
+};
+/** No outside help: the two browsers talk straight to each other over the local network. */
+const connection = () => { if (!globalThis.RTCPeerConnection) throw new Error('This browser cannot connect to other players. Try Chrome or Edge.'); return new RTCPeerConnection({ iceServers: [] }); };
+const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') ok(); }); setTimeout(ok, 2500); });
+
+/** Is a game open on this network, and could this computer open one? off: the page did not come from the game's local server, so neither. */
+export async function findGames() {
+  try {
+    const r = await fetch('lan/games', { cache: 'no-store' }); if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) return { off: true };
+    const d = await r.json(), g = d.games?.[0]; return { host: d.host === true, game: g ? { name: String(g.name).slice(0, 14), level: Number(g.level) || 1, players: Number(g.players) || 1, hardcore: g.hardcore === true } : null };
+  } catch { return { game: null }; } // the host is away. Keep looking
+}
+
+/** The host's side: keeps the game open to the network and hands each new link to the party. */
+export class Lobby {
+  constructor(onLink, onClosed) { Object.assign(this, { onLink, onClosed, urls: [], key: null, last: '' }); }
+  async open(info) {
+    const d = await post('open', { ...info, version: VERSION }); this.key = d.key; this.urls = d.urls;
+    this.events = new EventSource(`lan/listen?key=${encodeURIComponent(d.key)}`);
+    this.events.onmessage = (e) => this.meet(JSON.parse(e.data));
+    this.events.onerror = () => { if (this.events.readyState === 2) this.close(true); };
+  }
+  async meet({ id, offer }) {
+    const pc = connection(), link = new Link(pc);
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
+      await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }); await link.open;
+      if (this.key) this.onLink(link); else link.close();
+    } catch { link.close(); post('answer', { key: this.key, id }).catch(() => {}); }
+  }
+  /** Keeps the line on the join screen right: name, level and number of players. */
+  tell(info) { const s = JSON.stringify(info); if (!this.key || s === this.last) return; this.last = s; post('info', { ...info, key: this.key, version: VERSION }).catch(() => {}); }
+  close(gone = false) { if (!this.key) return; this.events.close(); if (!gone) post('close', { key: this.key }).catch(() => {}); this.key = null; if (gone) this.onClosed(); }
+}
+
+/** Joins the open game. @returns the link and the host's welcome */
+export async function joinGame(hero) {
+  const pc = connection(), link = new Link(pc);
+  try {
+    await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+    const { answer } = await post('join', { offer: pc.localDescription.sdp }); await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+    await link.open.catch(() => { throw new Error('Could not reach the host. Check that both computers are on the same Wi-Fi, and that no firewall is blocking the browser.'); });
+    link.send([['hi', VERSION, packLook(hero)]]);
+    for (let i = 0; i < 100; i++) {
+      const l = link.drain(), at = l.findIndex((m) => m[0] === 'welcome' || m[0] === 'no');
+      if (at >= 0) { const [kind, d] = l[at]; if (kind === 'no') throw new Error(typeof d === 'string' ? d.slice(0, 160) : 'The host said no'); link.inbox.unshift(...l.slice(at + 1)); return { link, welcome: d || {} }; }
+      if (link.closed) break; await new Promise((ok) => setTimeout(ok, 100));
+    }
+    throw new Error('The host did not answer');
+  } catch (e) { link.close(); throw e; }
+}

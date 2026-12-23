@@ -1,0 +1,281 @@
+// The 3D renderer. Draws the same game state as the classic one, with real lights, shadows and materials.
+//   1 surfaces  every solid thing writes its colour, normal, roughness and glow
+//   2 shadows   the nearest lamps look down and record what they can reach
+//   3 light     ambient, moonlight and each lamp are added up, with glow in dusty air
+//   4 splats    smoke, fire and plasma as sorted Gaussians, lit by the same lamps
+//   5 join      the last few frames are lined up and added together, which gives a finer, steadier picture than is drawn
+//   6 finish    bloom, shock waves, tone and sharpening
+import { Renderer } from '../renderer.js';
+import { isoX, isoY, makeCanvas } from '../iso.js';
+import { clamp, lerp } from '../../core/util.js';
+import { BASES } from '../../data/bases.js';
+import { CLASSES } from '../../data/classes.js';
+import { GLX, mat, mul, place, lin } from './core.js';
+import { bakeSurfaces, TRI } from './bake.js';
+import { Assets, uploadLevel } from './assets.js';
+import { Rig, hero, npc, pet, gearLook } from './rig.js';
+import { monster, fallen, known } from './beasts.js';
+import { Effects } from './effects.js';
+import { Studio } from './studio.js';
+import { setPhotographer, setPainter } from '../icons.js';
+import { paintSkill } from './skillart.js';
+import { buildTown } from '../../game/mapgen.js';
+import * as S from './shaders.js';
+
+const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1];
+/** px: pixels drawn per page pixel. out: pixels in the finished picture, built up over several frames. A Retina screen has 2. shadows: lamps that cast them. */
+export const QUALITY = {
+  ultra: { px: 1.4, out: 2, shadows: 7, taps: 14, atlas: 4096, ao: true, fog: 1, splats: 1.3, tex: 512, name: 'Ultra' },
+  high: { px: 1.05, out: 2, shadows: 5, taps: 9, atlas: 3072, ao: true, fog: 1, splats: 1, tex: 512, name: 'High' },
+  medium: { px: 0.8, out: 1.6, shadows: 3, taps: 6, atlas: 2048, ao: true, fog: 1, splats: 0.7, tex: 512, name: 'Medium' },
+  low: { px: 0.6, out: 1.15, shadows: 1, taps: 4, atlas: 2048, ao: false, fog: 0.8, splats: 0.45, lo: true, tex: 256, name: 'Low' },
+};
+// Light from things in the world: [colour, reach, height, strength, casts shadows]
+const LAMPS = { lamp: ['#ffd0a0', 6.4, 1.72, 13.5, 1], glowsac: ['#ff7a4a', 4, 0.75, 9, 0], console: ['#5cc8ff', 2.8, 0.85, 5, 0], lift: ['#a8dcff', 5.4, 1.75, 12, 1], stash: ['#7de0ff', 2.4, 0.9, 3.5, 0], fabricator: ['#ff9048', 4.2, 1.0, 11, 0], up: ['#7dffb0', 3.2, 0.9, 6, 0], down: ['#ffb45a', 3.2, 0.7, 6, 0], sealed: ['#ff4c3a', 3.6, 1.5, 9, 0], chest: ['#ffcf5a', 1.9, 0.55, 3, 0], corpse: ['#9fc4ff', 3.4, 0.7, 8, 0], crystal: [null, 4.2, 0.9, 10, 0] };
+const FIXED = { lamp: '#ffd9a0', lift: '#c8ecff', stash: '#7de0ff', down: '#ffb45a', up: '#7dffb0', sealed: '#ff3b30', chest: '#ffcf5a', corpse: '#ffb347' };
+/** Small or rough things that look the same with a quarter of the triangles. */
+const DEBRIS = new Set(['pebbles', 'scrap', 'bolts', 'cable', 'bones', 'egg', 'tendril', 'tuft', 'rock0', 'rock1', 'rock2', 'spine0', 'spine1', 'crystalS', 'glowsac', 'barrel']);
+const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); };
+
+export class GLRenderer extends Renderer {
+  constructor(canvas, quality = 'high') {
+    super(canvas);
+    this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
+    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.gpuMs = 0;
+    this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
+    const P = (v, f, d) => x.program(v, f, d);
+    this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
+    this.past = new WeakMap(); this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
+    this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
+    this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
+    this.setQuality(quality); this.loading = this.assets.load((k) => { this.progress = k; }).then(() => { this.ready = true; this.studio = new Studio(this); setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
+    this.timer = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.queries = []; this.auto = false; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 3; this.calm = 0;
+  }
+  /** Behind the title screen: the town at night, drifting slowly past. */
+  idle(dt) {
+    if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
+    const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const E = !this.lost && this.ready && this.geometry(G.level); if (!E) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1);
+  }
+  /** Times each frame on the graphics card, and in Auto picks the best quality that stays smooth. */
+  measure(start) {
+    const { gl, timer: T } = this; if (!T) return; if (start) { if (this.queries.length < 4) { this.q = gl.createQuery(); gl.beginQuery(T.TIME_ELAPSED_EXT, this.q); } return; }
+    if (this.q) { gl.endQuery(T.TIME_ELAPSED_EXT); this.queries.push(this.q); this.q = null; } const q = this.queries[0]; if (!q || !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return; this.queries.shift(); const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); if (gl.getParameter(T.GPU_DISJOINT_EXT) || ms > 400) return;
+    this.gpuMs = this.gpuMs ? lerp(this.gpuMs, ms, 0.08) : ms; (this.times ||= []).push(ms);
+  }
+  balance(dt) {
+    if (!this.auto) return; const F = this.frames ||= []; F.push(dt); this.since = (this.since || 0) + dt; if (this.since < 2 || F.length < 60) return;
+    const mid = (a) => a.sort((p, q) => p - q)[a.length >> 1], wait = mid(F) * 1000, ms = this.times?.length ? mid(this.times) : null, i = this.steps.indexOf(this.quality); this.since = 0; F.length = 0; if (this.times) this.times.length = 0;
+    // Frames are late, and the graphics card is the reason. (Cards slow down when idle, so their own timing alone proves nothing.)
+    if (wait > 19.5 && (ms === null || ms > 9)) { this.calm = 0; if (this.adapt > 0.72) { this.adapt = Math.max(0.7, this.adapt * clamp(Math.sqrt(14 / wait), 0.75, 0.92)); this.targets(); } else if (i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); } } else if (ms !== null && ms < 5 && ++this.calm >= 3) { this.calm = 0; if (this.adapt < 1) { this.adapt = Math.min(1, this.adapt * 1.12); this.targets(); } else if (i < this.cap) this.setQuality(this.steps[i + 1]); }
+  }
+
+  /** Buffer of small per-copy records, drawn as squares. */
+  quadVao(sizes) { const { gl } = this, vao = gl.createVertexArray(), buf = gl.createBuffer(), st = sizes.reduce((a, b) => a + b, 0) * 4; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); let o = 0; sizes.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }); gl.bindVertexArray(null); return { vao, buf, st }; }
+  quads(q, data, n) { const { gl } = this; if (!n) return; gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW, 0, (n * q.st) / 4); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+
+  setQuality(q) {
+    this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.tex !== Q.tex) { if (this.surf) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); } this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; this.adapt = 1; this.resize();
+  }
+  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (this.Q) this.targets(); }
+  targets() {
+    const { x } = this, Q = this.Q, s = Math.min(this.dpr, Q.px) * (this.adapt || 1), w = Math.max(320, Math.round(this.w * s)), h = Math.max(200, Math.round(this.h * s)), so = Math.min(this.dpr, Q.out), W = Math.max(w, Math.round(this.w * so)), H = Math.max(h, Math.round(this.h * so));
+    if (!this.J || this.J[0].w !== W || this.J[0].h !== H) { this.J?.forEach((t) => x.free(t)); this.J = [0, 1].map(() => x.target(W, H, ['rgba16f'])); this.keep = false; this.view.width = W; this.view.height = H; }
+    if (this.T && this.T.w === w && this.T.h === h) return; if (this.T) for (const t of [this.T.g, this.T.ao, this.T.hdr, ...this.T.bloom]) x.free(t);
+    const g = x.target(w, h, ['rgba8', 'rgba16f', 'rgba8', 'rgba16f'], { depth: 'd24', nearest: true }), bloom = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 6 && b > 6; i++, a >>= 1, b >>= 1) bloom.push(x.target(a, b, ['rgba16f']));
+    this.T = { w, h, g, ao: x.target(w >> 1, h >> 1, ['r8']), hdr: x.target(w, h, ['rgba16f']), bloom };
+  }
+
+  // ---------- gathering what to draw ----------
+  /** Everything placed next belongs to o, so each part can be matched with where it was a frame ago. Nothing means it does not move. */
+  own(o) {
+    if (!o) { this.who = null; return; } let h = this.past.get(o); if (!h) this.past.set(o, h = { t: -9, now: [], was: [], n: 0, ok: false });
+    if (h.t !== this.tick) { const a = h.now; h.now = h.was; h.was = a; h.ok = h.t === this.tick - 1; h.t = this.tick; h.n = 0; } this.who = h;
+  }
+  put(name, M, tint = WHITE, glow = WHITE, gk = 1, flash = 0, rim = null, frost = 0) {
+    let l = this.inst.get(name); if (!l) this.inst.set(name, l = { n: 0, a: new Float32Array(NF * 16) }); if ((l.n + 1) * NF > l.a.length) { const a = new Float32Array(l.a.length * 2); a.set(l.a); l.a = a; }
+    const a = l.a, i = l.n++ * NF, h = this.who; for (let k = 0; k < 12; k++) a[i + k] = a[i + 24 + k] = M[k]; if (h) { const j = h.n; h.n += 12; if (h.ok && h.was.length >= j + 12) for (let k = 0; k < 12; k++) a[i + 24 + k] = h.was[j + k]; for (let k = 0; k < 12; k++) h.now[j + k] = M[k]; } a[i + 12] = tint[0]; a[i + 13] = tint[1]; a[i + 14] = tint[2]; a[i + 15] = flash; if (rim) { a[i + 16] = rim[0]; a[i + 17] = rim[1]; a[i + 18] = rim[2]; } else a[i + 16] = a[i + 17] = a[i + 18] = 0; a[i + 19] = frost; a[i + 20] = glow[0]; a[i + 21] = glow[1]; a[i + 22] = glow[2]; a[i + 23] = gk;
+  }
+  /** The level's geometry. Built in the background, so the first call for a level returns nothing. */
+  geometry(L) {
+    let e = this.levels.get(L); if (e) { if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
+    if (!L.view) this.prepare(L); e = { ready: false }; this.levels.set(L, e);
+    this.assets.level({ w: L.w, h: L.h, tiles: L.tiles, kind: L.kind, wall: L.view.wall, look: L.view.look, rail: L.view.rail, town: Boolean(L.town), seed: (L.floor || 0) * 3 + 1, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
+      if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * 32); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
+      e.decor = e.extras.filter((d) => d.m).map((d) => ({ ...d, M: d.pitch ? mul(place(...d.p, 0, d.yaw), place(0, 0, 0, d.pitch, 0, 0, d.s)) : mat(d.yaw, ...d.p, d.s), glow: lin(d.glow) })); e.smoke = e.extras.filter((d) => d.smoke).map((d) => d.smoke);
+    }).catch((err) => { console.error(err); e.failed = true; this.onLost?.(); });
+    for (const [k, v] of this.levels) if (k !== L && this.levels.size > 4) { if (v.ready) { v.free(); this.x.free(v.blood); this.gl.deleteTexture(v.vis.tex); } this.levels.delete(k); }
+    return null;
+  }
+
+  props(G, E, seen, near) {
+    const L = G.level, t = G.time, put = (n, M, tint, glow, gk) => this.put(n, M, tint, glow, gk);
+    for (const o of L.objs) {
+      if (!near(o, 3) || !L.explored[(o.y | 0) * L.w + (o.x | 0)]) continue; const s = o.seed ?? hash(o.x * 3 + o.y), lit = seen(o), y = o.type;
+      if (y === 'npc') { this.fx.shape(8, o.x, o.y, 0.03, 0.6, WHITE, 1); this.own(o); npc(this.rig, o, t); this.own(); } else if (y === 'crate') put(`crate${(s * 3) | 0}`, mat((s - 0.5) * 0.5, o.x, o.y, 0, 0.98)); else if (y === 'rock') put(`rock${(s * 3) | 0}`, mat(s * 40, o.x, o.y, 0, 0.95 + hash(s) * 0.3)); else if (y === 'barrel') put('barrel', mat(s * 9, o.x, o.y, 0, 1)); else if (y === 'spine') put(`spine${s > 0.5 ? 1 : 0}`, mat(s * 40, o.x, o.y, 0, 1)); else if (y === 'crystal') put('crystal', mat(s * 40, o.x, o.y, 0, 1.05), lin(o.hue).map((v) => v * 0.6 + 0.12), lin(o.hue), 0.85 + Math.sin(t * 1.7 + s * 9) * 0.15); else if (y === 'glowsac') { const M = mat(s * 40, o.x, o.y, 0, 1 + Math.sin(t * 2 + s * 9) * 0.02); put('glowsac', M, lin('#e08a6a'), lin('#ff7a4a'), 1.5 + Math.sin(t * 2 + s * 9) * 0.35); } else if (y === 'chest') { put('chestBox', mat(0, o.x, o.y, 0, 1), WHITE, WHITE, o.open ? 0 : 1); o._lid = lerp(o._lid ?? (o.open ? 1 : 0), o.open ? 1 : 0, 0.14); this.own(o); put('chestLid', mul(mat(0, o.x, o.y, 0, 1), place(-0.21, 0, 0.285, -1.85 * o._lid)), WHITE, lin(FIXED.chest), o.open ? 0.1 : 1); this.own(); } else if (y === 'lift') put('lift', mat(0, o.x, o.y, 0, 1), lin('#8a97a3'), lin(FIXED.lift), 1); else if (y === 'fabricator') put('fabricator', mat(0, o.x, o.y, 0, 1), lin('#d6a028')); else if (y === 'corpse') put('corpse', mat(0.6, o.x, o.y, 0, 1.06), lin('#7d95ad'), lin(FIXED.corpse), 0.4); else if (y === 'portal') continue; else if (this.assets.m[y]) put(y, mat(y === 'cart' ? (s > 0.5 ? 0 : 1.57) + (s - 0.5) * 0.3 : 0, o.x, o.y, 0, 1), WHITE, FIXED[y] ? lin(FIXED[y]) : WHITE, y === 'down' || y === 'up' ? 1 + Math.sin(t * 3) * 0.4 : 1);
+      const l = LAMPS[y]; if (l && lit && !o.open) { const fl = y === 'lamp' ? 1 + Math.sin(t * 11 + o.x * 5) * 0.02 + (hash(Math.floor(t * 14) + o.x) > 0.985 ? -0.35 : 0) : 1, off = y === 'lamp' ? 0.12 : 0.25; this.lamp(o.x + off, o.y + off, l[2], l[1], lin(l[0] || o.hue), l[3] * fl, 1, l[4]); }
+    }
+    for (const d of E.decor) if (E.visData[clamp(d.p[1] | 0, 0, L.h - 1) * L.w + clamp(d.p[0] | 0, 0, L.w - 1)] > 5 && near({ x: d.p[0], y: d.p[1] }, 0)) this.put(d.m, d.M, d.glow, d.glow, d.m === 'egg' ? 1.2 + Math.sin(t * 2.4 + d.p[0]) * 0.5 : 1);
+    for (const l of E.lights) if (near({ x: l.p[0], y: l.p[1] }, 2)) { const i = clamp(l.p[1] | 0, 0, L.h - 1) * L.w + clamp(l.p[0] | 0, 0, L.w - 1); const v = E.visData[i] / 255; if (v > 0.05 && (!l.blink || Math.sin(t * 3) > 0)) this.lamp(...l.p, l.r * 1.25, l.rgb, l.i * 1.7 * v, 0.6); }
+    for (const [i, s] of E.smoke.entries()) if (near({ x: s[0], y: s[1] }, 3)) this.fx.every(`ch${i}`, 4, this.dt, () => this.fx.part({ x: s[0], y: s[1], z: s[2], vx: 0.14, vy: -0.05, vz: 0.5, drag: 0.2, r0: 0.09, r1: 0.55, life: 3.6, c: [0.13, 0.12, 0.125], a: 0.42, lit: 1, noise: 0.55 }));
+  }
+  lamp(x, y, z, r, c, k, fog, shadow) { this.fx.lights.push({ x, y, z, r, c: [c[0] * k, c[1] * k, c[2] * k], fog: fog ?? 1, shadow }); }
+
+  drop(g, t) {
+    const k = clamp(g.t / 0.4, 0, 1), x = lerp(g.x0, g.x, k), y = lerp(g.y0, g.y, k), z = Math.sin(k * Math.PI) * 0.95 + 0.02, spin = k < 1 ? k * 9 : 0, a = hash(g.x * 7 + g.y) * 6.28;
+    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it), long = /pistol|rifle|shotgun|blade|hammer|tool|focus/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') this.put('coins', mat(a, x, y, z, 1.15)); else this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035)), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25)), lin(g.color), lin(g.color), 1); this.own();
+    const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
+    if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3), w = 0.075 + Math.sin(t * 5) * 0.014; for (let i = 0; i < 6; i++) this.fx.splat(g.x, g.y, 0.3 + i * 0.62, w * (1 - i * 0.09), c, q * 0.85 * (1 - i / 7), { az: 0.42, soft: 0.5 }); this.fx.splat(g.x, g.y, 1.3, w * 0.35, [c[0] * 0.5 + 0.6, c[1] * 0.5 + 0.6, c[2] * 0.5 + 0.6], q * 0.7, { az: 1.1 }); this.fx.shape(7, g.x, g.y, 0.035, 0.85, c, q * 0.7); this.lamp(g.x + 0.1, g.y + 0.1, 0.9, 4, c, 10 * q, 1.2); this.fx.every(g, 9, this.dt, () => { const b = Math.random() * 6.28; this.fx.part({ x: g.x + Math.cos(b) * 0.2, y: g.y + Math.sin(b) * 0.2, z: 0.05, vz: 0.4 + Math.random() * 1.1, r0: 0.013, life: 0.8 + Math.random(), c, a: 2, fade: 1, wob: 0.5 }); }); }
+  }
+
+  // ---------- one frame ----------
+  draw(G, dt, ui) {
+    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view) this.prepare(L); const sh = G.shake;
+    this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? 1 : this.progress); return; }
+    const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)]; this.scene(G, dt, ui, E, seen); this.overlay(G, ui, seen); this.petBars(G, seen); if (this.mapMode && !L.town) this.drawMap(G);
+  }
+  wait(k, at = 0.5) { const { ctx } = this, w = 260, x = this.canvas.width / 2, y = this.canvas.height * at, d = this.dpr; ctx.fillStyle = '#1b2127'; ctx.fillRect(x - (w * d) / 2, y, w * d, 4 * d); ctx.fillStyle = '#ffb347'; ctx.fillRect(x - (w * d) / 2, y, w * d * k, 4 * d); ctx.fillStyle = '#9fb0ba'; ctx.font = `${14 * d}px "DIN Alternate", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('Lighting the lamps', x, y - 14 * d); }
+  petBars(G, seen) { const { ctx } = this; for (const t of [...G.pets, ...G.allies.flatMap((a) => a.pets.filter(seen))]) if ((t.maxLife > 1 || t.seat !== undefined) && !t.untargetable && t.life < t.maxLife) { const q = this.toPage(t.x, t.y, t.kind === 'walker' ? 52 : 46); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(q.x - 15, q.y, 30, 4); ctx.fillStyle = '#5fe0b0'; ctx.fillRect(q.x - 14, q.y + 1, 28 * Math.max(0, t.life / t.maxLife), 2); } for (const t of G.pets) t.shot = Math.max(0, (t.shot || 0) - 0.016); }
+  /** Anything that was alive a moment ago and now is not falls over and lies there for a while. */
+  dead(L, dt, near, seen) {
+    if (this.herd !== L) { this.herd = L; this.flock = new Set(); this.bodies = []; } const now = new Set(L.mons); for (const m of this.flock) if (!now.has(m) && m.life <= 0 && known(m) && !m.def.bursts) this.bodies.push({ m, t: 0 }); this.flock = now; if (this.bodies.length > 18) this.bodies.splice(0, this.bodies.length - 18);
+    this.bodies = this.bodies.filter((c) => { if (!near(c.m, 3) || !seen(c.m)) { c.t += dt; return c.t < 18; } this.own(c.m); const on = fallen(this.rig, c, dt); this.own(); if (on) this.fx.shape(8, c.m.x, c.m.y, 0.03, 0.55 * c.m.def.size, WHITE, 0.7); return on; });
+  }
+  /** A teammate, with the light they carry. gap: how far the next lamp is. Close together they share, or the picture washes out. */
+  ally(a, L, t, dt, gap) {
+    const { fx } = this, p = a.p, look = { ...a, time: t }; fx.shape(8, p.x, p.y, 0.03, p.dead ? 0.8 : 0.62, WHITE, 1); fx.shape(6, p.x, p.y, 0.035, 0.44, lin(CLASSES[a.hero.cls].color), p.dead ? 0.5 : 0.22);
+    this.own(p); const pose = hero(this.rig, look, { mv: this.ease(p, p.moving && !p.dead, dt) }); this.own(); if (p.dead) { this.lamp(p.x + 0.3, p.y + 0.3, 1.2, 3.4, [1, 0.25, 0.18], 6 + Math.sin(t * 5) * 3, 0.5); return; }
+    this.lamp(p.x + 0.75, p.y + 0.75, 2.6, 8, L.town ? [1, 0.86, 0.7] : [1, 0.84, 0.64], (L.town ? 6 : 26) * clamp(gap / 7, 0.06, 1), 0.02, 1); if (p.barrier > 0) { fx.shape(5, p.x, p.y, 0.05, 0.5, [0.35, 0.72, 1], 0.8); this.lamp(p.x + 0.3, p.y + 0.3, 1, 2.6, [0.35, 0.7, 1], 7, 0.5); } const n = fx.lights.length; this.muzzle(look, pose, dt); for (const l of fx.lights.slice(n)) l.c = l.c.map((v) => v * 0.4);
+  }
+  /** Eases stop and start so walking blends in and out. */
+  ease(o, on, dt) { const v = lerp(this.smooth.get(o) ?? (on ? 1 : 0), on ? 1 : 0, Math.min(1, dt * 11)); this.smooth.set(o, v); return v; }
+
+  scene(G, dt, ui, E, seen) {
+    this.balance(dt); this.measure(true); this.paint(G, dt, ui, E, seen); this.measure(false);
+  }
+  paint(G, dt, ui, E, seen) {
+    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom; this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.own();
+    const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
+    this.fog(L, V, E, dt);
+    // Creatures, machines, loot
+    this.props(G, E, seen, near); let pose = null; const allies = G.allies || [];
+    const lit = [p]; for (const a of allies) if (seen(a.p) && near(a.p, 3)) { this.ally(a, L, t, dt, Math.min(...lit.map((o) => Math.hypot(o.x - a.p.x, o.y - a.p.y)))); lit.push(a.p); }
+    if (p.dead && G.down) { fx.shape(8, p.x, p.y, 0.03, 0.8, WHITE, 1); this.own(p); hero(this.rig, G, { mv: 0 }); this.own(); this.lamp(p.x + 0.75, p.y + 0.75, 3.1, 7, [1, 0.6, 0.5], 22, 0.02, 2); }
+    if (!p.dead) { fx.shape(8, p.x, p.y, 0.03, 0.62, WHITE, 1); this.own(p); pose = hero(this.rig, G, { mv: this.ease(p, p.moving, dt) }); this.own(); const r = G.S.lightRadius, k = 1 + Math.sin(t * 7) * 0.012; this.lamp(p.x + 0.75, p.y + 0.75, 3.1, r * 1.55 + 2.4, L.town ? [1, 0.86, 0.7] : [1, 0.84, 0.64], (L.town ? 15 : 42) * k, 0.02, 2); this.lamp(p.x + 1.5, p.y + 1.5, 1.7, 3.6, [0.9, 0.95, 1], 4.5, 0); if (p.barrier > 0) { this.shell = [p.x, p.y, Math.min(1, 0.55 + (p.barrier / (p.barrierMax || 1)) * 0.5)]; this.lamp(p.x + 0.3, p.y + 0.3, 1, 2.6, [0.35, 0.7, 1], 5, 0.5); } else this.shell = null; this.muzzle(G, pose, dt); } else this.shell = null;
+    for (const m of L.mons) if (seen(m) && near(m, 3)) { const mv = this.ease(m, m.state === 'chase' && !(m.frozen > 0) && !(m.stun > 0), dt); fx.shape(8, m.x, m.y, 0.03, 0.62 * m.def.size + 0.08, WHITE, m.hop ? 0.4 : 1); this.own(m); monster(this.rig, m, t, mv, p); this.own(); this.aura(m, t, dt); }
+    this.dead(L, dt, near, seen);
+    for (const q of allies.length ? [...G.pets, ...allies.flatMap((a) => a.pets.filter(seen))] : G.pets) { const o = this.last?.get(q), mv = this.ease(q, o && Math.hypot(q.x - o[0], q.y - o[1]) > dt * 0.4, dt); this.own(q); pet(this.rig, q, t, mv); this.own(); (this.last ||= new WeakMap()).set(q, [q.x, q.y]); if (q.kind === 'pylon') { this.lamp(q.x + 0.2, q.y + 0.2, 1.3, 3.4, [0.6, 0.4, 1], 8, 1); fx.every(q, 5, dt, () => fx.bolt(q.x, q.y, 1, q.x + (Math.random() - 0.5) * 0.5, q.y + (Math.random() - 0.5) * 0.5, 1 + (Math.random() - 0.3) * 0.4, [0.62, 0.4, 1], 0.009, Math.random() * 99, 0.05, 1.3)); } if (q.shot > 0 && (q.kind === 'turret' || q.kind === 'drone')) { const d = q.kind === 'drone' ? 0.3 : 0.4, z = q.kind === 'drone' ? 0.6 : 0.4, mx = q.x + Math.cos(q.face) * d, my = q.y + Math.sin(q.face) * d; fx.splat(mx, my, z, 0.05, [1, 0.7, 0.3], 2.4, { ax: Math.cos(q.face) * 0.09, ay: Math.sin(q.face) * 0.09 }); this.lamp(mx, my, z + 0.2, 2.6, [1, 0.65, 0.3], 9, 0.5); } if (q.kind === 'flamer' && q.shot > 0) this.flames(q); }
+    for (const g of L.items) if (seen(g) && g.t > 0) this.drop(g, t);
+    fx.ambient(G, dt, (o, m) => near(o, 1) && seen(o)); fx.gather(G, dt, seen, G.S); for (const m of fx.meteors) this.put('meteor', place(...m, t * 3, t * 2)); for (const b of L.projs) if (b.lob && seen(b)) { this.own(b); this.put('grenade', place(b.x, b.y, (b.z + (b.h || 0)) * ZP + 0.1, t * 11, t * 7), lin(b.color), lin(b.color)); this.own(); }
+    if (p.intent?.type === 'move') fx.shape(5, p.intent.x, p.intent.y, 0.04, 0.24 + Math.sin(t * 10) * 0.03, [0.3, 0.75, 1], 0.5); if (ui.focus && !ui.focus.gone) fx.shape(5, ui.focus.x, ui.focus.y, 0.045, (ui.focus.r || 0.35) * 1.25 + 0.12 + Math.sin(t * 6) * 0.02, ui.focus.def ? [1, 0.16, 0.08] : [0.3, 0.75, 1], 0.85);
+    if (L.town) this.fx.every('emb', 2, dt, () => fx.part({ x: p.x + (Math.random() - 0.5) * 14, y: p.y + (Math.random() - 0.5) * 14, z: Math.random() * 1.5, vx: 0.3, vy: -0.15, vz: 0.15, r0: 0.0095, life: 4, c: [1, 0.45, 0.15], a: 1, fade: 1, wob: 2 }));
+    this.stamp(L, E);
+
+    // Camera
+    const cx = this.cam.x / U, cy = -this.cam.y / U, sx = (U * Z * 2) / this.w, sy = (U * Z * 2) / this.h, d0 = (p.x + p.y) * 0.61237, J = this.J, out = J[0], n16 = 1 + (this.tick % 24), jit = [halton(n16, 2) - 0.5, halton(n16, 3) - 0.5], old = this.eye, pan = old ? [(old[0] - cx) * sx * 0.5, (old[1] - cy) * sy * 0.5] : [9, 9]; if (!old || old[2] !== sx || old[3] !== sy || old[4] !== L || Math.abs(pan[0]) + Math.abs(pan[1]) > 0.3) this.keep = false; this.eye = [cx, cy, sx, sy, L];
+    const cam = { uCam: [cx - (jit[0] * 2) / (T.w * sx), cy - (jit[1] * 2) / (T.h * sy), sx, sy], uD0: d0, uTime: t % 1000, uFr: this.tick % 61, uFine: T.w / out.w }, lv = { uVis: E.vis, uLevel: [1 / L.w, 1 / L.h] }, res = [T.w, T.h], surf = { uAlb: this.surf.alb, uNrm: this.surf.nrm, uNoise: this.surf.noise };
+    const chunk = (c, m = 0) => { if (!c.on) return false; const a = (c.x + 5 - (c.y + 5) - (p.x - p.y)), b = (c.x + c.y + 10 - (p.x + p.y)); return Math.abs(a) < halfW + 10 + m && b < halfH + 14 + m && b > -halfH - 10 - m; };
+    const buf = this.upload();
+
+    // 1 surfaces
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); x.bind(T.g); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 1, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 3, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    x.use(this.p.model, { ...cam, ...lv, ...surf }); this.models(buf, !Q.lo);
+    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); }; x.use(this.p.wall, { ...cam, ...lv, ...surf }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uWet: L.town ? -0.06 : L.floor === 3 ? 0.05 : 0.015 }); mesh(E.floor);
+
+    // 2 shadows
+    const mid = d0 / 1.22474, all = fx.lights.filter((l) => l.c[0] + l.c[1] + l.c[2] > 0.02 && near(l, l.r * 0.75)), casters = all.filter((l) => l.shadow).sort((a, b) => (b.shadow - a.shadow) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, Q.shadows); this.shadows(casters, E, L);
+    if (L.town) this.moon(E, L);
+
+    // 3 light
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); const G4 = { g0: T.g.tex[0], g1: T.g.tex[1], g2: T.g.tex[2], gz: T.g.depth };
+    x.bind(T.ao); if (Q.ao) { x.use(this.p.ao, { ...cam, ...G4, uPx: [2 / T.w, 2 / T.h] }); x.full(); } else { gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    const mood = L.town ? { uSky: [0.085, 0.1, 0.165], uSide: [0.07, 0.055, 0.07], uVoid: [0.05, 0.035, 0.07] } : [null, { uSky: [0.052, 0.058, 0.072], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] }, { uSky: [0.05, 0.06, 0.068], uSide: [0.036, 0.038, 0.034], uVoid: [0.01, 0.014, 0.014] }, { uSky: [0.062, 0.046, 0.062], uSide: [0.052, 0.03, 0.034], uVoid: [0.02, 0.008, 0.014] }, { uSky: [0.064, 0.046, 0.044], uSide: [0.058, 0.032, 0.024], uVoid: [0.022, 0.009, 0.006] }][L.floor] || { uSky: [0.05, 0.055, 0.07], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] };
+    if (!L.town) for (const k of ['uSky', 'uSide']) mood[k] = mood[k].map((v) => v * 1.75);
+    x.bind(T.hdr); x.use(this.p.base, { ...cam, ...G4, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [0.62, 0.78, 1.25], uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT }); x.full();
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const set = new Set(casters), plain = all.filter((l) => !set.has(l)), ld = this.ld ||= new Float32Array(8 * 512); plain.length = Math.min(plain.length, 512); plain.forEach((l, i) => ld.set([l.x, l.y, l.z, l.r, ...l.c, l.fog], i * 8));
+    x.use(this.p.light, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog }); this.quads(this.ltVao, ld, plain.length);
+    const sp = this.shadowLight(Q.taps); x.use(sp, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread, uSoft: l.shadow === 2 ? 0.0065 : 0.012, uNear: l.shadow === 2 ? 4 : 0.35 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+    // 4 shapes on the ground, energy shield, splats
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fx.ground.length) { x.use(this.p.ground, { ...cam, gz: T.g.depth, uNoise: this.surf.noise, uRes: res }); this.quads(this.grVao, new Float32Array(fx.ground.flat()), fx.ground.length); }
+    if (this.shell) { x.use(this.p.shell, { ...cam, ...lv, gz: T.g.depth, uNoise: this.surf.noise, uRes: res }); const m = this.assets.m.shell.hi, d = new Float32Array(NF); d.set(mat(0, this.shell[0], this.shell[1], 0)); d.set(mat(0, this.shell[0], this.shell[1], 0), 24); d.set([1, 1, 1, 0, 0, 0, 0, 0, 0.35, 0.72, 1, this.shell[2] * 1.3], 12); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); this.drawOne(m, 0, 1); gl.disable(gl.CULL_FACE); }
+    const key = [...all].sort((a, b) => (b.c[0] + b.c[1] + b.c[2]) * (b.shadow ? 2 : 1) - (a.c[0] + a.c[1] + a.c[2]) * (a.shadow ? 2 : 1)).slice(0, 12), lp = new Float32Array(48), lk = new Float32Array(48); key.forEach((l, i) => { lp.set([l.x, l.y, l.z, l.r], i * 4); lk.set([...l.c, 1], i * 4); }); for (let i = key.length; i < 12; i++) lp[i * 4 + 3] = 0.01;
+    if (fx.n) { const n = fx.n; x.use(this.p.splat, { ...cam, gz: T.g.depth, uNoise: this.surf.noise, uRes: res, uLP: lp, uLK: lk, uSky: mood.uSky }); this.quads(this.fxVao, fx.sorted(), n); }
+
+    // 5 join
+    gl.disable(gl.BLEND); const cur = J[this.tick & 1], prev = J[1 - (this.tick & 1)]; x.bind(cur); x.use(this.p.join, { uT: T.hdr.tex[0], uOld: prev.tex[0], uMv: T.g.tex[3], gz: T.g.depth, uIn: res, uOut: [out.w, out.h], uJit: jit, uPan: pan, uKeep: this.keep ? 1 : 0 }); x.full(); this.keep = true;
+
+    // 6 finish
+    const B = T.bloom; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = B.length - 1; i > 0; i--) { x.bind(B[i - 1]); x.use(this.p.up, { uT: B[i].tex[0], uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.95 }); x.full(); } gl.disable(gl.BLEND);
+    const sk = new Float32Array(24); fx.shocks.slice(0, 6).forEach((s, i) => { const q = this.toPage(s.x, s.y, 10), k = s.t / 0.45; sk.set([q.x / this.w, 1 - q.y / this.h, (k * s.r * 1.3 * U * Z) / this.h, (1 - k) * s.r * 0.6], i * 4); }); const demo = G === this.demo, hurt = demo ? 0 : p.dead ? 0.5 : clamp(p.hurt * 2, 0, 1);
+    x.bind(null, this.view.width, this.view.height); x.use(this.p.final, { uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uB: B[0].tex[0], uShock: sk, uTint: L.town ? [1.02, 0.99, 1.0] : [1.03, 1, 0.96], uLift: L.town ? [0.008, 0.006, 0.018] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full(); gl.depthMask(true);
+  }
+
+  /** What the player can see, softened at the edges and remembered dimly. */
+  fog(L, V, E, dt) {
+    const { w, h } = L, d = E.visData, f = Math.min(1, dt * 7), A = V.lit, B = E.ring ||= new Float32Array(w * h), dim = L.town ? 0.72 : 0.36;
+    for (let i = 0; i < w * h; i++) if (L.tiles[i]) A[i] = L.explored[i] ? lerp(A[i], L.seen[i] ? 1 : dim, f) : 0;
+    const max8 = (S, x, y, want) => { let m = 0; for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const j = b * w + a; if (Boolean(L.tiles[j]) === want && S[j] > m) m = S[j]; } return m; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; B[i] = L.tiles[i] ? A[i] : max8(A, x, y, true); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let v = B[i]; if (!L.tiles[i] && v === 0) v = max8(B, x, y, false) * (L.town ? 0.75 : 0.4); d[i] = clamp(v, 0, 1) * 255; }
+    for (const m of [E.wall, E.floor]) for (const c of m.chunks) if (!c.on) { for (let y = Math.max(0, c.y - 1); y < Math.min(h, c.y + 11) && !c.on; y++) for (let x = Math.max(0, c.x - 1); x < Math.min(w, c.x + 11); x++) if (d[y * w + x] > 5) { c.on = true; break; } }
+    const { gl } = this; gl.bindTexture(gl.TEXTURE_2D, E.vis.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, d); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  }
+  /** Copies every placed model to the card in one go. */
+  upload() { const { gl } = this; let n = 0; for (const l of this.inst.values()) n += l.n; if (!this.big || this.big.length < n * NF) this.big = new Float32Array(Math.max(4096, n * NF * 1.5 | 0)); let o = 0; const at = []; for (const [k, l] of this.inst) if (l.n) { this.big.set(l.a.subarray(0, l.n * NF), o * NF); at.push([k, o, l.n]); o += l.n; } gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); gl.bufferData(gl.ARRAY_BUFFER, this.big, gl.STREAM_DRAW, 0, Math.max(NF, n * NF)); this.count = n; return at; }
+  drawOne(m, first, n) { const { gl } = this; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); for (let i = 0; i < 9; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, STRIDE, first * STRIDE + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); }
+  models(at, all) { for (const [k, o, n] of at) { const m = this.assets.m[k]; if (m) this.drawOne(all && !DEBRIS.has(k) ? m.hi : m.lo, o, n); } }
+
+  shadows(list, E, L) {
+    const { gl, x } = this, A = this.atlas; x.bind(A); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 3); const cells = [[2, 0], [3, 0], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2]], q = A.w / 4; let s = 0; const data = []; let used = 0;
+    for (const l of list) { const c = l.shadow === 2 ? [0, 0, 2] : [...cells[s++], 1]; l.slot = [c[0] / 4, c[1] / 4, c[2] / 4, c[2] / 4]; l.rect = [c[0] * q, c[1] * q, c[2] * q]; l.spread = Math.min(4.2, (l.r * 0.96) / l.z); l.draws = []; for (const [k, v] of this.inst) { if (!v.n) continue; const first = used; for (let i = 0; i < v.n; i++) { const o = i * NF; if (Math.abs(v.a[o + 3] - l.x) > l.r + 0.7 || Math.abs(v.a[o + 7] - l.y) > l.r + 0.7) continue; if (k === 'lamp' && Math.hypot(v.a[o + 3] - l.x, v.a[o + 7] - l.y) < 0.3) continue; for (let j = 0; j < 12; j++) data.push(v.a[o + j]); used++; } if (used > first) l.draws.push([k, first, used - first]); } }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sdyn); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.length ? data : 12), gl.STREAM_DRAW);
+    for (const l of list) { gl.viewport(l.rect[0], l.rect[1], l.rect[2], l.rect[2]); const u = { uL: [l.x, l.y, l.z, l.r], uSpread: l.spread, uIsSun: 0 }; x.use(this.p.shLevel, u); gl.bindVertexArray(E.wall.vao); for (const c of E.wall.chunks) if (c.on && c.x < l.x + l.r && c.x + 10 > l.x - l.r && c.y < l.y + l.r && c.y + 10 > l.y - l.r) gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); x.use(this.p.shModel, u); this.shadowModels(l.draws, this.sdyn, 48); }
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
+  }
+  shadowModels(draws, buf, stride) { const { gl } = this; for (const [k, first, n] of draws) { const m = this.assets.m[k]?.lo; if (!m) continue; gl.bindVertexArray(m.shadow); gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 3; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, stride, first * stride + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); } }
+  /** Moonlight over the town. */
+  moon(E, L) {
+    const { gl, x } = this; if (!this.moonMap) this.moonMap = x.target(2048, 2048, [], { depth: 'd24', compare: true });
+    const D = this.moonDir = norm([-0.52, 0.34, 0.78]), R = norm(cross([0, 0, 1], D)), Up = cross(D, R), c = [L.w / 2, L.h / 2, 0.6], e = 19, r = 26, dot = (a) => -(a[0] * c[0] + a[1] * c[1] + a[2] * c[2]); this.moonM = new Float32Array([R[0] / e, Up[0] / e, -D[0] / r, 0, R[1] / e, Up[1] / e, -D[1] / r, 0, R[2] / e, Up[2] / e, -D[2] / r, 0, dot(R) / e, dot(Up) / e, -dot(D) / r, 1]);
+    x.bind(this.moonMap); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); const u = { uIsSun: 1, uSun: this.moonM }; x.use(this.p.shLevel, u); gl.bindVertexArray(E.wall.vao); for (const k of E.wall.chunks) gl.drawElements(gl.TRIANGLES, k.count, gl.UNSIGNED_INT, k.first * 4); x.use(this.p.shModel, u); let o = 0; const at = []; for (const [k, l] of this.inst) if (l.n) { at.push([k, o, l.n]); o += l.n; } this.shadowModels(at, this.dyn, STRIDE); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
+  }
+  shadowLight(taps) { let p = this.shadowP.get(taps); if (!p) this.shadowP.set(taps, p = this.x.program(S.LIGHT_VS, S.LIGHT_FS, `#define SHADOW\n#define TAPS ${taps}`)); return p; }
+
+  /** Blood and scorch marks soak into the floor for good. */
+  stamp(L, E) {
+    const add = []; for (const d of L.decals) { if (E.stat.has(d) || d._gl === E) continue; d._gl = E; const c = lin(d.c), dark = c[0] + c[1] + c[2] < 0.02, k = Math.min(1, 0.13 / Math.max(...c, 0.001)), col = c.map((v) => Math.sqrt(v * k)); for (let i = 0; i < (dark ? 1 : 4); i++) { const a = d.a + i * 1.9, q = i ? d.s * (0.4 + hash(d.a + i) * 0.55) : 0; add.push(d.x + Math.cos(a) * q, d.y + Math.sin(a) * q, d.s * (dark ? 1.15 : i ? 0.32 + hash(d.a * 3 + i) * 0.3 : 0.72), hash(d.a * 7 + i), ...col, dark ? 0.85 : 0.95); } } if (!add.length) return;
+    const { gl, x } = this; x.bind(E.blood); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); x.use(this.p.stamp, { uLevel: [1 / L.w, 1 / L.h], uNoise: this.surf.noise }); this.quads(this.stVao, new Float32Array(add), add.length / 8);
+  }
+
+  muzzle(G, pose, dt) {
+    const p = G.p, own = p.fxOwn ||= { hand: {}, pack: {}, step: 0 }, { fx } = this, w = pose.weapon, act = p.act, c = Math.cos(p.face), s = Math.sin(p.face), H = pose.hand, D = pose.dir, k = 1.06, wx = (f, y) => p.x + (f * c - y * s) * k, wy = (f, y) => p.y + (f * s + y * c) * k, gun = w === 'rifle' || w === 'shotgun' || w === 'pistol', len = { rifle: 0.36, shotgun: 0.36, pistol: 0.18, focus: 0.1, tool: 0.17 }[w] || 0;
+    if (gun && act && act.t >= act.fireAt && act.t < act.fireAt + 0.07 && act.look !== 'cast') { const f = H[0] + D[0] * len, y = H[1] + D[1] * len, z = (H[2] + D[2] * len + 0.03) * k, x0 = wx(f, y), y0 = wy(f, y), b = w === 'shotgun' ? 1.6 : 1; for (let i = 0; i < 4; i++) { const q = p.face + (Math.random() - 0.5) * (i ? 1.3 : 0.1), l = (i ? 0.06 : 0.15) * b; fx.splat(x0 + Math.cos(q) * l, y0 + Math.sin(q) * l, z + (Math.random() - 0.5) * 0.05, 0.034 * b, [1, 0.72, 0.32], 2.6, { ax: Math.cos(q) * l, ay: Math.sin(q) * l }); } fx.splat(x0, y0, z, 0.11 * b, [1, 0.5, 0.15], 1.3); this.lamp(x0, y0, z + 0.2, 4.2 * b, [1, 0.68, 0.34], 20 * b, 1); if (act._mz !== act.t) { act._mz = act.t; fx.part({ x: x0, y: y0, z, vx: c * 0.9, vy: s * 0.9, vz: 0.3, drag: 3, r0: 0.04, r1: 0.18, life: 0.55, c: [0.24, 0.23, 0.22], a: 0.32, lit: 1, noise: 0.5 }); if (!act._sh) { act._sh = 1; fx.part({ x: wx(0.15, 0.1), y: wy(0.15, 0.1), z: 0.75, vx: -s * -1.1 + (Math.random() - 0.5), vy: c * -1.1 + (Math.random() - 0.5), vz: 2.2, g: 9, r0: 0.011, life: 0.9, c: [1, 0.72, 0.3], a: 1.6, streak: 0.012, bounce: 1, lit: 1 }); } } }
+    if (w === 'focus' || w === 'tool') { const f = H[0] + D[0] * len * 0.8, z = (H[2] + D[2] * len * 0.8 + 0.03) * k, x0 = wx(f, H[1]), y0 = wy(f, H[1]), el = lin(w === 'focus' ? { ember: '#ff8a3c', immolate: '#ff8a3c', flare: '#ff8a3c', shard: '#8adcff', nova: '#8adcff', barrier: '#8adcff' }[act?.id] || '#c9a2ff' : '#9dffe0'), q = act ? Math.sin(Math.min(1, act.t / act.dur) * Math.PI) : 0; fx.splat(x0, y0, z, 0.07 + q * 0.09, el, (w === 'focus' ? 0.45 : 0.25) + q * 1.7); this.lamp(x0, y0, z + 0.15, 2 + q * 2, el, 2.2 + q * 11, 0.7); if (q > 0.1 || w === 'focus') fx.every(own.hand, 6 + q * 60, dt, () => { const a = Math.random() * 6.28, r = 0.05 + q * 0.14; fx.part({ x: x0 + Math.cos(a) * r, y: y0 + Math.sin(a) * r, z: z + (Math.random() - 0.5) * r, vx: -Math.cos(a) * r * 2, vy: -Math.sin(a) * r * 2, vz: 0.25, r0: 0.011, life: 0.45, c: el, a: 1.9, fade: 1 }); }); }
+    if (G.hero.cls === 'marine' && p.moving && G.hero.equip.chest) fx.every(own.pack, 7, dt, () => fx.part({ x: wx(-0.21, 0.09 * (Math.random() < 0.5 ? 1 : -1)), y: wy(-0.21, 0), z: 0.98, vx: -c * 0.3, vy: -s * 0.3, vz: 0.55, r0: 0.035, r1: 0.14, life: 0.7, c: [0.16, 0.15, 0.15], a: 0.22, lit: 1, noise: 0.45 }));
+    if (p.moving) { const st = Math.floor(p.walk / Math.PI); if (st !== own.step) { own.step = st; for (let i = 0; i < 3; i++) fx.part({ x: p.x + (Math.random() - 0.5) * 0.25, y: p.y + (Math.random() - 0.5) * 0.25, z: 0.04, vx: -c * 0.3 + (Math.random() - 0.5) * 0.4, vy: -s * 0.3 + (Math.random() - 0.5) * 0.4, vz: 0.12, r0: 0.05, r1: 0.18, life: 0.6, c: [0.2, 0.17, 0.14], a: 0.2, lit: 1, noise: 0.5 }); } }
+  }
+  flames(q) { const { fx } = this, c = Math.cos(q.face), s = Math.sin(q.face); fx.every(q, 90, this.dt, () => { const a = q.face + (Math.random() - 0.5) * 0.45, v = 4.5 + Math.random() * 2.5; fx.part({ x: q.x + c * 0.34, y: q.y + s * 0.34, z: 0.39, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (Math.random() - 0.3) * 0.7, drag: 2.4, r0: 0.05, r1: 0.26, life: 0.35 + Math.random() * 0.25, c: [1, 0.42, 0.1], c1: [0.8, 0.08, 0.01], a: 1.5, noise: 0.42 }); }); this.lamp(q.x + c, q.y + s, 0.7, 4.4, [1, 0.42, 0.12], 17, 1); }
+  aura(m, t, dt) {
+    const { fx } = this, d = m.def, k = d.size, c = lin(d.glow);
+    if (m.elite || d.unique) { const e = m.elite === 2 || d.unique ? [1, 0.55, 0.1] : [0.16, 0.34, 1]; fx.shape(6, m.x, m.y, 0.04, 0.42 * k + 0.12, e, 0.3); this.lamp(m.x + 0.1, m.y + 0.1, 0.35, 2.4, e, 2.2, 0.6); fx.every(m, 7, dt, () => { const a = Math.random() * 6.28, r = 0.45 * k; fx.part({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r, z: 0.05, vz: 0.5 + Math.random() * 0.6, r0: 0.014, life: 0.9, c: e, a: 1.9, fade: 1 }); }); }
+    if (d.boss && m.state !== 'sleep') { this.lamp(m.x + Math.cos(m.face) * 1.15, m.y + Math.sin(m.face) * 1.15, 0.75, 4.2, [1, 0.3, 0.09], 5 + Math.sin(t * 7) * 1.2, 1); const a = m.face, X = m.x - Math.cos(a) * 0.48, Y = m.y - Math.sin(a) * 0.48; fx.every(d, 14, dt, () => fx.part({ x: X + (Math.random() - 0.5) * 0.4, y: Y + (Math.random() - 0.5) * 0.4, z: 2.35, vx: 0.1, vy: -0.05, vz: 1, r0: 0.1, r1: 0.42, life: 1.5, c: [0.05, 0.045, 0.045], a: 0.5, lit: 1, noise: 0.55 })); fx.every(d.name, 10, dt, () => fx.part({ x: X, y: Y, z: 2.3, vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7, vz: 1.4, r0: 0.014, life: 0.9, c: [1, 0.4, 0.1], a: 2.4, wob: 1 })); } else if (d.look === 'sac' || d.look === 'spitter' || d.look === 'bloater') this.lamp(m.x + 0.3, m.y + 0.3, 0.5 * k, 1.9 * k, c.map((v) => v * 0.8 + 0.12), 1.3, 0.5);
+    if (m.frozen > 0) fx.every(m, 5, dt, () => fx.part({ x: m.x + (Math.random() - 0.5) * 0.5, y: m.y + (Math.random() - 0.5) * 0.5, z: Math.random() * 0.8, vz: -0.1, r0: 0.06, r1: 0.16, life: 0.9, c: [0.4, 0.55, 0.65], a: 0.22, lit: 1, noise: 0.4, fade: 1 })); if (m.stun > 0) for (let i = 0; i < 3; i++) { const g = t * 6 + i * 2.1; fx.splat(m.x + Math.cos(g) * 0.22, m.y + Math.sin(g) * 0.22, 1.15 * k, 0.026, [1, 0.8, 0.2], 2.2); }
+    if (m.state === 'wind' && d.ranged) { const q = m.t / d.wind, a = m.face; fx.splat(m.x + Math.cos(a) * 0.35, m.y + Math.sin(a) * 0.35, 0.65, 0.05 + q * 0.07, c, q * 1.8, { noise: 0.2, seed: (t * 2) % 1 }); }
+  }
+}
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+const norm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'], RARE = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' };
+/** Which model stands for an item, and in what colours. */
+export function itemModel(it, rank = 0) {
+  if (it.chip) { const c = CHIP_HUE[rank] || '#7fd8ff'; return ['chip', { tint: lin('#7a828a'), glow: lin(c) }]; }
+  const b = BASES[it.base], hi = b.tier > 1 || (b.tier === undefined && +it.base.slice(-1) > 2), o = gearLook(it); if (b.type === 'implant' || b.type === 'module') { o.glow = lin(RARE[it.rarity] || '#8df0ff'); o.tint = lin('#8a929c'); }
+  if (b.type === 'focus' && it.rarity !== 'unique' && it.rarity !== 'set') o.glow = lin(['#8fc0ff', '#5cc8ff', '#ff9a5c', '#b87bff'][+it.base.slice(-1) - 1] || '#b87bff');
+  const two = { pistol: 1, rifle: 1, shotgun: 1, blade: 1, hammer: 1, focus: 1, tool: 1, shield: 1 }; const n = two[b.type] ? `${b.type}${hi ? 3 : 1}` : b.type === 'helm' || b.type === 'chest' ? `${b.type}${+it.base.slice(-1) > 1 ? 2 : 1}` : b.type; return [n, o];
+}

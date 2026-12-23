@@ -1,0 +1,13 @@
+{
+  "name": "shaftermath",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "odds": "node tools/odds.mjs",
+    "bot": "node tools/bot.mjs",
+    "team": "node tools/team.mjs"
+  }
+}

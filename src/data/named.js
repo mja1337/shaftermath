@@ -1,0 +1,119 @@
+// Hand-made items: uniques, sets, data chips and Protocols (our runewords).
+const proc = (on, chance, fx, power = 1) => ({ on, chance, fx, power });
+
+// w is the relative weight among uniques that can drop at a given item level. Low w = grail item.
+export const UNIQUES = [
+  { id: 'punchclock', name: 'Punchclock', base: 'pistol1', lvl: 1, w: 10, stats: { dmgPct: [30, 50], ias: [20, 20], might: [3, 5], cf: [30, 50] }, flavour: 'Every shift ends the same way.' },
+  { id: 'canary', name: "The Canary's Last Song", base: 'helm1', lvl: 2, w: 10, stats: { defPct: [40, 70], resToxin: [25, 40], light: [3, 3], life: [10, 18] }, flavour: 'It stopped singing on floor three.' },
+  { id: 'overtime', name: 'Unpaid Overtime', base: 'hammer1', lvl: 3, w: 10, stats: { dmgPct: [50, 80], might: [6, 10], lifeOnKill: [3, 5], move: [-5, -5] }, procs: [proc('hit', 10, 'blast')], flavour: 'Someone was going to snap eventually.' },
+  { id: 'firstspark', name: 'First Spark', base: 'focus1', lvl: 2, w: 10, stats: { spell: [15, 25], heat: [4, 8], fcr: [15, 15], skillPsion: [1, 1] }, flavour: 'She only meant to light the lamp.' },
+  { id: 'dadswrench', name: "Dad's Wrench", base: 'tool1', lvl: 2, w: 10, stats: { minionDmg: [20, 35], minionLife: [20, 30], skillEngineer: [1, 1], lifeRegen: [1, 2] }, flavour: 'Lefty loosey.' },
+  { id: 'hazardpay', name: 'Hazard Pay', base: 'chest1', lvl: 3, w: 9, stats: { defPct: [50, 90], life: [15, 25], cf: [60, 100], resAll: [6, 10] }, flavour: 'Read the small print.' },
+  { id: 'clockout', name: 'Clocking Out', base: 'boots1', lvl: 3, w: 9, stats: { defPct: [30, 60], move: [18, 22], energyRegen: [20, 30], reflex: [4, 7] }, flavour: 'Last one to the lift.' },
+  { id: 'chainsmoker', name: 'Chainsmoker', base: 'shotgun1', lvl: 4, w: 9, stats: { dmgPct: [40, 70], heat: [3, 6], ias: [10, 15] }, procs: [proc('hit', 6, 'blast')], flavour: 'Forty a day.' },
+  { id: 'lockjaw', name: 'Lockjaw', base: 'blade1', lvl: 4, w: 9, stats: { dmgPct: [50, 80], ias: [20, 20], lifeSteal: [4, 6], toxin: [3, 6] }, flavour: 'Tetanus is the least of it.' },
+  { id: 'wedding', name: 'Wedding Band', base: 'module1', lvl: 5, w: 7, stats: { attrs: [3, 5], life: [12, 20], resAll: [5, 8], mf: [10, 16] }, flavour: 'Found on a hand. Just a hand.' },
+  { id: 'blackout', name: 'Blackout', base: 'implant1', lvl: 7, w: 5, stats: { skillAll: [1, 1], energy: [20, 30], light: [-2, -2], crit: [5, 8] }, flavour: 'You wake up with an extra hour missing.' },
+  { id: 'quota', name: 'Quota', base: 'rifle1', lvl: 6, w: 9, stats: { dmgPct: [60, 90], ias: [20, 30], energyOnKill: [2, 3], crit: [4, 7] }, flavour: 'Tonnes or bodies. They stopped checking.' },
+  { id: 'foremansgrip', name: "The Foreman's Grip", base: 'gloves2', lvl: 7, w: 7, stats: { defPct: [50, 90], might: [8, 12], ias: [15, 20], lifeSteal: [3, 4] }, flavour: 'Firm but unfair.' },
+  { id: 'lastcall', name: 'Last Call', base: 'belt2', lvl: 7, w: 7, stats: { defPct: [50, 80], stimCap: [6, 6], lifeRegen: [3, 4], life: [20, 30] }, flavour: 'One more for the shaft.' },
+  { id: 'motherlode', name: 'Motherlode', base: 'relay2', lvl: 8, w: 7, stats: { skillEngineer: [2, 2], minionDmg: [25, 40], minionLife: [30, 45], mf: [15, 25] }, flavour: 'It hums back.' },
+  { id: 'coldstorage', name: 'Cold Storage', base: 'focus2', lvl: 9, w: 7, stats: { spell: [30, 45], cryo: [6, 12], skillPsion: [1, 2], resCryo: [30, 40] }, procs: [proc('hit', 8, 'frostNova')], flavour: 'Keep closed. Keep closed. Keep closed.' },
+  { id: 'ricochet', name: 'Ricochet Rosie', base: 'pistol2', lvl: 9, w: 7, stats: { dmgPct: [70, 110], pierce: [2, 2], ias: [20, 30], reflex: [8, 12] }, flavour: 'She never aimed at anyone.' },
+  { id: 'closingtime', name: 'Closing Time', base: 'shotgun2', lvl: 11, w: 7, stats: { dmgPct: [80, 120], lifeOnKill: [5, 8], crit: [6, 10], might: [8, 12] }, flavour: "You don't have to go home." },
+  { id: 'widow', name: 'Widowmaker Rig', base: 'chest2', lvl: 12, w: 6, stats: { defPct: [90, 130], thorns: [15, 25], life: [30, 45], dr: [3, 5] }, procs: [proc('struck', 12, 'arc')], flavour: 'Certified by nobody still alive.' },
+  { id: 'undertow', name: 'Undertow', base: 'tool2', lvl: 13, w: 6, stats: { minionDmg: [45, 65], volt: [10, 20], skillEngineer: [2, 2], fcr: [20, 20] }, procs: [proc('hit', 12, 'arc')], flavour: 'The current only goes down.' },
+  { id: 'eleventhfinger', name: 'Eleventh Finger', base: 'blade3', lvl: 15, w: 6, stats: { dmgPct: [110, 150], ias: [30, 30], crit: [8, 12], reflex: [12, 18] }, flavour: 'Counting never was the problem.' },
+  { id: 'faultline', name: 'Faultline', base: 'hammer3', lvl: 16, w: 5, stats: { dmgPct: [120, 170], might: [15, 22], critDmg: [30, 50] }, procs: [proc('hit', 15, 'blast', 1.5)], flavour: 'It was always going to open here.' },
+  { id: 'thirdeye', name: 'Third Eye Open', base: 'helm3', lvl: 16, w: 5, stats: { defPct: [80, 120], skillAll: [1, 1], focus: [12, 18], energyRegen: [40, 60], resAll: [10, 15] }, flavour: 'It does not blink.' },
+  { id: 'longnight', name: 'The Long Night', base: 'rifle3', lvl: 18, w: 5, stats: { dmgPct: [120, 170], cryo: [15, 28], pierce: [1, 2], light: [-1, -1], reflex: [14, 20] }, procs: [proc('kill', 15, 'frostNova', 1.5)], flavour: 'Sixty-one days without the sun lamps.' },
+  { id: 'tremor', name: 'Tremor Walkers', base: 'boots3', lvl: 18, w: 5, stats: { defPct: [90, 130], move: [28, 32], life: [30, 45], resVolt: [25, 35] }, flavour: 'They hear you coming. Good.' },
+  { id: 'oldgod', name: 'Splinter of the Old God', base: 'focus4', lvl: 26, w: 2, stats: { spell: [70, 100], skillPsion: [3, 3], fcr: [30, 30], energy: [60, 90], life: [-20, -20] }, procs: [proc('kill', 20, 'blast', 2)], flavour: 'It remembers being larger.' },
+  { id: 'blackseam', name: 'Heart of the Mine', base: 'implant1', lvl: 25, w: 1, stats: { skillAll: [2, 2], attrs: [15, 20], resAll: [15, 20], mf: [25, 40] }, flavour: 'Dig deep enough and something digs back.' },
+  { id: 'judgement', name: 'Judgement Day Rate', base: 'rifle4', lvl: 26, w: 2, stats: { dmgPct: [180, 240], ias: [30, 40], critDmg: [50, 80], lifeSteal: [5, 7], pierce: [2, 2] }, flavour: 'Time and a half on Sundays.' },
+  { id: 'queenslayer', name: 'Queenslayer', base: 'hammer4', lvl: 27, w: 2, stats: { dmgPct: [190, 250], might: [22, 30], lifeSteal: [6, 8], toxin: [40, 60] }, procs: [proc('hit', 20, 'cloud', 2)], flavour: 'Named in advance.' },
+  { id: 'ghostshift', name: 'Ghost Shift', base: 'relay4', lvl: 26, w: 2, stats: { skillEngineer: [3, 3], minionDmg: [60, 90], minionLife: [60, 80], energyRegen: [50, 80], ias: [15, 15] }, flavour: 'Badges still scan in. Nobody walks through.' },
+];
+
+export const SETS = [
+  { id: 'dayone', name: "Rookie's First Day", lvl: 1, w: 10,
+    pieces: [
+      { id: 'dayone_helm', name: 'Loaned Hat', base: 'helm1', stats: { defPct: [30, 50], life: [8, 14] } },
+      { id: 'dayone_belt', name: 'Loaned Belt', base: 'belt1', stats: { defPct: [30, 50], stimCap: [3, 3] } },
+      { id: 'dayone_boots', name: 'Loaned Boots', base: 'boots1', stats: { move: [10, 12], reflex: [3, 5] } },
+    ],
+    bonus: { 2: { life: 15, resAll: 6 }, 3: { skillAll: 1, attrs: 5, mf: 20, lifeRegen: 2 } } },
+  { id: 'warhound', name: "Warhound's Kit", lvl: 5, w: 8,
+    pieces: [
+      { id: 'warhound_gun', name: "Warhound's Bark", base: 'rifle2', stats: { dmgPct: [50, 75], ias: [15, 20], reflex: [6, 9] } },
+      { id: 'warhound_chest', name: "Warhound's Hide", base: 'chest2', stats: { defPct: [50, 80], life: [22, 32] } },
+      { id: 'warhound_gloves', name: "Warhound's Paws", base: 'gloves2', stats: { defPct: [40, 60], ias: [10, 15], crit: [4, 6] } },
+      { id: 'warhound_boots', name: "Warhound's Tread", base: 'boots2', stats: { move: [14, 18], resHeat: [15, 25] } },
+    ],
+    bonus: { 2: { allDmg: 20 }, 3: { lifeSteal: 5, life: 30 }, 4: { skillMarine: 2, allDmg: 50, pierce: 1, resAll: 15 } } },
+  { id: 'choir', name: 'The Silent Choir', lvl: 6, w: 8,
+    pieces: [
+      { id: 'choir_focus', name: 'Choir Tuning Fork', base: 'focus2', stats: { spell: [25, 35], fcr: [15, 20], energy: [15, 25] } },
+      { id: 'choir_helm', name: 'Choir Blindfold', base: 'helm2', stats: { defPct: [40, 60], skillPsion: [1, 1], light: [-1, -1] } },
+      { id: 'choir_relay', name: 'Choir Hymnal', base: 'relay2', stats: { energy: [20, 30], resAll: [8, 12] } },
+      { id: 'choir_implant', name: 'Choir Whisper', base: 'implant1', stats: { focus: [8, 12], energyRegen: [30, 40] } },
+    ],
+    bonus: { 2: { energyRegen: 40 }, 3: { spell: 30, fcr: 15 }, 4: { skillPsion: 2, spell: 50, life: 50, energyOnKill: 4 } } },
+  { id: 'swarmkeeper', name: "Swarmkeeper's Array", lvl: 6, w: 8,
+    pieces: [
+      { id: 'swarm_tool', name: "Swarmkeeper's Needle", base: 'tool2', stats: { minionDmg: [30, 40], volt: [5, 10] } },
+      { id: 'swarm_relay', name: "Swarmkeeper's Hive", base: 'relay2', stats: { minionLife: [30, 45], skillEngineer: [1, 1] } },
+      { id: 'swarm_gloves', name: "Swarmkeeper's Fingers", base: 'gloves2', stats: { defPct: [40, 60], fcr: [15, 20], focus: [6, 9] } },
+      { id: 'swarm_belt', name: "Swarmkeeper's Tether", base: 'belt2', stats: { defPct: [40, 60], life: [18, 28], lifeRegen: [2, 3] } },
+    ],
+    bonus: { 2: { minionLife: 30 }, 3: { minionDmg: 35, move: 10 }, 4: { skillEngineer: 2, minionDmg: 60, minionLife: 60, resAll: 15 } } },
+  { id: 'sovereign', name: "Sovereign's Descent", lvl: 24, w: 2,
+    pieces: [
+      { id: 'sov_helm', name: "Sovereign's Crown", base: 'helm4', stats: { defPct: [100, 140], skillAll: [1, 1], resAll: [10, 15] } },
+      { id: 'sov_chest', name: "Sovereign's Mantle", base: 'chest4', stats: { defPct: [100, 140], life: [50, 80], dr: [5, 8] } },
+      { id: 'sov_module', name: "Sovereign's Seal", base: 'module1', stats: { attrs: [10, 14], mf: [20, 30] } },
+    ],
+    bonus: { 2: { allDmg: 50, spell: 50, minionDmg: 50 }, 3: { skillAll: 2, crit: 10, move: 15, resAll: 20 } } },
+];
+
+// Chips by rank, common to rare. Stats depend on whether they sit in a weapon or in armour.
+const chip = (id, lvl, w, weapon, armour) => ({ id, rank: 0, lvl, w, weapon, armour });
+export const CHIPS = [
+  chip('VEX', 1, 100, { dmgPct: 12 }, { life: 6 }),
+  chip('ORN', 1, 90, { heat: 5 }, { resHeat: 14 }),
+  chip('KAI', 2, 80, { cryo: 4 }, { resCryo: 14 }),
+  chip('RHO', 3, 68, { volt: 6 }, { resVolt: 14 }),
+  chip('SYN', 4, 56, { toxin: 7 }, { resToxin: 14 }),
+  chip('DAX', 6, 44, { ias: 12 }, { armourPct: 12 }),
+  chip('NUL', 8, 32, { lifeSteal: 4 }, { lifeRegen: 2 }),
+  chip('QIN', 11, 22, { spell: 16, minionDmg: 16 }, { energy: 25 }),
+  chip('ZET', 14, 13, { crit: 8 }, { resAll: 10 }),
+  chip('IRO', 18, 7, { dmgPct: 45 }, { life: 40 }),
+  chip('PYR', 22, 3, { skillAll: 1 }, { mf: 25 }),
+  chip('OMN', 26, 1, { critDmg: 60, ias: 15 }, { skillAll: 1 }),
+].map((c, i) => ({ ...c, rank: i + 1 }));
+export const CHIP = Object.fromEntries(CHIPS.map((c) => [c.id, c]));
+
+const GUN = ['pistol', 'rifle', 'shotgun'], MELEE = ['blade', 'hammer'], TECH = ['focus', 'tool'], ANYW = [...GUN, ...MELEE, ...TECH];
+// Protocols need a plain socketed item (not magic, rare, set or unique) with exactly this many sockets,
+// filled in exactly this order. Chip bonuses still apply on top.
+export const PROTOCOLS = [
+  { id: 'firstlight', name: 'First Light', chips: ['ORN', 'VEX'], types: ['helm', 'relay'], where: 'Helmet or Relay', stats: { light: 2, life: 15, resAll: 8, energyRegen: 20 } },
+  { id: 'coolant', name: 'Coolant Leak', chips: ['KAI', 'KAI'], types: ANYW, where: 'Any weapon', stats: { dmgPct: 40, cryo: 6, spell: 15, minionDmg: 15 }, procs: [proc('hit', 8, 'frostNova')] },
+  { id: 'workhorse', name: 'Workhorse', chips: ['VEX', 'RHO'], types: ['chest', 'shield'], where: 'Body armour or Shield', stats: { defPct: 60, life: 25, might: 6, dr: 1 } },
+  { id: 'deadman', name: "Dead Man's Switch", chips: ['VEX', 'ORN', 'KAI'], types: ANYW, where: 'Any weapon', stats: { dmgPct: 70, spell: 25, minionDmg: 25, ias: 15, lifeOnKill: 4 }, procs: [proc('kill', 15, 'blast', 1.2)] },
+  { id: 'livewire', name: 'Livewire', chips: ['RHO', 'DAX', 'RHO'], types: [...GUN, ...MELEE], where: 'Gun or melee weapon', stats: { dmgPct: 90, volt: 14, ias: 25, move: 8 }, procs: [proc('hit', 12, 'arc')] },
+  { id: 'hivemind', name: 'Hive Mind', chips: ['SYN', 'RHO', 'SYN'], types: ['tool', 'focus'], where: 'Engineer Tool or Psi Focus', stats: { spell: 35, minionDmg: 50, minionLife: 40, skillAll: 1, fcr: 20 } },
+  { id: 'quarantine', name: 'Quarantine', chips: ['SYN', 'NUL', 'DAX'], types: ['chest', 'shield'], where: 'Body armour or Shield', stats: { defPct: 110, resAll: 18, resToxin: 25, lifeRegen: 4, life: 35 }, procs: [proc('struck', 10, 'cloud')] },
+  { id: 'overclocked', name: 'Overclocked', chips: ['DAX', 'QIN'], types: ['helm', 'relay'], where: 'Helmet or Relay', stats: { skillAll: 1, fcr: 20, ias: 15, energy: 30, spell: 15, minionDmg: 15 } },
+  { id: 'bloodmoney', name: 'Blood Money', chips: ['NUL', 'VEX', 'NUL', 'DAX'], types: ['rifle', 'shotgun', 'hammer'], where: 'Two-handed gun or hammer', stats: { dmgPct: 150, lifeSteal: 6, ias: 25, crit: 10, cf: 80 } },
+  { id: 'saintelmo', name: "Saint Elmo's Fire", chips: ['QIN', 'ORN', 'ZET'], types: TECH, where: 'Engineer Tool or Psi Focus', stats: { spell: 65, minionDmg: 65, skillAll: 2, fcr: 30, energyRegen: 50 }, procs: [proc('hit', 10, 'arc', 1.5)] },
+  { id: 'unbroken', name: 'Unbroken', chips: ['ZET', 'IRO', 'NUL', 'ZET'], types: ['chest'], where: 'Body armour with 4 sockets', stats: { defPct: 180, skillAll: 1, life: 70, dr: 8, resAll: 25, move: 12 } },
+  { id: 'endofline', name: 'End of Line', chips: ['IRO', 'ZET', 'PYR', 'IRO'], types: ['rifle', 'shotgun', 'hammer'], where: 'Two-handed gun or hammer', stats: { dmgPct: 280, ias: 35, critDmg: 80, skillAll: 2, pierce: 2 }, procs: [proc('hit', 15, 'blast', 2)] },
+  { id: 'godcode', name: 'God Code', chips: ['PYR', 'QIN', 'OMN'], types: [...TECH, 'blade', 'pistol'], where: 'One-handed weapon', stats: { skillAll: 3, spell: 110, minionDmg: 110, dmgPct: 200, fcr: 40, ias: 30, lifeOnKill: 10 }, procs: [proc('kill', 25, 'arc', 2)] },
+];
+
+export const UNIQUE = Object.fromEntries(UNIQUES.map((u) => [u.id, u]));
+export const SET = Object.fromEntries(SETS.map((s) => [s.id, s]));
+export const SET_PIECE = Object.fromEntries(SETS.flatMap((s) => s.pieces.map((p) => [p.id, { ...p, set: s }])));
+export const PROTOCOL = Object.fromEntries(PROTOCOLS.map((p) => [p.id, p]));

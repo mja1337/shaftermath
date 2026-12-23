@@ -1,0 +1,88 @@
+import { Game } from './game/world.js';
+import { createRenderer } from './render/create.js';
+import { Input } from './core/input.js';
+import { Controls } from './ui/controls.js';
+import { UI } from './ui/ui.js';
+import { dress } from './ui/skin.js';
+import { initAudio, setVolume, ambience } from './core/audio.js';
+import { loadHeroes, settings } from './core/save.js';
+import { Host, Guest } from './net/party.js';
+import { Lobby, joinGame } from './net/lobby.js';
+
+const canvas = document.getElementById('game');
+const input = new Input(canvas); let renderer = null;
+const controls = new Controls(input, null);
+let G = null, lobby = null;
+const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
+const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); expose(); };
+const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
+
+const ui = new UI(input, {
+  play(id) { const hero = alive(id); if (hero) start(hero); },
+  quit() { lobby?.close(); lobby = null; G?.party?.close(); G = null; ambience(null); expose(); },
+  /** Opens your game to the network. */
+  async host() {
+    const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); });
+    await l.open(about()); if (G !== game) { l.close(); throw new Error('You left the game'); }
+    lobby = l; game.party = new Host(game); return l;
+  },
+  unhost() { lobby?.close(); lobby = null; G?.party?.close(); },
+  /** Joins the open game on this network. wanted() is false once the player has given up waiting. */
+  async join(id, wanted) {
+    const hero = alive(id); if (!hero) throw new Error('That character is gone');
+    const { link, welcome } = await joinGame(hero); if (!wanted()) { link.close(); return; }
+    start(hero, (g) => new Guest(g, link, welcome));
+  },
+  /** The host has gone. Carry on in your own town, with everything you had. */
+  alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
+  graphics() { setRenderer(); layout(); },
+  portrait(c, look) { if (!renderer.studio) return false; renderer.studio.portrait(c, look); return true; },
+});
+/** Called at the start, when the graphics setting changes, and if 3D stops working. */
+function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => ui.reskin(), (e) => console.warn('Interface pictures unavailable:', e)); if (globalThis.blackseam) expose(); }
+setRenderer();
+setVolume(settings.volume, settings.muted);
+const wake = () => { initAudio(); setVolume(settings.volume, settings.muted); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
+
+function layout() {
+  renderer.resize();
+  // Panels are laid out at a fixed size and scaled to fit smaller windows
+  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900);
+  document.documentElement.style.setProperty('--ps', ui.scale);
+  document.documentElement.style.setProperty('--hs', Math.min(1.15, Math.max(0.62, innerWidth / 1000)));
+}
+addEventListener('resize', layout); layout();
+addEventListener('beforeunload', () => { if (!G) return; if (G.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else if (!G.p.dead) G.save(); G.party?.close(); });
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  input.poll();
+  if (input.pad.hit.some(Boolean)) wake();
+  controls.overUi = Boolean(ui.hover) || ui.screen !== null;
+  // Dropping: click the ground while holding an item
+  if (G?.hero.held && input.mouse.leftHit) { G.dropItem(G.hero.held); G.hero.held = null; input.mouse.leftHit = input.mouse.left = false; ui.dirty = true; }
+  if (G && !ui.paused) {
+    const steps = dt > 0.022 ? 2 : 1;
+    for (let i = 0; i < steps && G; i++) { const ctl = ui.screen ? controls.none(G) : controls.read(G, dt / steps, ui.busy); G.update(dt / steps, ctl); input.mouse.leftHit = false; }
+    ui.focus = controls.focus;
+  }
+  ui.update(dt);
+  if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
+  input.clear();
+  requestAnimationFrame(frame);
+}
+let tellT = 0;
+requestAnimationFrame(frame);
+// In co-op the others are still playing when this window is hidden, so the rules keep running without the picture
+new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {
+  const now = performance.now(), gap = (now - last) / 1000; if (!G?.party || gap < 0.12) return; last = now;
+  for (let left = Math.min(gap, 0.5); left > 0.001 && G; left -= 1 / 30) G.update(Math.min(left, 1 / 30), controls.none(G));
+  if (lobby && G && (tellT -= gap) <= 0) { tellT = 1; lobby.tell(about()); }
+};
+
+/** Handy in the browser console, and for tests. */
+function expose() { globalThis.shaftermath = { get G() { return G; }, ui, input, renderer, controls }; }
+expose();

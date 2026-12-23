@@ -1,0 +1,93 @@
+// Item pictures for the bag and the floor, and skill icons.
+import { makeCanvas, shade, rgba } from './iso.js';
+import { BASES } from '../data/bases.js';
+import { CHIP } from '../data/named.js';
+
+export const CELL = 40;
+const METAL = ['#8b8d8c', '#6f93b3', '#6a6d7d', '#c3c8da'], TRIM = ['#b06f3a', '#3fc0f0', '#ff8f3c', '#b87bff'];
+const cache = new Map(), urls = new Map();
+/** Set by the 3D renderer: draws an item from its real model. Without it, icons are drawn by hand below. */
+let photo = null;
+export function setPhotographer(fn) { photo = fn; cache.clear(); urls.clear(); }
+
+const lin = (g, x0, y0, x1, y1, c) => { const l = g.createLinearGradient(x0, y0, x1, y1); l.addColorStop(0, shade(c, 0.32)); l.addColorStop(0.45, c); l.addColorStop(1, shade(c, -0.5)); return l; };
+const path = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+function shape(g, pts, c, o = {}) { path(g, pts); const ys = pts.map((p) => p[1]), xs = pts.map((p) => p[0]); g.fillStyle = o.flat ? c : lin(g, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), c); g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#0b0d10'; g.lineJoin = 'round'; g.stroke(); }
+const rect = (g, x, y, w, h, c, o) => shape(g, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], c, o);
+function disc(g, x, y, r, c, sq = 1) { g.beginPath(); g.ellipse(x, y, r, r * sq, 0, 0, 7); const l = g.createRadialGradient(x - r * 0.35, y - r * 0.35 * sq, r * 0.1, x, y, r); l.addColorStop(0, shade(c, 0.4)); l.addColorStop(0.6, c); l.addColorStop(1, shade(c, -0.5)); g.fillStyle = l; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#0b0d10'; g.stroke(); }
+const glow = (g, x, y, r, c) => { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, '#ffffff'); l.addColorStop(0.3, c); l.addColorStop(1, rgba(c, 0)); g.fillStyle = l; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const tilt = (g, W, H, a, fn) => { g.save(); g.translate(W / 2, H / 2); g.rotate(a); fn(); g.restore(); };
+
+// Each draws into a W x H box. m: metal, t: trim, k: tier 0-3
+const DRAW = {
+  pistol: (g, W, H, m, t, k) => tilt(g, W, H, -0.35, () => { shape(g, [[-6, 2], [6, 2], [2, 24], [-11, 24]], '#3a3330'); rect(g, -25, -12 - k, 50, 14 + k, m); rect(g, 25, -8, 5 + k * 2, 6, shade(m, -0.3)); rect(g, -18, -16 - k, 10, 5, shade(m, -0.2)); g.fillStyle = t; g.fillRect(-8, -7, 24, 3); }),
+  rifle: (g, W, H, m, t, k) => tilt(g, W, H, -1.05, () => { shape(g, [[-52, -4], [-28, -7], [-28, 8], [-50, 14]], '#4a3a2c'); rect(g, -30, -9, 46, 16, m); rect(g, 16, -5, 34 + k * 2, 6, shade(m, -0.25)); shape(g, [[-8, 7], [4, 7], [0, 24], [-10, 22]], shade(m, -0.4)); rect(g, -16, -16, 24, 6, shade(m, -0.35)); g.fillStyle = t; g.fillRect(-20, -4, 30, 3); if (k) glow(g, 50 + k * 2, -2, 6 + k, t); }),
+  shotgun: (g, W, H, m, t, k) => tilt(g, W, H, -1.05, () => { shape(g, [[-50, -2], [-26, -8], [-26, 8], [-48, 16]], '#5a3d26'); rect(g, -28, -10, 32, 18, m); rect(g, 2, -10, 44, 7, shade(m, -0.15)); rect(g, 2, -2, 44, 7, shade(m, -0.35)); rect(g, 10, -1, 20, 9, '#6b4a2a'); g.fillStyle = t; g.fillRect(-22, -4, 18, 4); if (k > 1) glow(g, 47, -3, 9, t); }),
+  blade: (g, W, H, m, t, k) => { const x = W / 2; shape(g, [[x - 5, 78], [x - 6, 22], [x + 1, 6], [x + 7, 24], [x + 5, 78]], k > 1 ? shade(t, 0.15) : m); g.strokeStyle = k ? t : shade(m, 0.4); g.lineWidth = 2; g.beginPath(); g.moveTo(x, 74); g.lineTo(x, 20); g.stroke(); rect(g, x - 11, 77, 22, 6, shade(m, -0.2)); rect(g, x - 4, 83, 8, 24, '#3a2c22'); disc(g, x, 109, 4.5, t); if (k > 1) { g.globalCompositeOperation = 'lighter'; glow(g, x, 45, 26, rgba(t, 0.4).startsWith('rgba') ? t : t); g.globalCompositeOperation = 'source-over'; } },
+  hammer: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 4, 34, 8, 80, '#5a4030'); rect(g, x - 5, 82, 10, 22, '#2e2620'); shape(g, [[x - 31, 12], [x + 25, 12], [x + 31, 20], [x + 31, 38], [x + 25, 46], [x - 31, 46]], m); rect(g, x - 31, 9, 13, 40, shade(m, -0.25)); g.fillStyle = t; g.fillRect(x - 10, 26, 28, 5); if (k) glow(g, x + 4, 28, 9 + k * 2, t); },
+  focus: (g, W, H, m, t, k) => { const x = W / 2, c = ['#8fa8c8', '#5cc8ff', '#ff9a5c', '#b87bff'][k]; shape(g, [[x - 8, 52], [x + 8, 52], [x + 5, 74], [x - 5, 74]], shade(m, -0.3)); shape(g, [[x - 13, 46], [x - 4, 54], [x + 4, 54], [x + 13, 46], [x + 9, 58], [x - 9, 58]], m); shape(g, [[x, 6], [x + 11, 26], [x + 6, 50], [x - 6, 50], [x - 11, 26]], c); shape(g, [[x, 6], [x + 3, 28], [x - 6, 50], [x - 11, 26]], shade(c, 0.35)); g.globalCompositeOperation = 'lighter'; glow(g, x, 30, 20, rgba(c, 1) && c); g.globalCompositeOperation = 'source-over'; },
+  tool: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 5, 40, 10, 68, m); rect(g, x - 6, 74, 12, 32, '#3b3128'); g.fillStyle = t; g.fillRect(x - 2, 46, 4, 22); shape(g, [[x - 14, 8], [x - 6, 6], [x - 5, 24], [x + 5, 24], [x + 6, 6], [x + 14, 8], [x + 13, 30], [x + 6, 42], [x - 6, 42], [x - 13, 30]], shade(m, 0.05)); glow(g, x, 16, 10 + k * 2, ['#8df0ff', '#8df0ff', '#ffb35c', '#c79bff'][k]); },
+  shield: (g, W, H, m, t, k) => { shape(g, [[10, 14], [40, 6], [70, 14], [70, 70], [40, 114], [10, 70]], m); shape(g, [[20, 24], [40, 18], [60, 24], [60, 66], [40, 98], [20, 66]], shade(m, -0.25)); rect(g, 26, 34, 28, 12, k ? shade(t, -0.1) : '#20262b'); g.fillStyle = t; g.fillRect(37, 54, 6, 26); if (k > 1) glow(g, 40, 40, 22, t); },
+  relay: (g, W, H, m, t, k) => { rect(g, 14, 30, 52, 38, m); rect(g, 21, 37, 26, 20, '#0f2028'); g.strokeStyle = t; g.lineWidth = 2; g.beginPath(); g.moveTo(24, 50); g.lineTo(30, 42); g.lineTo(35, 53); g.lineTo(44, 44); g.stroke(); disc(g, 57, 42, 4, t); disc(g, 57, 55, 4, shade(m, -0.3)); for (const x of [22, 58]) { rect(g, x - 2, 10 - k, 4, 21 + k, shade(m, -0.3)); glow(g, x, 9 - k, 6 + k, t); } },
+  helm: (g, W, H, m, t, k) => { g.beginPath(); g.moveTo(12, 50); g.bezierCurveTo(8, 6, 72, 6, 68, 50); g.lineTo(66, 66); g.lineTo(52, 72); g.lineTo(28, 72); g.lineTo(14, 66); g.closePath(); const c = k ? m : '#c79a35'; g.fillStyle = lin(g, 12, 10, 68, 72, c); g.fill(); g.strokeStyle = '#0b0d10'; g.lineWidth = 1.6; g.stroke(); if (k) { shape(g, [[18, 38], [62, 38], [58, 54], [44, 58], [36, 58], [22, 54]], shade(t, -0.1)); g.fillStyle = 'rgba(255,255,255,.4)'; path(g, [[23, 41], [40, 41], [32, 50], [26, 50]]); g.fill(); } else { rect(g, 6, 50, 68, 9, shade(c, -0.2)); disc(g, 40, 32, 8, '#ffe9b0'); } if (k === 3) shape(g, [[36, 4], [44, 4], [43, 32], [37, 32]], t); },
+  chest: (g, W, H, m, t, k) => { shape(g, [[14, 14], [30, 10], [40, 20], [50, 10], [66, 14], [74, 40], [62, 46], [62, 106], [40, 114], [18, 106], [18, 46], [6, 40]], k ? m : '#8a6a42'); shape(g, [[22, 34], [38, 38], [38, 66], [22, 60]], shade(k ? m : '#8a6a42', 0.1)); shape(g, [[58, 34], [42, 38], [42, 66], [58, 60]], shade(k ? m : '#8a6a42', -0.12)); for (let i = 0; i < 3; i++) rect(g, 24, 70 + i * 11, 32, 8, shade(k ? m : '#8a6a42', -0.2 - i * 0.05)); if (k) glow(g, 40, 50, 7 + k * 2, t); else { g.fillStyle = '#e8c33a'; g.fillRect(20, 62, 40, 4); } },
+  gloves: (g, W, H, m, t, k) => { for (const s of [0, 1]) { g.save(); if (s) { g.translate(80, 8); g.scale(-1, 1); } const c = k ? m : '#8a6238'; shape(g, [[10, 62], [8, 36], [6, 24], [11, 22], [14, 34], [14, 14], [19, 13], [21, 32], [22, 11], [27, 11], [28, 33], [31, 16], [35, 18], [34, 44], [30, 64]], c); rect(g, 8, 56, 25, 12, shade(c, -0.25)); g.fillStyle = t; g.fillRect(11, 60, 19, 3); g.restore(); } },
+  belt: (g, W, H, m, t, k) => { rect(g, 3, 12, 74, 16, k ? shade(m, -0.2) : '#6b4a2c'); for (const x of [8, 20, 54, 66]) rect(g, x, 9, 9, 20, k ? m : '#8a6238'); rect(g, 31, 8, 18, 23, m); rect(g, 36, 13, 8, 13, t); },
+  boots: (g, W, H, m, t, k) => { for (const s of [0, 1]) { const x = s ? 36 : 4, y = s ? 6 : 0, c = k ? m : '#7a5636'; shape(g, [[x + 6, 10 + y], [x + 24, 10 + y], [x + 24, 42 + y], [x + 40, 54 + y], [x + 40, 66 + y], [x + 4, 66 + y]], c); rect(g, x + 3, 62 + y, 38, 7, '#23262a'); rect(g, x + 5, 16 + y, 20, 7, shade(c, -0.25)); g.fillStyle = t; g.fillRect(x + 8, 32 + y, 14, 3); if (k === 3) glow(g, x + 8, 66 + y, 8, t); } },
+  implant: (g, W, H, m, t, k, c) => { g.strokeStyle = shade(c, -0.1); g.lineWidth = 1.6; for (const [x, y] of [[4, 8], [36, 8], [4, 32], [36, 32], [20, 2], [20, 38]]) { g.beginPath(); g.moveTo(20, 20); g.lineTo(x, y); g.stroke(); } disc(g, 20, 20, 11, '#5a6470'); disc(g, 20, 20, 6, c); glow(g, 20, 20, 9, c); },
+  module: (g, W, H, m, t, k, c) => { disc(g, 20, 20, 15, '#8a8f98'); g.beginPath(); g.arc(20, 20, 8, 0, 7); g.fillStyle = '#101318'; g.fill(); g.stroke(); for (let i = 0; i < 6; i++) { const a = i * 1.047; g.fillStyle = c; g.beginPath(); g.arc(20 + Math.cos(a) * 11.5, 20 + Math.sin(a) * 11.5, 1.8, 0, 7); g.fill(); } glow(g, 20, 20, 8, c); },
+};
+const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'];
+
+export function itemCanvas(it) {
+  const b = BASES[it.base], hue = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' }[it.rarity] || '#8df0ff';
+  const key = it.chip || `${it.base}.${b.jewel ? it.rarity : ''}.${it.rarity === 'unique' || it.protocol ? 'u' : it.rarity === 'set' ? 's' : ''}`;
+  let c = cache.get(key);
+  if (c) return c;
+  c = makeCanvas(b.w * CELL * 2, b.h * CELL * 2);
+  const g = c.getContext('2d'); g.scale(2, 2);
+  const W = b.w * CELL, H = b.h * CELL, pic = photo?.(it, it.chip ? CHIP[it.chip].rank - 1 : 0, c.width, c.height);
+  if (pic) {
+    g.drawImage(pic, 0, 0, W, H);
+    if (it.chip) { g.fillStyle = CHIP_HUE[CHIP[it.chip].rank - 1]; g.font = '700 10px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(it.chip, 20, 23.5); }
+  } else if (it.chip) {
+    const h = CHIP_HUE[CHIP[it.chip].rank - 1];
+    g.fillStyle = '#c9a24a'; for (let i = 0; i < 4; i++) { g.fillRect(9 + i * 6.5, 3, 3, 34); g.fillRect(3, 9 + i * 6.5, 34, 3); }
+    rect(g, 7, 7, 26, 26, '#23292f'); g.fillStyle = h; g.font = '700 10px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText(it.chip, 20, 23.5); g.fillRect(11, 27, 18, 1.6);
+  } else {
+    const special = it.rarity === 'unique' || it.protocol, set = it.rarity === 'set';
+    DRAW[b.type](g, W, H, special ? shade('#b08a48', b.tier * 0.06) : set ? '#5f9a6a' : METAL[b.tier], special ? '#ffcf5a' : set ? '#7dffa0' : TRIM[b.tier], b.tier, hue);
+  }
+  cache.set(key, c);
+  return c;
+}
+export function itemUrl(it) { const c = itemCanvas(it); let u = urls.get(c); if (!u) urls.set(c, u = c.toDataURL()); return u; }
+
+const GLYPH = {
+  attack: '<path d="M4 20 16 8m-1-3 4 4M13 4l7 7M6 15l3 3"/>', burst: '<path d="M3 7h9M3 12h13M3 17h9"/><path d="M14 5l3 2-3 2zM18 10l3 2-3 2zM14 15l3 2-3 2z" class="f"/>',
+  grenade: '<circle cx="11" cy="14" r="6" class="f"/><path d="M11 8V5h5l3 4M11 5H8"/>', rail: '<path d="M2 12h20" stroke-width="3"/><path d="M6 7l4 5-4 5M13 7l4 5-4 5"/>',
+  strike: '<path d="M5 19 13 11"/><path d="M11 5l8 8 2-4-6-6z" class="f"/><path d="M4 8l3 1M8 3l1 3"/>', charge: '<path d="M3 8h7M2 12h9M3 16h7"/><path d="M12 5l9 7-9 7z" class="f"/>',
+  slam: '<path d="M12 2v9M8 8l4 5 4-5"/><path d="M3 20c2-4 5-5 9-5s7 1 9 5" /><path d="M5 14l-2-2M19 14l2-2"/>', stims: '<path d="M5 19l4-4M8 12l4 4 6-6-4-4zM15 4l5 5M12 8l2 2"/>',
+  plating: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" class="f"/><path d="M12 3v18M4 11h16" stroke="#0b0d10"/>', rally: '<path d="M4 10v4h4l7 5V5L8 10z" class="f"/><path d="M18 8c2 2 2 6 0 8M20 5c4 4 4 10 0 14"/>',
+  ember: '<path d="M4 20 15 9"/><path d="M20 4c0 5-3 8-7 8 0-4 2-8 7-8z" class="f"/>', immolate: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 1-10z" class="f"/><path d="M3 21h18"/>',
+  flare: '<circle cx="8" cy="16" r="5" class="f"/><path d="M12 12l8-9M14 16l7-6M8 10l5-7"/>', shard: '<path d="M4 20 8 8l3 9zM12 20l1-14 4 13zM18 18l2-9 2 8z" class="f"/>',
+  nova: '<path d="M12 2v20M3 7l18 10M21 7 3 17"/><circle cx="12" cy="12" r="3" class="f"/>', barrier: '<path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7l4 2.500v5L12 17l-4-2.500v-5z" class="f"/>',
+  spark: '<path d="M3 12l5-5 1 5 5-6 0 6 7-4M5 18l5-3 2 3 6-4"/>', blink: '<circle cx="6" cy="17" r="3"/><circle cx="17" cy="7" r="4" class="f"/><path d="M8 14l5-4" stroke-dasharray="2 2"/>', chain: '<path d="M13 2 6 12h5l-3 10 10-13h-6z" class="f"/>',
+  drone: '<path d="M4 7h5M15 7h5M6 7l4 4M18 7l-4 4"/><circle cx="12" cy="13" r="4" class="f"/><path d="M12 17v4"/>', repair: '<path d="M12 5v14M5 12h14" stroke-width="4"/><circle cx="12" cy="12" r="10"/>',
+  walker: '<path d="M5 6h12l3 3-3 4H5z" class="f"/><path d="M8 13l-3 4 1 4M15 13l3 4-1 4M20 9h3"/>', turret: '<path d="M6 7h9v6H6z" class="f"/><path d="M15 9h7M15 11h7M10 13v3M4 21l6-5 6 5"/>',
+  flamer: '<path d="M4 8h7v6H4z" class="f"/><path d="M8 14v3M3 21l5-4 5 4"/><path d="M12 11c4-5 6 1 10-3-2 6-5 7-10 5z" class="f"/>', pylon: '<circle cx="12" cy="5" r="3" class="f"/><path d="M12 8v12M7 21h10M8 13h8M6 3 3 5M18 3l3 2M7 9l-3 1M17 9l3 1"/>',
+  mine: '<path d="M4 15c0-5 16-5 16 0z" class="f"/><path d="M3 18h18M12 6v4M7 8l1 2M17 8l-1 2"/>', gas: '<path d="M8 6h6v3l2 2v9H6v-9l2-2z" class="f"/><path d="M18 5c2 0 2 3 4 3M18 9c2 0 2 3 4 3M9 3h4"/>',
+  overclock: '<circle cx="12" cy="13" r="8"/><path d="M12 13l5-5M9 2h6M12 2v3" /><circle cx="12" cy="13" r="2" class="f"/>',
+};
+export const EL_TINT = { phys: '#e6dcc0', heat: '#ff9450', cryo: '#86dcff', volt: '#cda8ff', toxin: '#a4ea6c' };
+let painter = null; const painted = new Map();
+/** Set by the 3D renderer: paints a skill icon. Without it, the line drawings above are used. */
+export function setPainter(fn) { painter = fn; }
+/** extra: for the plain attack, the type of weapon held. */
+export function glyph(icon, el, extra) {
+  const key = `${icon}.${el}.${extra || ''}`; let u = painted.get(key);
+  if (!u && painter) { const c = painter(icon, el, extra); if (c) painted.set(key, u = c.toDataURL()); }
+  if (u) return `<img class="art" alt="" draggable="false" src="${u}">`;
+  const c = EL_TINT[el] || '#9fe8d8';
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="--c:${c}">${GLYPH[icon] || ''}</svg>`;
+}

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shaftermath</title>
+<meta name="description" content="A browser action RPG. One town, one mine, a lot of loot.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23101418'/><path d='M16 4l8 12-8 12-8-12z' fill='%23ff9d3c'/><path d='M16 4l3 12-3 12-8-12z' fill='%23ffd27a'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-device="mouse">
+<canvas id="game"></canvas>
+<div id="ui">
+  <div id="hud" hidden></div>
+  <div id="party" hidden></div>
+  <div id="mapframe" hidden></div>
+  <div id="banner"></div>
+  <div id="toasts" role="status"></div>
+  <div id="panels"></div>
+  <div id="modal"></div>
+  <div id="cursor" hidden></div>
+  <div id="tooltip" hidden></div>
+</div>
+<input type="file" id="file" accept="application/json,.json" hidden>
+<noscript>Shaftermath needs JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

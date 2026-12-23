@@ -1,0 +1,266 @@
+// Co-op. Everyone runs their own character in their own browser, so moving, aiming and menus never wait for anyone.
+// The host's browser also runs the monsters, on every floor that has a player on it, and passes messages between the others.
+import * as FX from '../game/fx.js';
+import { shoot, lob, blastPlayers, hurtPlayer, hurtPet, wound } from '../game/combat.js';
+import { swarm, showMonsters, heedMonster } from '../game/monsters.js';
+import { rollDrops } from '../game/loot.js';
+import { autoPlace } from '../game/grid.js';
+import { itemName, itemColor } from '../game/items.js';
+import { FLOORS } from '../game/mapgen.js';
+import { CROWD } from '../data/monsters.js';
+import { HEARD } from '../game/world.js';
+import { sfx } from '../core/audio.js';
+import { angleDiff, clamp } from '../core/util.js';
+import * as K from './pack.js';
+
+/** Seconds between position updates, how long a move between two of them takes, and how long a silent player is kept. */
+const TICK = 0.05, GLIDE = 0.065, SILENT = 12;
+
+const step = (o, dt) => {
+  if (o.tx === undefined) return;
+  const k = Math.min(1, dt / Math.max(dt, o.due)); o.due -= dt;
+  o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.face += angleDiff(o.face, o.tface) * k; o.walk += (o.twalk - o.walk) * k;
+};
+
+class Party {
+  constructor(G, me) {
+    this.G = G; this.me = me; this.team = new Map(); this.stream = []; this.clock = 0; this.lookT = 0; this.look = '';
+    this.wire = (...e) => { if (this.team.size) this.stream.push(K.neat(e)); };
+  }
+  get size() { return this.team.size + 1; }
+  wireFor() { return this.wire; }
+  setAlly(seat, look) {
+    const old = this.team.get(seat), a = old || { seat, floor: -1, sub: 0, quiet: 0, q: [], pets: [], p: { x: 0, y: 0, r: 0.3, face: 0, walk: 0, moving: false, act: null, hurt: 0, barrier: 0, barrierMax: 1, dead: false, life: 1, rv: 0, seat } };
+    this.team.set(seat, Object.assign(a, look)); if (!old) this.G.message(`${a.hero.name} joined the shift`, '#9fe8ff');
+    return a;
+  }
+  dropAlly(seat) { const a = this.team.get(seat); if (!a) return; this.team.delete(seat); delete this.G.portals[seat]; this.G.gates(); this.settle(); this.G.message(`${a.hero.name} left`, '#ffcf8a'); }
+  settle() { this.G.allies = [...this.team.values()].filter((a) => a.floor === this.G.level.floor); }
+  arrived() { this.settle(); }
+  glide(dt) {
+    for (const a of this.team.values()) {
+      step(a.p, dt); a.p.hurt = Math.max(0, a.p.hurt - dt); if (a.p.act) a.p.act.t += dt;
+      for (const t of a.pets) { step(t, dt); t.flash = Math.max(0, t.flash - dt); t.shot = Math.max(0, (t.shot || 0) - dt); }
+    }
+  }
+  /** True when your own gear or level looks different from what the others last saw. */
+  newLook(dt) {
+    if ((this.lookT -= dt) > 0) return null; this.lookT = 0.5;
+    const look = K.packLook(this.G.hero), s = JSON.stringify(look); if (s === this.look) return null; this.look = s; return look;
+  }
+  monster(id) { return id ? this.G.level.mons.find((m) => m.id === id) || null : null; }
+
+  /** Shows what a teammate or the swarm just did on this floor. */
+  play(batch) {
+    const { G } = this, L = G.level;
+    for (const e of Array.isArray(batch) ? batch.slice(0, 2000) : []) {
+      if (!Array.isArray(e)) continue;
+      const [k, ...a] = e;
+      if (Object.hasOwn(K.EFFECTS, k)) { if (G.fx.length < 700) FX[k](G, ...K.EFFECTS[k](...a)); continue; }
+      switch (k) {
+        case 'sfx': { const gain = clamp(1.1 - Math.hypot(K.num(a[2]) - G.p.x, K.num(a[3]) - G.p.y) / 15, 0, 1) * 0.8; if (HEARD.test(a[0]) && gain > 0.03) sfx(a[0], a[1] === null ? undefined : K.num(a[1], 0, 1), gain); break; }
+        case 'shoot': shoot(G, { ...K.cleanShot(a[0]), team: a[0]?.dmg ? 'm' : 'x', dmg: K.cleanDmg(a[0]?.dmg), src: this.monster(a[0]?.id) }); break;
+        case 'lob': lob(G, { ...K.cleanLob(a[0]), land() {} }); break;
+        case 'area': L.areas.push(K.cleanArea(a[0])); break;
+        case 'blast': blastPlayers(G, K.num(a[0]), K.num(a[1]), K.num(a[2], 0, 6), K.cleanDmg(a[3]), this.monster(a[4])); break;
+        case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
+        case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;
+        case 'aid': if (!G.p.dead && a[3] === 'rally' && Math.hypot(K.num(a[0]) - G.p.x, K.num(a[1]) - G.p.y) < K.num(a[2], 0, 12)) G.buff('rally', K.num(a[4], 1, 60), K.cleanStats(a[5])); break;
+        case 'broke': { const o = L.objs.find((x) => x.i === a[0] && x.breakable); if (o) { G.clearProp(o); if (o.type === 'crate') G.scatter(rollDrops('crate', L.mlvl, G.luck()), o.x, o.y); } break; }
+        case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
+        default:
+      }
+    }
+  }
+
+  // ---------- things dropped from a bag ----------
+  show(sid, it, x, y) { this.G.scatter([{ kind: 'item', it }], x, y, { sid }); }
+  hide(sid) { const L = this.G.level; for (const g of L.items) if (g.sid === sid) g.gone = true; L.items = L.items.filter((g) => g.sid !== sid); }
+  gain(it) {
+    const { G } = this;
+    if (!autoPlace(G.hero.inv, it)) { this.drop(it, G.p.x, G.p.y); G.warn('No room in your bag'); return; }
+    G.message(`Picked up ${itemName(it)}`, itemColor(it)); sfx('pickup'); G.ui.changed?.(); G.save();
+  }
+}
+
+// ---------- the host ----------
+
+export class Host extends Party {
+  constructor(G) { super(G, 0); this.views = new Map(); this.callers = []; }
+  /** Someone has connected and is about to say who they are. */
+  knock(link) { this.callers.push({ link, t: 0 }); }
+  wireFor(v) { return v === this.G ? this.wire : v.out; }
+  say(a, ...m) { a.q.push(m); }
+  all(m, except) { for (const a of this.team.values()) if (a !== except) a.q.push(m); }
+  on(floor, m, except) { for (const a of this.team.values()) if (a.sub === floor && a !== except) a.q.push(m); }
+  tell(kind, d) { if (kind === 'beacon') this.all(['beacon', 0, d]); else this.all([kind, d]); }
+
+  /** A floor as the rules see it. For one without the host on it, a stand-in that has no player of its own. */
+  view(floor) {
+    const { G } = this; if (floor === G.level.floor) return G;
+    let v = this.views.get(floor);
+    if (!v) {
+      v = Object.assign(Object.create(G), { level: G.floorAt(floor), here: false, p: { dead: true, x: -99, y: -99, r: 0.3 }, pets: [], fx: [], floats: [], timers: [], allies: [], crew: [], shake: 0, flow: null, flowAt: '', lastHit: null, spot: { x: 0, y: 0 }, stream: [], banner() {}, message() {}, rumble() {} });
+      v.out = (...e) => v.stream.push(K.neat(e)); this.views.set(floor, v);
+    }
+    return v;
+  }
+  within(v, fn) { v.live(true); try { fn(); } finally { v.live(false); } }
+
+  welcome(c, [kind, version, d]) {
+    const { G } = this, look = kind === 'hi' && K.cleanLook(d), seat = [1, 2, 3].find((s) => !this.team.has(s));
+    const no = version !== K.VERSION ? 'That game is a different version. Reload the page on both computers.' : !look ? 'That character could not be read.' : !seat || this.size >= CROWD.max ? 'That game is full.' : look.hero.hardcore !== Boolean(G.hero.hardcore) ? `That is a ${G.hero.hardcore ? 'Hardcore' : 'normal'} game, so you need a ${G.hero.hardcore ? 'Hardcore' : 'normal'} character.` : null;
+    if (no) { c.link.send([['no', no]]); setTimeout(() => c.link.close(), 500); return; }
+    c.link.send([['welcome', { seat, run: K.packRun(G.run), team: [[0, K.packLook(G.hero)], ...[...this.team.values()].map((a) => [a.seat, K.packLook(a.hero)])], portals: K.neat(G.portals) }]]);
+    this.all(['ally', seat, K.packLook(look.hero)]); Object.assign(this.setAlly(seat, look), { link: c.link });
+  }
+  lose(a) { if (!this.team.has(a.seat)) return; a.link.close(); this.dropAlly(a.seat); this.all(['left', a.seat]); }
+
+  receive() {
+    for (const c of this.callers) { const l = c.link.drain(); if (l.length) { c.done = true; this.welcome(c, l[0]); if (l.length > 1) c.link.inbox.unshift(...l.slice(1)); } }
+    this.callers = this.callers.filter((c) => !c.done && !c.link.closed && (c.t += 1) < 1200);
+    for (const a of [...this.team.values()]) {
+      for (const m of a.link.drain()) { a.quiet = 0; this.hear(a, m); if (!this.team.has(a.seat)) break; }
+      if (a.link.closed || a.quiet > SILENT) this.lose(a);
+    }
+  }
+  hear(a, [kind, ...d]) {
+    const { G } = this;
+    switch (kind) {
+      case 'now': if (d[0]?.f === a.sub && Array.isArray(d[0].b)) { K.heedBody(a, d[0].b, GLIDE, a.floor !== a.sub); a.body = d[0].b; a.floor = a.sub; } break;
+      case 'look': { const look = K.cleanLook(d[0]); if (look) { this.setAlly(a.seat, look); this.all(['ally', a.seat, K.packLook(look.hero)], a); } break; }
+      case 'go': { const f = K.int(d[0], 0, FLOORS), L = G.floorAt(f); a.sub = f; a.floor = -1; this.settle(); this.say(a, 'floor', f ? K.packFloor(L, d[1] === true) : { floor: 0 }, [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y])); break; }
+      case 'fx': {
+        const batch = Array.isArray(d[0]) ? d[0] : [];
+        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && (e[0] === 'broke' || e[0] === 'opened')) { const v = this.view(a.sub), o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && o.breakable) v.clearProp(o); else if (o?.type === 'chest') o.open = true; }
+        this.on(a.sub, ['fx', batch], a); break;
+      }
+      case 'hurt': {
+        if (!a.sub) break; const v = this.view(a.sub), m = v.level.mons.find((x) => x.id === d[0]); if (!m) break;
+        this.within(v, () => { v.spot = m; wound(v, m, K.num(d[1], 0), { stun: K.num(d[2], 0, 10), freeze: K.num(d[3], 0, 10), slow: K.num(d[4], 0, 10), knock: d[7] ? { x: K.num(d[5], -1, 1), y: K.num(d[6], -1, 1), d: K.num(d[7], 0, 2) } : null }, a.seat); }); break;
+      }
+      case 'lift': { const f = K.int(d[0], 1, FLOORS); if (!G.run.lifts.includes(f)) { G.run.lifts.push(f); G.message(`${a.hero.name} unlocked the lift on floor ${f}`, '#9fe8ff'); G.save(); } this.all(['lift', f], a); break; }
+      case 'beacon': { const q = d[0] ? { ...K.cleanPoint(d[0]), name: a.hero.name } : null; G.setPortal(a.seat, q); this.all(['beacon', a.seat, q], a); break; }
+      case 'drop': { const it = K.cleanItem(d[0]); if (it) this.place(a.sub, it, K.num(d[1], 0, 200), K.num(d[2], 0, 200)); break; }
+      case 'claim': this.grant(a, d[0]); break;
+      case 'bye': this.lose(a); break;
+      default:
+    }
+  }
+
+  // Called by the rules
+  strike(t, dmg, m, o = {}) { const a = this.team.get(t.seat); if (a) this.say(a, 'hit', K.neat(dmg), m?.id || 0, t.pid || 0, Boolean(o.area)); }
+  slain(L, m, by) { this.on(L.floor, ['dead', m.id, by, ...K.neat([m.x, m.y]), Boolean(m.noLoot)]); }
+  born(L, mons) { this.on(L.floor, ['born', mons.map(K.packMonster)]); }
+  newRun() { this.views.clear(); for (const a of this.team.values()) { a.sub = 0; a.floor = -1; this.say(a, 'run', K.packRun(this.G.run)); } }
+  leaving() { if (this.stream.length) { this.on(this.G.level.floor, ['fx', this.stream]); this.stream = []; } }
+  arrived() { this.views.delete(this.G.level.floor); this.settle(); }
+
+  place(floor, it, x, y) { const L = this.G.floorAt(floor), sid = ++this.G.ids.n; (L.ground ||= new Map()).set(sid, { it, x, y }); this.on(floor, ['ground', sid, it, ...K.neat([x, y])]); if (floor === this.G.level.floor) this.show(sid, it, x, y); }
+  drop(it, x, y) { this.place(this.G.level.floor, it, x, y); }
+  /** First to ask gets it. */
+  grant(a, sid) {
+    const floor = a ? a.sub : this.G.level.floor, L = this.G.floorAt(floor), g = L.ground?.get(sid); if (!g) return;
+    L.ground.delete(sid); this.on(floor, ['taken', sid]); if (floor === this.G.level.floor) this.hide(sid);
+    if (a) this.say(a, 'give', g.it); else this.gain(g.it);
+  }
+  claim(g) { this.grant(null, g.sid); }
+
+  tick(dt) {
+    const { G } = this; this.glide(dt); this.settle();
+    const floors = new Map(); for (const a of this.team.values()) { a.quiet += dt; if (a.floor > 0 && a.floor !== G.level.floor) floors.set(a.floor, [...(floors.get(a.floor) || []), a]); }
+    for (const f of this.views.keys()) if (![...this.team.values()].some((a) => a.sub === f)) this.views.delete(f);
+    for (const [f, allies] of floors) {
+      const v = this.view(f); v.allies = allies;
+      this.within(v, () => { for (const t of v.timers) if ((t.t -= dt) <= 0) t.fn(); v.timers = v.timers.filter((t) => t.t > 0); swarm(v, dt); });
+      v.fx = []; v.floats = []; v.level.projs = []; v.level.areas = [];
+    }
+    for (const [f, v] of this.views) if (v.stream.length) { this.on(f, ['fx', v.stream]); v.stream = []; }
+    this.leaving();
+    const look = this.newLook(dt); if (look) this.all(['ally', 0, look]);
+    if ((this.clock += dt) >= TICK) {
+      this.clock %= TICK; this.n = (this.n || 0) + 1; const mine = [0, G.level.floor, K.packBody(G)], seen = new Map();
+      for (const a of this.team.values()) {
+        if (a.sub && !seen.has(a.sub)) seen.set(a.sub, K.neat(showMonsters(this.view(a.sub).level)));
+        a.link.fast({ n: this.n, f: a.sub, b: [mine, ...[...this.team.values()].filter((o) => o !== a && o.body).map((o) => [o.seat, o.floor, o.body])], m: seen.get(a.sub) || [] });
+      }
+    }
+    for (const a of this.team.values()) if (a.q.length) { a.link.send(a.q); a.q = []; }
+  }
+  /** Stops sharing the game. You carry on alone from where you stand. */
+  close() {
+    for (const a of this.team.values()) { a.link.send([['bye']]); setTimeout(() => a.link.close(), 400); }
+    for (const c of this.callers) c.link.close();
+    this.team.clear(); this.G.party = null; this.G.allies = []; for (const k of [1, 2, 3]) delete this.G.portals[k]; this.G.gates();
+    for (const L of Object.values(this.G.levels)) for (const g of L.items) delete g.sid;
+  }
+}
+
+// ---------- someone who joined ----------
+
+export class Guest extends Party {
+  /** @param w the host's welcome */
+  constructor(G, link, w) {
+    super(G, K.int(w.seat, 1, 3)); this.link = link; this.q = []; this.run = K.cleanRun(w.run); this.going = null; this.last = 0; this.quiet = 0; this.over = false;
+    G.auth = false; G.me = this.me; const message = G.message; G.message = () => {};
+    for (const e of Array.isArray(w.team) ? w.team : []) { const look = K.cleanLook(e?.[1]); if (look) this.setAlly(K.int(e[0], 0, 3), look); }
+    G.message = message;
+    for (const k of [0, 1, 2, 3]) if (w.portals?.[k] && k !== this.me) G.portals[k] = { ...K.cleanPoint(w.portals[k]), name: K.text(w.portals[k].name, 14) };
+  }
+  tell(kind, d) { this.q.push([kind, K.neat(d)]); }
+  hurt(m, total, b) { this.q.push(['hurt', m.id, ...K.neat([total, b.stun || 0, b.freeze || 0, b.slow || 0, b.knock?.x || 0, b.knock?.y || 0, b.knock?.d || 0])]); }
+  leaving() { if (this.stream.length) { this.q.push(['fx', this.stream]); this.stream = []; } }
+  drop(it, x, y) { this.q.push(['drop', it, ...K.neat([x, y])]); }
+  claim(g) { if (g.asked && this.G.time - g.asked < 1) return; g.asked = this.G.time; this.q.push(['claim', g.sid]); }
+  /** Town is the same for everyone, so you are there at once. A mine floor comes from the host. */
+  travel(floor, via) {
+    this.leaving(); if (floor && this.going) return;
+    this.going = floor ? { floor, via } : null; this.q.push(['go', floor, Boolean(this.G.levels[floor])]);
+    if (!floor) this.G.arrive(0, via);
+  }
+
+  receive() {
+    for (const m of this.link.drain()) { this.quiet = 0; this.hear(m); if (this.over) return; }
+    if (this.link.closed || this.quiet > SILENT) this.end('lost');
+  }
+  /** @param why 'ended' by the host, 'removed' by the host, or the connection was 'lost' */
+  end(why) { if (this.over) return; this.over = true; this.link.close(); this.G.ui.hostGone?.(why); }
+  hear([kind, ...d]) {
+    const { G } = this, L = G.level;
+    switch (kind) {
+      case 'now': {
+        const s = d[0]; if (!s || !(s.n > this.last)) break; this.last = s.n;
+        for (const e of Array.isArray(s.b) ? s.b.slice(0, 4) : []) { const a = Array.isArray(e) && this.team.get(e[0]); if (!a || !Array.isArray(e[2])) continue; const f = K.int(e[1], -1, FLOORS), far = a.floor !== f; a.floor = f; K.heedBody(a, e[2], GLIDE, far); }
+        if (s.f === L.floor && !this.going && Array.isArray(s.m)) { const by = new Map(L.mons.map((m) => [m.id, m])); for (const e of s.m) { const m = Array.isArray(e) && by.get(e[0]); if (m && e.every((v) => typeof v === 'number')) heedMonster(m, e, GLIDE); } }
+        break;
+      }
+      case 'fx': if (!this.going) this.play(d[0]); break;
+      case 'hit': { const dmg = K.cleanDmg(d[0]), m = this.monster(d[1]), t = d[2] && G.pets.find((q) => q.pid === d[2]); G.live(true); if (t) hurtPet(G, t, dmg); else if (!d[2]) hurtPlayer(G, dmg, m, { area: Boolean(d[3]) }); G.live(false); break; }
+      case 'dead': { const m = this.monster(d[0]); if (!m) break; Object.assign(m, { life: 0, x: K.num(d[2], 0, 200), y: K.num(d[3], 0, 200), noLoot: Boolean(d[4]) }); L.mons = L.mons.filter((o) => o !== m); G.live(true); G.reward(m, d[1] === this.me); G.live(false); break; }
+      case 'born': if (!this.going) L.mons.push(...K.cleanMonsters(d[0])); break;
+      case 'floor': {
+        const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } G.levels[f] = next; G.arrive(f, go.via); } else if (go || L.floor) break;
+        for (const g of G.level.items) if (g.sid) g.gone = true; G.level.items = G.level.items.filter((g) => !g.sid);
+        for (const g of Array.isArray(d[1]) ? d[1].slice(0, 200) : []) { const it = K.cleanItem(g?.[1]); if (it) this.show(K.int(g[0], 0, 1e9), it, K.num(g[2], 0, 200), K.num(g[3], 0, 200)); }
+        break;
+      }
+      case 'ground': { const it = K.cleanItem(d[1]); if (it && !this.going) this.show(K.int(d[0], 0, 1e9), it, K.num(d[2], 0, 200), K.num(d[3], 0, 200)); break; }
+      case 'taken': this.hide(d[0]); break;
+      case 'give': { const it = K.cleanItem(d[0]); if (it) this.gain(it); break; }
+      case 'ally': { const look = K.cleanLook(d[1]), seat = K.int(d[0], 0, 3); if (look && seat !== this.me) this.setAlly(seat, look); break; }
+      case 'left': this.dropAlly(d[0]); break;
+      case 'lift': { const f = K.int(d[0], 1, FLOORS); if (!this.run.lifts.includes(f)) this.run.lifts.push(f); G.message(`The lift on floor ${f} is unlocked`, '#9fe8ff'); G.ui.changed?.(); break; }
+      case 'beacon': { const seat = K.int(d[0], 0, 3); if (seat !== this.me) G.setPortal(seat, d[1] ? { ...K.cleanPoint(d[1]), name: K.text(d[1].name, 14) } : null); break; }
+      case 'run': { const { corpses } = this.run; this.run = Object.assign(K.cleanRun(d[0]), { corpses }); this.going = null; G.shifted(); break; }
+      case 'bye': this.end(d[0] === 'removed' ? 'removed' : 'ended'); break;
+      default:
+    }
+  }
+  tick(dt) {
+    const { G } = this; this.quiet += dt; this.glide(dt); this.settle(); this.leaving();
+    const look = this.newLook(dt); if (look) this.q.push(['look', look]);
+    if ((this.clock += dt) >= TICK) { this.clock %= TICK; if (!this.going) this.link.fast({ f: G.level.floor, b: K.packBody(G) }); }
+    if (this.q.length) { this.link.send(this.q); this.q = []; }
+  }
+  close() { this.over = true; this.link.send([['bye']]); setTimeout(() => this.link.close(), 400); }
+}

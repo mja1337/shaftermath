@@ -1,0 +1,190 @@
+// The saved character, and the stats worked out from level, gear, passives and buffs.
+import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
+import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
+import { SET } from '../data/named.js';
+import { addStats } from '../data/stats.js';
+import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf } from './items.js';
+import { makeGrid, autoPlace, removeItem } from './grid.js';
+import { clamp, uid, newSeed } from '../core/util.js';
+
+export const xpFor = (lvl) => Math.round(60 * lvl ** 1.9);
+export const ATTRS = ['might', 'reflex', 'vitality', 'focus'];
+
+function plainItem(baseId) {
+  const b = BASES[baseId];
+  const it = { uid: uid(), base: baseId, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] };
+  if (b.dmg) it.dmg = [...b.dmg];
+  if (b.armour) it.armour = b.armour[0];
+  return it;
+}
+
+export function createHero(name, cls, hardcore = false) {
+  const c = CLASSES[cls];
+  const hero = {
+    v: 1, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
+    level: 1, xp: 0, attrPoints: 0, skillPoints: 1, attrs: { ...c.base }, skills: {},
+    slots: ['attack', null, null, null, null, null],
+    equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
+    stims: 4, cells: 3, scans: 3, beacons: 2,
+    run: newRun(1), tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
+  };
+  hero.equip.weapon = plainItem(c.start[0]);
+  if (c.start[1]) autoPlace(hero.inv, plainItem(c.start[1]));
+  hero.equip.chest = plainItem('chest1');
+  learnSkill(hero, c.startSkill);
+  return hero;
+}
+
+/** One shift in the mine: its layout seed, difficulty, lifts found and bodies left behind. */
+export const newRun = (tier) => ({ seed: newSeed(), tier, lifts: [1], corpses: [], cleared: {} });
+
+// ---------- levelling ----------
+
+export function gainXp(hero, xp) {
+  if (hero.level >= MAX_LEVEL) return 0;
+  hero.xp += Math.round(xp);
+  let ups = 0;
+  while (hero.level < MAX_LEVEL && hero.xp >= xpFor(hero.level)) {
+    hero.xp -= xpFor(hero.level);
+    hero.level++; hero.attrPoints += 5; hero.skillPoints += 1; ups++;
+  }
+  if (hero.level >= MAX_LEVEL) hero.xp = 0;
+  return ups;
+}
+
+export function skillLock(hero, id) {
+  const s = SKILLS[id], have = hero.skills[id] || 0;
+  if (have >= s.max) return 'Maxed';
+  if (s.req && !hero.skills[s.req]) return `Needs ${SKILLS[s.req].name}`;
+  if (hero.level < s.lvl + have) return `Needs level ${s.lvl + have}`;
+  if (hero.skillPoints < 1) return 'No skill points';
+  return null;
+}
+export function learnSkill(hero, id) {
+  if (skillLock(hero, id)) return false;
+  hero.skillPoints--;
+  hero.skills[id] = (hero.skills[id] || 0) + 1;
+  // First point in an active skill puts it on the bar if there is room.
+  if (hero.skills[id] === 1 && SKILLS[id].type !== 'passive' && !hero.slots.includes(id)) {
+    const free = hero.slots.indexOf(null);
+    if (free > 0) hero.slots[free] = id;
+  }
+  return true;
+}
+export function respec(hero) {
+  const c = CLASSES[hero.cls];
+  hero.skillPoints += Object.values(hero.skills).reduce((a, b) => a + b, 0);
+  hero.attrPoints += ATTRS.reduce((a, k) => a + hero.attrs[k] - c.base[k], 0);
+  hero.attrs = { ...c.base }; hero.skills = {};
+  hero.slots = hero.slots.map((s) => (s === 'attack' ? s : null));
+}
+
+// ---------- gear ----------
+
+export const setPieces = (hero, setId) => [...new Set(SLOTS.map((s) => hero.equip[s]).filter((i) => i?.known && i.set === setId).map((i) => i.piece))];
+
+export function equipProblem(hero, S, it) {
+  if (it.chip) return 'Slot chips into socketed gear';
+  if (!it.known) return 'Scan it first';
+  if (hero.level < reqLevel(it)) return `Requires level ${reqLevel(it)}`;
+  for (const k in baseOf(it).req) if (S[k] < baseOf(it).req[k]) return `Requires ${baseOf(it).req[k]} ${k}`;
+  return null;
+}
+export function slotFor(hero, it) {
+  const s = baseOf(it).slot;
+  return s === 'module' ? (!hero.equip.module1 ? 'module1' : !hero.equip.module2 ? 'module2' : 'module1') : s;
+}
+export const slotAccepts = (slot, it) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot);
+
+/** Puts an item in a slot. Returns { ok, out, why }: `out` is whatever came off that slot. */
+export function equipItem(hero, S, it, slot = slotFor(hero, it)) {
+  const why = equipProblem(hero, S, it);
+  if (why) return { ok: false, why };
+  const two = baseOf(it).hands === 2;
+  if (slot === 'weapon' && two && hero.equip.offhand) {
+    if (!autoPlace(hero.inv, hero.equip.offhand)) return { ok: false, why: 'No room for your off-hand item' };
+    hero.equip.offhand = null;
+  }
+  if (slot === 'offhand' && hero.equip.weapon && baseOf(hero.equip.weapon).hands === 2) {
+    if (!autoPlace(hero.inv, hero.equip.weapon)) return { ok: false, why: 'No room for your two-handed weapon' };
+    hero.equip.weapon = null;
+  }
+  const out = hero.equip[slot];
+  hero.equip[slot] = it;
+  return { ok: true, out };
+}
+
+/** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */
+export function equipFromGrid(hero, S, grid, it) {
+  const undo = { equip: { ...hero.equip }, inv: [...hero.inv.items], grid: [...grid.items] };
+  if (!removeItem(grid, it)) return { ok: false };
+  const res = equipItem(hero, S, it);
+  if (res.ok && (!res.out || autoPlace(grid, res.out))) return res;
+  hero.equip = undo.equip; hero.inv.items = undo.inv; grid.items = undo.grid;
+  return { ok: false, why: res.why || 'No room to swap' };
+}
+
+// ---------- derived stats ----------
+
+const CLASS_SKILL_STAT = { marine: 'skillMarine', psion: 'skillPsion', engineer: 'skillEngineer' };
+const FIST = { type: 'fist', name: 'Fists', speed: 1.4, range: 1.3, hands: 1 };
+
+/** @param buffs array of stat objects currently active on the player */
+export function computeStats(hero, buffs = []) {
+  const c = CLASSES[hero.cls], S = {}, procs = [];
+  let gearArmour = 0;
+  const sets = {};
+  for (const slot of SLOTS) {
+    const it = hero.equip[slot];
+    if (!it) continue;
+    addStats(S, itemStats(it));
+    // Enhanced damage and armour already count on the item itself.
+    if (slot === 'weapon') S.dmgPct = 0;
+    S.defPct = 0;
+    gearArmour += itemArmour(it);
+    procs.push(...itemProcs(it));
+    if (it.set && it.known) (sets[it.set] ||= new Set()).add(it.piece);
+  }
+  for (const id in sets) for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]);
+  for (const b of buffs) addStats(S, b);
+
+  const bonus = (S.skillAll || 0) + (S[CLASS_SKILL_STAT[hero.cls]] || 0);
+  const skill = (id) => (hero.skills[id] ? hero.skills[id] + bonus : 0);
+  for (const s of classSkills(hero.cls)) if (s.passive && skill(s.id)) addStats(S, s.passive(skill(s.id)));
+
+  const g = (k) => S[k] || 0;
+  const out = { ...S, procs, skill, skillBonus: bonus };
+  for (const k of ATTRS) out[k] = hero.attrs[k] + g(k) + g('attrs');
+  const L = hero.level - 1;
+  out.maxLife = Math.max(1, Math.round((c.life + L * c.lifeLvl + (out.vitality - c.base.vitality) * 3 + g('life')) * (1 + g('lifePct') / 100)));
+  out.maxEnergy = Math.max(1, Math.round((c.energy + L * c.energyLvl + (out.focus - c.base.focus) * 1.6 + g('energy')) * (1 + g('energyPct') / 100)));
+  out.armour = Math.round((gearArmour + g('armour') + out.reflex * 0.35) * (1 + g('armourPct') / 100));
+  out.res = {};
+  for (const [el, k] of [['heat', 'resHeat'], ['cryo', 'resCryo'], ['volt', 'resVolt'], ['toxin', 'resToxin']]) out.res[el] = clamp(g(k) + g('resAll'), -100, 75);
+  out.block = Math.min(60, g('block'));
+  out.crit = Math.min(75, 4 + out.reflex * 0.06 + g('crit'));
+  out.critMult = 1.6 + g('critDmg') / 100;
+  out.moveSpeed = 4.1 * (1 + Math.min(90, g('move')) / 100);
+  out.lifeRegen = 0.4 + out.maxLife * 0.003 + g('lifeRegen');
+  out.energyRegen = (0.9 + out.maxEnergy * 0.028) * (1 + g('energyRegen') / 100);
+  out.spellMult = 1 + (g('spell') + g('allDmg') + (out.focus - 10) * 0.95) / 100;
+  out.minionMult = 1 + (g('minionDmg') + (out.focus - 10) * 0.35) / 100;
+  out.minionLifeMult = 1 + g('minionLife') / 100;
+  out.castMult = 1 + Math.min(120, g('fcr')) / 100;
+  out.lightRadius = clamp(6.5 + g('light') * 0.7, 3.5, 11);
+  out.stimCap = 6 + g('stimCap');
+
+  const wi = hero.equip.weapon, wb = wi ? baseOf(wi) : FIST;
+  const [lo, hi] = wi ? weaponDamage(wi) : [1, 3];
+  const attr = MELEE_TYPES.includes(wb.type) || wb.type === 'fist' ? 'might' : GUN_TYPES.includes(wb.type) ? 'reflex' : 'focus';
+  const k = 1 + ((out[attr] - 10) * 1 + g('allDmg')) / 100;
+  out.weapon = {
+    type: wb.type, name: wi ? wb.name : 'Fists', ranged: Boolean(wb.ranged), gun: GUN_TYPES.includes(wb.type), melee: !wb.ranged, arc: wb.arc, psi: wb.psi,
+    range: wb.range, pellets: wb.pellets || 1, min: lo * k, max: hi * k, speed: wb.speed * (1 + Math.min(150, g('ias')) / 100),
+    elem: { heat: g('heat'), cryo: g('cryo'), volt: g('volt'), toxin: g('toxin') },
+  };
+  out.dps = Math.round(((out.weapon.min + out.weapon.max) / 2 * out.weapon.pellets + g('heat') + g('cryo') + g('volt') + g('toxin')) * out.weapon.speed * (1 + (out.crit / 100) * (out.critMult - 1)));
+  return out;
+}
+
+export const armourReduction = (armour, mlvl) => Math.min(0.75, armour / (armour + 45 + 14 * mlvl));

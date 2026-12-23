@@ -1,0 +1,179 @@
+// Damage in and out, plus the effects shared by skills, item procs and monsters.
+// In co-op each player's own browser decides what they hit and what hits them. Only the host's (G.auth) changes a monster's life.
+import { ELEMENT_COLOR } from '../data/stats.js';
+import { armourReduction } from './hero.js';
+import { hasLOS, moveBody } from './path.js';
+import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
+import { sfx } from '../core/audio.js';
+import { rng, dist } from '../core/util.js';
+
+const TOTAL = (d) => (d.phys || 0) + (d.heat || 0) + (d.cryo || 0) + (d.volt || 0) + (d.toxin || 0);
+export const vary = (v) => v * rng.range(0.8, 1.2);
+export const el = (kind, v) => ({ [kind]: vary(v) });
+
+/** One weapon hit: physical roll times a skill multiplier, plus flat elemental from gear. */
+export function weaponHit(S, mult = 1) {
+  const w = S.weapon, k = 0.5 + mult * 0.5;
+  const d = { phys: rng.range(w.min, w.max) * mult };
+  for (const e in w.elem) if (w.elem[e]) d[e] = vary(w.elem[e]) * k;
+  return d;
+}
+
+export const alive = (m) => m.life > 0;
+export const foesIn = (G, x, y, r) => G.level.mons.filter((m) => alive(m) && !m.hidden && Math.hypot(m.x - x, m.y - y) < r + m.r);
+export const canSee = (G, a, b) => hasLOS(G.level, a.x, a.y, b.x, b.y);
+
+/** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d} */
+export function hurtMonster(G, m, dmg, o = {}) {
+  if (!alive(m) || m.hidden) return 0;
+  const S = G.S;
+  let total = 0, top = 'phys', topV = 0;
+  for (const e in dmg) {
+    const res = Math.min(85, (m.res[e] || 0)), v = dmg[e] * (1 - res / 100);
+    total += v;
+    if (v > topV) { topV = v; top = e; }
+  }
+  let crit = false;
+  if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
+  if (G.auth) m.life -= total;
+  m.flash = 0.1;
+  m.wake = true;
+  if (!o.dot || rng.chance(0.25)) {
+    float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12);
+    burst(G, m.x, m.y, m.def.machine ? '#ffc46b' : m.def.blood, crit ? 9 : 4, { z: 18 * m.def.size, speed: 2.4, glow: m.def.machine });
+  }
+  const blow = { stun: o.stun, freeze: o.freeze, slow: o.slow || (dmg.cryo ? 1 : 0), knock: o.knock };
+  if (G.auth) afflict(G, m, blow); else G.party.hurt(m, total, blow);
+  if (o.weapon) {
+    if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100);
+    if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100);
+  }
+  if (o.src === 'player' && !o.proc && !o.dot) runProcs(G, 'hit', m);
+  if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
+  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx('hit'); }
+  if (G.auth && m.life <= 0) G.killMonster(m, o);
+  return total;
+}
+function afflict(G, m, b) {
+  if (b.stun && !m.def.boss) { m.stun = Math.max(m.stun, m.elite || m.def.unique ? b.stun * 0.4 : b.stun); if (m.state === 'wind') m.state = 'chase'; }
+  if (b.freeze && !m.def.boss) m.frozen = Math.max(m.frozen, m.elite || m.def.unique ? b.freeze * 0.4 : b.freeze);
+  if (b.slow) m.slow = Math.max(m.slow, b.slow);
+  if (b.knock && !m.def.boss && m.def.speed) moveBody(G.level, m, b.knock.x * b.knock.d, b.knock.y * b.knock.d);
+}
+/** A teammate's hit, already worked out on their computer. */
+export function wound(G, m, total, blow, by) {
+  if (!alive(m) || m.hidden) return;
+  m.life -= total; m.flash = 0.1; m.wake = true;
+  afflict(G, m, blow);
+  if (m.life <= 0) G.killMonster(m, {}, by);
+}
+
+export function runProcs(G, on, at) {
+  for (const p of G.S.procs) {
+    if (p.on !== on || !rng.chance(p.chance / 100)) continue;
+    const base = (6 + G.hero.level * 4.5) * p.power;
+    if (p.fx === 'frostNova') frostNova(G, at.x, at.y, 2.6, base * 0.7, 0.8, { proc: true });
+    else if (p.fx === 'arc') chainArc(G, at.x, at.y, 4, base * 0.9, { proc: true });
+    else if (p.fx === 'blast') explode(G, at.x, at.y, 1.9, { heat: base * 1.1 }, { proc: true });
+    else if (p.fx === 'cloud') cloud(G, at.x, at.y, 1.8, base * 0.6, 3.5, 'toxin');
+    else if (p.fx === 'heal') G.p.life = Math.min(G.S.maxLife, G.p.life + G.S.maxLife * 0.15);
+  }
+}
+
+// ---------- area effects ----------
+
+export function explode(G, x, y, r, dmg, o = {}) {
+  const c = dmg.toxin ? '#b8e04a' : dmg.volt ? '#c9a2ff' : dmg.phys && !dmg.heat ? '#ffd9a0' : '#ff8a3c';
+  flash(G, x, y, r * 1.5, c, 0.3); ring(G, x, y, r, c, 0.35);
+  burst(G, x, y, c, Math.min(26, 10 + r * 5), { speed: r * 2.6, up: 90, glow: true, size: 3 });
+  smoke(G, x, y, 5); decal(G, x, y, '#0c0a08', r * 0.55);
+  sfx('explode', Math.min(1, r / 2.6)); G.shake = Math.max(G.shake, Math.min(7, r * 2));
+  for (const m of foesIn(G, x, y, r)) {
+    const d = {}; for (const e in dmg) d[e] = vary(dmg[e]);
+    const a = Math.atan2(m.y - y, m.x - x);
+    hurtMonster(G, m, d, { src: 'player', knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 }, ...o });
+  }
+  hitProps(G, x, y, r);
+}
+/** Breaks crates and sets off barrels. */
+export function hitProps(G, x, y, r) {
+  for (const o of G.level.objs) if (o.breakable && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.breakProp(o);
+}
+export function frostNova(G, x, y, r, dmg, freeze, o = {}) {
+  ring(G, x, y, r, '#9be4ff', 0.45, { thick: true }); burst(G, x, y, '#c8f2ff', 24, { speed: r * 2.4, up: 30, g: 60, glow: true });
+  sfx('ice');
+  for (const m of foesIn(G, x, y, r)) hurtMonster(G, m, el('cryo', dmg), { src: 'player', freeze, slow: 2.5 + freeze, ...o });
+}
+export function chainArc(G, x, y, jumps, dmg, o = {}) {
+  let from = { x, y }; const hit = new Set();
+  let next = o.first || null;
+  for (let i = 0; i < jumps; i++) {
+    if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0];
+    if (!next) break;
+    beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5 });
+    hit.add(next); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, ...o, first: undefined });
+    from = next; next = null;
+  }
+  if (hit.size) sfx('volt');
+  return hit.size;
+}
+export function cloud(G, x, y, r, dps, t, kind, o = {}) { area(G, { x, y, r, t, dps, el: kind, team: 'p', ...o }); }
+/** A patch of ground: something burning there, or a warning that something is about to land. */
+export function area(G, a) {
+  G.wire?.('area', { x: a.x, y: a.y, r: a.r, t: a.t, el: a.el, marker: a.marker, color: a.color, meteor: a.meteor });
+  G.level.areas.push({ life: a.t, dps: 0, tick: 0, ...a });
+}
+
+// ---------- projectiles ----------
+
+export function shoot(G, o) {
+  const a = o.dir, sp = o.speed || 14;
+  G.wire?.('shoot', { x: o.x, y: o.y, dir: a, speed: sp, range: o.range || 10, r: o.r, z: o.z, pierce: o.pierce, look: o.look, color: o.color, erratic: o.erratic, dmg: o.team === 'm' ? o.dmg : undefined, id: o.src?.id });
+  G.level.projs.push({ r: 0.16, life: (o.range || 10) / sp, pierce: 0, hits: new Set(), look: 'bullet', color: '#ffe2a0', z: 17, ...o, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, a });
+}
+export function lob(G, o) {
+  const d = Math.hypot(o.x1 - o.x, o.y1 - o.y);
+  G.wire?.('lob', { x: o.x, y: o.y, x1: o.x1, y1: o.y1, z: o.z, color: o.color });
+  G.level.projs.push({ lob: true, x0: o.x, y0: o.y, t: 0, dur: 0.28 + d * 0.055, z: 16, look: 'grenade', color: '#6d7a5a', ...o });
+}
+export function sparks(G, m, n) {
+  for (let i = 0; i < n; i++) shoot(G, { x: m.x, y: m.y, dir: rng.range(0, 6.28), speed: 5, range: 4, team: 'm', dmg: { volt: 3 * m.dmgK }, look: 'spark', color: '#c9a2ff', src: m });
+}
+
+// ---------- hurting the player's side ----------
+
+export function hurtPlayer(G, dmg, m, o = {}) {
+  const p = G.p, S = G.S;
+  if (p.dead || G.level.town || p.safe > 0) return;
+  if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
+  let total = 0;
+  for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
+  if (!o.dot) total = Math.max(1, total - (S.dr || 0));
+  if (p.barrier > 0) {
+    const soak = Math.min(p.barrier, total);
+    p.barrier -= soak; total -= soak;
+    if (m && !m.def.boss) m.slow = Math.max(m.slow, 1.5);
+    if (p.barrier <= 0) { burst(G, p.x, p.y, '#c8f2ff', 20, { glow: true }); sfx('ice'); }
+  }
+  p.life -= total;
+  if (total > 0 && !o.dot) {
+    p.hurt = 0.18; sfx('hurt');
+    burst(G, p.x, p.y, '#b3262a', 4, { z: 20 });
+    if (total > S.maxLife * 0.12) { G.shake = Math.max(G.shake, 5); G.rumble?.(0.6, 0.4, 140); }
+  }
+  if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); }
+  if (p.life <= 0) G.playerDied(m);
+}
+export function hurtPet(G, t, dmg) {
+  t.life -= TOTAL(dmg) * 1.35; t.flash = 0.1;
+  burst(G, t.x, t.y, '#ffc46b', 3, { glow: true });
+}
+/** seat marks a teammate or one of their machines: their own browser works out what the hit does. */
+export const hurtTarget = (G, t, dmg, m, o) => (t.seat !== undefined ? G.party.strike(t, dmg, m, o) : t === G.p ? hurtPlayer(G, dmg, m, o) : hurtPet(G, t, dmg));
+
+/** Damage from a monster effect to everyone on the player's side inside a circle. */
+export function blastPlayers(G, x, y, r, dmg, m) {
+  G.wire?.('blast', x, y, r, dmg, m?.id);
+  if (Math.hypot(G.p.x - x, G.p.y - y) < r + G.p.r) hurtPlayer(G, dmg, m, { area: true });
+  for (const t of G.pets) if (t.life > 0 && Math.hypot(t.x - x, t.y - y) < r + t.r) hurtPet(G, t, dmg);
+}

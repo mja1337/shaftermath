@@ -1,0 +1,304 @@
+// Spawning and AI for the swarm, including the two bosses.
+import { MONSTERS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, scale } from '../data/monsters.js';
+import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree } from './path.js';
+import { shoot, area, hurtTarget, blastPlayers, alive, sparks, vary } from './combat.js';
+import { burst, ring, flash, swing, smoke, decal, quake } from './fx.js';
+import { sfx } from '../core/audio.js';
+import { rng, dist, angleDiff, lerp } from '../core/util.js';
+
+export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name } = {}) {
+  const def = MONSTERS[key], k = scale(lvl), m = {
+    key, def, lvl, x, y, r: def.r * (elite === 2 ? 1.15 : 1), face: rng.range(0, 6.28), state: 'sleep', t: 0, cd: rng.range(0, 1), stun: 0, slow: 0, frozen: 0, flash: 0, walk: rng.range(0, 6),
+    elite, mods, name: name || def.name, res: { ...def.res }, speed: def.speed * rng.range(0.92, 1.08), cdK: 1, dmgK: k.dmg, regen: 0, adds: [], loot: 1,
+  };
+  let life = def.life * k.life * rng.range(0.9, 1.1), xp = def.xp * k.xp;
+  if (elite === 1) { life *= 2.2; m.dmgK *= 1.3; xp *= 3; m.speed *= 1.1; }
+  if (elite === 2) { life *= 4; m.dmgK *= 1.4; xp *= 6; }
+  for (const id of mods) {
+    const e = ELITE_MODS[id];
+    m.speed *= e.speed || 1; m.cdK *= e.cd || 1; m.dmgK *= e.dmg || 1; life *= e.life || 1; m.regen += e.regen || 0; m.loot *= e.loot || 1;
+    for (const r in e.res) m.res[r] = (m.res[r] || 0) + e.res[r];
+    if (e.add) m.adds.push(e.add);
+  }
+  return Object.assign(m, { life, maxLife: life, xp });
+}
+
+export function spawnFloor(L, mlvl) {
+  const r = rng, floor = L.floor, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'cutter');
+  const table = Object.entries(MONSTERS).filter(([, d]) => d.w && floor >= d.floors[0] && floor <= d.floors[1]).map(([key, d]) => ({ key, w: d.w }));
+  const put = (key, x, y, o) => { const s = nearestFree(L, x, y, 0.35, 4); if (s && Math.hypot(s.x - L.start.x, s.y - L.start.y) > 7) { const m = makeMonster(key, mlvl, s.x, s.y, o); L.mons.push(m); return m; } return null; };
+  const pack = (o, eliteChance) => {
+    const x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(table).key, d = MONSTERS[key];
+    let n = r.int(...d.pack);
+    const roll = r.next(), mods = r.shuffle(Object.keys(ELITE_MODS)), id = {};
+    const around = () => [x + r.range(-1.6, 1.6), y + r.range(-1.6, 1.6)];
+    if (key !== 'sac' && roll < eliteChance) {
+      const m = put(key, x, y, { elite: 2, mods: mods.slice(0, floor > 2 ? 2 : 1), name: r.pick(ELITE_FIRST) + r.pick(ELITE_LAST) });
+      if (m) m.pack = id;
+      n += 1;
+    } else if (key !== 'sac' && roll < eliteChance * 2.4) {
+      for (let i = 0; i < 2; i++) { const m = put(key, ...around(), { elite: 1, mods: mods.slice(0, 1) }); if (m) m.pack = id; }
+      n -= 1;
+    }
+    for (let i = 0; i < n; i++) { const m = put(key, ...around()); if (m) m.pack = id; }
+  };
+  for (const o of rooms) { const n = Math.max(1, Math.round((o.w * o.h) / 58) + r.int(0, 1)); for (let i = 0; i < n; i++) pack(o, 0.1); }
+  if (L.cutterAt) L.mons.push(makeMonster('cutter', mlvl + 1, L.cutterAt.x, L.cutterAt.y));
+  if (L.bossAt) L.mons.push(makeMonster('foreman', mlvl + 1, L.bossAt.x, L.bossAt.y));
+}
+
+/** With more players about, a waking monster may dig up another. Those are worth less, so a group does not level faster. */
+function digUp(G, m) {
+  if (!(m.crowd > 1) || m.noLoot || !m.def.speed || m.elite || m.def.unique || m.def.boss || !rng.chance(CROWD.extra * (m.crowd - 1))) return;
+  const L = G.level, s = nearestFree(L, m.x + rng.range(-1.6, 1.6), m.y + rng.range(-1.6, 1.6), m.r); if (!s) return;
+  const o = makeMonster(m.key, m.lvl, s.x, s.y); o.state = 'chase'; o.cd = rng.range(0.4, 1); o.xp *= 0.3; o.loot *= 0.3; L.born.push(o); burst(G, s.x, s.y, '#6b5a48', 10, { up: 70 });
+}
+function wake(G, m) {
+  digUp(G, m); m.state = 'chase'; m.cd = Math.max(m.cd, 0.25);
+  if (m.def.shout) { G.shout(m.def.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); }
+  for (const o of G.level.mons) if (o !== m && o.state === 'sleep' && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
+}
+
+/** Matches a monster to the number of players on its floor. Its share of life left stays the same. */
+export function toughen(m, n) {
+  const was = m.crowd || 1; if (was === n) return;
+  const big = m.def.boss || m.def.unique || m.elite === 2, step = (per) => (1 + per * (n - 1)) / (1 + per * (was - 1)), k = step(big ? CROWD.leader : CROWD.life);
+  m.life *= k; m.maxLife *= k; m.dmgK *= step(big ? CROWD.leaderDmg : CROWD.dmg); m.crowd = n;
+}
+
+/** Every player standing on this floor. Alone, that is just you. */
+const players = (G) => { const l = G.allies.filter((a) => !a.p.dead).map((a) => a.p); if (!G.p.dead) l.unshift(G.p); return l; };
+
+/** One step for everything hostile on a floor. Runs in the host's browser for every floor with someone on it. */
+export function swarm(G, dt) {
+  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length;
+  const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
+  if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
+  for (const m of L.mons) toughen(m, n);
+  updateMonsters(G, dt);
+  if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
+  applyPush(L);
+}
+
+/** Nearest thing worth biting. Siege Walkers look closer than they are, and a monster is slow to change its mind between players. */
+function pickTarget(G, m) {
+  let best = null, bd = Infinity;
+  for (const p of G.crew) { const d = dist(m, p) * (p === m.prey && G.crew.length > 1 ? 0.75 : 1); if (d < bd) { bd = d; best = p; } }
+  m.prey = best;
+  for (const t of G.allies.length ? [...G.pets, ...G.allies.flatMap((a) => a.pets)] : G.pets) {
+    if (t.life <= 0 || t.untargetable) continue;
+    const d = dist(m, t) * (t.taunt ? 0.6 : 1.5);
+    if (d < bd && hasLOS(G.level, m.x, m.y, t.x, t.y)) { bd = d; best = t; }
+  }
+  return best;
+}
+
+const hitDmg = (m) => { const d = { [m.def.el || 'phys']: rng.range(...m.def.dmg) * m.dmgK }; for (const a of m.adds) d[a] = (d[a] || 0) + vary(2.2 * m.dmgK); return d; };
+
+function updateMonsters(G, dt) {
+  const L = G.level;
+  for (const m of L.mons) {
+    if (!alive(m)) continue;
+    m.flash = Math.max(0, m.flash - dt);
+    G.spot = m;
+    if (m.state === 'sleep') {
+      if (m.wake || G.crew.some((p) => dist(m, p) < (m.def.boss ? 9 : 8) && hasLOS(L, m.x, m.y, p.x, p.y))) wake(G, m);
+      continue;
+    }
+    if (m.regen) m.life = Math.min(m.maxLife, m.life + m.maxLife * m.regen * dt);
+    m.cd -= dt; m.slow = Math.max(0, m.slow - dt);
+    if (m.frozen > 0) { m.frozen -= dt; continue; }
+    if (m.stun > 0) { m.stun -= dt; continue; }
+    const k = m.slow > 0 ? 0.6 : 1;
+    if (m.def.boss) { bossAI(G, m, dt * k); continue; }
+    if (m.key === 'sac') { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
+    normalAI(G, m, dt * k);
+  }
+  separate(L.mons);
+  L.mons = L.mons.filter(alive);
+}
+
+function walkTo(G, m, x, y, dt, speed = m.speed) {
+  let dx = x - m.x, dy = y - m.y;
+  const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+  const want = Math.atan2(dy, dx);
+  m.face += angleDiff(m.face, want) * Math.min(1, dt * 9);
+  const moved = moveBody(G.level, m, dx * speed * dt, dy * speed * dt);
+  m.walk += moved * 4 / m.def.size;
+  return moved;
+}
+
+function chase(G, m, target, dt) {
+  const L = G.level;
+  // Seeing the target is not enough: a wide body can snag on a corner that a glance passes. Only the walk up to the target counts.
+  const d = dist(m, target), k = Math.max(0, d - 0.8) / (d || 1), x = m.x + (target.x - m.x) * k, y = m.y + (target.y - m.y) * k;
+  const f = walkLine(L, m.x, m.y, x, y, Math.min(m.r, 0.42)) ? null : flowDir(L, G.flow, m.x, m.y);
+  if (f) walkTo(G, m, m.x + f.x, m.y + f.y, dt);
+  else if (hasLOS(L, m.x, m.y, target.x, target.y)) walkTo(G, m, target.x, target.y, dt);
+}
+
+function normalAI(G, m, dt) {
+  const L = G.level, def = m.def, target = pickTarget(G, m);
+  if (!target) return;
+  const d = dist(m, target) - target.r - m.r * 0.5;
+  if (m.state === 'wind') {
+    m.t += dt;
+    m.face += angleDiff(m.face, Math.atan2(target.y - m.y, target.x - m.x)) * Math.min(1, dt * 5);
+    if (m.t >= def.wind) strike(G, m, target, d);
+    return;
+  }
+  if (m.state === 'leap') {
+    m.t += dt / 0.4;
+    const x = lerp(m.lx0, m.lx1, Math.min(1, m.t)), y = lerp(m.ly0, m.ly1, Math.min(1, m.t));
+    if (isFree(L, x, y, 0.25)) { m.x = x; m.y = y; }
+    m.hop = Math.sin(Math.min(1, m.t) * Math.PI) * 34;
+    if (m.t >= 1) { m.state = 'chase'; m.hop = 0; m.cd = def.cd * m.cdK; if (dist(m, target) < 1.1) hurtTarget(G, target, hitDmg(m), m); }
+    return;
+  }
+  const see = hasLOS(L, m.x, m.y, target.x, target.y);
+  if (def.ranged && see) {
+    if (d < 3 && m.cd > 0) { walkTo(G, m, m.x * 2 - target.x, m.y * 2 - target.y, dt); return; }
+    if (d < def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } else m.face += angleDiff(m.face, Math.atan2(target.y - m.y, target.x - m.x)) * dt * 5; return; }
+  }
+  if (!def.ranged && d < def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } else m.face += angleDiff(m.face, Math.atan2(target.y - m.y, target.x - m.x)) * dt * 6; return; }
+  if (def.leap && see && m.cd <= 0 && d > 2 && d < 5.5 && rng.chance(dt * 1.6)) {
+    const a = Math.atan2(target.y - m.y, target.x - m.x), k = Math.max(0, d - 0.1);
+    Object.assign(m, { state: 'leap', t: 0, lx0: m.x, ly0: m.y, lx1: m.x + Math.cos(a) * k, ly1: m.y + Math.sin(a) * k, face: a }); sfx('screech');
+    return;
+  }
+  chase(G, m, target, dt);
+}
+
+function strike(G, m, target, d) {
+  const def = m.def, a = Math.atan2(target.y - m.y, target.x - m.x);
+  m.state = 'chase'; m.t = 0; m.cd = def.cd * m.cdK * rng.range(0.85, 1.15);
+  if (def.bursts) { m.life = 0; G.killMonster(m, { self: true }); return; }
+  if (def.ranged) {
+    const n = m.elite === 2 ? 3 : 1;
+    for (let i = 0; i < n; i++) shoot(G, { x: m.x + Math.cos(a) * 0.4, y: m.y + Math.sin(a) * 0.4, dir: a + (i - (n - 1) / 2) * 0.22, speed: 7, range: def.range + 2, team: 'm', dmg: hitDmg(m), look: 'acid', color: def.glow, r: 0.2, src: m });
+    sfx('spit'); return;
+  }
+  const big = def.look === 'loader' || def.look === 'cutter';
+  if (big) { swing(G, m.x, m.y, m.face, def.range + 0.6, def.glow, 0.2); sfx('swing', 0.8); }
+  if (d < def.range + 0.35) hurtTarget(G, target, hitDmg(m), m);
+}
+
+function sacAI(G, m, d) {
+  if (m.noLoot) return; // the boss is dead, and this is about to be
+  if (d < 11 && m.cd <= 0) {
+    m.cd = m.def.cd;
+    if (G.level.mons.filter((o) => o.from === m && alive(o)).length >= 5) return;
+    for (let i = 0; i < 2; i++) { const s = nearestFree(G.level, m.x + rng.range(-1, 1), m.y + rng.range(-1, 1), 0.3); if (s) { const o = makeMonster('skitter', m.lvl, s.x, s.y); o.state = 'chase'; o.from = m; o.xp *= 0.3; o.noLoot = true; G.level.born.push(o); } }
+    burst(G, m.x, m.y, '#9bbf3a', 12); sfx('spit');
+  }
+}
+
+// ---------- The Foreman ----------
+
+function bossAI(G, m, dt) {
+  const target = pickTarget(G, m);
+  if (!target) return;
+  const L = G.level, a = Math.atan2(target.y - m.y, target.x - m.x), d = dist(m, target) - target.r, hp = m.life / m.maxLife, fury = hp < 0.35 ? 1.35 : 1;
+  m.phase ||= 0; m.special = (m.special ?? 3) - dt * fury;
+  if ((m.phase === 0 && hp < 0.68) || (m.phase === 1 && hp < 0.36)) {
+    m.phase++; m.state = 'call'; m.t = 0; G.shout(null, m.phase === 1 ? '“Overtime starts NOW.”' : '“NOBODY. LEAVES. THE SHIFT.”', '#ff6a4a'); sfx('boss'); quake(G, 8);
+  }
+  m.t += dt * fury;
+  if (m.state === 'call') {
+    if (m.t > 0.9) {
+      for (let i = 0; i < 5 + m.phase * 2 + CROWD.adds * (m.crowd - 1); i++) { const s = nearestFree(L, m.x + rng.range(-4, 4), m.y + rng.range(-4, 4), 0.3); if (s) { const o = makeMonster(i % 4 === 3 ? 'miner' : 'skitter', m.lvl - 1, s.x, s.y); o.state = 'chase'; o.noLoot = true; o.xp *= 0.4; L.born.push(o); smoke(G, s.x, s.y, 3); } }
+      m.state = 'chase'; m.cd = 0.6;
+    }
+    return;
+  }
+  if (m.state === 'aim') { // charge warning
+    if (m.t < 0.55) { m.dir = a; m.face = a; }
+    if (m.t > 0.85) { m.state = 'rush'; m.t = 0; m.hitRush = false; sfx('charge'); }
+    return;
+  }
+  if (m.state === 'rush') {
+    m.face = m.dir;
+    const v = 12.5 * dt, moved = moveBody(L, m, Math.cos(m.dir) * v, Math.sin(m.dir) * v);
+    m.walk += moved * 2; smoke(G, m.x, m.y, 1, '#5b5248');
+    if (!m.hitRush && dist(m, target) < m.r + target.r + 0.35) { m.hitRush = true; hurtTarget(G, target, { phys: rng.range(...m.def.dmg) * m.dmgK * 1.5 }, m); quake(G, 8); }
+    if (moved < v * 0.3 || m.t > 0.75) { m.state = 'chase'; m.cd = 0.7; m.special = 3.4; if (moved < v * 0.3) { quake(G, 9); sfx('slam'); burst(G, m.x, m.y, '#8a7a66', 18, { up: 120 }); m.stun = 0.9; } }
+    return;
+  }
+  if (m.state === 'slam') {
+    if (m.t > 0.95) {
+      const r = 3.3; ring(G, m.x, m.y, r, '#ffb27a', 0.4, { thick: true }); burst(G, m.x, m.y, '#8a7a66', 34, { speed: 8, up: 130 }); smoke(G, m.x, m.y, 10, '#6b6154'); decal(G, m.x, m.y, '#15110d', 2);
+      blastPlayers(G, m.x, m.y, r, { phys: rng.range(...m.def.dmg) * m.dmgK * 1.35 }, m); quake(G, 12); G.rumble?.(1, 1, 300); sfx('slam');
+      if (m.phase === 2) for (let i = 0; i < 10; i++) shoot(G, { x: m.x, y: m.y, dir: (i / 10) * 6.283, speed: 5.5, range: 9, team: 'm', dmg: { heat: 5 * m.dmgK }, look: 'fire', color: '#ff8a3c', r: 0.25, src: m });
+      m.state = 'chase'; m.cd = 0.8; m.special = 3.2;
+    }
+    return;
+  }
+  if (m.state === 'wind') {
+    if (m.t >= m.def.wind) {
+      swing(G, m.x, m.y, m.face, m.def.range + 0.9, '#ffcf8a', 0.22, 2.4); sfx('swing', 1);
+      if (d < m.def.range + 0.5 && Math.abs(angleDiff(m.face, a)) < 1.2) hurtTarget(G, target, hitDmg(m), m);
+      m.state = 'chase'; m.cd = m.def.cd / fury;
+    } else m.face += angleDiff(m.face, a) * dt * 3;
+    return;
+  }
+  m.face += angleDiff(m.face, a) * Math.min(1, dt * 6);
+  if (m.special <= 0 && hasLOS(L, m.x, m.y, target.x, target.y)) {
+    if (d < 3.2) { m.state = 'slam'; m.t = 0; area(G, { x: m.x, y: m.y, r: 3.3, t: 0.95 / fury, marker: true, color: '#ff4a2a', team: 'm' }); return; }
+    if (d < 11) { m.state = 'aim'; m.t = 0; m.dir = a; sfx('screech'); return; }
+  }
+  if (d < m.def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } return; }
+  chase(G, m, target, dt * fury);
+}
+
+function separate(mons) {
+  const awake = mons.filter((m) => m.state !== 'sleep' && m.def.speed && alive(m));
+  for (let i = 0; i < awake.length; i++) for (let j = i + 1; j < awake.length; j++) {
+    const a = awake[i], b = awake[j], dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.95, q = dx * dx + dy * dy;
+    if (q >= min * min || q === 0) continue;
+    const d = Math.sqrt(q), push = (min - d) * 0.25, wa = a.def.boss ? 0 : 1, wb = b.def.boss ? 0 : 1;
+    a.px = (a.px || 0) - (dx / d) * push * wa; a.py = (a.py || 0) - (dy / d) * push * wa;
+    b.px = (b.px || 0) + (dx / d) * push * wb; b.py = (b.py || 0) + (dy / d) * push * wb;
+  }
+}
+function applyPush(L) {
+  for (const m of L.mons) if (m.px || m.py) { moveBody(L, m, m.px, m.py); m.px = m.py = 0; }
+}
+
+const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam'];
+/** What teammates need to see of each awake monster, many times a second. */
+export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep').map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0)]);
+/** The other end of it. The monster then walks to where the host says it is. */
+export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
+  const state = STATES[st] || 'chase';
+  if (m.state === 'sleep' || Math.hypot(x - m.x, y - m.y) > 3) { m.x = x; m.y = y; m.face = face; }
+  Object.assign(m, { tx: x, ty: y, tface: face, due });
+  if (state !== m.state || Math.abs(t - m.t) > 0.15) m.t = t;
+  m.state = state; if (life * m.maxLife < m.life - 0.01) m.flash = 0.1;
+  m.life = life * m.maxLife; m.frozen = bits & 1 ? 0.3 : 0; m.stun = bits & 2 ? 0.3 : 0; m.slow = bits & 4 ? 0.3 : 0;
+}
+/** Smooths the steps between two messages from the host. */
+export function glideMonsters(L, dt) {
+  for (const m of L.mons) {
+    m.flash = Math.max(0, m.flash - dt); if (m.tx === undefined) continue;
+    const k = Math.min(1, dt / Math.max(dt, m.due)), x = m.x, y = m.y; m.due -= dt;
+    m.x += (m.tx - x) * k; m.y += (m.ty - y) * k; m.face += angleDiff(m.face, m.tface) * k; m.walk += (Math.hypot(m.x - x, m.y - y) * 4) / m.def.size;
+    if (m.state !== 'chase' && !(m.frozen > 0) && !(m.stun > 0)) m.t += m.state === 'leap' ? dt / 0.4 : dt;
+    m.hop = m.state === 'leap' ? Math.sin(Math.min(1, m.t) * Math.PI) * 34 : 0;
+  }
+}
+
+/** Everything that happens where a monster dies, apart from rewards. */
+export function deathEffects(G, m) {
+  const def = m.def;
+  burst(G, m.x, m.y, def.machine ? '#ffc46b' : def.blood, 14 * def.size, { speed: 3.6, up: 90, z: 14, glow: def.machine });
+  decal(G, m.x, m.y, def.machine ? '#14120f' : def.blood, 0.55 * def.size + 0.2);
+  if (def.machine) smoke(G, m.x, m.y, 6);
+  sfx(def.machine ? 'die_machine' : def.look === 'bug' ? 'die_bug' : 'die');
+  if (def.bursts) {
+    ring(G, m.x, m.y, 1.9, '#d8ff6a', 0.35, { thick: true }); flash(G, m.x, m.y, 2.6, '#d8ff6a'); sfx('explode', 0.6);
+    blastPlayers(G, m.x, m.y, 1.9, { toxin: rng.range(...def.dmg) * m.dmgK }, null);
+  }
+  if (m.mods.includes('molten')) { area(G, { x: m.x, y: m.y, r: 2, t: 0.8, marker: true, color: '#ff8a3c', team: 'm' }); const { x, y } = m, d = 8 * m.dmgK; G.after(0.8, () => { flash(G, x, y, 3, '#ff8a3c'); ring(G, x, y, 2, '#ff8a3c', 0.35, { thick: true }); sfx('explode'); blastPlayers(G, x, y, 2, { heat: d }, null); }); }
+  if (m.mods.includes('frozen')) for (let i = 0; i < 10; i++) shoot(G, { x: m.x, y: m.y, dir: (i / 10) * 6.283, speed: 5, range: 5, team: 'm', dmg: { cryo: 5 * m.dmgK }, look: 'ice', color: '#9be4ff', src: null });
+  if (m.mods.includes('charged')) sparks(G, m, 8);
+}
