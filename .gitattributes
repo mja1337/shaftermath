@@ -1,0 +1,3 @@
+# Windows only runs .bat files reliably with Windows line endings, and Mac scripts only with Unix ones.
+*.bat -text
+*.command text eol=lf

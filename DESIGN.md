@@ -39,13 +39,14 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | `src/ui` | HUD, panels, title screen, controller menu navigation |
 | `src/core` | Input, sound, saves, helpers |
 | `tests` | Rule tests, run with `npm test` |
+| `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
 | `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four |
 
 To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing else should need to change unless it does something new.
 
 ## Co-op
 
-**To play:** the host runs `npm start`, opens the address it prints, picks a character, then Menu, Play with friends, Open to this Wi-Fi. The others open the address shown there in Chrome or Edge and choose Join. Firefox does not allow controllers on plain `http` addresses.
+**To play:** the host double-clicks `Play on Mac` or `Play on Windows` (or runs `npm start` and opens the address it prints), picks a character, then Menu, Play with friends, Open to this Wi-Fi. The others open the address shown there in Chrome or Edge and choose Join. Firefox does not allow controllers on plain `http` addresses.
 
 - **Who decides what.** Every browser runs its own character completely, so moving and aiming never wait for the network. The host's browser runs the monsters on every floor that has a player on it, and passes messages between the others. Browsers talk directly (WebRTC data channels).
 - **The local server** (`tools/lan.mjs`) only hands out the game and introduces the browsers. It answers this computer alone until the host opens the game, then gives the network `index.html`, `css` and `src` and nothing else. It closes when the host stops.
