@@ -27,14 +27,102 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Black market** is D2's gambling.
 - **Same mine until you reseed it.** Start a new shift at the lift for a fresh layout and fresh monsters. A body left behind is brought up to town.
 
+## Fighting
+
+- **Moving while attacking** (`BRACED` in `src/game/player.js`). With the keys or the stick you keep moving while you shoot, cast or swing, at under half speed and still facing the target. Clicking to move works as it always did.
+- **Attack keys.** Space is the main attack, Shift or R the second. Shift with a click still means "attack without moving" for people who walk by clicking, so `second()` in `src/ui/controls.js` waits a moment to see which it is. R exists because five quick taps of Shift open Sticky Keys on Windows.
+- **Machines are helpers, not a wall** (`LURE` in `src/data/monsters.js`). Most of the swarm ignores them and goes for a player. Leaders and bosses always do. Only a Siege Walker still draws them, when it is much closer than you are. What machines deal and withstand grows more slowly per skill level (`machineSd`) than spells do.
+- **Nothing stands inside a wall.** Monsters are placed by their real size (`girth` in `src/game/monsters.js`), and one that still lands inside something picks a way out and keeps to it (`m.exit`). Before this, a crate on the Cutter's spot held it there for good in about one mine in seven.
+- **Special rules** (`src/data/rules.js`). A shift can carry up to three, saved with its seed and sent to everyone in co-op. They change light, monsters, hazards or rewards. `G.newShift(tier, rules, job)` starts one, and contracts are how a player gets them.
+
+## Class balance
+
+`npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
+
+- **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
+- **Last check** (5 runs per style). Deaths on Midnight: Marine 0.4, brawler 1.8, Psion 1.2, Engineer 0.4, sapper 0.2. Overtime quotas met by characters fresh from Midnight, on average: 9, 6, 10, 3 and 7.
+- **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
+
+## Contracts
+
+The jobs and their pay are in `src/data/contracts.js`, the rules in `src/game/contract.js`.
+
+- **The board.** The town lift offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The board stays the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Midnight adds two.
+- **Restart the Pumps** (floors 1 to 3): start it, then stay near while it gets going. It is loud, and more of them come up twice.
+- **Bring Up the Ore** (floors 2 and 3): the cart rolls along its track to the lift while someone is beside it and nothing is attacking.
+- **Lost Property** (floors 1 to 3): a black box with a sleeping leader pack beside it. Nobody waking up pays a bonus on the spot. With the lamp off that works in about 19 mines out of 20, with it on almost never. The placer looks for a dark way in and puts the guards off to one side.
+- **Pay** waits at the town lift (`hero.owed`), so a full bag or a new shift never loses it. A job left unfinished pays nothing and costs nothing.
+- **The mine keeps its shape.** Jobs are placed after the floor is made, with their own random numbers, so a seed gives the same rooms with or without one.
+- **In co-op** the host's browser runs every job, on any floor, and everyone gets their own pay.
+- **Checked by** walking every job in 150 mines without monsters (all finished), and by the bots: `node tools/bot.mjs 3 1 3 jobs` alone, `node tools/team.mjs 3 2 jobs` in groups.
+- **To add a job:** an entry in `JOBS`, a placer in `PLACE`, a step in `tickJob`, and a line in `jobLine`.
+
+## Employee of the Month
+
+The numbers and lines are in `src/data/star.js`, the rules in `src/game/star.js`.
+
+- **Who gets the job.** Whatever kills you (`hero.star`). It gets a name, one new power on top of any it had, and at least as many as a leader on that floor. The Foreman, the Cutter and brood sacs pass the award to someone on their floor. Traps, barrels, duels and Hardcore deaths promote nobody.
+- **One grudge, no ranks.** There is one at a time and it never grows. If it kills you again it only adds to the credits it holds. Keep it that way: Warner Bros. has a patent on ranks of promoted enemies (the "Nemesis" system), so get proper advice before going further, or before selling the game.
+- **Where it waits.** Asleep with a few of its kind on the floor where it killed you, in every mine except the one where it happened. It is a leader with 1.4 times the life (less for a Loader, which has plenty) and 1.1 times the damage, and the Foreman's death does not take it along.
+- **What it pays.** A leader's loot, a good chip, a rare item that is a set or unique one 40% of the time on floor 1 and always on floor 4, and every credit it took. The deeper floors pay better so that dying on floor 1 on purpose is not worth it.
+- **The notice board** in town shows its portrait (`Studio.mugshot`), its powers and its floor.
+- **In co-op** everyone has their own. It travels with the player's look, and the host seats everyone's. All on the floor get the bonus, and only the one it had killed gets credits back. Being down promotes nobody until you give up.
+- **No stalemates.** `suits()` in `src/data/monsters.js` says which affixes a kind can have. Rogue Loaders are already armoured, so they cannot be Armoured as well, and big monsters heal a smaller share of their life (`HEARTY`), from Mending and from Vampiric bites. Affixes can block at most 75% of one kind of damage (`WALL`), so Molten and Scorching together no longer shut out a Psion who plays with fire. Before that, a healing, armoured Loader healed faster than most players could hurt it. This holds for ordinary leaders too.
+- **Checked by** `node tools/bot.mjs 3 1 3 jobs,star`, which has one waiting in every shift, and `node tools/team.mjs 3 2 jobs star` in groups. With one in every shift, a descent gives about a sixth more set and unique items.
+
+## Survivors
+
+Four people are still alive in the mine, one to a floor, each walled into a hidden room. Who they are is in `src/data/folk.js`, and how they are found is in `src/game/folk.js`.
+
+- **Two a shift.** Only the next two can be found (`due()`), and that is settled when the shift starts (`hero.search`), so the town fills up over at least two shifts. Anyone missed is there again next time. Floors always have a hidden room for this.
+- **Finding them.** You are told of the knocking when you arrive. Within 13 tiles you hear it and see "knock knock" over the wall, so it works without sound. What was walled in with the treasure is asleep outside instead.
+- **What they bring.** Wick marks hidden rooms and chests on the map for a shift. Brannigan drills sockets: plain items up to their limit, anything better just one. Auntie Pom sells one meal at a time, which lasts until you die or the shift ends. Quill re-rolls the stats of a magic or rare item. A test checks that neither drilling nor re-rolling can be farmed for credits.
+- **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
+- **The notice board** lists who is missing, and which floor the knocking is on.
+- **Co-op.** A person is there if anyone in the game still has to find them, and one rescue counts for everyone. The host checks that whoever claims it is standing there.
+- **Checked by** `node tools/bot.mjs 3 1 3 jobs,star,folk`, where the bots break people out.
+
+## Overtime
+
+Endless floors under the Foreman's Pit, opened by killing him on Threat Level Midnight. The numbers are in `src/data/depth.js` and `src/data/overtime.js`, the rules in `src/game/overtime.js`.
+
+- **Floor numbers.** 1 to 4 are the mine, 5 and up are Overtime 1 and on (`nth()`), and 999 is the arena. Overtime starts right after the last floor of the mine, so it moves down if zones are added, and saved shifts that are in it would then need converting.
+- **Shape.** Each floor borrows the layout and sounds of one of the four above (`likeness()`, kept as `L.like`). Every fifth is a pit with an Acting Foreman, who is not the Foreman: no skill points and no unlock.
+- **Harder.** Two monster levels a floor, and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 29 (`FIT` in `src/data/monsters.js`), because players stop at 40 and Mending leaders could not be killed otherwise.
+- **The quota.** 60% of a floor's monsters, not counting hidden rooms or anything that turns up later, or just the Acting Foreman in a pit. Meeting it opens the way down and pays everyone on the floor, once.
+- **It ends when you die.** The next one is dug afresh from the top (`run.dig`), and bodies are brought up to town. That is settled at the moment of death, so closing the page changes nothing. In co-op it lasts as long as anyone is still down there.
+- **The record** is `hero.deep`, the deepest quota met. After the first time, the lift goes straight there (`G.overShift()`).
+- **Checked by** `node tools/bot.mjs 2 1 3 over`. Figures are under Class balance.
+
+## The daily shift
+
+One shift a day that is the same for everyone, with no server: it all comes from the date (`dailyShift()` in `src/data/daily.js`). A test pins one day's result, because changing how it is worked out, or how floors are dug, gives two versions of the game different mines on the same day.
+
+- **The same mine** means layout, props, hazards, contract, special rules and monsters. Monsters are placed with the shared dice set to a seed for a moment (`seeded()`). Loot, and what happens once you are inside, are not the same. The Threat Level is up to you.
+- **Nobody of your own is there.** No Employee of the Month and nobody to rescue, because those differ from player to player. They wait for the next ordinary shift.
+- **The clock** starts at the first step down and stops once the contract is done and the Foreman is dead. It stops while the game is paused or closed, so a time is a claim between friends, not proof.
+- **The record** (`hero.daily`) is the best time for the latest day played. A higher Threat Level beats any time on a lower one. The extra pay comes once a day.
+- **The day** changes at midnight on your own computer.
+
+## Light and noise
+
+The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
+
+- **Your lamp gives you away.** Sleeping monsters notice you at about 8 tiles with it on and 3 with it off, and only if they can see you. A brighter lamp is seen from further. With it off, standing by a mine lamp, crystal, glow sac, console or fire counts as lit. All of those but the fire can be shot out, and a mine lamp takes one hit.
+- **Noise draws them.** Every weapon, skill, blast and breaking wall has a reach in tiles. Rock takes away almost half of it. What hears it goes to look with the rest of its pack (`search`), and attacks only if it finds someone. Otherwise it settles down where it looked. Bosses, brood sacs and walled-in vault packs do not come.
+- **Ambush.** The first hit on something that has not noticed you does half as much again. Every pellet of the same shot counts.
+- **What you see.** The HUD shows your lamp and how loud you are. A dashed ring shows how close is too close while your lamp is off. "?" means it heard something, "!" means it found you.
+- **Machines** hold their fire until something has noticed you, so a drone does not spoil an ambush.
+- **In co-op** each player's lamp and noise count. Browsers send their lamp with their position, and the host's browser works out who hears what (`noise`), refusing noises far from the player who reports them.
+
 ## The mine fights back
 
 - **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
 - **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
-- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks. They hurt monsters too, apart from bosses. None are placed in the start, Cutter or boss rooms.
-- **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): about one a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
+- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
+- **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): one or two a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
 - **Elite packs** (`ELITE_MODS` in `src/data/monsters.js`): every floor has at least one named leader and one group of champions. Leaders gain an affix with each Threat Level and on the deeper floors, and pass one on to their pack.
-- **Two weapon sets.** Only the set in your hands counts.
+- **Two weapon sets.** Only the set in your hands counts. X swaps them, and a tag on the attack slot says so once both are filled. A two-handed weapon shows in both hands' slots (`filledBy()`), and either one works.
 
 ## Layout
 
@@ -59,7 +147,7 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 
 - **Who decides what.** Every browser runs its own character completely, so moving and aiming never wait for the network. The host's browser runs the monsters on every floor that has a player on it, and passes messages between the others. Browsers talk directly (WebRTC data channels).
 - **The local server** (`tools/lan.mjs`) only hands out the game and introduces the browsers. It answers this computer alone until the host opens the game, then gives the network `index.html`, `css` and `src` and nothing else. It closes when the host stops.
-- **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check, groups of 2 to 4 took 10 to 12 minutes per Threat Level and went down about once each on Threat Level Midnight. A lone bot goes down far more often there, so company is still a real help.
+- **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check (two runs of each size), groups of 2 to 4 took about 8 to 9 minutes for Threat Level Midnight, and hardly ever went down. A lone bot goes down more often there, so company is still a real help.
 - **Rewards.** Everyone on the floor gets full experience and rolls their own loot. Items dropped from a bag can be picked up by anyone, first come first served.
 - **Going down.** With teammates in the game you are down, not dead, until you give up. Someone standing next to you gets you up. The usual price (credits, gear on your body) is paid only if you give up. In Hardcore, giving up is final.
 - **Dueling** (`src/game/duel.js`, `src/net/referee.js`). With company, a fight promoter turns up in town. Challenge any teammates, and everyone who accepts goes to an arena: last one standing wins. Each opponent has a stand-in among the arena's monsters, so every skill works on them with no extra rules. Hits are scaled by `DUEL`, one hit takes a quarter of a life at most, and everyone gets two stims and two cells. Nothing is lost, even in Hardcore, and anyone taken from the mine gets a free beacon back.
@@ -71,6 +159,8 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 ## Graphics
 
 Everything is made by code when the game starts. There are no image or model files and no libraries.
+
+One bad frame never stops the game (`frame()` in `src/main.js`). If the picture keeps failing for half a second, it saves and switches to Classic 2D. Anything that shows how worn scenery is goes through `wear()`, because rubble has no toughness to look up, and that once froze the game.
 
 - **Models** (`gl/models.js`, enemies in `gl/swarm.js`) are sculpted from simple solids by `sculpt.js`, in background workers. To add one, add an entry there. `stain` paints blood, rust or grime onto a shape without changing it.
 - **Surfaces** (`gl/bake.js`): 20 painted materials, such as rock, plate, shell, flesh, bone and hide. Flesh also lets some light through.
@@ -85,7 +175,8 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 ## Next up
 
+- Engineers who rely on drones and turrets still get the least far in Overtime (see Class balance)
 - Co-op on real hardware: a second computer, Windows, and a controller on each
 - Zone 2 (floors 5-8), with its own monsters, tiles and boss
 - Fourth skill tier per branch, more uniques and sets
-- Balance from real play. The bot says the Engineer is too safe: it hardly ever dies, even at Threat Level Midnight
+- Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people

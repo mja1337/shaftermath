@@ -1,0 +1,33 @@
+// Light and noise: how the swarm finds you, and how loud everything is. Distances are in tiles.
+
+/** How far off a sleeping monster notices you. With your lamp on, that grows with how far it shines. */
+export const NOTICE = {
+  lamp: 3, perLight: 0.77, // an ordinary lamp (6.5) gives you away at 8
+  dark: 3, // lamp off, and nothing else lighting you up
+  glow: 6.5, // lamp off, but standing in the light of something else
+  boss: 1.12, searching: 1.3, // these look harder
+};
+/** What your lamp still shows when it is out: enough to find your feet. */
+export const DIM = 2.2;
+/** Things in the mine that light you up, and how close you have to stand. */
+export const GLOW = { lamp: 3, crystal: 2.2, glowsac: 2.2, console: 1.6 };
+/** Extra damage for the first hit on something that has not noticed you. */
+export const AMBUSH = 1.5;
+
+/** Rock between you and a noise takes away this much of its reach. */
+export const MUFFLE = 0.55;
+/** The loudest thing there is. */
+export const LOUDEST = 14;
+/** How far a weapon is heard. */
+export const WEAPON_NOISE = { pistol: 7, rifle: 8.5, shotgun: 10, focus: 5, tool: 5, blade: 2.5, hammer: 4.5, fist: 2 };
+/** Skills with a noise of their own. The others are as loud as the weapon in your hand if they use it, and silent if not. */
+export const SKILL_NOISE = {
+  rail: 11, charge: 5, slam: 9, rally: 11, grenade: 2,
+  ember: 5.5, immolate: 5.5, flare: 5, shard: 4.5, nova: 5, spark: 5, chain: 6, blink: 2,
+  drone: 3, turret: 3, flamer: 3, pylon: 3, walker: 5, gas: 4, overclock: 2,
+};
+export const MACHINE_NOISE = { drone: 4.5, turret: 5.5, flamer: 4.5, pylon: 4.5 };
+/** Scenery coming apart. A fuel barrel is as loud as its blast. */
+export const BREAK_NOISE = { crack: 13, crate: 3.5, lamp: 3.5, crystal: 5, console: 6, cart: 7, rock: 6, spine: 5, glowsac: 3 };
+/** A blast of this radius. */
+export const blastNoise = (r) => Math.min(LOUDEST, 7 + r * 1.6);

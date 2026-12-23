@@ -6,7 +6,19 @@ An action RPG in an infested mine, played in the browser. Three classes, random 
 
 ## Controls
 
-Mouse and keyboard: click to move and attack, or walk with **WASD**. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. The full list is under **Controls** on the title screen.
+Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. The full list is under **Controls** on the title screen.
+
+**L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
+
+The mine lift in town has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
+
+Whatever kills you becomes Employee of the Month. It gets a name and a new power, and waits for you in your next mine. Beat it to get your credits back and a bonus. The notice board by the lift says who it is and what it can do.
+
+Four people are still alive down there, walled into hidden rooms. Listen for the knocking, break the wall and send them home. Each one opens something new in town: a survey of the mine, a drill for sockets, hot meals, or new stats on old gear.
+
+The lift also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
+
+Beat the Foreman on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 
 Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 

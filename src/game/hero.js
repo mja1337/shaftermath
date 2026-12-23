@@ -1,4 +1,7 @@
 // The saved character, and the stats worked out from level, gear, passives and buffs.
+import { knownRules } from '../data/rules.js';
+import { knownJob } from '../data/contracts.js';
+import { knownDay } from '../data/daily.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
 import { SET } from '../data/named.js';
@@ -35,8 +38,18 @@ export function createHero(name, cls, hardcore = false) {
   return hero;
 }
 
-/** One shift in the mine: its layout seed, difficulty, lifts found and bodies left behind. */
-export const newRun = (tier) => ({ seed: newSeed(), tier, lifts: [1], corpses: [], cleared: {} });
+/**
+ * What a shift keeps apart from the basics. over: it started in Overtime, so it has no floors 1 to 4. dig: how often Overtime has been dug again.
+ * met: the deepest floor of Overtime whose quota is met. daily: the day, if it is a daily shift. clock, deaths, finish: how that is going, in seconds.
+ */
+const EXTRA = { over: false, dig: 0, met: 0, daily: null, clock: 0, deaths: 0, finish: 0 };
+/** One shift in the mine: its layout seed, difficulty, special rules (see data/rules.js), contract, lifts found and bodies left behind. */
+export const newRun = (tier, rules = [], job = null, more = {}) => ({ seed: newSeed(), tier, rules: knownRules(rules), job: knownJob(job), lifts: [1], corpses: [], cleared: {}, ...EXTRA, ...more });
+/** Brings a shift from a save up to date, without losing the object others hold on to. */
+export function cleanShift(run) {
+  const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+  return Object.assign(run, { job: knownJob(run.job), over: run.over === true, dig: Math.round(n(run.dig)), met: Math.round(n(run.met)), daily: knownDay(run.daily), clock: n(run.clock), deaths: Math.round(n(run.deaths)), finish: Math.round(n(run.finish)) });
+}
 
 // ---------- levelling ----------
 
@@ -95,6 +108,9 @@ export function slotFor(hero, it) {
   return s === 'module' ? (!hero.equip.module1 ? 'module1' : !hero.equip.module2 ? 'module2' : 'module1') : s;
 }
 export const slotAccepts = (slot, it) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot);
+
+/** The slot whose item fills this one: a two-handed weapon takes up the off-hand slot as well. */
+export const filledBy = (hero, slot) => (slot === 'offhand' && !hero.equip.offhand && hero.equip.weapon && baseOf(hero.equip.weapon).hands === 2 ? 'weapon' : slot);
 
 /** The weapon set you are not holding. Characters from before there were two sets get an empty one. */
 export const spareSet = (hero) => (hero.alt ||= { weapon: null, offhand: null });

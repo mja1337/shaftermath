@@ -1,9 +1,11 @@
 // What each skill does. Keys match data/classes.js. ctx: { l: level, S, p, x, y: aim point, dir, target }
-import { sd, SKILLS, droneCount, turretCount } from '../data/classes.js';
+import { sd, machineSd, SKILLS, droneCount, turretCount, PYLON_SLOW, MINE_STUN } from '../data/classes.js';
 import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
 import { nearestFree, moveBody, hasLOS, isFree, clearShot } from './path.js';
 import { sfx } from '../core/audio.js';
+import { MACHINE_NOISE } from '../data/senses.js';
+import { calm } from './senses.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
@@ -46,7 +48,7 @@ function summon(G, kind, c, o, max) {
   G.pets.push({ kind, pid: ++G.ids.n, l: c.l, ...at, r: 0.3, face: G.p.face, cd: rng.range(0, 0.4), life, maxLife: life, t: 0, walk: 0, ...o });
   flash(G, at.x, at.y, 1, '#8df0ff', 0.3); ring(G, at.x, at.y, 0.7, '#8df0ff', 0.3); sfx('summon');
 }
-const petLife = (c, base) => sd(base, c.l) * c.S.minionLifeMult;
+const petLife = (c, base) => machineSd(base, c.l) * c.S.minionLifeMult;
 
 export const EFFECT = {
   attack: (G, c) => (c.S.weapon.ranged ? fireWeapon(G, c.dir) : meleeSwing(G, c.dir)),
@@ -154,11 +156,11 @@ export function updatePets(G, dt) {
     if (t.ttl && t.t > t.ttl) t.life = 0;
     if (t.life <= 0) return; // nothing below may heal a wreck back to life
     if (t.kind === 'mine') {
-      if (t.t > t.arm && foesIn(G, t.x, t.y, 0.9).length) { t.life = 0; t.done = true; explode(G, t.x, t.y, 1.8, { phys: t.dmg * 0.7, heat: t.dmg * 0.3 }); }
+      if (t.t > t.arm && foesIn(G, t.x, t.y, 0.9).length) { t.life = 0; t.done = true; explode(G, t.x, t.y, 1.8, { phys: t.dmg * 0.7, heat: t.dmg * 0.3 }, { stun: MINE_STUN }); }
       return;
     }
     if (S.minionRegen) t.life = Math.min(t.maxLife, t.life + (t.maxLife * S.minionRegen * dt) / 100);
-    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && m.state !== 'sleep' && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
+    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && !calm(m) && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
     if (foe) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
     if (!t.fixed) {
       const far = dist(t, p);
@@ -177,13 +179,13 @@ export function updatePets(G, dt) {
       }
     }
     if (!foe || t.cd > 0) return;
-    const dmg = sd(d.base, t.l) * S.minionMult, dst = dist(foe, t);
+    const dmg = machineSd(d.base, t.l) * S.minionMult, dst = dist(foe, t);
     if (dst > d.range) return;
-    t.cd = 1 / d.rate; t.shot = 0.08;
+    t.cd = 1 / d.rate; t.shot = 0.08; G.noise(MACHINE_NOISE[t.kind], t);
     if (t.kind === 'drone' || t.kind === 'turret') { shoot(G, { x: t.x + Math.cos(t.face) * 0.3, y: t.y + Math.sin(t.face) * 0.3, dir: t.face + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', heft: 0.3, dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
     else if (t.kind === 'walker') { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, 1.6, { heat: dmg }, { src: 'pet' }) }); sfx('throw'); }
     else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
-    else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => m.state !== 'sleep' && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40 }); hurtMonster(G, m, el('volt', dmg), { src: 'pet' }); } sfx('volt', 0.4); }
+    else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => !calm(m) && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40 }); hurtMonster(G, m, el('volt', dmg), { src: 'pet', slow: PYLON_SLOW }); } sfx('volt', 0.4); }
   });
   for (const t of G.pets) if (t.life <= 0 && !t.done) { t.done = true; burst(G, t.x, t.y, '#ffc46b', 12, { glow: true }); smoke(G, t.x, t.y, 3); sfx('petdie'); }
   G.pets = G.pets.filter((t) => t.life > 0);

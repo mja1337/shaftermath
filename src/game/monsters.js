@@ -1,58 +1,83 @@
 // Spawning and AI for the swarm, including the two bosses.
-import { MONSTERS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, scale } from '../data/monsters.js';
+import { MONSTERS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, suits, scale } from '../data/monsters.js';
+import { BOX } from '../data/contracts.js';
+import { FLOORS, nth } from '../data/depth.js';
+import { STAND_IN } from '../data/overtime.js';
+import { STAR, GREETING, GOLD } from '../data/star.js';
 import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree, clearShot } from './path.js';
-import { trapsOnThem } from './traps.js';
+import { calm, exposure, spots, search } from './senses.js';
+import { trapsOnThem, TRAIL } from './traps.js';
 import { shoot, area, hurtTarget, blastPlayers, alive, sparks, vary } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal, quake } from './fx.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff, lerp } from '../core/util.js';
 
-export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name, kin = false } = {}) {
+const size = (def, elite) => def.r * (elite === 2 ? 1.15 : 1); // leaders are bigger
+export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name, kin = false, star = null } = {}) {
   const def = MONSTERS[key], k = scale(lvl), m = {
-    key, def, lvl, x, y, r: def.r * (elite === 2 ? 1.15 : 1), face: rng.range(0, 6.28), state: 'sleep', t: 0, cd: rng.range(0, 1), stun: 0, slow: 0, frozen: 0, flash: 0, walk: rng.range(0, 6),
-    elite, mods, kin, name: name || def.name, res: { ...def.res }, speed: def.speed * rng.range(0.92, 1.08), cdK: 1, dmgK: k.dmg, regen: 0, adds: [], loot: 1,
+    key, def, lvl, x, y, r: size(def, elite), face: rng.range(0, 6.28), state: 'sleep', t: 0, cd: rng.range(0, 1), stun: 0, slow: 0, frozen: 0, flash: 0, walk: rng.range(0, 6),
+    elite, mods, kin, star, name: name || def.name, res: { ...def.res }, speed: def.speed * rng.range(0.92, 1.08), cdK: 1, dmgK: k.dmg, regen: 0, adds: [], loot: 1,
   };
   let life = def.life * k.life * rng.range(0.9, 1.1), xp = def.xp * k.xp;
   if (elite === 1) { life *= 2.2; m.dmgK *= 1.3; xp *= 3; m.speed *= 1.1; }
   if (elite === 2) { life *= 4; m.dmgK *= 1.4; xp *= 6; }
   if (kin) { life *= 1.3; m.dmgK *= 1.1; xp *= 1.5; }
+  const heft = Math.min(1, HEARTY / def.life); if (star) { life *= 1 + (STAR.life - 1) * heft; m.dmgK *= STAR.dmg; }
   for (const id of mods) {
     const e = ELITE_MODS[id];
     m.speed *= e.speed || 1; m.cdK *= e.cd || 1; m.dmgK *= e.dmg || 1; life *= e.life || 1; m.regen += e.regen || 0; m.loot *= e.loot || 1;
-    for (const r in e.res) m.res[r] = (m.res[r] || 0) + e.res[r];
+    for (const r in e.res) m.res[r] = Math.max(m.res[r] || 0, Math.min(WALL, (m.res[r] || 0) + e.res[r]));
     if (e.add) m.adds.push(e.add);
   }
+  m.heal = (heft / (star ? STAR.life : 1)) * Math.min(1, scale(FIT).life / k.life); m.regen *= m.heal; // more life does not mean more healing
   return Object.assign(m, { life, maxLife: life, xp });
 }
 
+/** How much room a body needs to stand and walk. The same limit as in moveBody. */
+const girth = (m) => Math.min(m.r, 0.42);
+/** The hidden room somewhere belongs to, counting the passage behind its wall. The nearest free spot can be on the wrong side of the rock. */
+const walled = (L, x, y) => L.vaults.find((v) => { const a = x | 0, b = y | 0; return (a >= v.x && a < v.x + v.w && b >= v.y && b < v.y + v.h) || (Math.abs(a - v.door.x) + Math.abs(b - v.door.y) === 1 && Math.hypot(a - v.cx, b - v.cy) < Math.hypot(v.door.x - v.cx, v.door.y - v.cy)); });
+
+/** What lives on a floor, and how common each kind is. */
+export const locals = (floor) => Object.entries(MONSTERS).filter(([, d]) => d.w && floor >= d.floors[0] && Math.min(floor, FLOORS) <= d.floors[1]).map(([key, d]) => ({ key, w: d.w }));
+/** How many affixes a leader has. One more deeper down, and one more with each Threat Level. */
+export const marks = (mlvl, floor) => Math.min(4, (mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1) + (floor > 2 ? 1 : 0));
+export const leaderName = (r = rng) => r.pick(ELITE_FIRST) + r.pick(ELITE_LAST);
+/** Adds a monster at the nearest spot with room for it, but never close to where you come in. */
+export function put(L, key, mlvl, x, y, o) {
+  const s = nearestFree(L, x, y, girth({ r: size(MONSTERS[key], o?.elite) }), 4); if (!s || Math.hypot(s.x - L.start.x, s.y - L.start.y) <= 7 || walled(L, s.x, s.y) !== walled(L, x, y)) return null;
+  const m = makeMonster(key, mlvl, s.x, s.y, o); L.mons.push(m); return m;
+}
 export function spawnFloor(L, mlvl) {
-  const r = rng, floor = L.floor, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'cutter');
-  const table = Object.entries(MONSTERS).filter(([, d]) => d.w && floor >= d.floors[0] && floor <= d.floors[1]).map(([key, d]) => ({ key, w: d.w }));
-  const put = (key, x, y, o) => { const s = nearestFree(L, x, y, 0.35, 4); if (s && Math.hypot(s.x - L.start.x, s.y - L.start.y) > 7) { const m = makeMonster(key, mlvl, s.x, s.y, o); L.mons.push(m); return m; } return null; };
-  // Leaders gain an affix deeper down and one more with each Threat Level
-  const tier = mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1, marks = Math.min(4, tier + (floor > 2 ? 1 : 0)), led = [0, 0, 0];
+  const r = rng, floor = L.floor, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'cutter' && !o.quiet), table = locals(floor);
+  const tier = mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1, led = [0, 0, 0];
   const pack = (o, eliteChance, want = 0) => {
-    const x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(want ? table.filter((t) => t.key !== 'sac') : table).key, d = MONSTERS[key];
+    const lead = eliteChance * L.rules.elites, x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(want ? table.filter((t) => t.key !== 'sac') : table).key, d = MONSTERS[key];
     let n = r.int(...d.pack), kin = null;
-    const roll = want === 2 ? 0 : want === 1 ? eliteChance : r.next(), mods = r.shuffle(Object.keys(ELITE_MODS).filter((k) => !ELITE_MODS[k].near || !(d.ranged || d.bursts))), id = {};
+    const roll = want === 2 ? 0 : want === 1 ? lead : r.next(), mods = r.shuffle(Object.keys(ELITE_MODS).filter((k) => suits(k, d))), id = {};
     const around = () => [x + r.range(-1.6, 1.6), y + r.range(-1.6, 1.6)];
-    if (key !== 'sac' && roll < eliteChance) {
-      const m = put(key, x, y, { elite: 2, mods: mods.slice(0, marks), name: r.pick(ELITE_FIRST) + r.pick(ELITE_LAST) });
+    if (key !== 'sac' && roll < lead) {
+      const m = put(L, key, mlvl, x, y, { elite: 2, mods: mods.slice(0, marks(mlvl, floor)), name: leaderName(r) });
       if (m) { m.pack = id; led[2]++; kin = { kin: true, mods: m.mods.filter((k) => ELITE_MODS[k].share).slice(0, 1) }; }
       n = Math.max(n + 1, d.life > 30 ? 2 : 3);
-    } else if (key !== 'sac' && roll < eliteChance * 2.4) {
-      for (let i = 0; i < 2; i++) { const m = put(key, ...around(), { elite: 1, mods: mods.slice(0, Math.min(2, tier)) }); if (m) { m.pack = id; led[1]++; } }
+    } else if (key !== 'sac' && roll < lead + eliteChance * 1.4) {
+      for (let i = 0; i < 2; i++) { const m = put(L, key, mlvl, ...around(), { elite: 1, mods: mods.slice(0, Math.min(2, tier)) }); if (m) { m.pack = id; led[1]++; } }
       n -= 1;
     }
-    for (let i = 0; i < n; i++) { const m = put(key, ...around(), kin || undefined); if (m) m.pack = id; }
+    for (let i = 0; i < n; i++) { const m = put(L, key, mlvl, ...around(), kin || undefined); if (m) m.pack = id; }
   };
-  for (const o of rooms) { const n = Math.max(1, Math.round((o.w * o.h) / 58) + r.int(0, 1)); for (let i = 0; i < n; i++) pack(o, 0.1); }
+  for (const o of rooms) { const n = Math.max(1, Math.round(((o.w * o.h) / 58 + r.int(0, 1)) * L.rules.packs)); for (let i = 0; i < n; i++) pack(o, 0.1); }
   // Every floor has at least one leader with a pack, and one group of champions
   for (const want of [2, 1]) for (let i = 0; i < 12 && !led[want]; i++) pack(r.pick(rooms), 0.1, want);
   // Whatever was walled in with the treasure has been waiting. It cannot hear the rest of the floor.
   for (const v of L.vaults) { const from = L.mons.length; pack(v, 0.1, r.chance(0.6) ? 2 : 1); pack(v, 0); for (const m of L.mons.slice(from)) m.vault = v; }
-  if (L.cutterAt) L.mons.push(makeMonster('cutter', mlvl + 1, L.cutterAt.x, L.cutterAt.y));
-  if (L.bossAt) L.mons.push(makeMonster('foreman', mlvl + 1, L.bossAt.x, L.bossAt.y));
+  // A contract's guards: a leader and its pack, asleep to one side of what they guard and never right beside it
+  if (L.post) {
+    const from = L.mons.length, { x, y, box } = L.post, bed = { x: x - 1.2, y: y - 1.2, w: 2.4, h: 2.4 };
+    for (let i = 0; i < 8 && L.mons.length === from; i++) { pack(bed, 0.1, 2); const all = L.mons.splice(from).filter((m) => Math.hypot(m.x - box.x, m.y - box.y) >= BOX.gap); if (all.some((m) => m.elite === 2)) L.mons.push(...all.map((m) => Object.assign(m, { post: true }))); }
+  }
+  if (L.cutterAt) { const s = nearestFree(L, L.cutterAt.x, L.cutterAt.y, girth(MONSTERS.cutter)) || L.cutterAt; L.mons.push(makeMonster('cutter', mlvl + 1, s.x, s.y)); } // a crate may stand on its spot
+  if (L.bossAt) L.mons.push(makeMonster('foreman', mlvl + 1, L.bossAt.x, L.bossAt.y, nth(floor) ? { name: STAND_IN } : {}));
 }
 
 /** With more players about, a waking monster may dig up another. Those are worth less, so a group does not level faster. */
@@ -62,10 +87,13 @@ function digUp(G, m) {
   const o = makeMonster(m.key, m.lvl, s.x, s.y); o.state = 'chase'; o.cd = rng.range(0.4, 1); o.xp *= 0.3; o.loot *= 0.3; L.born.push(o); burst(G, s.x, s.y, '#6b5a48', 10, { up: 70 });
 }
 function wake(G, m) {
-  digUp(G, m); m.state = 'chase'; m.cd = Math.max(m.cd, 0.25);
-  if (m.def.shout) { G.shout(m.def.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
-  for (const o of G.level.mons) if (o !== m && o.state === 'sleep' && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
+  digUp(G, m); m.state = 'chase'; m.cd = Math.max(m.cd, 0.25); m.alertT = G.time; G.wire?.('alert', m.id);
+  if (m.def.shout) { G.shout(m.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.star) { G.shout(m.name, `“${rng.pick(GREETING)}”`, GOLD); sfx('boss'); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
+  for (const o of G.level.mons) if (o !== m && calm(o) && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
 }
+
+/** What the shift's special rules do to a monster. Once each, when it first appears. */
+export function bend(m, { speed, life, dmg, xp }) { m.speed *= speed; m.life *= life; m.maxLife *= life; m.dmgK *= dmg; m.xp *= xp; }
 
 /** Matches a monster to the number of players on its floor. Its share of life left stays the same. */
 export function toughen(m, n) {
@@ -79,23 +107,23 @@ const players = (G) => { const l = G.allies.filter((a) => !a.p.dead).map((a) => 
 
 /** One step for everything hostile on a floor. Runs in the host's browser for every floor with someone on it. */
 export function swarm(G, dt) {
-  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length;
+  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; for (const p of crew) p.shown = exposure(L, p);
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
   for (const m of L.mons) toughen(m, n);
   trapsOnThem(G, dt); updateMonsters(G, dt);
-  if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
+  if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; bend(m, L.rules); toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
   applyPush(L);
 }
 
-/** Nearest thing worth biting. Siege Walkers look closer than they are, and a monster is slow to change its mind between players. */
+/** Nearest thing worth biting. Hunters ignore machines, apart from the Siege Walker. LURE says how much closer or further machines look, and a monster is slow to change its mind between players. */
 function pickTarget(G, m) {
   let best = null, bd = Infinity;
   for (const p of G.crew) { const d = dist(m, p) * (p === m.prey && G.crew.length > 1 ? 0.75 : 1); if (d < bd) { bd = d; best = p; } }
-  m.prey = best;
+  m.prey = best; m.hunt ??= m.elite === 2 || Boolean(m.def.unique || m.def.boss) || rng.chance(LURE.hunters);
   for (const t of G.allies.length ? [...G.pets, ...G.allies.flatMap((a) => a.pets)] : G.pets) {
-    if (t.life <= 0 || t.untargetable) continue;
-    const d = dist(m, t) * (t.taunt ? 0.6 : 1.5);
+    if (t.life <= 0 || t.untargetable || (m.hunt && !t.taunt)) continue;
+    const d = dist(m, t) * (t.taunt ? LURE.walker : LURE.machine);
     if (d < bd && hasLOS(G.level, m.x, m.y, t.x, t.y)) { bd = d; best = t; }
   }
   return best;
@@ -109,9 +137,9 @@ function updateMonsters(G, dt) {
     if (!alive(m)) continue;
     m.flash = Math.max(0, m.flash - dt);
     G.spot = m;
-    if (m.state === 'sleep') {
-      if (m.wake || G.crew.some((p) => dist(m, p) < (m.def.boss ? 9 : 8) && hasLOS(L, m.x, m.y, p.x, p.y))) wake(G, m);
-      continue;
+    if (calm(m)) {
+      if (m.wake || spots(G, m)) { wake(G, m); continue; }
+      if (m.state === 'sleep') { m.rest = Math.max(0, (m.rest || 0) - dt); continue; }
     }
     if (m.regen) m.life = Math.min(m.maxLife, m.life + m.maxLife * m.regen * dt);
     m.cd -= dt; m.slow = Math.max(0, m.slow - dt); m.haste = Math.max(0, (m.haste || 0) - dt);
@@ -119,6 +147,7 @@ function updateMonsters(G, dt) {
     if (m.stun > 0) { m.stun -= dt; continue; }
     const k = (m.slow > 0 ? 0.6 : 1) * (m.haste > 0 ? ELITE_MODS.rallying.haste : 1);
     if (m.mods.length) affixes(G, m, dt);
+    if (m.state === 'search') { search(G, m, dt * k, walkTo); continue; }
     if (m.def.boss) { bossAI(G, m, dt * k); continue; }
     if (m.key === 'sac') { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
     normalAI(G, m, dt * k);
@@ -140,15 +169,18 @@ function affixes(G, m, dt) {
   }
   if (has('rallying') && every('cheerT', 0.4)) for (const o of L.mons) if (o !== m && o.state !== 'sleep' && dist(o, m) < ELITE_MODS.rallying.aura) o.haste = 0.6;
   if (has('chilling') && every('coldT', 0.5)) for (const p of G.crew) if (dist(p, m) < ELITE_MODS.chilling.aura + p.r && hasLOS(L, m.x, m.y, p.x, p.y)) hurtTarget(G, p, { cryo: 0.6 * m.dmgK }, m, { dot: true });
-  if (has('scorching') && m.def.speed && Math.hypot(m.x - (m.sx ?? -9), m.y - (m.sy ?? -9)) > 0.85) { m.sx = m.x; m.sy = m.y; area(G, { x: m.x, y: m.y, r: 0.62, t: 3.2, el: 'heat', team: 'm', harm: 3.4 * m.dmgK, src: m }); }
+  if (has('scorching') && m.def.speed && Math.hypot(m.x - (m.sx ?? -9), m.y - (m.sy ?? -9)) > 0.85) { m.sx = m.x; m.sy = m.y; area(G, { x: m.x, y: m.y, r: 0.62, t: 3.2, el: 'heat', team: 'm', harm: 3.4 * m.dmgK, foe: TRAIL * scale(m.lvl).life, src: m }); }
 }
 /** A bite that lands. A Vampiric monster gets some life back from it. */
 function bite(G, m, target) {
   hurtTarget(G, target, hitDmg(m), m);
-  if (m.mods.includes('vampiric') && m.life < m.maxLife) { m.life = Math.min(m.maxLife, m.life + m.maxLife * ELITE_MODS.vampiric.leech); beam(G, target.x, target.y, m.x, m.y, '#ff2f5a', 0.22, { w: 1.5 }); }
+  if (m.mods.includes('vampiric') && m.life < m.maxLife) { m.life = Math.min(m.maxLife, m.life + m.maxLife * ELITE_MODS.vampiric.leech * m.heal); beam(G, target.x, target.y, m.x, m.y, '#ff2f5a', 0.22, { w: 1.5 }); }
 }
 
 function walkTo(G, m, x, y, dt, speed = m.speed) {
+  // Anything that ends up half inside a wall or a crate steps out first. Otherwise every step it tries is refused, and it stands there for ever.
+  // It picks one way out and keeps to it, or in a tight corner it would dither between two.
+  if (isFree(G.level, m.x, m.y, girth(m))) m.exit = null; else { const s = m.exit ||= nearestFree(G.level, m.x, m.y, girth(m), 1.5); if (s) { const n = Math.hypot(s.x - m.x, s.y - m.y), k = Math.min(1, (speed * dt) / n); m.x += (s.x - m.x) * k; m.y += (s.y - m.y) * k; return speed * dt; } }
   let dx = x - m.x, dy = y - m.y;
   const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
   const want = Math.atan2(dy, dx);
@@ -294,9 +326,9 @@ function applyPush(L) {
   for (const m of L.mons) if (m.px || m.py) { moveBody(L, m, m.px, m.py); m.px = m.py = 0; }
 }
 
-const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam'];
-/** What teammates need to see of each awake monster, many times a second. */
-export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep').map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0)]);
+const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search'];
+/** What teammates need to see of each monster that is up, many times a second. */
+export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0)]);
 /** The other end of it. The monster then walks to where the host says it is. */
 export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
   const state = STATES[st] || 'chase';
@@ -311,7 +343,7 @@ export function glideMonsters(L, dt) {
   for (const m of L.mons) {
     m.flash = Math.max(0, m.flash - dt); if (m.tx === undefined) continue;
     const k = Math.min(1, dt / Math.max(dt, m.due)), x = m.x, y = m.y; m.due -= dt;
-    m.x += (m.tx - x) * k; m.y += (m.ty - y) * k; m.face += angleDiff(m.face, m.tface) * k; m.walk += (Math.hypot(m.x - x, m.y - y) * 4) / m.def.size;
+    m.x += (m.tx - x) * k; m.y += (m.ty - y) * k; m.face += angleDiff(m.face, m.tface) * k; const gone = Math.hypot(m.x - x, m.y - y); m.walk += (gone * 4) / m.def.size; m.going = gone > dt * 0.3;
     if (m.state !== 'chase' && !(m.frozen > 0) && !(m.stun > 0)) m.t += m.state === 'leap' ? dt / 0.4 : dt;
     m.hop = m.state === 'leap' ? Math.sin(Math.min(1, m.t) * Math.PI) * 34 : 0;
   }

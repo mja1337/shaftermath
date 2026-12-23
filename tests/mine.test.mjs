@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Game } from '../src/game/world.js';
-import { createHero, swapSets, computeStats } from '../src/game/hero.js';
+import { createHero, swapSets, computeStats, filledBy } from '../src/game/hero.js';
 import { hurtMonster, shoot, pierces, warded, explode } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { coverAt, clearShot } from '../src/game/path.js';
-import { spikes, SPIKES } from '../src/game/traps.js';
+import { spikes, SPIKES, trapsOnThem } from '../src/game/traps.js';
 import { rollItem } from '../src/game/items.js';
-import { SCENERY } from '../src/data/scenery.js';
-import { ELITE_MODS } from '../src/data/monsters.js';
+import { SCENERY, wear } from '../src/data/scenery.js';
+import { ELITE_MODS, MONSTERS } from '../src/data/monsters.js';
 import { SOUNDS } from '../src/core/sounds.js';
+import { FOLK } from '../src/data/folk.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
 import { Controls } from '../src/ui/controls.js';
@@ -45,6 +46,41 @@ test('spikes give a warning, stab once per cycle, and hurt monsters too. Fire ke
   L.traps = [{ kind: 'fire', x: at.x + 3, y: at.y, r: 1.2, beat: 0 }]; const m = foe(G, 3), life = m.life; m.stun = 0; m.frozen = 1e9; run(G, 1); assert.ok(m.life < life || !L.mons.includes(m));
 });
 
+test('scenery broken by more than it had left can still be drawn: this once froze the game', () => {
+  for (const type of Object.keys(SCENERY)) for (const k of [0.4, 1, 2.5, 3]) { const G = field(), o = put(G, type, 2); G.breach = () => {}; for (let i = 0; i < 40 && o.type !== 'rubble'; i++) { G.dent(o, k); assert.ok(wear(o) > 0 && wear(o) <= 1, `${type} ${k}`); } assert.equal(o.type, 'rubble'); assert.equal(o.hp, undefined); }
+  // in co-op a friend hears that it was chipped, and then only that it broke
+  assert.equal(wear({ type: 'rubble', was: 'rock', hp: 3 }), 1); assert.equal(wear({ type: 'rubble', was: 'rock', hp: -0.5 }), 1); assert.equal(wear({ type: 'chest', hp: 2 }), 1); assert.ok(wear({ type: 'rock', hp: 2 }) < 1);
+});
+test('a two-handed weapon fills the off-hand slot too, and only then', () => {
+  const h = createHero('T', 'marine'); assert.equal(filledBy(h, 'offhand'), 'offhand'); h.equip.weapon = { base: 'rifle1' }; assert.equal(filledBy(h, 'offhand'), 'weapon'); assert.equal(filledBy(h, 'helm'), 'helm'); assert.equal(filledBy(h, 'weapon'), 'weapon');
+  h.equip.offhand = { base: 'blade1' }; assert.equal(filledBy(h, 'offhand'), 'offhand'); h.equip.weapon = null; h.equip.offhand = null; assert.equal(filledBy(h, 'offhand'), 'offhand');
+});
+
+/** A monster of any kind that is awake and after you, and does not die of what is being measured. */
+const chaser = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, life: 1e6 }, more); G.level.mons.push(m); return m; };
+test('whatever is lured across ground that hurts you is hurt by it: every kind of hazard, every monster that walks, bosses too', () => {
+  for (const kind of ['fire', 'spikes', 'ice']) for (const key of Object.keys(MONSTERS).filter((k) => MONSTERS[k].speed)) {
+    const G = field(); G.p.safe = 1e9; const m = chaser(G, key, 3); G.level.traps = [{ kind, x: m.x, y: m.y, r: 1.2, beat: 0 }];
+    let hurt = false; for (let t = 0; t < 4 && !hurt; t += 1 / 30) { if (m.state === 'leap') m.state = 'chase'; m.x = G.level.traps[0].x; m.y = G.level.traps[0].y; G.update(1 / 30, idle(G)); hurt = m.life < 1e6; } assert.ok(hurt, `${kind} ${key}`);
+  }
+});
+test('a monster walks straight through a hazard to get at you, so it can be led over one', () => {
+  const G = field(); G.p.safe = 1e9; const m = chaser(G, 'miner', 4); G.level.traps = [{ kind: 'fire', x: G.p.x + 2, y: G.p.y, r: 1.2, beat: 0 }]; run(G, 4); assert.ok(m.life < 1e6);
+  // and one that is asleep in it is left alone, since nobody led it there
+  const z = chaser(G, 'miner', 2, 0, { state: 'sleep', wake: false }); G.level.traps = [{ kind: 'ice', x: z.x, y: z.y, r: 1, beat: 0 }]; G.lamp = false; G.level.mons = [z]; for (let t = 0; t < 1; t += 1 / 30) trapsOnThem(G, 1 / 30); assert.equal(z.life, 1e6);
+});
+test('the trail of a Scorching leader burns other monsters, but not the leader or its own pack', () => {
+  const G = field(); G.p.safe = 1e9; const lead = chaser(G, 'miner', 3, 0, { mods: ['scorching'], elite: 2, pack: 7 }); for (let i = 0; i < 40 && !G.level.areas.length; i++) G.update(1 / 30, idle(G));
+  const a = G.level.areas.find((q) => q.foe); assert.ok(a); const at = { x: a.x, y: a.y }, own = chaser(G, 'miner', 0, 0, { ...at, pack: 7 }), other = chaser(G, 'miner', 0, 0, { ...at, pack: 8 }), loner = chaser(G, 'miner', 0, 0, at), life = lead.life;
+  for (let t = 0; t < 1; t += 1 / 30) { for (const m of [lead, own, other, loner]) Object.assign(m, at); trapsOnThem(G, 1 / 30); }
+  assert.equal(lead.life, life); assert.equal(own.life, 1e6); assert.ok(other.life < 1e6); assert.ok(loner.life < 1e6);
+});
+test('co-op: burning trails also catch monsters on a floor where the host is not', () => {
+  const H = new Game(createHero('Host', 'marine'), ui()), hero = createHero('Guest', 'marine'), [a, b] = pair(); H.party = new Host(H); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, idle(H)); const w = b.drain().find((q) => q[0] === 'welcome'), G = new Game(hero, ui(), (g) => new Guest(g, b, w[1])); run([H, G], 0.5); G.enter(1); run([H, G], 1); G.p.safe = 1e9;
+  const L = H.levels[1]; assert.ok(L && H.level.floor === 0 && G.level.floor === 1); const at = { x: L.start.x + 0.5, y: L.start.y }; L.traps = []; L.mons.length = 0; const lead = makeMonster('miner', 1, at.x, at.y), m = makeMonster('miner', 1, at.x, at.y); Object.assign(lead, { id: 8001, pack: 7 }); Object.assign(m, { id: 8002, state: 'chase', life: 1e6, stun: 1e9 }); L.mons.push(m);
+  L.areas.push({ ...at, r: 1, t: 2, el: 'heat', team: 'm', harm: 1, foe: 5, tick: 0, src: lead }); run([H, G], 1); assert.ok(m.life < 1e6); run([H, G], 2); assert.equal(L.areas.filter((q) => q.foe).length, 0, 'and they burn out');
+});
+
 test('elite affixes: Warding protects the pack but not itself, and every affix can be shown', () => {
   const G = field(), w = foe(G, 3, 0, ['warding'], 2), m = foe(G, 4); assert.ok(warded(G, m)); assert.ok(!warded(G, w)); m.life = m.maxLife = 1e4; w.life = w.maxLife = 1e4; hurtMonster(G, m, { phys: 100 }, { src: 'env' }); hurtMonster(G, w, { phys: 100 }, { src: 'env' }); assert.ok(1e4 - m.life < (1e4 - w.life) * 0.7);
   for (const k in ELITE_MODS) assert.ok(ELITE_MODS[k].name && /^#[0-9a-f]{6}$/.test(ELITE_MODS[k].color), k);
@@ -53,7 +89,8 @@ test('every floor has a leader with affixes and a pack that shares its strength'
   for (let i = 0; i < 12; i++) { const G = new Game(createHero('Test', 'marine'), ui()); G.newShift(1); const f = 1 + (i % 3); G.enter(f); const lead = G.level.mons.filter((m) => m.elite === 2); assert.ok(lead.length >= 1); assert.ok(lead.every((m) => m.mods.length >= 1)); assert.ok(G.level.mons.some((m) => m.kin)); assert.ok(G.level.mons.some((m) => m.elite === 1)); }
 });
 test('a hidden room sleeps until its wall comes down, and holds a rich chest', () => {
-  const G = new Game(createHero('Test', 'marine'), ui()); do { G.newShift(1); G.enter(1); } while (!G.level.objs.some((o) => o.type === 'crack')); G.p.safe = 1e9; const L = G.level, c = L.objs.find((o) => o.type === 'crack'), i = (c.y | 0) * L.w + (c.x | 0);
+  // With nobody left to rescue, every hidden room is a treasure room
+  const G = new Game(Object.assign(createHero('Test', 'marine'), { folk: Object.keys(FOLK) }), ui()); do { G.newShift(1); G.enter(1); } while (!G.level.objs.some((o) => o.type === 'crack')); G.p.safe = 1e9; const L = G.level, c = L.objs.find((o) => o.type === 'crack'), i = (c.y | 0) * L.w + (c.x | 0);
   assert.equal(L.tiles[i], 0); assert.ok(L.objs.some((o) => o.type === 'chest' && o.rich)); assert.ok(L.mons.some((m) => m.vault)); for (let k = 0; k < SCENERY.crack[0]; k++) G.dent(c, 1); assert.equal(L.tiles[i], 1); assert.equal(L.block[i], 0); assert.equal(c.was, 'crack');
 });
 test('in co-op a broken wall, a worn rock and rubble are the same for everyone, even for someone who arrives later', () => {

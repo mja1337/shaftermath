@@ -2,6 +2,7 @@
 // recoil, where its feet are planted) and its pose is worked out from that every frame, so it starts, stops, turns and falls smoothly.
 import { mat, mul, apply, place, bone, joint, lin } from './core.js';
 import { handMat, stride } from './rig.js';
+import { calm } from '../../game/senses.js';
 import { angleDiff } from '../../core/util.js';
 
 const { sin, cos, PI, abs, max, min, hypot, exp } = Math, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, m3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
@@ -20,7 +21,7 @@ function soul(m, time, foe, size) {
   // a hit knocks it back on its heels, then it steadies
   if (m.flash > s.flash + 0.02 && foe) { const a = Math.atan2(m.y - foe.y, m.x - foe.x) - m.face, k = 5.2 / Math.sqrt(m.def.size); s.tiltV += cos(a) * k; s.rollV -= sin(a) * k + (Math.random() - 0.5) * k; } s.flash = m.flash;
   s.tiltV += (-s.tilt * 130 - s.tiltV * 11) * dt; s.tilt = clamp(s.tilt + s.tiltV * dt, -0.6, 0.6); s.rollV += (-s.roll * 130 - s.rollV * 11) * dt; s.roll = clamp(s.roll + s.rollV * dt, -0.6, 0.6);
-  const at = foe && !foe.dead ? clamp(angleDiff(m.face, Math.atan2(foe.y - m.y, foe.x - m.x)), -0.95, 0.95) : 0; s.look += ((m.state === 'sleep' ? 0 : at) - s.look) * (1 - exp(-dt * 7));
+  const at = foe && !foe.dead ? clamp(angleDiff(m.face, Math.atan2(foe.y - m.y, foe.x - m.x)), -0.95, 0.95) : 0; s.look += ((calm(m) ? 0 : at) - s.look) * (1 - exp(-dt * 7));
   // wind-up and blow
   const wind = m.state === 'wind'; s.since += dt; if (s.was && !wind) s.since = 0; s.was = wind; s.w = wind ? max(s.w * 0.9, sm(m.t / max(0.01, m.def.wind))) : max(0, s.w - dt * 7);
   return s;

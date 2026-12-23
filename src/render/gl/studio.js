@@ -2,6 +2,7 @@
 import { S_PROGRAM } from './shaders.js';
 import { mat } from './core.js';
 import { Rig, hero, pet } from './rig.js';
+import { monster } from './beasts.js';
 import { makeCanvas } from '../iso.js';
 
 const norm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], WHITE = [1, 1, 1];
@@ -42,7 +43,15 @@ export class Studio {
   }
   /** A posed character, drawn into the given canvas. */
   portrait(canvas, G, face = 0.35) {
-    const list = [], R = new Rig((...a) => list.push(a)); hero(R, { ...G, p: { ...G.p, x: 0, y: 0, face } }, {}); const b = this.shoot(list, [1, 0, 0.2], 0, [0, 0, 0.78], 0.95);
+    const list = [], R = new Rig((...a) => list.push(a)); hero(R, { ...G, p: { ...G.p, x: 0, y: 0, face } }, {}); this.print(canvas, this.shoot(list, [1, 0, 0.2], 0, [0, 0, 0.78], 0.95));
+  }
+  /** One of the swarm, posing for its picture. */
+  mugshot(canvas, m, face = 0.5) {
+    const k = m.def.size * 1.18, q = { ...m, x: 0, y: 0, face }; let list = []; const R = new Rig((...a) => list.push(a)); for (const t of [5, 5.04, 5.08]) { list = []; monster(R, q, t, 0, null); }
+    this.print(canvas, this.shoot(list, [1, 0, 0.26], 0, [0, 0, 0.5 * k], 0.95 * k), 0.9);
+  }
+  /** Puts the last picture on a canvas, standing on a soft shadow. */
+  print(canvas, b) {
     const g = canvas.getContext('2d'), { width: w, height: h } = canvas; g.clearRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; const s = g.createRadialGradient(w / 2, h * 0.93, 0, w / 2, h * 0.93, w * 0.3); s.addColorStop(0, 'rgba(0,0,0,.6)'); s.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(0, h * 0.93); g.scale(1, 0.25); g.translate(0, -h * 0.93); g.fillStyle = s; g.fillRect(0, 0, w, h * 2); g.restore(); const k = Math.min((h * 0.94) / b[3], (w * 0.98) / b[2]); g.drawImage(this.tmp, ...b, (w - b[2] * k) / 2, h * 0.97 - b[3] * k, b[2] * k, b[3] * k);
   }
 }

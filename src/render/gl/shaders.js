@@ -186,6 +186,7 @@ void main(){ float r=length(q),an=atan(q.y,q.x),z=texture(gz,gl_FragCoord.xy/uRe
   else if(t==4){ float d=mod(an-fX.y+6.28318*2.,6.28318); float arc=fX.z,s=d/arc; float in1=step(d,arc); float rad=smoothstep(.5,.97,r)*smoothstep(1.02,.96,r); float st=.45+.9*texture(uNoise,vec3(r*3.,s*.7,fX.w)).x; a=in1*rad*rad*pow(s,2.2)*st*.9+in1*smoothstep(.05,0.,abs(r-.95))*pow(s,1.5)*1.6; } // blade trail
   else if(t==5){ float e=smoothstep(px*1.6+.05,.0,abs(r-.93)); a=e*step(.42,fract(an*1.2732+uTime*.35))*1.3+.12*smoothstep(1.,.5,r)*step(r,.95); } // target ring
   else if(t==6){ float e=exp(-pow((r-.86)/.09,2.)); float ru=step(.35,fract(an*2.5465-uTime*.25))*smoothstep(.07,.02,abs(r-.7)); a=(e*(.5+.8*n.x)+ru*.7+smoothstep(.95,0.,r)*.22)*(.8+.2*sin(uTime*4.)); } // elite aura
+  else if(t==10){ float w=.02/fR; a=smoothstep(w+px*1.4,w*.4,abs(r-.985))*smoothstep(.3,.42,abs(fract(an*.159155*floor(fR*7.))-.5)*2.)+.07*smoothstep(.7,1.,r)*step(r,.985); } // how near is too near: a fine dashed line
   else if(t==8){ o=vec4(0,0,0,.62*pow(sat(1.-r),1.4)*fC.a*show); return; } // contact shadow
   else { a=exp(-3.2*r*r); } // soft pool of light
   a*=fC.a*show; o=vec4(c*a*2.2,sat(cover)*fC.a*show); }`;

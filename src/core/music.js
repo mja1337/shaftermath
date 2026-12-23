@@ -10,6 +10,7 @@ const FLOORS = {
   2: { root: 36, scale: PHRYGIAN, move: [0, 1, 0, -2], bpm: 88 },
   3: { root: 35, scale: LOCRIAN, move: [0, 0, 1, 6], bpm: 82 },
   4: { root: 33, scale: HARSH, move: [0, 1, 0, 1], bpm: 92 },
+  5: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
 };
 // Town: a chord a bar as steps up from D, and ways to pick it. Rests are nulls.
 const CHORDS = [[0, 7, 12, 15, 19], [0, 7, 12, 14, 17], [-4, 3, 8, 12, 15], [-2, 5, 10, 14, 17], [-7, 0, 5, 9, 12], [0, 7, 12, 15, 22], [-4, 3, 8, 15, 17], [-5, 2, 7, 10, 14]];

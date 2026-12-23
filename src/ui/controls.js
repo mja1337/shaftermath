@@ -2,13 +2,17 @@
 import { BTN } from '../core/input.js';
 import { alive } from '../game/combat.js';
 import { hasLOS, clearShot } from '../game/path.js';
+import { GLOW } from '../data/senses.js';
+import { wanted } from '../game/contract.js';
 import { dist, angleDiff } from '../core/util.js';
 
 export const PAD_SLOTS = [BTN.A, BTN.X, BTN.Y, BTN.B, BTN.RB, BTN.RT];
-export const PAD_LABEL = ['A', 'X', 'Y', 'B', 'RB', 'RT'], KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'];
-const USABLE = ['npc', 'stash', 'fabricator', 'lift', 'up', 'down', 'chest', 'corpse', 'portal', 'sealed'];
-const usable = (o) => USABLE.includes(o.type) && !o.gone && !(o.type === 'chest' && o.open);
-const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28] };
+export const PAD_LABEL = ['A', 'X', 'Y', 'B', 'RB', 'RT'], KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Space', 'Shift', '1', '2', '3', '4'];
+/** What to call the six skill slots, going by what the player is attacking with. */
+export const slotNames = (ui) => (ui.pad ? PAD_LABEL : ui.typed ? TYPED_LABEL : KEY_LABEL);
+const USABLE = ['npc', 'stash', 'fabricator', 'board', 'lift', 'up', 'down', 'chest', 'corpse', 'portal', 'sealed'];
+const usable = (o) => (USABLE.includes(o.type) && !o.gone && !(o.type === 'chest' && o.open)) || wanted(o);
+const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], board: [22, 30], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28], pump: [24, 30], box: [14, 20] };
 const TAP = 0.3;
 /** Screen directions to ground directions: the world is turned 45 degrees under the camera. */
 const turn = (s) => ({ x: (s.x + s.y) * 0.7071, y: (s.y - s.x) * 0.7071 });
@@ -52,18 +56,34 @@ export class Controls {
     return best;
   }
 
+  /** The mine lamp or other light under the cursor. Its glow stands well above its foot, which is where a shot has to go. */
+  light(G) {
+    const { x, y } = this.input.mouse, L = G.level, Z = this.r.zoom; if (L.town || L.arena) return null;
+    return L.objs.find((o) => { if (!GLOW[o.type] || !L.seen[(o.y | 0) * L.w + (o.x | 0)]) return false; const q = this.r.toPage(o.x, o.y, o.type === 'lamp' ? 34 : 14); return Math.hypot((x - q.x) / 18, (y - q.y) / (o.type === 'lamp' ? 34 : 22)) < Z; }) || null;
+  }
+  /**
+   * Shift is the second attack. It also goes with a click, to attack without moving, so for people who walk by clicking
+   * it waits a moment to see whether a click follows. R does the same without the wait: on Windows, five quick taps of Shift open a system box.
+   */
+  second(dt) {
+    const { mouse: m, keys, hits } = this.input; if (hits.has('r') || (this.byKeys && hits.has('shift'))) this.tap[1] = TAP;
+    if (keys.has('shift')) { this.shiftT = (this.shiftT || 0) + dt; if (m.left && !this.byKeys) this.shiftClick = true; } else { if (this.shiftT > 0 && this.shiftT <= 0.2 && !this.byKeys && !this.shiftClick) this.tap[1] = TAP; this.shiftT = 0; this.shiftClick = false; }
+    return keys.has('r') || (keys.has('shift') && !this.shiftClick && (this.byKeys || this.shiftT > 0.2));
+  }
   readMouse(G, dt, ctl) {
-    const { mouse: m, keys } = this.input, w = this.r.toWorld(m.x, m.y);
+    const { mouse: m, keys, hits } = this.input, w = this.r.toWorld(m.x, m.y);
     const over = this.focus = this.overUi ? null : this.hover(G), walk = this.input.walk();
-    ctl.aim = { x: w.x, y: w.y, target: over?.def ? over : null };
+    ctl.aim = { x: w.x, y: w.y, target: over?.def ? over : null }; const bulb = !over && !this.overUi && this.light(G); if (bulb) ctl.aim = { x: bulb.x, y: bulb.y, target: null };
     if (walk) this.byKeys = true; else if (m.leftHit) this.byKeys = false;
-    if (this.byKeys) { // the keys do the walking, so what is close by lights up and F uses it
-      const near = this.near(G); if (!over && !this.overUi) this.focus = near;
-      if (near && this.input.hits.has('f')) { this.input.hits.delete('f'); if (!this.use(G, near)) return ctl; }
+    const first = keys.has(' '), second = this.second(dt); if (hits.has(' ')) this.tap[0] = TAP; if (first || second) this.typed = true; else if (m.left || m.right) this.typed = false;
+    if (this.byKeys || hits.has('f')) { // the keys do the walking, so what is close by lights up. F uses it
+      const near = this.near(G); if (!over && !this.overUi && this.byKeys) this.focus = near;
+      if (near && hits.has('f')) { hits.delete('f'); if (!this.use(G, near)) return ctl; }
     }
-    if (walk) {
+    const firing = !walk && this.byKeys && (first || (m.left && !this.drag && !this.busyHand)); // let go of the keys and you stand still, but keep shooting
+    if (walk || firing) {
       // Clicking never walks you off course: it uses what is in reach, and otherwise attacks towards the cursor
-      ctl.move = turn(walk); this.drag = null;
+      ctl.move = walk ? turn(walk) : null; this.drag = null;
       const thing = over && !over.def && !over.breakable ? over : null;
       if (m.leftHit && thing) { this.busyHand = true; if (dist(thing, G.p) < 2.1 && !this.use(G, thing)) return { ...ctl, move: null }; }
       if (!m.left) this.busyHand = false; else if (!this.busyHand && !thing) ctl.held[0] = true;
@@ -75,8 +95,8 @@ export class Controls {
       }
     }
     if (!m.left) this.drag = null;
-    if (!walk) ctl.held[0] = m.left && m.shift; ctl.held[1] = m.right;
-    for (let i = 0; i < 4; i++) { ctl.held[i + 2] = keys.has(String(i + 1)); if (this.input.hits.has(String(i + 1))) this.tap[i + 2] = TAP; }
+    if (!walk && !firing) ctl.held[0] = m.left && m.shift; if (first) { ctl.held[0] = true; if (over?.breakable) ctl.aim = { x: over.x, y: over.y, target: over }; } ctl.held[1] = m.right || second;
+    for (let i = 0; i < 4; i++) { ctl.held[i + 2] = keys.has(String(i + 1)); if (hits.has(String(i + 1))) this.tap[i + 2] = TAP; }
     if (m.rightHit) this.tap[1] = TAP;
     return ctl;
   }
@@ -95,8 +115,8 @@ export class Controls {
       const score = d + off * (free ? 9 : 2.4) + (m.state === 'sleep' ? 2 : 0) - (m === this.last ? 0.8 : 0) + (G.S.weapon.ranged && !clearShot(L, p.x, p.y, m.x, m.y, m) ? 5 : 0); // behind cover comes last
       if (score < best && hasLOS(L, p.x, p.y, m.x, m.y)) { best = score; target = m; }
     }
-    this.last = target;
-    ctl.aim = target ? { x: target.x, y: target.y, target } : { x: p.x + Math.cos(dir) * 4.5, y: p.y + Math.sin(dir) * 4.5, target: null };
+    this.last = target; const bulb = !target && free && L.objs.find((o) => GLOW[o.type] && dist(o, p) < 9 && Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))) < 0.2 && hasLOS(L, p.x, p.y, o.x, o.y));
+    ctl.aim = target || bulb ? { x: (target || bulb).x, y: (target || bulb).y, target } : { x: p.x + Math.cos(dir) * 4.5, y: p.y + Math.sin(dir) * 4.5, target: null };
 
     const near = this.near(G);
     const danger = target && target.state !== 'sleep' && dist(target, p) < 3.2;

@@ -1,13 +1,25 @@
+import { FLOORS, nth } from './depth.js';
+
 // The swarm. Numbers are for level 1 and grow with monster level (see scale()).
 export const scale = (l) => ({ life: 1.15 + 0.46 * (l - 1) + 0.052 * (l - 1) ** 2, dmg: 1 + 0.23 * (l - 1) + 0.004 * (l - 1) ** 2, xp: l ** 1.1 });
 /** Monster level by floor for each Threat Level. */
-export const floorLevel = (floor, tier) => [0, 1, 3, 5, 7][floor] + [0, 0, 10, 21][tier];
+export const floorLevel = (floor, tier) => [0, 1, 3, 5, 7][Math.min(floor, FLOORS)] + [0, 0, 10, 21][tier] + DEEPER * nth(floor);
+/** How many levels each floor of Overtime adds. */
+const DEEPER = 2;
+/** Past this level, the last one in the mine itself, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
+export const FIT = 29;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
  * bosses and pack leaders, the chance that a waking monster digs up another, and how many more the boss calls.
  * Everyone earns full experience and their own loot, so a group levels at the pace the floors expect.
  */
 export const CROWD = { max: 4, life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.25, extra: 0.3, adds: 2, mf: 20 };
+/**
+ * How machines draw the swarm away from their owner. walker, machine: how far off they look to a monster, next to a player at 1.
+ * Under 1 is a decoy. hunters: the share of the swarm that ignores every machine but the walker. Leaders and bosses always do.
+ * hurt: how hard hits land on machines. Check changes with npm run bot.
+ */
+export const LURE = { walker: 2.1, machine: 2, hunters: 0.85, hurt: 1.1 };
 export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Level Midnight'];
 
 export const MONSTERS = {
@@ -24,31 +36,37 @@ export const MONSTERS = {
 
 /**
  * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
- * near: only for monsters that bite.
+ * near: only for monsters that bite. plate: not for those already armoured, or a healing Loader could never be worn down. desc: for the notice board in town.
  */
 export const ELITE_MODS = {
-  swift: { name: 'Swift', color: '#ffe97a', speed: 1.4, cd: 0.65, share: true },
-  brutal: { name: 'Brutal', color: '#ff5a4a', dmg: 1.6 },
-  armoured: { name: 'Armoured', color: '#b8c4d0', res: { phys: 45 }, share: true },
-  molten: { name: 'Molten', color: '#ff8a3c', add: 'heat', res: { heat: 75 }, onDeath: 'blast' },
-  frozen: { name: 'Frozen', color: '#9be4ff', add: 'cryo', res: { cryo: 75 }, onDeath: 'nova' },
-  charged: { name: 'Charged', color: '#c9a2ff', add: 'volt', res: { volt: 75 }, onHurt: 'sparks' },
-  mending: { name: 'Mending', color: '#7dff9a', regen: 0.03 },
-  hoarder: { name: 'Hoarder', color: '#ffd76a', life: 1.3, loot: 2 },
+  swift: { name: 'Swift', desc: 'Moves and attacks much faster', color: '#ffe97a', speed: 1.4, cd: 0.65, share: true },
+  brutal: { name: 'Brutal', desc: 'Hits far harder', color: '#ff5a4a', dmg: 1.6 },
+  armoured: { name: 'Armoured', desc: 'Shrugs off almost half of physical damage', color: '#b8c4d0', res: { phys: 45 }, share: true, plate: true },
+  molten: { name: 'Molten', desc: 'Burns you with every hit, and blows up when it dies', color: '#ff8a3c', add: 'heat', res: { heat: 75 }, onDeath: 'blast' },
+  frozen: { name: 'Frozen', desc: 'Adds cryo to every hit, and throws ice when it dies', color: '#9be4ff', add: 'cryo', res: { cryo: 75 }, onDeath: 'nova' },
+  charged: { name: 'Charged', desc: 'Adds volt to every hit, and throws sparks when it is hurt', color: '#c9a2ff', add: 'volt', res: { volt: 75 }, onHurt: 'sparks' },
+  mending: { name: 'Mending', desc: 'Heals all the time', color: '#7dff9a', regen: 0.03 },
+  hoarder: { name: 'Hoarder', desc: 'Tougher, and carries twice the loot', color: '#ffd76a', life: 1.3, loot: 2 },
   /** Steps through the air to land beside you. */
-  phasing: { name: 'Phasing', color: '#e07aff' },
+  phasing: { name: 'Phasing', desc: 'Steps through the air to land beside you', color: '#e07aff' },
   /** Heals with every bite. */
-  vampiric: { name: 'Vampiric', color: '#ff2f5a', leech: 0.07, share: true, near: true },
+  vampiric: { name: 'Vampiric', desc: 'Heals with every bite', color: '#ff2f5a', leech: 0.07, share: true, near: true },
   /** Everything around it takes far less damage, but it does not protect itself. */
-  warding: { name: 'Warding', color: '#ffe9b0', aura: 4.5, guard: 0.45 },
+  warding: { name: 'Warding', desc: 'Protects everything near it, but not itself', color: '#ffe9b0', aura: 4.5, guard: 0.45 },
   /** Its pack moves and bites faster while it lives. */
-  rallying: { name: 'Rallying', color: '#ffb000', aura: 5.5, haste: 1.3 },
+  rallying: { name: 'Rallying', desc: 'Its pack is faster while it lives', color: '#ffb000', aura: 5.5, haste: 1.3 },
   /** Standing close to it chills you. */
-  chilling: { name: 'Chilling', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
+  chilling: { name: 'Chilling', desc: 'Slows you when you stand close', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
   /** Leaves burning ground behind it. */
-  scorching: { name: 'Scorching', color: '#ff6a2c', res: { heat: 75 } },
+  scorching: { name: 'Scorching', desc: 'Leaves burning ground behind it', color: '#ff6a2c', res: { heat: 75 } },
   /** Bursts into skitters when it dies. */
-  brooding: { name: 'Brooding', color: '#9bdf3a' },
+  brooding: { name: 'Brooding', desc: 'Bursts into skitters when it dies', color: '#9bdf3a' },
 };
+/** Whether a kind of monster can have an affix. */
+export const suits = (id, d) => !(ELITE_MODS[id].near && (d.ranged || d.bursts)) && !(ELITE_MODS[id].plate && d.res.phys > 0);
+/** Kinds with more life than this heal a smaller share of it, so none of them outpaces the damage it takes. */
+export const HEARTY = 22;
+/** The most of any one kind of damage that affixes can make a monster shrug off. */
+export const WALL = 75;
 export const ELITE_FIRST = ['Gnash', 'Rust', 'Marrow', 'Skull', 'Grist', 'Vile', 'Scab', 'Shale', 'Bile', 'Slag', 'Sump', 'Tar'];
 export const ELITE_LAST = ['maw', 'claw', 'hook', 'jaw', 'spine', 'gut', 'tooth', 'husk', 'eater', 'digger', 'lung', 'fist'];

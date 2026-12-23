@@ -24,9 +24,10 @@ export class Input {
       if (e.target.tagName === 'INPUT' && e.key !== 'Escape' && e.key !== 'Enter') return;
       if (['Tab', ' ', 'ArrowUp', 'ArrowDown'].includes(e.key)) e.preventDefault();
       if (e.metaKey || e.ctrlKey || e.repeat) return;
-      const k = named(e); this.keys.add(k); this.hits.add(k); if (WALK[k]) this.use('mouse');
+      const k = named(e); this.keys.add(k); this.hits.add(k); if (WALK[k] || k === ' ' || k === 'shift') this.use('mouse');
     });
-    addEventListener('keyup', (e) => { m.shift = e.shiftKey; if (e.key === 'Meta' || e.key === 'Alt') this.keys.clear(); else this.keys.delete(named(e)); }); // a Mac hides key releases while Cmd is down
+    addEventListener('keyup', (e) => { m.shift = e.shiftKey; if (e.key === ' ' && e.target.tagName !== 'INPUT') e.preventDefault(); // Space attacks, so it must not press a button that was clicked earlier
+      if (e.key === 'Meta' || e.key === 'Alt') this.keys.clear(); else this.keys.delete(named(e)); }); // a Mac hides key releases while Cmd is down
     addEventListener('gamepadconnected', (e) => this.onPad?.(true, e.gamepad));
     addEventListener('gamepaddisconnected', (e) => this.onPad?.(false, e.gamepad));
   }

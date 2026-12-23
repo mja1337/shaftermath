@@ -124,7 +124,7 @@ test('a minute of four players fighting stays in step', () => {
 });
 
 test('a group meets more monsters, a lone player does not, and both ends agree on them', () => {
-  const count = (friends) => { const H = hosting(), all = [H, ...Array.from({ length: friends }, () => join(H))]; all.forEach((G) => G.enter(1)); run(all, 0.3); safe(...all); const n = H.level.mons.filter((m) => m.key !== 'sac').length; H.level.mons.forEach((m) => { if (m.key === 'sac') m.life = 0; }); H.level.mons = H.level.mons.filter((m) => m.life > 0); all.slice(1).forEach((G) => { G.level.mons = G.level.mons.filter((m) => m.key !== 'sac'); }); H.level.mons.forEach((m) => { m.wake = true; }); run(all, 0.5); for (const G of all) assert.equal(G.level.mons.length, H.level.mons.length); return H.level.mons.length / n; };
+  const count = (friends) => { const H = hosting(), all = [H, ...Array.from({ length: friends }, () => join(H))]; all.forEach((G) => G.enter(1)); run(all, 0.3); safe(...all); const n = H.level.mons.filter((m) => m.key !== 'sac').length; all.forEach((G) => { G.level.traps = []; }); H.level.mons.forEach((m) => { if (m.key === 'sac') m.life = 0; }); H.level.mons = H.level.mons.filter((m) => m.life > 0); all.slice(1).forEach((G) => { G.level.mons = G.level.mons.filter((m) => m.key !== 'sac'); }); H.level.mons.forEach((m) => { m.wake = true; }); run(all, 0.5); for (const G of all) assert.equal(G.level.mons.length, H.level.mons.length); return H.level.mons.length / n; };
   assert.equal(count(0), 1); const four = count(3); assert.ok(four > 1.35 && four < 2, `${four}`);
 });
 

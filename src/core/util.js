@@ -42,6 +42,9 @@ export class RNG {
 /** Shared gameplay dice. Map generation uses its own seeded RNG so floors can be rebuilt. */
 export const rng = new RNG((Math.random() * 2 ** 32) >>> 0);
 
+/** Runs something with the shared dice set to a seed, so it comes out the same everywhere. The dice then go back to how they were. */
+export function seeded(seed, fn) { const was = rng.s; rng.s = seed >>> 0; try { return fn(); } finally { rng.s = was; } }
+
 export const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
 let uidN = 0;
 export const uid = () => Date.now().toString(36) + (uidN++).toString(36) + Math.floor(Math.random() * 1296).toString(36);

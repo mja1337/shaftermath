@@ -9,6 +9,8 @@ export const HAZARDS = {
   spikes: { name: 'Drill Spikes', el: 'phys', color: '#ffc24a', hit: 8, foe: 9 },
   ice: { name: 'Coolant Leak', el: 'cryo', color: '#7fd8ff', hit: 0.5, foe: 0.4, every: 0.4 },
 };
+/** What the trail of a Scorching leader does each second to a level-1 monster that is not in its pack. */
+export const TRAIL = 3;
 export const KINDS = Object.keys(HAZARDS);
 /** Spikes sit below the floor, show their tips as a warning, then shoot up. Times in seconds. */
 export const SPIKES = { cycle: 3.1, warn: 1.7, out: 2.25 };
@@ -33,8 +35,14 @@ export function trapsOnUs(G, dt) {
   if (!p.dead && !p.dash) tread(G, p, dt, (h, o) => hurtPlayer(G, { [h.el]: h.hit * k }, { name: h.name, lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: o.kind !== 'spikes', area: true }));
   for (const t of G.pets) if (t.life > 0 && t.kind !== 'drone' && !t.untargetable) tread(G, t, dt, (h) => hurtPet(G, t, { [h.el]: h.hit * k }));
 }
-/** Every awake monster on the floor, apart from bosses. */
+/** Every awake monster on the floor, bosses too: what hurts you hurts them. Only a Scorching leader and its own pack are used to the fire it leaves. */
 export function trapsOnThem(G, dt) {
-  const L = G.level; if (!L.traps.length) return; const k = scale(L.mlvl).life;
-  for (const m of L.mons) if (alive(m) && m.state !== 'sleep' && m.state !== 'leap' && m.def.speed && !m.def.boss && !m.def.unique) { G.spot = m; tread(G, m, dt, (h, o) => hurtMonster(G, m, { [h.el]: h.foe * k }, { src: 'env', dot: o.kind !== 'spikes', slow: o.kind === 'ice' ? 1.2 : 0 })); }
+  const L = G.level, k = scale(L.mlvl).life, trails = L.areas.filter((a) => a.foe); if (!L.traps.length && !trails.length) return;
+  for (const m of L.mons) {
+    if (!alive(m) || m.state === 'sleep' || m.state === 'leap' || !m.def.speed) continue;
+    G.spot = m; tread(G, m, dt, (h, o) => hurtMonster(G, m, { [h.el]: h.foe * k }, { src: 'env', dot: o.kind !== 'spikes', slow: o.kind === 'ice' ? 1.2 : 0 }));
+    m.seared = Math.max(0, (m.seared || 0) - dt); if (m.seared > 0 || !alive(m)) continue;
+    const a = trails.find((q) => q.src !== m && !(q.src.pack !== undefined && q.src.pack === m.pack) && Math.hypot(q.x - m.x, q.y - m.y) < q.r + m.r * 0.4);
+    if (a) { m.seared = 0.25; hurtMonster(G, m, { [a.el]: a.foe * 0.25 }, { src: 'env', dot: true }); }
+  }
 }

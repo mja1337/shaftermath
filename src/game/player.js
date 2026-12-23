@@ -3,10 +3,11 @@ import { SKILLS } from '../data/classes.js';
 import { EFFECT } from './skills.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
+import { loudness } from './senses.js';
 import { burst, smoke } from './fx.js';
-import { clamp, dist, angleDiff } from '../core/util.js';
+import { clamp, dist, angleDiff, lerp } from '../core/util.js';
 
-export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face: 0.8, walk: 0, moving: false, act: null, intent: null, path: null, buffs: [], cds: {}, barrier: 0, barrierMax: 1, barrierT: 0, dash: null, hurt: 0, dead: false, safe: 0, stimT: 0, cellT: 0, chill: 0 });
+export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face: 0.8, walk: 0, gait: 0, moving: false, act: null, intent: null, path: null, buffs: [], cds: {}, lamp: true, glow: 1, lit: 0, shown: 0, barrier: 0, barrierMax: 1, barrierT: 0, dash: null, hurt: 0, dead: false, safe: 0, stimT: 0, cellT: 0, chill: 0 });
 
 const useReach = (G, sk, target) => {
   const w = G.S.weapon;
@@ -46,7 +47,9 @@ export function tryUse(G, slot, aim) {
   if (sk.cd) p.cds[id] = sk.cd;
   p.path = null;
   if (p.intent && p.intent.type !== 'use') p.intent = null;
-  p.act = { id, t: 0, dur, fireAt: dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => EFFECT[id](G, { l, S: G.S, p, x, y, dir, target }) };
+  p.act = { id, t: 0, dur, fireAt: dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
+    const now = Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target }); G.noise(loudness(id, G.S), p);
+  } };
   return 'ok';
 }
 
@@ -81,10 +84,21 @@ function walk(G, dt, dx, dy, step) {
   const p = G.p;
   p.face += angleDiff(p.face, Math.atan2(dy, dx)) * Math.min(1, dt * 14);
   const moved = moveBody(G.level, p, dx * step, dy * step);
-  p.walk += moved * 3.4; p.moving = true;
+  p.walk += moved * 3.4; p.gait = 0; p.moving = true;
   p.block = moved < step * 0.1 ? (p.block || 0) + dt : 0;
   if (p.block > 0.4) { p.block = 0; p.path = null; return false; }
   return true;
+}
+
+/** How fast you can move in the middle of an attack, as a share of walking speed. Slow enough that skitters and stalkers still catch you. */
+export const BRACED = { shoot: 0.45, cast: 0.45, swing: 0.3 };
+/** Moving while attacking, with the keys or the stick: slower, and still facing the target. gait turns the legs towards where you are going. */
+function shuffle(G, move, dt) {
+  const p = G.p, m = move ? Math.min(1, Math.hypot(move.x, move.y)) : 0; if (m <= 0.01 || !p.act) return;
+  const a = Math.atan2(move.y, move.x), rel = angleDiff(p.face, a), back = Math.abs(rel) > 1.8, gait = back ? rel - Math.sign(rel) * Math.PI : rel;
+  const step = pace(G) * BRACED[p.act.look] * dt * clamp(m * 1.15, 0.35, 1), moved = moveBody(G.level, p, Math.cos(a) * step, Math.sin(a) * step);
+  p.gait = back === p.back ? lerp(p.gait, gait, Math.min(1, dt * 14)) : gait; p.back = back;
+  p.walk += moved * 3.4 * (back ? -1 : 1); p.moving = moved > step * 0.1; p.path = null;
 }
 
 /** @param ctl { move: {x, y} | null, order, held: bool[6], aim: {x, y, target} } */
@@ -116,11 +130,11 @@ export function updatePlayer(G, ctl, dt) {
   if (ctl.order !== undefined) { p.intent = ctl.order; if (!ctl.keepPath) p.path = null; }
   if (p.act) {
     const a = p.act; a.t += dt;
-    if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); }
-    if (a.t >= a.dur) p.act = null; else return;
+    if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); if (p.act !== a) return; } // your own blast can put you down
+    if (a.t >= a.dur) p.act = null; else { shuffle(G, ctl.move, dt); return; }
   }
   if (p.swap) G.swapWeapons();
-  for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') return; if (r === 'walk') break; }
+  for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') { shuffle(G, ctl.move, dt); return; } if (r === 'walk') break; }
 
   if (ctl.move) {
     p.intent = null; p.path = null;

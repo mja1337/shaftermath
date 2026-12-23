@@ -1,5 +1,6 @@
 // What falls out of things. Returns plain descriptions; world.js puts them on the floor.
 import { rollItem, rollChip } from './items.js';
+import { TOP_ITEM } from '../data/overtime.js';
 import { rng } from '../core/util.js';
 
 // items: [min, max] guaranteed rolls, chance: extra chance of one item, boost: multiplies the top-tier odds
@@ -17,7 +18,7 @@ export const DROP_TABLES = {
 export const tableFor = (m) => (m.def.boss ? 'boss' : m.key === 'cutter' ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
 
 export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, r = rng } = {}) {
-  const t = DROP_TABLES[table], out = [], ilvl = lvl + t.ilvl;
+  const t = DROP_TABLES[table], out = [], ilvl = Math.min(TOP_ITEM, lvl + t.ilvl);
   let n = t.items ? r.int(...t.items) : 0;
   if (t.chance && r.chance(t.chance)) n++;
   n = Math.round(n * mult);

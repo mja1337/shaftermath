@@ -1,24 +1,32 @@
 // What players send each other, and the checks on everything that arrives. Nothing from another computer is used as it came.
+import { knownRules } from '../data/rules.js';
+import { knownJob, JOBS } from '../data/contracts.js';
+import { HOLDS } from '../game/contract.js';
 import { BASES } from '../data/bases.js';
 import { CLASSES } from '../data/classes.js';
 import { STATS } from '../data/stats.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
+import { STAR, cleanStar } from '../data/star.js';
+import { FOLK, knownFolk } from '../data/folk.js';
+import { person } from '../game/folk.js';
 import { SCENERY } from '../data/scenery.js';
 import { KINDS } from '../game/traps.js';
 import { stuffOf } from '../game/fx.js';
 import { UNIQUE, SET, SET_PIECE, CHIP, PROTOCOL } from '../data/named.js';
 import { RARITY } from '../game/items.js';
 import { makeMonster } from '../game/monsters.js';
-import { blank, FLOORS, FLOOR_NAMES, ARENA } from '../game/mapgen.js';
+import { blank } from '../game/mapgen.js';
+import { ARENA, DEEPEST, likeness, floorName } from '../data/depth.js';
+import { knownDay } from '../data/daily.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 3;
+export const VERSION = 4;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
 /** Town, a floor of the mine, or the arena. */
-export const floor = (v) => (v === ARENA ? ARENA : int(v, 0, FLOORS));
+export const floor = (v) => (v === ARENA ? ARENA : int(v, 0, DEEPEST));
 export const hue = (v, d = '#ffffff') => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : d);
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 export const text = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max) : '');
@@ -27,7 +35,7 @@ const round = (v) => Math.round(v * 1000) / 1000;
 export const neat = (v) => (typeof v === 'number' ? round(v) : Array.isArray(v) ? v.map(neat) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && typeof x !== 'function').map(([k, x]) => [k, neat(x)])) : typeof v === 'function' || v === undefined ? null : v);
 export const cleanDmg = (d) => { const o = {}; for (const k of ['phys', 'heat', 'cryo', 'volt', 'toxin']) if (d?.[k]) o[k] = num(d[k], 0); return o; };
 export const cleanStats = (s) => { const o = {}; if (s && typeof s === 'object') for (const k of Object.keys(s)) if (has(STATS, k)) o[k] = num(s[k], -9999, 9999); return o; };
-export const cleanPoint = (q) => ({ floor: int(q?.floor, 0, FLOORS), x: num(q?.x, 0, 200), y: num(q?.y, 0, 200) });
+export const cleanPoint = (q) => ({ floor: int(q?.floor, 0, DEEPEST), x: num(q?.x, 0, 200), y: num(q?.y, 0, 200) });
 
 // ---------- effects ----------
 
@@ -71,24 +79,24 @@ export function cleanItem(d) {
 
 const WORN = ['weapon', 'offhand', 'chest', 'helm'];
 /** How a character looks to others: enough to draw them, nothing else. */
-export const packLook = (h) => ({ name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])) });
+export const packLook = (h) => ({ star: h.star || null, lost: (h.search?.who || []).filter((k) => !h.folk?.includes(k)), name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])) });
 export function cleanLook(d) {
   if (!has(CLASSES, d?.cls)) return null;
   const equip = {}; for (const s of WORN) { const i = d.equip?.[s]; equip[s] = i && has(BASES, i.base) && has(RARITY, i.rarity) ? { base: i.base, rarity: i.rarity, protocol: Boolean(i.protocol) } : null; }
-  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
+  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, star: cleanStar(d.star), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
 }
 const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'];
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
-    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0])]);
+    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit]);
 }
 /** Moves a teammate towards what they last told us. far: they went through a door, so jump there. */
 export function heedBody(a, d, due, far) {
   const p = a.p, x = num(d[0], 0, 200), y = num(d[1], 0, 200), bits = int(d[4], 0, 7), t = num(d[8], -1, 9);
   if (far || Math.hypot(x - p.x, y - p.y) > 3) Object.assign(p, { x, y, face: num(d[2]), walk: num(d[3]) });
   Object.assign(p, { tx: x, ty: y, tface: num(d[2]), twalk: num(d[3]), due, moving: Boolean(bits & 1), dead: Boolean(bits & 2), life: num(d[5], 0, 1), barrier: num(d[6], 0, 1), barrierMax: 1, hurt: num(d[7], 0, 1), rv: num(d[11], 0, 1) });
-  const dur = num(d[9], 0.05, 5, 0.4); p.act = t >= 0 ? { t, dur, fireAt: dur * 0.15, look: ACTS[int(d[10], 0, 2)] } : null;
+  const dur = num(d[9], 0.05, 5, 0.4); p.act = t >= 0 ? { t, dur, fireAt: dur * 0.15, look: ACTS[int(d[10], 0, 2)] } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11);
   const old = new Map(a.pets.map((q) => [q.pid, q]));
   a.pets = list(d[12], 24).map((e) => {
     const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, taunt: kind === 'walker', untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };
@@ -99,38 +107,48 @@ export function heedBody(a, d, due, far) {
 
 // ---------- floors ----------
 
-const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack'];
+const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc'];
 const code = (a) => Array.from(a, (v) => v.toString(36)).join('');
-export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), up: m.state !== 'sleep' });
+export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, star: m.star || undefined, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), quota: m.quota ? true : undefined, up: m.state !== 'sleep' });
 function cleanMonster(d) {
   if (!has(MONSTERS, d?.key)) return null;
-  const m = makeMonster(d.key, int(d.lvl, 1, 99), num(d.x, 0, 200), num(d.y, 0, 200), { elite: int(d.elite, 0, 2), mods: list(d.mods, 4).filter((k) => has(ELITE_MODS, k)), name: text(d.name, 32), kin: d.kin === true }), max = num(d.maxLife, 1, 1e9, m.maxLife);
-  return Object.assign(m, { id: int(d.id, 0, 1e9), face: num(d.face), maxLife: max, life: num(d.life, 0.001, max, max), dmgK: num(d.dmgK, 0, 1e4, 1), loot: num(d.loot, 0, 5, 1), xp: num(d.xp, 0, 1e6), noLoot: Boolean(d.noLoot), state: d.up ? 'chase' : 'sleep' });
+  const m = makeMonster(d.key, int(d.lvl, 1, 2 * DEEPEST + 99), num(d.x, 0, 200), num(d.y, 0, 200), { elite: int(d.elite, 0, 2), mods: list(d.mods, STAR.mods).filter((k) => has(ELITE_MODS, k)), name: text(d.name, 32), kin: d.kin === true, star: text(d.star, 40) || null }), max = num(d.maxLife, 1, 1e9, m.maxLife);
+  return Object.assign(m, { id: int(d.id, 0, 1e9), face: num(d.face), maxLife: max, life: num(d.life, 0.001, max, max), dmgK: num(d.dmgK, 0, 1e4, 1), loot: num(d.loot, 0, 5, 1), xp: num(d.xp, 0, 1e6), noLoot: Boolean(d.noLoot), quota: d.quota === true, state: d.up ? 'chase' : 'sleep' });
 }
 export const cleanMonsters = (d) => list(d, 400).map(cleanMonster).filter(Boolean);
 
+const packTask = (T) => (T ? neat({ id: T.id, i: T.at?.i ?? -1, k: T.k, on: T.on, hold: HOLDS.indexOf(T.hold), done: T.done, quiet: T.quiet, track: T.track }) : null);
+/** The floor's part of a contract. Its track has to run over open ground, one tile at a time. */
+function cleanTask(d, L) {
+  if (!has(JOBS, d?.id)) return undefined; const at = L.objs.find((o) => o.i === d.i && ['pump', 'haul', 'box'].includes(o.type)) || null, track = d.id === 'cart' ? list(d.track, 200).map((q) => [int(q?.[0], 0, L.w - 1), int(q?.[1], 0, L.h - 1)]) : null;
+  if (track && (track.length < 2 || at?.type !== 'haul' || track.some(([x, y], i) => !L.tiles[y * L.w + x] || (i && Math.abs(x - track[i - 1][0]) + Math.abs(y - track[i - 1][1]) !== 1)))) return undefined;
+  return { id: d.id, at, track, k: num(d.k, 0, track ? track.length - 1 : 1), on: d.on === true, hold: HOLDS[int(d.hold, 0, 2)], done: d.done === true, quiet: d.quiet === true, wave: 0, beat: 0 };
+}
+
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir })), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
 export function unpackFloor(d, old) {
-  const floor = int(d?.floor, 1, FLOORS); let L = old;
+  const floor = int(d?.floor, 1, DEEPEST); let L = old;
   if (d.tiles) {
     const w = int(d.w, 8, 128), h = int(d.h, 8, 128), n = w * h; if (typeof d.tiles !== 'string' || typeof d.kind !== 'string' || d.tiles.length !== n || d.kind.length !== n) return null;
     L = blank(floor, w, h); for (let i = 0; i < n; i++) { L.tiles[i] = d.tiles[i] === '1' ? 1 : 0; L.kind[i] = int(parseInt(d.kind[i], 36), 0, 5); }
     const spot = (q) => ({ x: num(q?.x, 1, w - 1), y: num(q?.y, 1, h - 1) });
-    Object.assign(L, { floor, name: FLOOR_NAMES[floor], start: spot(d.start), exit: d.exit ? spot(d.exit) : undefined, mlvl: int(d.mlvl, 1, 99) });
+    Object.assign(L, { floor, like: likeness(floor), name: floorName(floor), start: spot(d.start), exit: d.exit ? spot(d.exit) : undefined, mlvl: int(d.mlvl, 1, 2 * DEEPEST + 99) });
   }
   if (!L) return null;
-  L.objs = list(d.objs, 600).filter((o) => PROPS.includes(o?.type)).map((o) => ({ i: int(o.i, 0, 1e4), type: o.type, x: num(o.x, 0, L.w - 0.01), y: num(o.y, 0, L.h - 0.01), r: num(o.r, 0, 3, 0.45), solid: Boolean(o.solid), breakable: Boolean(o.breakable), seed: num(o.seed, 0, 1, 0.5), hue: hue(o.hue, '#6fd8ff'), floor: int(o.floor, 0, FLOORS), open: Boolean(o.open), hp: has(SCENERY, o.type) && o.hp ? num(o.hp, 0.01, 20) : undefined, was: has(SCENERY, o.was) ? o.was : 'rock', rich: o.rich === true, dir: int(o.dir, 0, 1) }));
+  L.objs = list(d.objs, 600).filter((o) => PROPS.includes(o?.type) && (o.type !== 'npc' || has(FOLK, o.npc))).map((o) => ({ i: int(o.i, 0, 1e4), type: o.type, x: num(o.x, 0, L.w - 0.01), y: num(o.y, 0, L.h - 0.01), r: num(o.r, 0, 3, 0.45), solid: Boolean(o.solid), breakable: Boolean(o.breakable), seed: num(o.seed, 0, 1, 0.5), hue: hue(o.hue, '#6fd8ff'), floor: int(o.floor, 0, DEEPEST), open: Boolean(o.open), hp: has(SCENERY, o.type) && o.hp ? num(o.hp, 0.01, 20) : undefined, was: has(SCENERY, o.was) ? o.was : 'rock', rich: o.rich === true, dir: int(o.dir, 0, 1), on: o.on === true, face: num(o.face, -7, 7), knock: o.knock === true, ...(o.type === 'npc' ? person(o.npc, num(o.x, 0, L.w - 0.01), num(o.y, 0, L.h - 0.01), { lost: true }) : {}) }));
   for (const o of L.objs) if (o.was === 'crack' && o.type === 'rubble') { const i = (o.y | 0) * L.w + (o.x | 0); if (!L.tiles[i]) { L.tiles[i] = 1; if (L.view) L.view.stale = true; } } // broken while you were elsewhere
   L.traps = list(d.traps, 80).filter((q) => Array.isArray(q) && KINDS[q[0]]).map(([k, x, y, r, beat]) => ({ kind: KINDS[k], x: num(x, 0, L.w), y: num(y, 0, L.h), r: num(r, 0.2, 3, 1), beat: num(beat, 0, 1) }));
   L.block.fill(0); for (const o of L.objs) if (o.solid) L.block[(o.y | 0) * L.w + (o.x | 0)] = 1;
-  L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;
+  L.quota = d.quota && typeof d.quota === 'object' ? { n: int(d.quota.n, 0, 1e4), need: int(d.quota.need, 0, 1e4), boss: d.quota.boss === true } : null; const down = L.objs.find((o) => o.type === 'down'); if (down && !L.exit) L.exit = { x: down.x, y: down.y + 1 };
+  L.task = cleanTask(d.task, L); L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;
   L.decals = list(d.decals, 60).map((q) => ({ x: num(q?.x), y: num(q?.y), c: hue(q?.c, '#5e1414'), s: num(q?.s, 0, 4), a: num(q?.a) }));
   return L;
 }
-export const packRun = (r) => ({ seed: r.seed, tier: r.tier, lifts: r.lifts, cleared: Boolean(r.cleared.boss) });
-export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, 3), lifts: list(d?.lifts, FLOORS).map((f) => int(f, 1, FLOORS)), cleared: d?.cleared ? { boss: true } : {}, corpses: [] });
+export const packRun = (r) => ({ seed: r.seed, tier: r.tier, rules: knownRules(r.rules), job: knownJob(r.job), lifts: r.lifts.slice(-60), cleared: Boolean(r.cleared.boss), over: r.over, dig: r.dig, met: r.met, daily: r.daily, clock: neat(r.clock), deaths: r.deaths, finish: r.finish });
+export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, 3), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: d?.cleared ? { boss: true } : {}, corpses: [],
+  over: d?.over === true, dig: int(d?.dig, 0, 1e6), met: int(d?.met, 0, DEEPEST), daily: knownDay(d?.daily), clock: num(d?.clock, 0, 1e6), deaths: int(d?.deaths, 0, 999), finish: int(d?.finish, 0, 1e6) });

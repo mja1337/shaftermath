@@ -1,16 +1,15 @@
 // Builds levels. The same seed always gives the same floor, so a body left behind can be found again.
 import { RNG } from '../core/util.js';
 import { flowField } from './path.js';
+import { PLAIN } from '../data/rules.js';
+import { FLOORS, ARENA, FIRST, FLOOR_NAMES, nth, likeness, floorName } from '../data/depth.js';
 
-export const FLOORS = 4;
-/** The dueling arena's floor number. It is not part of the mine. */
-export const ARENA = 99;
+export { FLOORS, ARENA, FLOOR_NAMES };
 /** Floor looks: 0 dirt, 1 metal plate, 2 rails, 3 hive creep, 4 town ground, 5 hazard stripe. */
-export const FLOOR_NAMES = { 0: 'Cinder Point', 1: 'Upper Works', 2: 'Sorting Level', 3: 'Collapsed Drifts', 4: "The Foreman's Pit" };
 
 export function blank(id, w, h) {
   const n = w * h;
-  return { id, w, h, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], bits: [], vaults: [], decals: [], mapDirty: true };
+  return { id, w, h, rules: PLAIN, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], bits: [], vaults: [], decals: [], mapDirty: true };
 }
 const addObj = (L, type, x, y, o = {}) => {
   const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o };
@@ -19,15 +18,17 @@ const addObj = (L, type, x, y, o = {}) => {
   return ob;
 };
 
-export function generateFloor(floor, seed) {
+/** @param rules the shift's rules added up. Without any, a seed always gives the mine it gave before there were rules. */
+export function generateFloor(floor, seed, rules = PLAIN) {
   for (let attempt = 0; ; attempt++) {
-    const L = tryFloor(floor, new RNG((seed ^ Math.imul(floor, 0x9e3779b1)) + attempt * 7919));
-    if (L) { L.floor = floor; L.name = FLOOR_NAMES[floor]; return L; }
+    const L = tryFloor(floor, new RNG((seed ^ Math.imul(floor, 0x9e3779b1)) + attempt * 7919), rules);
+    if (L) { L.floor = floor; L.like = likeness(floor); L.name = floorName(floor); return L; }
   }
 }
 
-function tryFloor(floor, r) {
-  const boss = floor === FLOORS, W = 60, H = 60, L = blank(floor, W, H);
+/** depth: the real floor number. floor: which of the four it is shaped like, which only differs in Overtime. */
+function tryFloor(depth, r, rules) {
+  const floor = likeness(depth), over = nth(depth) > 0, boss = floor === FLOORS, W = 60, H = 60, L = blank(depth, W, H);
   const at = (x, y) => y * W + x;
   const carve = (x, y, k) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { L.tiles[at(x, y)] = 1; L.kind[at(x, y)] = k; } };
 
@@ -102,17 +103,17 @@ function tryFloor(floor, r) {
   };
   const spot = (o, tries = 40) => { for (let i = 0; i < tries; i++) { const x = r.int(o.x + 1, o.x + o.w - 2), y = r.int(o.y + 1, o.y + o.h - 2); if (open(x, y)) return [x, y]; } return null; };
 
-  if (floor === 1) addObj(L, 'lift', start.cx, start.cy, { floor: 1, solid: true, r: 0.8 });
+  const top = depth === 1 || depth === FIRST; if (top) addObj(L, 'lift', start.cx, start.cy, { floor: depth, solid: true, r: 0.8 });
   else addObj(L, 'up', start.cx, start.cy, { solid: true, r: 0.8 });
   reserve(start.cx, start.cy, 2);
   reserve(exit.cx, exit.cy, 2);
   if (boss) { L.bossAt = { x: exit.cx + 0.5, y: exit.cy + 0.5 }; addObj(L, 'sealed', exit.cx, exit.y + 1, { solid: true, r: 0.8 }); reserve(exit.cx, exit.y + 1, 2); }
-  else { const o = addObj(L, 'down', exit.cx, exit.cy, { solid: true, r: 0.8 }); L.exit = { x: o.x, y: o.y + 1 }; }
+  else { const o = addObj(L, over ? 'sealed' : 'down', exit.cx, exit.cy, { solid: true, r: 0.8 }); if (!over) L.exit = { x: o.x, y: o.y + 1 }; }
 
   const middle = rooms.filter((o) => !o.role);
-  if (floor > 1) {
+  if (!top) {
     const o = middle.sort((a, b) => Math.abs(gap(a, start) - 18) - Math.abs(gap(b, start) - 18))[0];
-    addObj(L, 'lift', o.cx, o.cy, { floor, solid: true, r: 0.8 }); o.role = 'lift'; reserve(o.cx, o.cy, 2);
+    addObj(L, 'lift', o.cx, o.cy, { floor: depth, solid: true, r: 0.8 }); o.role = 'lift'; reserve(o.cx, o.cy, 2);
   }
   if (floor === 2) {
     const o = middle.filter((m) => !m.role).sort((a, b) => b.w * b.h - a.w * a.h)[0];
@@ -135,9 +136,9 @@ function tryFloor(floor, r) {
       addObj(L, type, ...s, { solid: true, breakable: type === 'crate' || type === 'barrel', seed: r.next() });
     }
   }
-  const chestRooms = r.shuffle(rooms.filter((o) => o.role !== 'start' && o.role !== 'boss')).slice(0, r.int(2, 4));
+  const chestRooms = r.shuffle(rooms.filter((o) => o.role !== 'start' && o.role !== 'boss')).slice(0, r.int(2, 4) + rules.chests);
   for (const o of chestRooms) { const s = spot(o); if (s) addObj(L, 'chest', ...s, { solid: true, seed: r.next() }); }
-  hazards(L, r, rooms, floor, reserved, at);
+  hazards(L, r, rooms, floor, reserved, at, rules.hazards);
   vaults(L, r, rooms, reserved, at);
   return L;
 }
@@ -147,7 +148,7 @@ function tryFloor(floor, r) {
  * The cracked tile counts as rock until someone breaks it, so nothing sees, walks or shoots through before then.
  */
 function vaults(L, r, rooms, reserved, at) {
-  const { w: W, h: H } = L, want = (r.chance(0.85) ? 1 : 0) + (r.chance(0.35) ? 1 : 0);
+  const { w: W, h: H } = L, want = Math.max(1, (r.chance(0.85) ? 1 : 0) + (r.chance(0.35) ? 1 : 0)); // always one, in case somebody has to be found in it
   const solid = (x0, y0, x1, y1) => { if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) return false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L.tiles[at(x, y)]) return false; return true; };
   for (let i = 0; i < 600 && L.vaults.length < want; i++) {
     const o = r.pick(rooms); if (o.role === 'start' || o.role === 'boss') continue;
@@ -177,7 +178,7 @@ const HAZARD_MIX = {
   store: [{ k: 'spikes', w: 5 }, { k: 'ice', w: 4 }], hive: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }], arena: [{ k: 'spikes', w: 1 }],
 };
 /** Ground that hurts. It is placed last, so a mine dug before hazards existed keeps its exact shape. */
-function hazards(L, r, rooms, floor, reserved, at) {
+function hazards(L, r, rooms, floor, reserved, at, more) {
   const fits = (x, y, rad) => {
     if (Math.hypot(x - L.start.x, y - L.start.y) < 7 || L.traps.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + rad + 0.5)) return false;
     for (let j = Math.floor(y - rad); j <= Math.floor(y + rad); j++) for (let i = Math.floor(x - rad); i <= Math.floor(x + rad); i++) { const k = at(i, j); if (!L.tiles[k] || L.block[k] || reserved.has(k)) return false; }
@@ -185,13 +186,13 @@ function hazards(L, r, rooms, floor, reserved, at) {
   };
   const put = (kind, x, y, rad) => { if (!fits(x, y, rad)) return false; L.traps.push({ kind, x, y, r: rad, beat: r.next() }); return true; };
   for (const o of rooms) {
-    if (o.role || !r.chance(0.42 + floor * 0.06)) continue;
-    const kind = r.weighted(HAZARD_MIX[o.style]).k, most = r.int(1, o.w * o.h > 90 ? 3 : 2);
+    if (o.role || !r.chance((0.42 + floor * 0.06) * more)) continue;
+    const kind = r.weighted(HAZARD_MIX[o.style]).k, most = Math.round(r.int(1, o.w * o.h > 90 ? 3 : 2) * more);
     for (let i = 0, n = 0; i < 24 && n < most; i++) if (put(kind, r.int(o.x + 1, o.x + o.w - 2) + 0.5, r.int(o.y + 1, o.y + o.h - 2) + 0.5, kind === 'spikes' ? 0.95 : r.range(1, 1.45))) n++;
   }
   // Spikes in the tunnels, where the way past is to time it
   const inRoom = (x, y) => rooms.some((o) => x >= o.x - 1 && y >= o.y - 1 && x <= o.x + o.w && y <= o.y + o.h);
-  for (let i = 0, n = 0, most = r.int(1, 1 + Math.min(2, floor)); i < 400 && n < most; i++) { const x = r.int(2, L.w - 3), y = r.int(2, L.h - 3); if (L.tiles[at(x, y)] && !inRoom(x, y) && put('spikes', x, y, 0.95)) n++; }
+  for (let i = 0, n = 0, most = Math.round(r.int(1, 1 + Math.min(2, floor)) * more); i < 400 && n < most; i++) { const x = r.int(2, L.w - 3), y = r.int(2, L.h - 3); if (L.tiles[at(x, y)] && !inRoom(x, y) && put('spikes', x, y, 0.95)) n++; }
 }
 
 // ---------- the arena ----------
@@ -210,7 +211,7 @@ export function buildArena(seed) {
   place('lamp', 7.5, 9.5, 1); place('lamp', 3.4, 4.6, 1); place(r.pick(['console', 'cart']), 4, 7, 1);
   for (let i = 0; i < 3; i++) place('rock', 3.6, 9.6, 1); place('spine', 6, 9.8, 1); place('barrel', 4, 9, 1, { breakable: true });
   const mid = r.pick(['fire', 'ice', 'spikes']); L.traps.push({ kind: mid, x: C, y: C, r: mid === 'spikes' ? 0.95 : 1.5, beat: r.next() });
-  Object.assign(L, { arena: true, floor: ARENA, name: 'The Knockout Pit', start: { x: C, y: C }, ring: 8.6 }); return L;
+  Object.assign(L, { arena: true, floor: ARENA, like: 3, name: 'The Knockout Pit', start: { x: C, y: C }, ring: 8.6 }); return L;
 }
 
 // ---------- town ----------
@@ -233,11 +234,12 @@ export function buildTown() {
   npc('medic', 'Doc Imre', 'Medic', 21, 9, 'medic', 1.9);
   npc('archivist', 'Sable', 'Archivist', 9, 20, 'robed', -0.4);
   npc('broker', 'Mr. Finch', 'Black Market', 23, 14, 'dealer', 2.8);
+  addObj(L, 'board', 18, 11, { name: 'Staff Notices', solid: true, r: 0.5 });
   addObj(L, 'fabricator', 11, 22, { name: 'Fabricator', solid: true, r: 0.6 });
   addObj(L, 'stash', 18, 17, { name: 'Stash Locker', solid: true, r: 0.6 });
   for (const [x, y] of [[12, 9], [19, 9], [10, 17], [21, 18], [15, 21], [6, 17], [25, 16], [13, 25]]) addObj(L, 'lamp', x, y, { solid: true, seed: 0.5 });
   for (const [x, y, t] of [[8, 9, 'crate'], [9, 9, 'crate'], [22, 20, 'crate'], [23, 21, 'barrel'], [17, 24, 'cart'], [20, 23, 'crate'], [25, 19, 'rock'], [7, 24, 'rock'], [14, 6 + 21, 'rock']]) if (L.tiles[at(x, y)]) addObj(L, t, x, y, { solid: true, seed: r.next() });
-  L.start = { x: 15.5, y: 15.5 }; L.town = true; L.floor = 0; L.name = FLOOR_NAMES[0];
+  L.start = { x: 15.5, y: 15.5 }; L.town = true; L.floor = L.like = 0; L.name = FLOOR_NAMES[0];
   L.explored.fill(1);
   return L;
 }

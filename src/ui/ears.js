@@ -2,6 +2,7 @@
 // everyone hears their own surroundings.
 import { ear, mood, setRoom, setMuffle, sfx, heard, loops } from '../core/audio.js';
 import { hasLOS } from '../game/path.js';
+import { FIRST, nth } from '../data/depth.js';
 import { clamp, lerp } from '../core/util.js';
 import { spikes } from '../game/traps.js';
 
@@ -33,19 +34,19 @@ export class Ears {
     ear.x = p.x; ear.y = p.y; ear.wall = this.blocked ||= (x, y) => !hasLOS(this.G.level, this.G.p.x, this.G.p.y, x, y); this.G = G;
     if (L !== this.level) this.arrive(G, L);
     const t = this.threat(G);
-    mood({ place: L.town ? 'town' : 'mine', floor: L.arena ? 3 : L.floor, tier: G.run.tier, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
+    mood({ place: L.town ? 'town' : 'mine', floor: nth(L.floor) ? 5 : L.like, tier: G.run.tier, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
     setMuffle(p.dead ? 0.8 : low * 0.42);
     if (still) return;
     if (low > 0) { if ((this.beat -= dt) <= 0) { this.beat = lerp(1.05, 0.52, low); this.pulse = 1; sfx('heart', low, 0.35 + low * 0.65); } } else this.beat = 0;
     this.steps(G); this.monsters(G, dt, t); this.traps(G);
     if ((this.near -= dt) <= 0) { this.near = 0.1; this.nearby(G); }
-    if ((this.distant -= dt) <= 0) { this.distant = rnd(2.4, 7) * (1 + t.danger); const a = rnd(0, 6.28), d = rnd(4, 10); sfx(pick(DISTANT[L.floor] || DISTANT[1]), undefined, rnd(0.5, 1), { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }); }
+    if ((this.distant -= dt) <= 0) { this.distant = rnd(2.4, 7) * (1 + t.danger); const a = rnd(0, 6.28), d = rnd(4, 10); sfx(pick(DISTANT[L.like] || DISTANT[1]), undefined, rnd(0.5, 1), { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }); }
     if (this.tolls > 0 && (this.toll -= dt) <= 0) { this.toll = 2.1; this.tolls--; sfx('far_bell', undefined, 0.5, { x: p.x - 5, y: p.y - 5 }); }
   }
   arrive(G, L) {
-    this.level = L; this.distant = 2.5; this.vocal = 1; setRoom(L.town ? 'town' : L.floor > 2 ? 'pit' : 'mine'); this.quiet();
-    // At Threat Level Midnight the clock strikes as you go down: all twelve on the first floor, once on the others
-    this.tolls = !L.town && !L.arena && G.run.tier === 3 ? (L.floor === 1 ? 12 : 1) : 0; this.toll = 1.6;
+    this.level = L; this.distant = 2.5; this.vocal = 1; setRoom(L.town ? 'town' : L.like > 2 ? 'pit' : 'mine'); this.quiet();
+    // At Threat Level Midnight the clock strikes as you go down: all twelve on the first floor, once on the others. The same again when Overtime starts
+    this.tolls = !L.town && !L.arena && G.run.tier === 3 ? (L.floor === 1 || L.floor === FIRST ? 12 : 1) : 0; this.toll = 1.6;
   }
   quiet() { for (const k of ['portal', 'fire', 'gas', 'sac', 'machine', 'boss']) loops(k, 0); }
 
@@ -54,7 +55,7 @@ export class Ears {
     let sum = 0, boss = 0;
     for (const m of G.level.mons) {
       if (m.life <= 0 || m.state === 'sleep') continue; if (m.rival !== undefined) { sum += m.hidden ? 0.3 : 1; continue; } const d = Math.hypot(m.x - G.p.x, m.y - G.p.y); if (m.def.boss && d < 24) boss = 1 + (m.phase || 0);
-      if (d < REACH) sum += (m.def.boss || m.def.unique ? 1.4 : m.elite === 2 ? 0.55 : m.elite ? 0.32 : 0.07 + m.def.size * 0.06) * clamp(1.3 - d / REACH, 0, 1);
+      if (d < REACH) sum += (m.state === 'search' ? 0.35 : 1) * (m.def.boss || m.def.unique ? 1.4 : m.elite === 2 ? 0.55 : m.elite ? 0.32 : 0.07 + m.def.size * 0.06) * clamp(1.3 - d / REACH, 0, 1);
     }
     return { danger: 1 - Math.exp(-1.35 * (sum + (G.p.hurt > 0 && sum ? 0.2 : 0))), boss };
   }
@@ -82,7 +83,8 @@ export class Ears {
     for (const m of G.level.mons) {
       if (m.life <= 0 || m.rival !== undefined) continue; const was = this.was.get(m), d = Math.hypot(m.x - p.x, m.y - p.y); this.was.set(m, m.state);
       if (m.state === 'sleep' || d > REACH) continue; about.push(m);
-      if (was === 'sleep') sfx(m.elite === 2 || m.def.unique ? 'alert_elite' : `alert_${kin(m)}`, undefined, 0.9, m);
+      if (m.state === 'search') { if (was === 'sleep') sfx(`voice_${kin(m)}`, undefined, 0.8, m); continue; } // it heard something
+      if (was === 'sleep' || was === 'search') sfx(m.elite === 2 || m.def.unique ? 'alert_elite' : `alert_${kin(m)}`, undefined, 0.9, m);
       if (was === 'wind' && m.state !== 'wind' && d < 9 && !m.def.ranged && !HEAVY[m.def.look]) sfx(`bite_${kin(m) === 'bug' ? 'bug' : 'flesh'}`, undefined, 0.8, m);
       const w = HEAVY[m.def.look]; if (w && this.walked(m, 0.95 * Math.max(1, m.def.size * 0.7))) sfx('stomp', w, 1, m);
     }

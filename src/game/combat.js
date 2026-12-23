@@ -1,12 +1,14 @@
 // Damage in and out, plus the effects shared by skills, item procs and monsters.
 // In co-op each player's own browser decides what they hit and what hits them. Only the host's (G.auth) changes a monster's life.
 import { ELEMENT_COLOR } from '../data/stats.js';
-import { ELITE_MODS } from '../data/monsters.js';
+import { ELITE_MODS, LURE } from '../data/monsters.js';
 import { armourReduction } from './hero.js';
 import { hasLOS, moveBody, isRock } from './path.js';
 import { SCENERY } from '../data/scenery.js';
 import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
 import { DUEL } from './duel.js';
+import { calm } from './senses.js';
+import { AMBUSH, blastNoise } from '../data/senses.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist } from '../core/util.js';
 
@@ -44,11 +46,14 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (v > topV) { topV = v; top = e; }
   }
   if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard;
+  if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
+    if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH;
+  }
   let crit = false;
   if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
   if (G.auth) m.life -= total;
   m.flash = 0.1;
-  m.wake = true;
+  if (o.src !== 'env' || m.state !== 'search') m.wake = true; // walking into a hazard on its way to a noise does not tell it where you are
   if (!o.dot || rng.chance(0.25)) {
     float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12);
     burst(G, m.x, m.y, m.def.machine ? '#ffc46b' : m.def.blood, crit ? 9 : 4, { z: 18 * m.def.size, speed: 2.4, glow: m.def.machine });
@@ -115,7 +120,7 @@ export function explode(G, x, y, r, dmg, o = {}) {
     const a = Math.atan2(m.y - y, m.x - x);
     hurtMonster(G, m, d, { src: 'player', knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 }, ...o });
   }
-  hitProps(G, x, y, r, 3);
+  hitProps(G, x, y, r, 3); G.noise(blastNoise(r), { x, y });
   // Walls caught in the blast lose a few stones
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + rng.range(0, 1); for (let d = 0.4; d < r; d += 0.3) if (isRock(G.level, x + Math.cos(a) * d, y + Math.sin(a) * d)) { G.scar(x + Math.cos(a) * (d - 0.3), y + Math.sin(a) * (d - 0.3), 3); break; } }
 }
@@ -192,7 +197,7 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   if (p.life <= 0) G.playerDied(m);
 }
 export function hurtPet(G, t, dmg) {
-  t.life -= TOTAL(dmg) * 1.35; t.flash = 0.1;
+  t.life -= TOTAL(dmg) * LURE.hurt; t.flash = 0.1;
   burst(G, t.x, t.y, '#ffc46b', 3, { glow: true });
 }
 /** seat marks a teammate or one of their machines: their own browser works out what the hit does. */

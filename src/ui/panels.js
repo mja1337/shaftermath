@@ -1,15 +1,22 @@
 // HTML for each panel. Anything clickable has data-act, and data-nav lets the pad reach it.
+import { RULES } from '../data/rules.js';
+import { JOBS, PAY, BIG, finished } from '../data/contracts.js';
 import { CLASSES, SKILLS, classSkills, RESPEC_COST } from '../data/classes.js';
 import { SLOT_NAME, TYPE_WEIGHT, BASES } from '../data/bases.js';
 import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
-import { TIER_NAMES, floorLevel } from '../data/monsters.js';
+import { TIER_NAMES, floorLevel, MONSTERS, ELITE_MODS } from '../data/monsters.js';
+import { STAR, TITLE, WHY } from '../data/star.js';
 import { fmtStat, fmtProc } from '../data/stats.js';
-import { baseOf, itemColor, itemName } from '../game/items.js';
-import { xpFor, skillLock, equipProblem, ATTRS } from '../game/hero.js';
-import { FLOOR_NAMES, FLOORS } from '../game/mapgen.js';
+import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice } from '../game/items.js';
+import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
+import { sought } from '../game/folk.js';
+import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
+import { FLOOR_NAMES, FLOORS, ARENA, FIRST, nth, floorLabel } from '../data/depth.js';
+import { OVER, rulesOn } from '../data/overtime.js';
+import { dayKey, dayName, dailyShift, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, CELL } from '../render/icons.js';
-import { PAD_LABEL, KEY_LABEL } from './controls.js';
-import { esc } from './tooltip.js';
+import { slotNames } from './controls.js';
+import { esc, linesHtml } from './tooltip.js';
 
 const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
 const panel = (side, title, body, sub = '') => `<section class="panel ${side}"><header><h2>${title}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}<button class="x" data-act="close" aria-label="Close">×</button></header>${body}</section>`;
@@ -28,8 +35,8 @@ export function gridHtml(G, name, grid) {
 
 const DOLL = { helm: [160, 0, 80, 80], implant: [252, 36, 44, 44], weapon: [18, 28, 80, 120], chest: [160, 88, 80, 120], offhand: [302, 28, 80, 120], gloves: [18, 164, 80, 80], module1: [110, 210, 44, 44], belt: [160, 216, 80, 40], module2: [246, 210, 44, 44], boots: [302, 164, 80, 80] };
 export function invPanel(ui, G) {
-  const h = G.hero, doll = Object.entries(DOLL).map(([s, [x, y, w, hh]]) => { const it = h.equip[s]; return `<div class="slot" data-nav data-act="slot" data-s="${s}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px">${it ? '' : `<span>${SLOT_NAME[s]}</span>`}${it ? itemDiv(it, 0, 0, false, w, hh) : ''}</div>`; }).join('');
-  const sets = [18, 302].map((x) => `<div class="sets" style="left:${x}px">${['I', 'II'].map((n, i) => `<button data-nav data-act="set" data-i="${i}" data-s="${x}" class="${Boolean(i) === Boolean(h.set2) ? 'on' : ''}" aria-label="Weapon set ${i + 1}" title="Weapon set ${i + 1} (${ui.pad ? 'click the right stick' : 'X'} swaps)">${n}</button>`).join('')}</div>`).join('');
+  const h = G.hero, doll = Object.entries(DOLL).map(([s, [x, y, w, hh]]) => { const from = filledBy(h, s), it = h.equip[from]; return `<div class="slot ${from === s ? '' : 'twin'}" data-nav data-act="slot" data-s="${s}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px">${it ? '' : `<span>${SLOT_NAME[s]}</span>`}${it ? itemDiv(it, 0, 0, false, w, hh) : ''}</div>`; }).join('');
+  const sets = [18, 302].map((x) => `<div class="sets" style="left:${x}px">${['I', 'II'].map((n, i) => `<button data-nav data-act="set" data-i="${i}" data-s="${x}" class="${Boolean(i) === Boolean(h.set2) ? 'on' : ''}" aria-label="Weapon set ${i + 1}" title="Weapon set ${i + 1} (${ui.pad ? 'click the right stick' : 'X'} swaps)">${n}</button>`).join('')}</div>`).join('') + `<div class="swaps">${ui.pad ? 'RS' : 'X'} swaps</div>`;
   return panel('right', 'Inventory', `<div class="doll">${doll}${sets}</div>${gridHtml(G, 'inv', h.inv)}
     <div class="row money"><span class="cr">${h.credits.toLocaleString()} cr</span><span title="Scan charges">Scans <b>${h.scans}</b></span><span title="Recall beacons">Beacons <b>${h.beacons}</b></span>${btn('sort', ui.pad ? 'Sort (Y)' : 'Sort')}</div>`);
 }
@@ -53,7 +60,7 @@ export function skillsPanel(ui, G) {
   const h = G.hero, c = CLASSES[h.cls], all = classSkills(h.cls);
   const cols = c.branches.map((b, i) => `<div class="branch"><h3>${b}</h3>${all.filter((s) => s.branch === i).map((s) => {
     const pts = h.skills[s.id] || 0, lock = skillLock(h, s.id), slot = h.slots.indexOf(s.id), eff = G.S.skill(s.id);
-    return `${s.req ? `<i class="link ${h.skills[s.req] ? 'on' : ''}"></i>` : ''}<button class="skill ${pts ? 'known' : ''} ${lock ? '' : 'can'}" data-nav data-act="learn" data-id="${s.id}">${glyph(s.icon, s.el)}<span class="lvl ${eff > pts ? 'up' : ''}">${eff || pts}</span>${slot > 0 ? `<span class="key">${(ui.pad ? PAD_LABEL : KEY_LABEL)[slot]}</span>` : ''}</button><div class="sname">${s.name}</div>`;
+    return `${s.req ? `<i class="link ${h.skills[s.req] ? 'on' : ''}"></i>` : ''}<button class="skill ${pts ? 'known' : ''} ${lock ? '' : 'can'}" data-nav data-act="learn" data-id="${s.id}">${glyph(s.icon, s.el)}<span class="lvl ${eff > pts ? 'up' : ''}">${eff || pts}</span>${slot > 0 ? `<span class="key">${slotNames(ui)[slot]}</span>` : ''}</button><div class="sname">${s.name}</div>`;
   }).join('')}</div>`).join('');
   return panel('left', 'Skills', `<div class="points ${h.skillPoints ? '' : 'none'}">${h.skillPoints} skill point${h.skillPoints === 1 ? '' : 's'} to spend</div><div class="tree">${cols}</div><div class="note center">${ui.pad ? 'A learn · X assign to a button' : 'Click to learn · Right click or 1-4 to assign'}</div>`);
 }
@@ -89,7 +96,7 @@ export function brokerPanel(ui, G) {
 }
 /** The fight promoter: pick teammates, and see what they answer. */
 export function duelPanel(ui, G) {
-  const W = G.wait, team = [...(G.party?.team.values() || [])].sort((a, b) => a.seat - b.seat), where = (a) => (a.p.dead ? 'Down' : a.floor > FLOORS ? 'In the arena' : a.floor > 0 ? `In the mine, floor ${a.floor}` : 'In town');
+  const W = G.wait, team = [...(G.party?.team.values() || [])].sort((a, b) => a.seat - b.seat), where = (a) => (a.p.dead ? 'Down' : a.floor === ARENA ? 'In the arena' : a.floor > 0 ? `In the mine, ${nth(a.floor) ? floorLabel(a.floor) : `floor ${a.floor}`}` : 'In town');
   const row = (a) => { const wins = G.wins[a.seat] || 0, off = ui.sitOut.has(a.seat), say = W && (W.yes.includes(a.seat) ? '<b class="yes">Ready</b>' : W.no.includes(a.seat) ? '<b class="no">Said no</b>' : W.seats.includes(a.seat) ? 'Thinking' : ''), text = `<b style="color:${CLASSES[a.hero.cls].trim}">${esc(a.hero.name)}</b><small>Level ${a.hero.level} ${CLASSES[a.hero.cls].name} · ${where(a)}${wins ? ` · ${wins} win${wins > 1 ? 's' : ''}` : ''}</small>`;
     return W ? `<div class="offer"><div>${text}</div><span class="have">${say}</span></div>` : btn('pick', `<i class="tick">${off ? '' : '✓'}</i><span>${text}</span>`, { d: { i: a.seat }, cls: `wide left-t rival ${off ? '' : 'sel'}` }); };
   const on = team.filter((a) => !ui.sitOut.has(a.seat)).length, mine = G.wins[G.me] || 0;
@@ -100,13 +107,78 @@ export function fabPanel(ui, G) {
   const rows = CHIPS.slice(0, -1).map((c, i) => `<div class="offer ${n[c.id] ? '' : 'faint'}"><div><b class="chipname">3 × ${c.id}</b><small>You have ${n[c.id] || 0}</small></div><span class="have">makes ${CHIPS[i + 1].id}</span>${btn('fuse', 'Fuse', { d: { id: c.id }, off: (n[c.id] || 0) < 3 })}</div>`).join('');
   return panel('left', 'Fabricator', `<p class="say">Three matching chips fuse into the next one up.</p><div class="scroll">${rows}</div>`);
 }
+// The people you rescue. Each has one thing to offer
+export function surveyPanel(ui, G) {
+  const h = G.hero, p = surveyPrice(h), on = h.survey === G.run.seed;
+  return panel('left', 'Wick', `<p class="say">${ui.line}</p><div class="offer"><div><b>Survey This Shift</b><small>Marks every hidden room and chest on your map, on every floor</small></div>${btn('survey', on ? 'Marked' : `${p} cr`, { off: on || h.credits < p })}</div><div class="note"><b style="color:#c98bff">Violet</b> is a hidden room. Shoot or hit the cracked wall to get in. <b style="color:#d9a441">Gold</b> is a chest.</div>`, 'Surveyor');
+}
+export function mealPanel(ui, G) {
+  const h = G.hero, p = mealPrice(h), had = h.meal?.seed === G.run.seed ? h.meal.id : null;
+  const rows = Object.entries(MEALS).map(([k, m]) => `<div class="offer"><div><b>${m.name}</b><small>${m.desc}</small><small class="stats">${Object.entries(m.stats).map(([s, v]) => fmtStat(s, v)).join(' · ')}</small></div>${btn('meal', had === k ? 'Eaten' : `${p} cr`, { d: { k }, off: had === k || h.credits < p })}</div>`).join('');
+  return panel('left', 'Auntie Pom', `<p class="say">${ui.line}</p>${rows}<div class="note">One meal at a time. It lasts until you die or the shift ends.</div>`, 'Canteen Cook');
+}
+/** What Brannigan or Quill can work on: what you wear first, then your bag. */
+export function workable(G, who) { const h = G.hero, ok = who === 'brannigan' ? canDrill : canReroll; return [...Object.values(h.equip), ...Object.values(h.alt || {}), ...h.inv.items.map((e) => e.it)].filter((it) => it && ok(it)); }
+function workPanel(ui, G, { who, title, sub, verb, price, empty, note }) {
+  const h = G.hero, list = workable(G, who), it = ui.pick, on = list.includes(it), worn = [...Object.values(h.equip), ...Object.values(h.alt || {})];
+  const rows = list.map((q, i) => btn('choose', `<img src="${itemUrl(q)}" alt=""><span><b style="color:${itemColor(q)}">${esc(itemName(q))}</b><small>${worn.includes(q) ? 'Worn' : 'In your bag'}${q.sockets ? ` · ${q.sockets} socket${q.sockets > 1 ? 's' : ''}` : ''}</small></span>`, { d: { i }, cls: `wide left-t pick ${q === it ? 'sel' : ''}` })).join('');
+  const card = it ? `<div class="card work">${linesHtml(itemLines(it, { level: h.level, attrs: G.S, setPieces: (id) => setPieces(h, id) }))}</div><div class="row">${btn('work', on ? `${verb} for ${price(it).toLocaleString()} cr` : 'Nothing more to do', { cls: 'wide', off: !on || h.credits < price(it) })}</div>` : list.length ? `<div class="note center">${note}</div>` : '';
+  return panel('left', title, `<p class="say">${ui.line}</p>${list.length ? `<div class="scroll picks ${it ? 'few' : ''}">${rows}</div>` : `<p class="note">${empty}</p>`}${card}`, sub);
+}
+export const drillPanel = (ui, G) => workPanel(ui, G, { who: 'brannigan', title: 'Brannigan', sub: 'Driller', verb: 'Drill a socket', price: drillPrice, empty: 'Bring something with room for a socket. Plain weapons, armour, helmets and shields are best.', note: 'Plain items can be filled with sockets. Anything better has room for one.' });
+export const rerollPanel = (ui, G) => workPanel(ui, G, { who: 'quill', title: 'Quill', sub: 'Tinkerer', verb: 'Roll new stats', price: rerollPrice, empty: 'Bring a scanned magic or rare item with no chips in it.', note: 'The item stays the same. All its stats are rolled again, for better or worse.' });
+/** Your records, for the notice board. */
+function records(G) {
+  const h = G.hero, d = h.daily, today = dayKey(), rows = [];
+  if (d?.best) rows.push(`<div class="offer"><div><b>Daily shift, ${dayName(d.day)}</b><small>${clockText(d.best.secs)}, ${howDone(d.best)}</small></div>${btn('boast', 'Copy')}</div>`);
+  if (d?.day !== today || !d.best) rows.push(`<div class="note"><b>Daily shift, ${dayName(today)}</b>. No time yet. It is at the lift.</div>`);
+  if (h.deep) rows.push(`<div class="note"><b>Overtime</b>, deepest quota met: <b style="color:#ffcf8a">Overtime ${h.deep}</b></div>`);
+  return `<h3 class="sec">Records</h3>${rows.join('')}`;
+}
+/** Who is still down there, for the notice board. */
+function missing(G) {
+  const h = G.hero, near = sought(h, G.run.seed), gone = Object.keys(FOLK).filter((k) => !h.folk.includes(k)), quiet = gone.filter((k) => !near.includes(k)); if (!gone.length) return '';
+  return `<h3 class="sec">Missing</h3>${near.map((k) => `<div class="note"><b>${FOLK[k].name}</b>, ${FOLK[k].title}. <span class="heard">Knocking heard on floor ${FOLK[k].floor}</span></div>`).join('')}${quiet.length ? `<div class="note"><b>${quiet.map((k) => FOLK[k].name).join(', ').replace(/, (?=[^,]*$)/, ' and ')}</b>. No word yet</div>` : ''}`;
+}
+/** The notice board in town: who has the award, where it is, and what beating it is worth. */
+export function boardPanel(ui, G) {
+  const h = G.hero, s = h.star, past = h.fired ? `<div class="note center">Let go so far: ${h.fired}</div>` : '', top = (pic) => `<div class="award ${pic ? '' : 'empty'}"><b>${TITLE}</b><div>${pic || '<span>Vacant</span>'}</div></div>`;
+  if (!s) return panel('left', 'Staff Notices', `${top('')}<p class="note center">${h.hardcore ? 'Hardcore characters only die once, so nobody ever gets to claim this.' : 'Whatever kills you next gets the job. It will have a new power, and it will be waiting in your next mine.'}</p>${past}<div class="scroll">${records(G)}${missing(G)}</div>`);
+  const next = s.seed === G.run.seed, off = !next && G.bare, odds = STAR.named[s.floor], place = `floor ${s.floor}, ${FLOOR_NAMES[s.floor]}`;
+  return panel('left', 'Staff Notices', `${top('<canvas data-portrait="star" width="300" height="300"></canvas>')}<div class="holder"><b>${esc(s.name)}</b><small>${MONSTERS[s.key].name}</small><p class="say">“${WHY[s.key]}”</p></div><div class="scroll">
+    <div class="note"><b>${next ? 'Starts next shift' : off ? 'Has the day off' : 'On duty'}</b> ${off ? `and is back on ${place}, on your next ordinary shift` : next ? `on ${place}. Killing it before then will not stop the paperwork.` : `on ${place}`}</div>
+    ${s.mods.map((k) => `<div class="note"><b style="color:${ELITE_MODS[k].color}">${ELITE_MODS[k].name}</b> ${ELITE_MODS[k].desc}${k === s.gain ? ' <i class="fresh">New</i>' : ''}</div>`).join('')}
+    <div class="note"><b style="color:#ffe45c">Beat it for</b> ${[s.lost ? `your ${s.lost.toLocaleString()} credits back` : '', 'a good chip', odds < 1 ? `a rare item (${odds * 100}% of the time a set or unique one)` : 'a set or unique item'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' and ')}</div>${records(G)}${missing(G)}</div>${past}`);
+}
+const ruleName = (id) => `<b style="color:${RULES[id].color}">${RULES[id].name}</b>`;
+/** One contract on the board. Only the one you have picked says everything. */
+function offerCard(o, i, on) {
+  const J = JOBS[o.id], pay = PAY[o.pay], more = on ? `<small>${J.desc}</small>${o.rules.map((id) => `<small>${ruleName(id)} ${RULES[id].desc}</small>`).join('')}<small><b style="color:${pay.color}">Pays</b> ${pay.desc}${o.big ? `. ${BIG}` : ''}</small>` : '';
+  return btn('offer', `<span><b>${J.name}</b>${on ? '' : `<em style="color:${pay.color}">${pay.name}${o.big ? ' +' : ''}</em>`}</span>${on ? more : `<small>${o.rules.map(ruleName).join(' and ')}</small>`}`, { d: { i }, cls: `wide left-t job ${on ? 'sel' : ''}` });
+}
+/** Where the two special shifts sit in the list of offers, after the three contracts. */
+export const DAILY = 3, OVERTIME = 4;
+/** The daily shift. The same card on every computer, all day. */
+function dailyCard(G, on) {
+  const d = dailyShift(dayKey()), J = JOBS[d.job.id], pay = PAY[d.job.pay], mine = G.hero.daily?.day === d.day ? G.hero.daily : null, best = mine?.best;
+  return btn('offer', `<span><b>Daily shift, ${dayName(d.day)}</b>${on ? '' : `<em style="color:#ffe45c">${best ? clockText(best.secs) : 'New'}</em>`}</span>${on ? `<small>The same mine, monsters and contract for everyone, all day. It is timed until the contract is done and the Foreman is dead.</small><small><b style="color:#f2ead8">${J.name}</b> ${J.desc}</small>${d.rules.map((id) => `<small>${ruleName(id)} ${RULES[id].desc}</small>`).join('')}<small><b style="color:${pay.color}">Pays</b> ${pay.desc}${mine?.paid ? '. You have had today’s extra' : `. ${BIG}`}</small><small><b style="color:#ffe45c">Your best</b> ${best ? `${clockText(best.secs)}, ${howDone(best)}` : 'No time yet'}</small>` : `<small>${J.name}, ${d.rules.map(ruleName).join(' and ')}</small>`}`, { d: { i: DAILY }, cls: `wide left-t job ${on ? 'sel' : ''}` });
+}
+/** Straight to Overtime. Only on Threat Level Midnight, once the Foreman there has been beaten. */
+function overCard(G, on) {
+  const deep = G.hero.deep; return btn('offer', `<span><b>Overtime</b>${on ? '' : `<em style="color:#ffcf8a">${deep ? `Best ${deep}` : 'No end'}</em>`}</span>${on ? `<small>Straight to the bottom of the deep shaft. Every floor is harder than the last, and pays more. Kill ${Math.round(OVER.quota * 100)}% of a floor to open the way down.</small><small>It ends when you die, and the next time starts from the top. Your body is brought up to town.</small><small><b style="color:#ffcf8a">Your record</b> ${deep ? `Overtime ${deep}` : 'None yet'}</small>` : '<small>Endless floors, each harder than the last</small>'}`, { d: { i: OVERTIME }, cls: `wide left-t job ${on ? 'sel' : ''}` });
+}
 export function liftPanel(ui, G) {
-  const run = G.run, here = G.level.floor, tier = ui.tier ?? run.tier;
-  const floors = [0, ...Array.from({ length: FLOORS }, (_, i) => i + 1)].map((f) => { const open = f === 0 || run.lifts.includes(f); return btn('ride', `<b>${f ? `Floor ${f}` : 'Town'}</b> ${open ? FLOOR_NAMES[f] : 'Lift not found yet'}${f === here && !(f && here === 0) ? ' · You are here' : ''}`, { d: { f }, off: !open || f === here, cls: 'wide left-t' }); }).join('');
-  const town = here === 0 && G.guest ? '<div class="note">This is the host’s mine. Only they can start a new shift.</div>' : here === 0 ? `<h3 class="sec">New shift</h3><div class="note">Digs a fresh mine with new monsters and loot. Lifts must be found again.${G.party?.size > 1 ? ' Everyone goes back to town.' : ''}${run.corpses.length ? ' Your body will be brought up to town.' : ''}</div><div class="tiers">${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t]}<small>${t > G.hero.tierUnlocked ? 'Kill the Foreman first' : `Monsters level ${floorLevel(1, t)}-${floorLevel(FLOORS, t) + 1}`}</small>`, { d: { t }, off: t > G.hero.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div><div class="row">${btn('newshift', 'Start a new shift', { cls: 'wide primary' })}</div>` : '';
-  return panel('left', 'Mine Lift', `<div class="note">Current run: ${TIER_NAMES[run.tier]}</div>${floors}${town}`);
+  const run = G.run, h = G.hero, here = G.level.floor, tier = ui.tier ?? run.tier, job = run.job, over = finished(job), extra = tier === 3 && Boolean(h.quests.foreman3), pick = ui.offer === OVERTIME && !extra ? 0 : ui.offer ?? 0;
+  // Of the lifts in Overtime, the first and the deepest few
+  const deep = run.lifts.filter(nth).sort((a, b) => a - b), stops = [...(run.over ? [0] : [0, 1, 2, 3, 4]), ...deep.filter((f, i) => f === FIRST || i >= deep.length - 3)];
+  const floors = stops.filter((f) => f || here).map((f) => { const open = f === 0 || run.lifts.includes(f); return btn('ride', `<b>${f ? floorLabel(f) : 'Town'}</b><small>${f && f === here ? 'You are here' : !open ? 'Lift not found yet' : nth(f) ? (run.met >= f ? 'Quota met' : 'Quota not met') : FLOOR_NAMES[f]}</small>`, { d: { f }, off: !open || f === here, cls: 'left-t' }); }).join('');
+  const owed = here === 0 && h.owed?.length ? `<div class="offer paid"><div><b>Contract done</b><small>${h.owed.map((e) => `${PAY[e.pay]?.name || 'Pay'}${e.big ? ' +' : ''}`).join(', ')}</small></div>${btn('collect', 'Collect your pay', { cls: 'primary' })}</div>` : '';
+  const left = job && !over && job.done.length ? ' The contract you are on will be lost.' : '';
+  const town = here !== 0 ? '' : G.guest ? '<div class="note">This is the host’s mine. Only they can start a new shift.</div>' : `<h3 class="sec">New shift</h3><div class="note">A fresh mine, and one contract to take down with you.${left}${G.party?.size > 1 ? ' Everyone goes back to town, and everyone gets paid.' : ''}${run.corpses.length ? ' Your body will be brought up to town.' : ''}</div><div class="tiers">${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t]}<small>${t > h.tierUnlocked ? 'Kill the Foreman first' : `Monsters level ${floorLevel(1, t)}-${floorLevel(FLOORS, t) + 1}`}</small>`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>${G.offers(tier).map((o, i) => offerCard(o, i, i === pick)).join('')}${dailyCard(G, pick === DAILY)}${extra ? overCard(G, pick === OVERTIME) : ''}`, go = here !== 0 || G.guest ? '' : `<div class="row">${btn('newshift', pick === DAILY ? 'Start the daily shift' : pick === OVERTIME ? 'Start Overtime' : 'Take the contract', { cls: 'primary' })}${btn('plainshift', 'Just a shift')}</div>`;
+  const now = `<div class="note">This shift: ${run.daily ? `the daily for ${dayName(run.daily)}, ` : ''}${run.over ? 'Overtime, ' : ''}${TIER_NAMES[run.tier]}${job ? `. <b>${JOBS[job.id].name}</b> ${over ? '(done)' : `${job.done.length} of ${JOBS[job.id].floors.length}`}` : ''}</div>${rulesOn(run, here).map((id) => `<div class="note">${ruleName(id)} ${RULES[id].desc}</div>`).join('')}`;
+  return panel('left', 'Mine Lift', `${owed}<div class="scroll">${now}<div class="rides">${floors}</div>${town}</div>${go}`);
 }
 export function bindPicker(ui, G) {
   const s = SKILLS[ui.bind];
-  return `<div class="modal small"><h2>Assign ${s.name}</h2><div class="binds">${(ui.pad ? PAD_LABEL : KEY_LABEL).map((k, i) => { const cur = G.hero.slots[i]; return `<button class="bindbtn" data-nav data-act="bindto" data-i="${i}"><em>${k}</em>${cur ? glyph(SKILLS[cur].icon, SKILLS[cur].el, cur === 'attack' ? G.S.weapon.type : '') : ''}<small>${cur ? SKILLS[cur].name : 'Empty'}</small></button>`; }).join('')}</div>${btn('bindcancel', 'Cancel')}</div>`;
+  return `<div class="modal small"><h2>Assign ${s.name}</h2><div class="binds">${slotNames(ui).map((k, i) => { const cur = G.hero.slots[i]; return `<button class="bindbtn" data-nav data-act="bindto" data-i="${i}"><em>${k}</em>${cur ? glyph(SKILLS[cur].icon, SKILLS[cur].el, cur === 'attack' ? G.S.weapon.type : '') : ''}<small>${cur ? SKILLS[cur].name : 'Empty'}</small></button>`; }).join('')}</div>${btn('bindcancel', 'Cancel')}</div>`;
 }

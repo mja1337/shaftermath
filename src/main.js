@@ -37,7 +37,7 @@ const ui = new UI(input, {
   /** The host has gone. Carry on in your own town, with everything you had. */
   alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
   graphics() { setRenderer(); layout(); },
-  portrait(c, look) { if (!renderer.studio) return false; renderer.studio.portrait(c, look); return true; },
+  portrait(c, look) { if (!renderer.studio) return false; if (look.def) renderer.studio.mugshot(c, look); else renderer.studio.portrait(c, look); return true; },
 });
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
 function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => ui.reskin(), (e) => console.warn('Interface pictures unavailable:', e)); if (globalThis.shaftermath) expose(); }
@@ -55,8 +55,19 @@ function layout() {
 addEventListener('resize', layout); layout();
 addEventListener('beforeunload', () => { if (!G) return; if (G.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else if (!G.p.dead) G.save(); G.party?.close(); });
 
-let last = performance.now();
+let last = performance.now(), trips = 0;
+/** One mistake in one frame must not stop the game, so the next frame always comes. */
 function frame(now) {
+  try { step(now); trips = 0; } catch (e) { stumble(e); }
+  input.clear(); requestAnimationFrame(frame);
+}
+/** Logs the first of a run of errors. After half a second of nothing else, it tries Classic 2D, and then asks for a reload. */
+function stumble(e) {
+  if (!trips++) console.error(e);
+  if (trips === 30 && renderer.onLost) { G?.save(); renderer.onLost(e); ui.toast('The 3D picture stopped working, so this is Classic 2D. Reload the page to try 3D again', '#ffcf8a'); }
+  if (trips === 90) { G?.save(); ui.toast('Something is stuck. Your character is saved, so reload the page to carry on', '#ffcf8a'); }
+}
+function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   input.poll();
   if (input.pad.hit.some(Boolean)) wake();
@@ -66,14 +77,12 @@ function frame(now) {
   if (G && !ui.paused) {
     const steps = dt > 0.022 ? 2 : 1;
     for (let i = 0; i < steps && G; i++) { const ctl = ui.screen ? controls.none(G) : controls.read(G, dt / steps, ui.busy); G.update(dt / steps, ctl); input.mouse.leftHit = false; }
-    ui.focus = controls.focus;
+    ui.focus = controls.focus; ui.typed = controls.typed;
   }
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
   if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, showNumbers: settings.numbers }); } else renderer.idle(dt);
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
-  input.clear();
-  requestAnimationFrame(frame);
 }
 let tellT = 0;
 // A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it

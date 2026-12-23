@@ -86,6 +86,14 @@ export function rollChip(ilvl, r = rng) {
   return makeChip(r.weighted(CHIPS.filter((c) => c.lvl <= ilvl)).id);
 }
 
+/** Gives a magic or rare item its stats and a name to match. */
+function enchant(it, base, r) {
+  const affixes = rollAffixes(base, it.ilvl, it.rarity === 'magic' ? (r.chance(0.45) ? 2 : 1) : r.int(3, base.jewel ? 5 : 6), r); it.stats = {};
+  for (const a of affixes) addStats(it.stats, rollStats(a.stats, r));
+  if (it.rarity === 'rare') it.name = `${r.pick(RARE_FIRST)} ${r.pick(RARE_LAST[base.slot])}`;
+  else it.name = [affixes.find((a) => a.kind === 'prefix')?.name, base.name, affixes.find((a) => a.kind === 'suffix')?.name].filter(Boolean).join(' ');
+}
+
 /**
  * Pull the lever.
  * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice)
@@ -109,15 +117,8 @@ export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
   const it = newItem(base, ilvl, r);
   it.rarity = q;
   if (q === 'magic' || q === 'rare') {
-    const affixes = rollAffixes(base, ilvl, q === 'magic' ? (r.chance(0.45) ? 2 : 1) : r.int(3, base.jewel ? 5 : 6), r);
-    for (const a of affixes) addStats(it.stats, rollStats(a.stats, r));
-    it.known = false;
-    if (q === 'rare') it.name = `${r.pick(RARE_FIRST)} ${r.pick(RARE_LAST[base.slot])}`;
-    else {
-      const p = affixes.find((a) => a.kind === 'prefix'), s = affixes.find((a) => a.kind === 'suffix');
-      it.name = [p?.name, base.name, s?.name].filter(Boolean).join(' ');
-      if (base.sockets && r.chance(0.08)) it.sockets = r.int(1, Math.min(2, maxSockets(base, ilvl)));
-    }
+    enchant(it, base, r); it.known = false;
+    if (q === 'magic' && base.sockets && r.chance(0.08)) it.sockets = r.int(1, Math.min(2, maxSockets(base, ilvl)));
   } else {
     if (base.sockets && r.chance(0.34)) it.sockets = r.int(1, maxSockets(base, ilvl));
     const g = r.next();
@@ -134,6 +135,17 @@ export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
   }
   return it;
 }
+
+// ---------- what the people you rescue can do to an item ----------
+
+/** Quill: the same item with new stats. */
+export const canReroll = (it) => Boolean(it?.known && ['magic', 'rare'].includes(it.rarity) && !it.chips.length);
+export const rerollPrice = (it) => Math.round((60 + it.ilvl * 22) * (it.rarity === 'rare' ? 2 : 1));
+export function reroll(it, r = rng) { if (canReroll(it)) enchant(it, BASES[it.base], r); return it; }
+/** Brannigan: one more socket. Plain items can be filled with them, anything better has room for just one. */
+export const canDrill = (it) => Boolean(it?.known && !it.chip && !it.protocol && BASES[it.base].sockets && it.sockets < (it.rarity === 'normal' ? maxSockets(BASES[it.base], it.ilvl) : 1));
+export const drillPrice = (it) => Math.round((90 + it.ilvl * 24) * (1 + it.sockets) * (it.rarity === 'normal' ? 1 : 3));
+export function drill(it) { if (canDrill(it)) it.sockets++; return it; }
 
 // ---------- sockets and Protocols ----------
 
