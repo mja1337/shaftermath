@@ -12,26 +12,32 @@ import { drawHero } from '../render/actors.js';
 import { Orbs } from './orbs.js';
 import { PAD_LABEL, KEY_LABEL } from './controls.js';
 import { itemTip, esc } from './tooltip.js';
+import { peril } from './ears.js';
 import * as P from './panels.js';
 import * as T from './title.js';
 import { CLASSES } from '../data/classes.js';
 import { findGames } from '../net/lobby.js';
+import { FLOORS } from '../game/mapgen.js';
+import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { rng, clamp } from '../core/util.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduced-motion: reduce)');
+const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const KIT = { beacon: svg('<path d="M12 11v10M8 21h8M8.5 14.5a5 5 0 1 1 7 0M5.6 17.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>'), scan: svg('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/><path d="M8 9h8v6H8z" stroke-width="1.6"/>') };
 const LINES = {
   quartermaster: ['“If it still fires, it is still for sale.”', '“Bring back what you find. I pay by the kilo.”', '“Mind the hammer. It has opinions.”'],
   medic: ['“You are leaking. Sit.” Patched up, free of charge.', '“Those stims are not a food group.” Patched up.', '“Breathing. Good. Keep doing that.” Patched up.'],
   archivist: ['“The chips were never ours. We only dug them up.”', '“Order matters. The machine is listening for a phrase.”', '“Show me what you found down there.”'],
+  promoter: ['“Two go in. Everybody comes out. Mostly.”', '“No biting. Unless it sells tickets.”', '“Settle it in the pit, not over the loot.”'],
   broker: ['“No refunds, no names, no peeking.”', '“Feeling lucky? Everyone does, once.”', '“I do not know what is in it either. That is the fun.”'],
 };
-const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, stash: P.stashPanel, fabricator: P.fabPanel, lift: P.liftPanel, char: P.charPanel, skills: P.skillsPanel };
+const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, lift: P.liftPanel, char: P.charPanel, skills: P.skillsPanel };
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 export class UI {
   constructor(input, hooks) {
-    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0 });
-    this.els = { panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party') };
+    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set() });
+    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges') };
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
     root.addEventListener('mouseleave', () => this.setHover(null));
@@ -68,12 +74,22 @@ export class UI {
   died(info) { this.closeAll(); this.death = { ...info, wait: info.down }; this.screen = null; setTimeout(() => { if (!this.G?.p.dead) return; this.screen = 'death'; this.navKey = null; this.dirty = true; }, 1100); setTimeout(() => { if (this.death) this.death.wait = false; this.dirty = true; }, 3500); }
   revived() { if (this.screen === 'death') this.screen = null; this.death = null; this.confirm = null; this.toast('You are back on your feet', '#7dffb0'); this.dirty = true; }
   hostGone(why) { this.hooks.alone(why); }
+  /** News about a duel. When one starts, whatever you had open closes. */
+  duel(what) { if (what === 'start' && this.G.duel) { this.closeAll(); if (this.screen === 'pause' || this.screen === 'controls' || this.screen === 'friends') this.screen = null; } this.dirty = true; }
+  /** The card that asks you to a duel. It stays out of the way, so you can finish a fight before answering. */
+  dareCard() {
+    const { G, els: { dare: el } } = this, D = G?.dare; this.set('dare', D ? `${D.id}|${this.pad}` : '', (v) => {
+      el.hidden = !v; if (!v) return; const others = D.seats.filter((s) => s !== G.me), k = this.pad ? ['D-pad up', 'D-pad down'] : ['Y', 'N'];
+      el.innerHTML = `<b>${esc(nameOf(G, D.by))} challenges you to a duel</b><small>${others.length ? `${esc(names(G, others))} ${others.length > 1 ? 'are' : 'is'} invited too. ` : ''}Nothing is at stake.${G.level.town ? '' : ' A beacon will mark your place in the mine.'}</small><div class="row"><button class="btn" data-act="dareyes">Accept <em>${k[0]}</em></button><button class="btn" data-act="dareno">Decline <em>${k[1]}</em></button></div><i></i>`;
+    }); if (D) this.set('daret', Math.round((D.t / DUEL.ask) * 100), (v) => { const bar = el.querySelector(':scope > i'); if (bar) bar.style.width = `${v}%`; });
+  }
+  reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   openPanel(id) {
     this.confirm = null; this.reel = null; this.tier = undefined; this.left = id; this.bag = WITH_BAG.includes(id);
     if (LINES[id]) this.line = rng.pick(LINES[id]);
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     if (id === 'quartermaster' && !this.shop) this.stockShop();
-    this.navKey = null; sfx('ui'); this.dirty = true;
+    this.navKey = null; sfx('open'); this.dirty = true;
   }
 
   stockShop() {
@@ -88,13 +104,13 @@ export class UI {
     this.bind = null; this.confirm = null;
     if (what === 'bag') { this.bag = !this.bag; if (!this.bag && WITH_BAG.includes(this.left)) this.left = null; } else this.left = this.left === what ? null : what;
     if (!this.busy) this.dropHeldBack();
-    this.navKey = null; sfx('ui'); this.dirty = true;
+    this.navKey = null; sfx((what === 'bag' ? this.bag : this.left) ? 'open' : 'close'); this.dirty = true;
   }
   closeAll() { this.left = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
     if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
-    else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('ui'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); }
+    else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); }
   }
 
   // ---------- every frame ----------
@@ -105,8 +121,9 @@ export class UI {
     if (G && !this.screen) {
       if (k.has('i') || k.has('b')) this.toggle('bag');
       if (k.has('c')) this.toggle('char');
-      if (k.has('k') || k.has('s')) this.toggle('skills');
+      if (k.has('k')) this.toggle('skills'); if (k.has('x')) { G.swapWeapons(this.bag); this.dirty = true; }
       if (k.has('tab') || k.has('m')) this.cycleMap();
+      if (G.dare) { if (k.has('y')) this.reply(true); else if (k.has('n')) this.reply(false); }
       if (k.has('q')) G.useStim('stim'); if (k.has('e')) G.useStim('cell'); if (k.has('t')) G.openBeacon();
       const hs = this.hover?.dataset;
       if (this.left === 'skills' && hs?.act === 'learn') for (let i = 1; i <= 4; i++) if (k.has(String(i))) this.bindSkill(hs.id, i + 1);
@@ -115,7 +132,7 @@ export class UI {
     if (G && this.shop && this.shopLvl !== G.hero.level && this.left !== 'quartermaster') this.shop = null;
     this.lookForGames(dt);
     if (this.dirty) this.render();
-    if (G) this.updateHud(dt); this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town);
+    if (G) { this.updateHud(dt); this.dareCard(); } this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town);
     this.placeCursor();
   }
   /** Watches for a friend's open game while the title is up, and checks once whether this computer could host. */
@@ -131,9 +148,10 @@ export class UI {
   padInput(dt) {
     const { pad } = this.input, h = pad.hit;
     if (!this.busy) {
+      if (this.G?.dare && (h[BTN.UP] || h[BTN.DOWN])) { this.reply(Boolean(h[BTN.UP])); return; }
       if (h[BTN.MENU]) this.escape();
       if (h[BTN.VIEW]) this.toggle('bag'); if (h[BTN.LEFT]) this.toggle('char'); if (h[BTN.RIGHT]) this.toggle('skills');
-      if (h[BTN.DOWN]) this.cycleMap(); if (h[BTN.UP]) this.G?.openBeacon(); if (h[BTN.LB]) this.G?.useStim('stim'); if (h[BTN.LT]) this.G?.useStim('cell');
+      if (h[BTN.RS]) this.G?.swapWeapons(); if (h[BTN.DOWN]) this.cycleMap(); if (h[BTN.UP]) this.G?.openBeacon(); if (h[BTN.LB]) this.G?.useStim('stim'); if (h[BTN.LT]) this.G?.useStim('cell');
       return;
     }
     // Direction, with a delay before it repeats
@@ -271,7 +289,7 @@ export class UI {
     if (!r.spin) { if (!cells[0].firstChild) cells.forEach((c) => face(c, r.it.rarity, true)); return; }
     r.t += dt; r.tick -= dt;
     if (r.tick <= 0) { r.tick = 0.06 + r.t * 0.05; cells.forEach((c, i) => { if (r.t < r.stop[i]) face(c, rng.pick(['magic', 'rare', 'magic', 'set', 'unique']), false); }); sfx('reel'); }
-    cells.forEach((c, i) => { if (r.t >= r.stop[i] && !r.shown[i]) { r.shown[i] = 1; face(c, r.it.rarity, true); sfx('equip'); } });
+    cells.forEach((c, i) => { if (r.t >= r.stop[i] && !r.shown[i]) { r.shown[i] = 1; face(c, r.it.rarity, true); sfx('reel_stop', i / 2); } });
     if (r.t > 1.95) { r.spin = false; r.done = true; this.reveal(r.it); this.line = { magic: '“Better than nothing. Barely.”', rare: '“Now that is worth the walk.”', set: '“There are more of those out there.”', unique: '“...I should have charged more.”' }[r.it.rarity]; this.G.refresh(); }
   }
 
@@ -291,6 +309,8 @@ export class UI {
       case 'cell': this.clickCell(el, second); break;
       case 'slot': this.clickSlot(d.s, second); break;
       case 'close': this.closeAll(); click(); break;
+      case 'beacon': G.openBeacon(); break;
+      case 'set': if (Boolean(+d.i) !== Boolean(h.set2)) G.swapWeapons(true); break;
       case 'sort': sortGrid(h.inv); sfx('equip'); break;
       case 'sortstash': sortGrid(this.stash); saveStash(); sfx('equip'); break;
       case 'attr': { const n = Math.min(second ? 5 : 1, h.attrPoints); h.attrPoints -= n; h.attrs[d.k] += n; click(); G.refresh(); break; }
@@ -303,8 +323,12 @@ export class UI {
       case 'supply': { const p = P.supplyPrice(h, d.k); if (h.credits >= p) { h.credits -= p; h[P.SUPPLIES[d.k][3]]++; sfx('credits'); } break; }
       case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) { const p = P.supplyPrice(h, k); while (h[key] < G.S.stimCap && h.credits >= p) { h.credits -= p; h[key]++; } } sfx('credits'); break;
       case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
-      case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip)]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
+      case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip), ...Object.values(h.alt || {})]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
       case 'gamble': this.gamble(d.t); break;
+      case 'pick': { const s = +d.i; if (!this.sitOut.delete(s)) this.sitOut.add(s); click(); break; }
+      case 'dare': G.party?.duel('ask', [...G.party.team.keys()].filter((s) => !this.sitOut.has(s))); sfx('bell'); break;
+      case 'daroff': if (G.wait) G.party?.duel('cancel', G.wait.id); click(); break;
+      case 'dareyes': case 'dareno': this.reply(d.act === 'dareyes'); break;
       case 'fuse': { const list = h.inv.items.filter((e) => e.it.chip === d.id).slice(0, 3); if (list.length === 3) { list.forEach((e) => removeItem(h.inv, e.it)); autoPlace(h.inv, makeChip(CHIPS[CHIPS.findIndex((c) => c.id === d.id) + 1].id)); sfx('drop_chip'); } break; }
       case 'ride': { const f = +d.f; this.closeAll(); sfx('lift'); if (G.level.floor === 0 && f) this.shop = null; G.enter(f, 'lift'); break; }
       case 'tier': this.tier = +d.t; click(); break;
@@ -313,6 +337,7 @@ export class UI {
       case 'controls': this.back = this.screen; this.screen = 'controls'; click(); break;
       case 'controlsback': this.screen = this.back; click(); break;
       case 'vol': if (settings.muted) settings.muted = false; settings.volume = clamp(Math.round(settings.volume * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.volume === 0); saveSettings(); click(); break;
+      case 'music': settings.music = clamp(Math.round(settings.music * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.muted, settings.music); saveSettings(); click(); break;
       case 'graphics': { const all = ['classic', 'low', 'medium', 'high', 'ultra', 'auto'], i = Math.max(0, all.indexOf(settings.graphics)); settings.graphics = all[clamp(i + +d.d, 0, all.length - 1)]; saveSettings(); this.hooks.graphics?.(); click(); break; }
       case 'numbers': settings.numbers = !settings.numbers; saveSettings(); click(); break;
       case 'export': if (G) G.save(); exportSave(); break;
@@ -343,7 +368,7 @@ export class UI {
     this.dirty = true;
   }
 
-  leaveGame() { const { G } = this; this.closeAll(); if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = null; this.death = null; this.screen = 'title'; this.lookT = 0; }
+  leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = null; this.death = null; this.screen = 'title'; this.lookT = 0; }
   /** Goes into a friend's game with this character. */
   connect(id) {
     const attempt = this.attempt = {}; this.problem = ''; this.screen = 'connecting';
@@ -374,8 +399,14 @@ export class UI {
       { const k = c.width / 240; g.setTransform(3.6 * k, 0, 0, 3.6 * k, 120 * k, 205 * k); } drawHero(g, 0, 0, look);
     });
   }
+  /** Lights up the whole item under the cursor, not just the one cell of it. */
+  mark(el) {
+    document.querySelectorAll('.mark.on, .cell.whole').forEach((e) => e.classList.remove('on', 'whole')); if (el?.dataset.act !== 'cell' || !el.isConnected) return;
+    const g = this.gridOf(el.dataset.c), held = this.G?.hero.held, e = g && entryAt(g, +el.dataset.x, +el.dataset.y); if (held && !held.chip) { el.classList.add('whole'); return; } if (!e) return;
+    const b = baseOf(e.it), m = el.parentElement.querySelector('.mark'); el.classList.add('whole'); m.classList.add('on'); m.style.cssText = `left:${e.x * CELL}px;top:${e.y * CELL}px;width:${b.w * CELL}px;height:${b.h * CELL}px`;
+  }
   showTip() {
-    const { tip } = this.els, el = this.hover, G = this.G; let html = '';
+    const { tip } = this.els, el = this.hover, G = this.G; let html = ''; this.mark(el);
     if (el && el.isConnected) {
       const d = el.dataset, pad = this.pad;
       if (G && (d.act === 'cell' || d.act === 'slot') && !G.hero.held) {
@@ -405,15 +436,15 @@ export class UI {
   /** Called when the 3D pictures are ready, so everything on screen uses them. */
   reskin() { this.look = (this.look || 0) + 1; this.dirty = true; }
   buildHud() {
-    this.els.hud.innerHTML = `<canvas id="orbs"></canvas><div class="orb life"><i></i><u></u><span></span></div><div class="deck"><div class="xp"><i></i></div><div class="bar">${[0, 1, 2, 3, 4, 5].map((i) => `<button class="hs" data-act="bar" data-i="${i}"><em></em><div class="g"></div><u></u><b></b></button>`).join('')}<div class="sup stim"><em></em><b></b></div><div class="sup power"><em></em><b></b></div></div><div class="tabs"><button data-act="open" data-p="bag">Bag<em></em></button><button data-act="open" data-p="char">Character<em></em></button><button data-act="open" data-p="skills">Skills<em></em></button><button data-act="menu">Menu<em></em></button></div></div><div class="orb energy"><i></i><span></span></div><div id="target"><b></b><small></small><div><u></u><i></i></div></div><div id="buffs"></div>`;
+    this.els.hud.innerHTML = `<canvas id="orbs"></canvas><div class="orb life"><i></i><u></u><span></span></div><div class="deck"><div class="kit"><button data-act="beacon" class="beacons">${KIT.beacon}<b></b><em></em></button><div class="scans">${KIT.scan}<b></b></div></div><div class="xp"><i></i></div><div class="bar">${[0, 1, 2, 3, 4, 5].map((i) => `<button class="hs" data-act="bar" data-i="${i}"><em></em><div class="g"></div><u></u><b></b></button>`).join('')}<div class="sup stim"><em></em><b></b></div><div class="sup power"><em></em><b></b></div></div><div class="tabs"><button data-act="open" data-p="bag">Bag<em></em></button><button data-act="open" data-p="char">Character<em></em></button><button data-act="open" data-p="skills">Skills<em></em></button><button data-act="menu">Menu<em></em></button></div></div><div class="orb energy"><i></i><span></span></div><div id="target"><b></b><small></small><div><u></u><i></i></div></div><div id="buffs"></div>`;
     const q = (s) => this.els.hud.querySelector(s);
-    this.h = { life: q('.life i'), shield: q('.life u'), lifeT: q('.life span'), en: q('.energy i'), enT: q('.energy span'), xp: q('.xp i'), slots: [...this.els.hud.querySelectorAll('.hs')], stim: q('.stim'), cell: q(".power"), tabs: [...this.els.hud.querySelectorAll('.tabs button')], target: q('#target'), buffs: q('#buffs') };
+    this.h = { life: q('.life i'), shield: q('.life u'), lifeT: q('.life span'), en: q('.energy i'), enT: q('.energy span'), xp: q('.xp i'), beacons: q('.beacons'), scans: q('.scans'), slots: [...this.els.hud.querySelectorAll('.hs')], stim: q('.stim'), cell: q(".power"), tabs: [...this.els.hud.querySelectorAll('.tabs button')], target: q('#target'), buffs: q('#buffs') };
     this.orbs = new Orbs(q('#orbs')); this.els.hud.classList.toggle('liquid', Boolean(this.orbs.ok)); this.hud = {};
     for (const el of this.h.slots) el.addEventListener('animationend', () => el.classList.remove('ready'));
   }
   /** Teammates: who, where, and how they are doing. */
   updateParty() {
-    const { G } = this, team = [...G.party.team.values()].sort((a, b) => a.seat - b.seat), at = (a) => (a.p.dead ? 'Down' : a.floor < 0 ? 'On the way' : a.floor ? `Floor ${a.floor}` : 'Town'), box = this.els.party;
+    const { G } = this, team = [...G.party.team.values()].sort((a, b) => a.seat - b.seat), at = (a) => (a.p.dead ? (a.floor > FLOORS ? 'Out' : 'Down') : a.floor < 0 ? 'On the way' : a.floor > FLOORS ? 'Dueling' : a.floor ? `Floor ${a.floor}` : 'Town'), box = this.els.party;
     this.set('team', team.map((a) => [a.seat, a.hero.name, a.hero.cls, a.hero.level, at(a), a.floor === G.level.floor].join('|')).join('/'), () => {
       box.innerHTML = team.map((a) => `<div class="mate ${a.p.dead ? 'down' : a.floor === G.level.floor ? '' : 'away'}" style="--cc:${CLASSES[a.hero.cls].color}"><b>${a.hero.level}</b><span>${esc(a.hero.name)}<small>${at(a)}</small></span><div><i></i></div></div>`).join('');
       for (const a of team) delete this.hud[`mate${a.seat}`]; if (this.screen === 'friends') this.dirty = true;
@@ -421,6 +452,13 @@ export class UI {
     team.forEach((a, i) => this.set(`mate${a.seat}`, a.p.dead ? 0 : Math.round(a.p.life * 100), (v) => { box.children[i].querySelector('i').style.width = `${v}%`; }));
   }
   set(key, val, fn) { if (this.hud[key] !== val) { this.hud[key] = val; fn(val); } }
+  /** One of the small counters above the bar. */
+  count(el, n, what, key) { el.querySelector('b').textContent = n; const k = el.querySelector('em'); if (k) k.textContent = key.replace('D-pad up', '▲'); el.classList.toggle('empty', !n); el.title = `${n} ${what}${n === 1 ? '' : 's'}${key ? ` (${key})` : ''}`; el.setAttribute('aria-label', el.title); }
+  /** Red closes in from the edges as life runs out, and throbs with the heartbeat. @param pulse 1 on a beat, fading to 0 */
+  edges(pulse) {
+    const k = this.screen === 'death' ? 0 : peril(this.G), v = k ? Math.round((0.3 + k * 0.55 + (CALM.matches ? 0 : pulse * (0.08 + k * 0.12))) * 100) / 100 : 0;
+    this.set('peril', v, () => { this.els.edges.style.opacity = v; });
+  }
   updateHud(dt = 1 / 60) {
     const { G, h: E, pad } = this, { p, S, hero } = G;
     if (this.reel) this.spinReels(1 / 60);
@@ -443,6 +481,8 @@ export class UI {
     });
     this.set('stim', `${hero.stims}|${pad}`, () => { E.stim.innerHTML = `<em>${pad ? 'LB' : 'Q'}</em><b>${hero.stims}</b>`; E.stim.classList.toggle('empty', !hero.stims); });
     this.set('cell', `${hero.cells}|${pad}`, () => { E.cell.innerHTML = `<em>${pad ? 'LT' : 'E'}</em><b>${hero.cells}</b>`; E.cell.classList.toggle('empty', !hero.cells); });
+    this.set('beacons', `${hero.beacons}|${pad}`, () => this.count(E.beacons, hero.beacons, 'recall beacon', pad ? 'D-pad up' : 'T'));
+    this.set('scans', hero.scans, () => this.count(E.scans, hero.scans, 'scan charge'));
     this.set('tabs', `${pad}|${hero.attrPoints > 0}|${hero.skillPoints > 0}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', hero.skillPoints > 0); });
     const f = this.focus, m = f?.def && f.life > 0 ? f : G.level.mons.find((o) => o.def.boss && o.state !== 'sleep' && o.life > 0) || G.lastHit?.m;
     this.set('tn', m ? `${m.name}|${m.mods}|${m.lvl}` : '', (v) => { E.target.hidden = !v; if (!m) return; E.target.className = m.def.boss || m.def.unique ? 'boss' : m.elite === 2 ? 'leader' : m.elite ? 'champ' : ''; E.target.querySelector('b').textContent = m.name; E.target.querySelector('small').textContent = [m.def.title, ...m.mods.map((x) => x[0].toUpperCase() + x.slice(1)), m.elite === 2 ? m.def.name : '', `Level ${m.lvl}`].filter(Boolean).join(' · '); });

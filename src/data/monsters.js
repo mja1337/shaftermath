@@ -22,15 +22,33 @@ export const MONSTERS = {
   foreman: { name: 'The Foreman', look: 'foreman', life: 250, dmg: [9, 15], speed: 2.1, r: 0.62, xp: 500, range: 1.9, wind: 0.6, cd: 1.5, w: 0, floors: [4, 4], res: { phys: 20, toxin: 40, volt: -10 }, size: 1.95, color: '#6e5a2a', glow: '#ff4a2a', blood: '#7c2b2b', boss: true, title: 'Still On Schedule', shout: 'BACK TO WORK.' },
 };
 
+/**
+ * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
+ * near: only for monsters that bite.
+ */
 export const ELITE_MODS = {
-  swift: { name: 'Swift', speed: 1.4, cd: 0.65 },
-  brutal: { name: 'Brutal', dmg: 1.6 },
-  armoured: { name: 'Armoured', res: { phys: 45 } },
-  molten: { name: 'Molten', add: 'heat', res: { heat: 75 }, onDeath: 'blast' },
-  frozen: { name: 'Frozen', add: 'cryo', res: { cryo: 75 }, onDeath: 'nova' },
-  charged: { name: 'Charged', add: 'volt', res: { volt: 75 }, onHurt: 'sparks' },
-  mending: { name: 'Mending', regen: 0.03 },
-  hoarder: { name: 'Hoarder', life: 1.3, loot: 2 },
+  swift: { name: 'Swift', color: '#ffe97a', speed: 1.4, cd: 0.65, share: true },
+  brutal: { name: 'Brutal', color: '#ff5a4a', dmg: 1.6 },
+  armoured: { name: 'Armoured', color: '#b8c4d0', res: { phys: 45 }, share: true },
+  molten: { name: 'Molten', color: '#ff8a3c', add: 'heat', res: { heat: 75 }, onDeath: 'blast' },
+  frozen: { name: 'Frozen', color: '#9be4ff', add: 'cryo', res: { cryo: 75 }, onDeath: 'nova' },
+  charged: { name: 'Charged', color: '#c9a2ff', add: 'volt', res: { volt: 75 }, onHurt: 'sparks' },
+  mending: { name: 'Mending', color: '#7dff9a', regen: 0.03 },
+  hoarder: { name: 'Hoarder', color: '#ffd76a', life: 1.3, loot: 2 },
+  /** Steps through the air to land beside you. */
+  phasing: { name: 'Phasing', color: '#e07aff' },
+  /** Heals with every bite. */
+  vampiric: { name: 'Vampiric', color: '#ff2f5a', leech: 0.07, share: true, near: true },
+  /** Everything around it takes far less damage, but it does not protect itself. */
+  warding: { name: 'Warding', color: '#ffe9b0', aura: 4.5, guard: 0.45 },
+  /** Its pack moves and bites faster while it lives. */
+  rallying: { name: 'Rallying', color: '#ffb000', aura: 5.5, haste: 1.3 },
+  /** Standing close to it chills you. */
+  chilling: { name: 'Chilling', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
+  /** Leaves burning ground behind it. */
+  scorching: { name: 'Scorching', color: '#ff6a2c', res: { heat: 75 } },
+  /** Bursts into skitters when it dies. */
+  brooding: { name: 'Brooding', color: '#9bdf3a' },
 };
 export const ELITE_FIRST = ['Gnash', 'Rust', 'Marrow', 'Skull', 'Grist', 'Vile', 'Scab', 'Shale', 'Bile', 'Slag', 'Sump', 'Tar'];
 export const ELITE_LAST = ['maw', 'claw', 'hook', 'jaw', 'spine', 'gut', 'tooth', 'husk', 'eater', 'digger', 'lung', 'fist'];

@@ -1,9 +1,13 @@
 // Draws one frame: floor, sorted walls and actors, light, loot labels and the map.
-import { isoX, isoY, unIso, glowSprite, rgba, makeCanvas } from './iso.js';
+import { isoX, isoY, unIso, glowSprite, rgba, shade, makeCanvas } from './iso.js';
 import { floorSprite, wallSprite, propSprite, drawSprite, hasProp, PROP_LIGHT } from './tiles.js';
 import { drawHero, drawNpc, drawMonster, drawPet, shadow } from './actors.js';
 import { itemCanvas } from './icons.js';
 import { CLASSES } from '../data/classes.js';
+import { ELITE_MODS } from '../data/monsters.js';
+import { SCENERY } from '../data/scenery.js';
+import { STUFF } from '../game/fx.js';
+import { HAZARDS, spikes } from '../game/traps.js';
 import { clamp, lerp } from '../core/util.js';
 
 export class Renderer {
@@ -41,12 +45,12 @@ export class Renderer {
       for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]]) if (at(x + dx, y + dy)) { const k = kind(x + dx, y + dy); if (k === 1 || k === 5) metal++; else if (k === 3) hive++; }
       look[i] = hive ? 2 : metal ? 1 : 0;
     }
-    L.view = { wall, look, rail, lit: new Float32Array(w * h) };
+    L.view = { wall, look, rail, lit: L.view?.lit || new Float32Array(w * h) };
   }
 
   draw(G, dt, ui) {
     const { ctx } = this, L = G.level, p = G.p;
-    if (!L.view) this.prepare(L);
+    if (!L.view || L.view.stale) this.prepare(L);
     const V = L.view, S = this.dpr * this.zoom, sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
@@ -65,6 +69,8 @@ export class Renderer {
     ctx.globalAlpha = 1;
     const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)], known = (e) => L.explored[(e.y | 0) * L.w + (e.x | 0)];
     for (const d of L.decals) if (known(d) && visible(d.x, d.y)) { ctx.fillStyle = rgba(d.c, 0.5); const sx = isoX(d.x, d.y), sy = isoY(d.x, d.y); for (let i = 0; i < 4; i++) { const g = d.a + i * 1.7, q = i ? d.s * 14 : 0; ctx.beginPath(); ctx.ellipse(sx + Math.cos(g) * q, sy + Math.sin(g) * q * 0.5, d.s * (i ? 8 : 18), d.s * (i ? 4 : 9), 0, 0, 7); ctx.fill(); } }
+    for (const o of L.traps) if (known(o) && visible(o.x, o.y)) this.drawTrap(o, G.time);
+    for (const b of L.bits) if (known(b) && visible(b.x, b.y)) { ctx.fillStyle = rgba(STUFF[b.m], 0.8); ctx.fillRect(isoX(b.x, b.y) - 1.5, isoY(b.x, b.y) - 1, 2 + b.s * 2, 1 + b.s * 2); }
     for (const a of L.areas) this.drawArea(a, G.time);
     if (p.intent?.type === 'move') { ctx.strokeStyle = 'rgba(159,232,255,.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); const k = 5 + Math.sin(G.time * 10) * 1.5; ctx.ellipse(isoX(p.intent.x, p.intent.y), isoY(p.intent.x, p.intent.y), k * 1.6, k * 0.8, 0, 0, 7); ctx.stroke(); }
     if (ui.focus && !ui.focus.gone) this.focusRing(ui.focus, G.time);
@@ -72,7 +78,7 @@ export class Renderer {
     // Everything with height, back to front
     for (const o of L.objs) if (known(o) && visible(o.x, o.y)) list.push({ d: o.x + o.y, o, a: seen(o) ? 1 : 0.4 });
     for (const g of L.items) if (seen(g) && g.t > 0) list.push({ d: g.x + g.y - 0.2, g });
-    for (const m of L.mons) if (seen(m) && visible(m.x, m.y)) list.push({ d: m.x + m.y, m });
+    for (const m of L.mons) if (m.rival === undefined && seen(m) && visible(m.x, m.y)) list.push({ d: m.x + m.y, m });
     for (const t of G.pets) list.push({ d: t.x + t.y, t });
     for (const b of L.projs) if (seen(b)) list.push({ d: b.x + b.y + 0.3, b });
     for (const f of G.fx) if (f.k !== 'ring' && f.k !== 'flash' && seen(f)) list.push({ d: f.x + f.y + 0.4, f });
@@ -104,6 +110,8 @@ export class Renderer {
     const { ctx } = this, x = isoX(o.x, o.y), y = isoY(o.x, o.y);
     if (o.type === 'npc') return drawNpc(ctx, x, y, o, G.time);
     ctx.globalAlpha = a;
+    if (o.type === 'rubble') { const c = STUFF[SCENERY[o.was]?.[1]] || STUFF.stone; for (let i = 0; i < 6; i++) { const q = i * 2.4 + (o.seed || 0) * 9; ctx.fillStyle = shade(c, -0.1 - (i % 3) * 0.15); ctx.fillRect(x + Math.cos(q) * 11 - 3, y + Math.sin(q) * 5 - 3, 4 + (i % 3) * 2, 3 + (i % 2) * 2); } ctx.globalAlpha = 1; return null; }
+    if (o.type === 'crack') { ctx.strokeStyle = '#120e0b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 9, y - 26); ctx.lineTo(x - 2, y - 16); ctx.lineTo(x - 7, y - 8); ctx.lineTo(x + 3, y + 2); ctx.moveTo(x - 2, y - 16); ctx.lineTo(x + 9, y - 21); ctx.stroke(); ctx.globalAlpha = 1; return null; }
     if (o.type === 'portal') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { const k = Math.sin(G.time * (3 + i) + i * 2) * 3; ctx.strokeStyle = rgba(['#7fd8ff', '#3f8fff', '#dff6ff'][i], 0.75); ctx.lineWidth = 4 - i; ctx.beginPath(); ctx.ellipse(x, y - 30, 17 - i * 3 + k, 31 - i * 4 - k, 0, 0, 7); ctx.stroke(); } ctx.drawImage(glowSprite('#3f8fff'), x - 34, y - 66, 68, 74); ctx.globalCompositeOperation = 'source-over'; } else if (hasProp(o.type)) drawSprite(ctx, propSprite(o), x, y);
     ctx.globalAlpha = 1;
     return null;
@@ -126,6 +134,13 @@ export class Renderer {
     const jx = b.look === 'spark' ? Math.sin(time * 60 + b.x * 9) * 4 : 0;
     ctx.beginPath(); ctx.moveTo(x - ux * len, y - uy * len); ctx.lineTo(x + jx, y - jx); ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth *= 0.4; ctx.beginPath(); ctx.moveTo(x - ux * len * 0.4, y - uy * len * 0.4); ctx.lineTo(x + jx, y - jx); ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
+  }
+  drawTrap(o, time) {
+    const { ctx } = this, x = isoX(o.x, o.y), y = isoY(o.x, o.y), r = o.r * 45.2, h = HAZARDS[o.kind], oval = (k) => { ctx.beginPath(); ctx.ellipse(x, y, r * k, (r * k) / 2, 0, 0, 7); };
+    if (o.kind === 'fire') { this.drawArea({ x: o.x, y: o.y, r: o.r, t: 9, el: 'heat' }, time); for (let i = 0; i < 7; i++) { const a = i * 2.4 + o.beat * 9, d = r * 0.75 * ((i * 0.37) % 1), f = 6 + Math.sin(time * 9 + i * 2) * 4; ctx.fillStyle = rgba(i % 2 ? '#ffd060' : '#ff6a2c', 0.75); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * d - 3, y + (Math.sin(a) * d) / 2); ctx.lineTo(x + Math.cos(a) * d, y + (Math.sin(a) * d) / 2 - 6 - f); ctx.lineTo(x + Math.cos(a) * d + 3, y + (Math.sin(a) * d) / 2); ctx.fill(); } return; }
+    ctx.fillStyle = o.kind === 'ice' ? 'rgba(120,200,255,.28)' : 'rgba(24,27,30,.85)'; oval(1); ctx.fill(); ctx.strokeStyle = rgba(h.color, 0.7); ctx.lineWidth = 2; ctx.stroke();
+    if (o.kind === 'ice') { ctx.strokeStyle = 'rgba(220,244,255,.6)'; ctx.lineWidth = 1; for (let i = 0; i < 5; i++) { const a = i * 1.3 + o.beat * 9; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.4); ctx.stroke(); } return; }
+    const k = spikes(o, time), up = k.out ? 17 : k.warn ? 5 : 0; for (let i = 0; i < 9; i++) { const a = i * 0.785, d = i === 8 ? 0 : r * 0.6, u = x + Math.cos(a) * d, v = y + (Math.sin(a) * d) / 2; ctx.fillStyle = '#07080a'; ctx.beginPath(); ctx.ellipse(u, v, 3.4, 1.8, 0, 0, 7); ctx.fill(); if (up) { ctx.fillStyle = k.out ? '#d5dbe0' : '#ffb060'; ctx.beginPath(); ctx.moveTo(u - 2.4, v); ctx.lineTo(u, v - up); ctx.lineTo(u + 2.4, v); ctx.fill(); } }
   }
   drawArea(a, time) {
     const { ctx } = this, x = isoX(a.x, a.y), y = isoY(a.x, a.y), r = a.r * 45.2;
@@ -187,12 +202,17 @@ export class Renderer {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const font = (n, w = 600) => { ctx.font = `${w} ${n}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; };
     for (const m of L.mons) {
+      if (m.rival !== undefined) continue;
       if (m.state === 'sleep' || !seen(m) || (m.life >= m.maxLife && !m.elite) || m.def.boss) continue;
       const q = this.toPage(m.x, m.y, 50 * m.def.size + 4), w = (m.elite || m.def.unique ? 44 : 30) * Math.min(1.4, Z);
       this.lifeBar(m, q.x - w / 2, q.y, w, m.elite || m.def.unique ? 5 : 4, m.elite === 2 || m.def.unique ? ['#ffe9a8', '#f0a52c', '#7a4308'] : m.elite ? ['#c3d3ff', '#5d82f5', '#1c2f86'] : ['#ff9a80', '#dd3a2c', '#6e100c']);
-      if (m.elite === 2 || m.def.unique) { font(12, 700); ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText(m.name, q.x, q.y - 9); ctx.fillText(m.name, q.x, q.y - 9); }
+      if (m.elite || m.def.unique) {
+        ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; const say = (s, x, y, c) => { ctx.fillStyle = c; ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }, up = m.mods.length ? 12 : 0;
+        font(m.elite === 1 ? 11 : 12, 700); say(m.name, q.x, q.y - 9 - up, m.elite === 1 ? '#a9c1ff' : '#ffd98a');
+        if (up) { font(10, 600); const w = m.mods.map((k) => ctx.measureText(ELITE_MODS[k].name).width + 7); let x = q.x - w.reduce((a, b) => a + b, 0) / 2; m.mods.forEach((k, i) => { say(ELITE_MODS[k].name, x + w[i] / 2, q.y - 8, ELITE_MODS[k].color); x += w[i]; }); }
+      }
     }
-    for (const a of G.allies) if (seen(a.p)) this.nameTag(a, font, Z);
+    for (const a of G.allies) if (seen(a.p)) this.nameTag(a, font, Z, L.arena);
     // Loot labels, nudged apart so none overlap
     this.labels = [];
     font(12.5, 600);
@@ -210,10 +230,11 @@ export class Renderer {
   }
 
   /** A teammate's name and life. While they are down, a ring fills as someone helps them up. */
-  nameTag(a, font, Z) {
+  /** @param foe true in a duel */
+  nameTag(a, font, Z, foe) {
     const { ctx } = this, { p, hero } = a, q = this.toPage(p.x, p.y, p.dead ? 24 : 62), w = 46 * Math.min(1.4, Math.max(0.8, Z)), y = q.y; font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)';
-    const name = p.dead ? `${hero.name} is down` : hero.name; ctx.strokeText(name, q.x, y - 10); ctx.fillStyle = p.dead ? '#ff8a78' : CLASSES[hero.cls].trim; ctx.fillText(name, q.x, y - 10);
-    if (!p.dead) { this.lifeBar(p, q.x - w / 2, y, w, 4, ['#b6ffb0', '#4fc65a', '#175a23']); return; }
+    const name = p.dead ? `${hero.name} is ${foe ? 'out' : 'down'}` : hero.name; ctx.strokeText(name, q.x, y - 10); ctx.fillStyle = p.dead ? '#ff8a78' : CLASSES[hero.cls].trim; ctx.fillText(name, q.x, y - 10);
+    if (!p.dead) { this.lifeBar(p, q.x - w / 2, y, w, 4, foe ? ['#ffb09a', '#e0402c', '#5e120c'] : ['#b6ffb0', '#4fc65a', '#175a23']); return; } if (foe) return;
     const r = 15, cy = q.y + 12; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.beginPath(); ctx.arc(q.x, cy, r, 0, 7); ctx.stroke(); ctx.lineWidth = 3.5; ctx.strokeStyle = '#4a565f'; ctx.stroke(); if (p.rv > 0) { ctx.strokeStyle = '#7dffb0'; ctx.beginPath(); ctx.arc(q.x, cy, r, -Math.PI / 2, -Math.PI / 2 + p.rv * Math.PI * 2); ctx.stroke(); }
   }
   /** A small bar over a monster. The pale part shows the life it has just lost. */
@@ -236,8 +257,8 @@ export class Renderer {
     ctx.translate(ox + w / 2, oy + h / 2); ctx.scale(k, k); ctx.translate(-px, -py); ctx.globalAlpha = big ? 0.42 : 0.9; ctx.drawImage(L.map, 0, 0); ctx.globalAlpha = 1;
     const dot = (e, c, r) => { ctx.fillStyle = '#05070a'; ctx.beginPath(); ctx.arc(mx(e.x, e.y), my(e.x, e.y), r + 0.9, 0, 7); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(mx(e.x, e.y), my(e.x, e.y), r, 0, 7); ctx.fill(); };
     for (const o of L.objs) if (L.explored[(o.y | 0) * L.w + (o.x | 0)]) { const c = { down: '#ffcf5a', up: '#7dffb0', lift: '#6fd8ff', portal: '#4f9dff', corpse: '#ffffff', sealed: '#ff5c4a' }[o.type]; if (c) dot(o, c, 3); else if (o.type === 'chest' && !o.open) dot(o, '#d9a441', 1.8); }
-    for (const m of L.mons) if (m.state !== 'sleep' && L.seen[(m.y | 0) * L.w + (m.x | 0)]) dot(m, m.elite || m.def.unique ? '#ffb03c' : '#ff4a3a', m.elite || m.def.boss ? 2.2 : 1.3);
-    for (const a of G.allies) { dot(a.p, '#ffffff', 3.4); dot(a.p, a.p.dead ? '#ff3b2a' : CLASSES[a.hero.cls].color, 2.2); }
+    for (const m of L.mons) if (m.rival === undefined && m.state !== 'sleep' && L.seen[(m.y | 0) * L.w + (m.x | 0)]) dot(m, m.elite || m.def.unique ? '#ffb03c' : '#ff4a3a', m.elite || m.def.boss ? 2.2 : 1.3);
+    for (const a of G.allies) { if (L.arena && !L.seen[(a.p.y | 0) * L.w + (a.p.x | 0)]) continue; dot(a.p, '#ffffff', 3.4); dot(a.p, a.p.dead ? '#ff3b2a' : CLASSES[a.hero.cls].color, 2.2); }
     // You: an arrow the way you face
     { const a = Math.atan2((Math.cos(G.p.face) + Math.sin(G.p.face)) / 2, Math.cos(G.p.face) - Math.sin(G.p.face)); ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(5.5, 0); ctx.lineTo(-3.8, 3.6); ctx.lineTo(-2, 0); ctx.lineTo(-3.8, -3.6); ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = '#05070a'; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.shadowColor = '#7fd8ff'; ctx.shadowBlur = 8; ctx.fill(); ctx.restore(); }
     ctx.restore();

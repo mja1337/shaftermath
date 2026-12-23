@@ -20,9 +20,13 @@ import { Studio } from './studio.js';
 import { setPhotographer, setPainter } from '../icons.js';
 import { paintSkill } from './skillart.js';
 import { buildTown } from '../../game/mapgen.js';
+import { spikes, SPIKES } from '../../game/traps.js';
+import { SCENERY } from '../../data/scenery.js';
+import { ELITE_MODS } from '../../data/monsters.js';
+import { warded } from '../../game/combat.js';
 import * as S from './shaders.js';
 
-const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1];
+const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1], GILT = [1.5, 1.05, 0.42], ICE = [0.45, 0.8, 1], CHAR = [0.32, 0.24, 0.2];
 /** px: pixels drawn per page pixel. out: pixels in the finished picture, built up over several frames. A Retina screen has 2. shadows: lamps that cast them. */
 export const QUALITY = {
   ultra: { px: 1.4, out: 2, shadows: 7, taps: 14, atlas: 4096, ao: true, fog: 1, splats: 1.3, tex: 512, name: 'Ultra' },
@@ -100,8 +104,10 @@ export class GLRenderer extends Renderer {
   /** The level's geometry. Built in the background, so the first call for a level returns nothing. */
   geometry(L) {
     let e = this.levels.get(L); if (e) { if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
+    // Hidden rooms are built open, with a boulder in the doorway, so nothing has to be rebuilt when the wall comes down
+    const open = { ...L, tiles: L.tiles.slice(), view: null }; for (const o of L.objs) if (o.type === 'crack') open.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; this.prepare(open); const V = open.view;
     if (!L.view) this.prepare(L); e = { ready: false }; this.levels.set(L, e);
-    this.assets.level({ w: L.w, h: L.h, tiles: L.tiles, kind: L.kind, wall: L.view.wall, look: L.view.look, rail: L.view.rail, town: Boolean(L.town), seed: (L.floor || 0) * 3 + 1, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
+    this.assets.level({ w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), seed: (L.floor || 0) * 3 + 1, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
       if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * 32); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
       e.decor = e.extras.filter((d) => d.m).map((d) => ({ ...d, M: d.pitch ? mul(place(...d.p, 0, d.yaw), place(0, 0, 0, d.pitch, 0, 0, d.s)) : mat(d.yaw, ...d.p, d.s), glow: lin(d.glow) })); e.smoke = e.extras.filter((d) => d.smoke).map((d) => d.smoke);
@@ -113,13 +119,36 @@ export class GLRenderer extends Renderer {
   props(G, E, seen, near) {
     const L = G.level, t = G.time, put = (n, M, tint, glow, gk) => this.put(n, M, tint, glow, gk);
     for (const o of L.objs) {
-      if (!near(o, 3) || !L.explored[(o.y | 0) * L.w + (o.x | 0)]) continue; const s = o.seed ?? hash(o.x * 3 + o.y), lit = seen(o), y = o.type;
-      if (y === 'npc') { this.fx.shape(8, o.x, o.y, 0.03, 0.6, WHITE, 1); this.own(o); npc(this.rig, o, t); this.own(); } else if (y === 'crate') put(`crate${(s * 3) | 0}`, mat((s - 0.5) * 0.5, o.x, o.y, 0, 0.98)); else if (y === 'rock') put(`rock${(s * 3) | 0}`, mat(s * 40, o.x, o.y, 0, 0.95 + hash(s) * 0.3)); else if (y === 'barrel') put('barrel', mat(s * 9, o.x, o.y, 0, 1)); else if (y === 'spine') put(`spine${s > 0.5 ? 1 : 0}`, mat(s * 40, o.x, o.y, 0, 1)); else if (y === 'crystal') put('crystal', mat(s * 40, o.x, o.y, 0, 1.05), lin(o.hue).map((v) => v * 0.6 + 0.12), lin(o.hue), 0.85 + Math.sin(t * 1.7 + s * 9) * 0.15); else if (y === 'glowsac') { const M = mat(s * 40, o.x, o.y, 0, 1 + Math.sin(t * 2 + s * 9) * 0.02); put('glowsac', M, lin('#e08a6a'), lin('#ff7a4a'), 1.5 + Math.sin(t * 2 + s * 9) * 0.35); } else if (y === 'chest') { put('chestBox', mat(0, o.x, o.y, 0, 1), WHITE, WHITE, o.open ? 0 : 1); o._lid = lerp(o._lid ?? (o.open ? 1 : 0), o.open ? 1 : 0, 0.14); this.own(o); put('chestLid', mul(mat(0, o.x, o.y, 0, 1), place(-0.21, 0, 0.285, -1.85 * o._lid)), WHITE, lin(FIXED.chest), o.open ? 0.1 : 1); this.own(); } else if (y === 'lift') put('lift', mat(0, o.x, o.y, 0, 1), lin('#8a97a3'), lin(FIXED.lift), 1); else if (y === 'fabricator') put('fabricator', mat(0, o.x, o.y, 0, 1), lin('#d6a028')); else if (y === 'corpse') put('corpse', mat(0.6, o.x, o.y, 0, 1.06), lin('#7d95ad'), lin(FIXED.corpse), 0.4); else if (y === 'portal') continue; else if (this.assets.m[y]) put(y, mat(y === 'cart' ? (s > 0.5 ? 0 : 1.57) + (s - 0.5) * 0.3 : 0, o.x, o.y, 0, 1), WHITE, FIXED[y] ? lin(FIXED[y]) : WHITE, y === 'down' || y === 'up' ? 1 + Math.sin(t * 3) * 0.4 : 1);
+      if (!near(o, 3) || !L.explored[(o.y | 0) * L.w + (o.x | 0)]) continue; const s = o.seed ?? hash(o.x * 3 + o.y), lit = seen(o), y = o.type, since = t - (o.hitT ?? -9), X = o.x + (since < 0.2 ? Math.sin(since * 70) * 0.03 * (1 - since * 5) : 0), K = o.hp ? 0.84 + 0.16 * Math.min(1, o.hp / SCENERY[y][0]) : 1; // worn scenery shrinks a little and shakes when hit
+      if (y === 'rubble') { this.rubble(o, s); continue; }
+      if (y === 'crack' && lit) this.lamp(o.x, o.y, 0.75, 1.9, [1, 0.66, 0.3], 1.5 + Math.sin(t * 1.7 + s * 9) * 0.3, 0.25); // a little light leaks through from the room behind
+      if (y === 'npc') { this.fx.shape(8, o.x, o.y, 0.03, 0.6, WHITE, 1); this.own(o); npc(this.rig, o, t); this.own(); } else if (y === 'crate') put(`crate${(s * 3) | 0}`, mat((s - 0.5) * 0.5, o.x, o.y, 0, 0.98)); else if (y === 'rock') put(`rock${(s * 3) | 0}`, mat(s * 40, X, o.y, 0, (0.95 + hash(s) * 0.3) * K)); else if (y === 'barrel') put('barrel', mat(s * 9, o.x, o.y, 0, 1)); else if (y === 'spine') put(`spine${s > 0.5 ? 1 : 0}`, mat(s * 40, X, o.y, 0, K)); else if (y === 'crystal') put('crystal', mat(s * 40, X, o.y, 0, 1.05 * K), lin(o.hue).map((v) => v * 0.6 + 0.12), lin(o.hue), 0.85 + Math.sin(t * 1.7 + s * 9) * 0.15); else if (y === 'glowsac') { const M = mat(s * 40, o.x, o.y, 0, 1 + Math.sin(t * 2 + s * 9) * 0.02); put('glowsac', M, lin('#e08a6a'), lin('#ff7a4a'), 1.5 + Math.sin(t * 2 + s * 9) * 0.35); } else if (y === 'chest') { put('chestBox', mat(0, o.x, o.y, 0, o.rich ? 1.18 : 1), o.rich ? GILT : WHITE, WHITE, o.open ? 0 : 1); o._lid = lerp(o._lid ?? (o.open ? 1 : 0), o.open ? 1 : 0, 0.14); this.own(o); put('chestLid', mul(mat(0, o.x, o.y, 0, o.rich ? 1.18 : 1), place(-0.21, 0, 0.285, -1.85 * o._lid)), o.rich ? GILT : WHITE, lin(FIXED.chest), o.open ? 0.1 : 1); this.own(); } else if (y === 'lift') put('lift', mat(0, o.x, o.y, 0, 1), lin('#8a97a3'), lin(FIXED.lift), 1); else if (y === 'fabricator') put('fabricator', mat(0, o.x, o.y, 0, 1), lin('#d6a028')); else if (y === 'corpse') put('corpse', mat(0.6, o.x, o.y, 0, 1.06), lin('#7d95ad'), lin(FIXED.corpse), 0.4); else if (y === 'portal') continue; else if (this.assets.m[y]) put(y, mat(y === 'cart' ? (s > 0.5 ? 0 : 1.57) + (s - 0.5) * 0.3 : y === 'crack' && o.dir ? 1.57 : 0, X, o.y, 0, K), WHITE, FIXED[y] ? lin(FIXED[y]) : WHITE, y === 'down' || y === 'up' ? 1 + Math.sin(t * 3) * 0.4 : 1);
       const l = LAMPS[y]; if (l && lit && !o.open) { const fl = y === 'lamp' ? 1 + Math.sin(t * 11 + o.x * 5) * 0.02 + (hash(Math.floor(t * 14) + o.x) > 0.985 ? -0.35 : 0) : 1, off = y === 'lamp' ? 0.12 : 0.25; this.lamp(o.x + off, o.y + off, l[2], l[1], lin(l[0] || o.hue), l[3] * fl, 1, l[4]); }
     }
     for (const d of E.decor) if (E.visData[clamp(d.p[1] | 0, 0, L.h - 1) * L.w + clamp(d.p[0] | 0, 0, L.w - 1)] > 5 && near({ x: d.p[0], y: d.p[1] }, 0)) this.put(d.m, d.M, d.glow, d.glow, d.m === 'egg' ? 1.2 + Math.sin(t * 2.4 + d.p[0]) * 0.5 : 1);
     for (const l of E.lights) if (near({ x: l.p[0], y: l.p[1] }, 2)) { const i = clamp(l.p[1] | 0, 0, L.h - 1) * L.w + clamp(l.p[0] | 0, 0, L.w - 1); const v = E.visData[i] / 255; if (v > 0.05 && (!l.blink || Math.sin(t * 3) > 0)) this.lamp(...l.p, l.r * 1.25, l.rgb, l.i * 1.7 * v, 0.6); }
     for (const [i, s] of E.smoke.entries()) if (near({ x: s[0], y: s[1] }, 3)) this.fx.every(`ch${i}`, 4, this.dt, () => this.fx.part({ x: s[0], y: s[1], z: s[2], vx: 0.14, vy: -0.05, vz: 0.5, drag: 0.2, r0: 0.09, r1: 0.55, life: 3.6, c: [0.13, 0.12, 0.125], a: 0.42, lit: 1, noise: 0.55 }));
+  }
+  /** What is left of broken scenery, and the bits that shots knock loose. */
+  rubble(o, s) {
+    const n = o.was === 'crack' ? 9 : 5, wide = o.was === 'crack' ? 0.42 : 0.3, metal = o.was === 'console' || o.was === 'cart' || o.was === 'lamp', c = lin(o.hue || '#6fd8ff');
+    for (let i = 0; i < n; i++) {
+      const h = hash(s * 97 + i * 3.1), a = i * 2.4 + s * 9, d = wide * (0.35 + 0.65 * hash(s * 31 + i)), x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d;
+      if (metal) this.put(i % 2 ? 'scrap' : i ? 'bolts' : 'cable', mat(h * 40, x, y, 0, 0.9 + h * 0.7)); else if (o.was === 'crystal' && i < 3) this.put('crystalS', mul(mat(h * 40, x, y, 0.03, 0.55 + h * 0.3), place(0, 0, 0, 1.2, 0, 0, 1)), c.map((v) => v * 0.6 + 0.1), c, 0.35); else if (o.was === 'spine' || o.was === 'glowsac') this.put(i % 2 ? 'bones' : 'tendril', mat(h * 40, x, y, 0, 0.8 + h * 0.4)); else this.put(i % 3 === 2 ? 'pebbles' : `rock${i % 3}`, mat(h * 40, x, y, -0.02, i % 3 === 2 ? 1.2 : 0.26 + h * 0.2));
+    }
+  }
+  ground(G, seen, near) {
+    const L = G.level, t = G.time;
+    for (const b of L.bits) if (near(b, 0) && seen(b)) { const m = b.m; this.put(m === 'metal' ? (b.v > 0.5 ? 'scrap' : 'bolts') : m === 'glass' ? 'crystalS' : m === 'bone' ? 'bones' : m === 'flesh' ? 'tendril' : 'pebbles', mat(b.a, b.x, b.y, 0, m === 'glass' ? b.s * 0.4 : b.s), WHITE, WHITE, 0.3); }
+    for (const o of L.traps) {
+      if (!near(o, 2) || !L.explored[(o.y | 0) * L.w + (o.x | 0)]) continue; const lit = seen(o);
+      if (o.kind === 'spikes') {
+        const k = spikes(o, t), end = SPIKES.cycle - k.k, z = k.out ? -0.62 + 0.62 * Math.min(1, (k.k - SPIKES.out) / 0.07) * Math.min(1, end / 0.2) : k.warn ? -0.62 + 0.24 * Math.min(1, (k.k - SPIKES.warn) / 0.12) + Math.sin(t * 60) * 0.008 : -0.7;
+        this.put('spikePlate', mat(o.beat * 6, o.x, o.y, 0, 1)); if (z > -0.65) { this.own(o); this.put('spikes', mat(o.beat * 6, o.x, o.y, z, 1)); this.own(); }
+        if (lit && (k.warn || k.out)) { this.fx.shape(5, o.x, o.y, 0.05, o.r, [1, 0.32, 0.08], k.out ? 0.35 : 0.9); this.lamp(o.x + 0.2, o.y + 0.2, 0.6, 2.2, [1, 0.4, 0.12], k.out ? 2 : 3.5, 0.3); }
+      } else if (o.kind === 'ice') for (let i = 0; i < 6; i++) { const a = i * 1.05 + o.beat * 6, h = hash(o.beat * 50 + i); this.put('crystalS', mat(h * 30, o.x + Math.cos(a) * o.r * (0.78 + h * 0.2), o.y + Math.sin(a) * o.r * (0.78 + h * 0.2), 0, 0.45 + h * 0.55), ICE, ICE, 0.5); }
+      else for (let i = 0; i < 7; i++) { const a = i * 0.9 + o.beat * 6, h = hash(o.beat * 70 + i); this.put(`rock${i % 3}`, mat(h * 30, o.x + Math.cos(a) * o.r * (0.88 + h * 0.16), o.y + Math.sin(a) * o.r * (0.88 + h * 0.16), -0.03, 0.2 + h * 0.16), CHAR); }
+    }
   }
   lamp(x, y, z, r, c, k, fog, shadow) { this.fx.lights.push({ x, y, z, r, c: [c[0] * k, c[1] * k, c[2] * k], fog: fog ?? 1, shadow }); }
 
@@ -132,7 +161,7 @@ export class GLRenderer extends Renderer {
 
   // ---------- one frame ----------
   draw(G, dt, ui) {
-    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view) this.prepare(L); const sh = G.shake;
+    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); const sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? 1 : this.progress); return; }
@@ -142,7 +171,7 @@ export class GLRenderer extends Renderer {
   petBars(G, seen) { const { ctx } = this; for (const t of [...G.pets, ...G.allies.flatMap((a) => a.pets.filter(seen))]) if ((t.maxLife > 1 || t.seat !== undefined) && !t.untargetable && t.life < t.maxLife) { const q = this.toPage(t.x, t.y, t.kind === 'walker' ? 52 : 46); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(q.x - 15, q.y, 30, 4); ctx.fillStyle = '#5fe0b0'; ctx.fillRect(q.x - 14, q.y + 1, 28 * Math.max(0, t.life / t.maxLife), 2); } for (const t of G.pets) t.shot = Math.max(0, (t.shot || 0) - 0.016); }
   /** Anything that was alive a moment ago and now is not falls over and lies there for a while. */
   dead(L, dt, near, seen) {
-    if (this.herd !== L) { this.herd = L; this.flock = new Set(); this.bodies = []; } const now = new Set(L.mons); for (const m of this.flock) if (!now.has(m) && m.life <= 0 && known(m) && !m.def.bursts) this.bodies.push({ m, t: 0 }); this.flock = now; if (this.bodies.length > 18) this.bodies.splice(0, this.bodies.length - 18);
+    if (this.herd !== L) { this.herd = L; this.flock = new Set(); this.bodies = []; } const now = new Set(L.arena ? [] : L.mons); for (const m of this.flock) if (!now.has(m) && m.life <= 0 && known(m) && !m.def.bursts) this.bodies.push({ m, t: 0 }); this.flock = now; if (this.bodies.length > 18) this.bodies.splice(0, this.bodies.length - 18);
     this.bodies = this.bodies.filter((c) => { if (!near(c.m, 3) || !seen(c.m)) { c.t += dt; return c.t < 18; } this.own(c.m); const on = fallen(this.rig, c, dt); this.own(); if (on) this.fx.shape(8, c.m.x, c.m.y, 0.03, 0.55 * c.m.def.size, WHITE, 0.7); return on; });
   }
   /** A teammate, with the light they carry. gap: how far the next lamp is. Close together they share, or the picture washes out. */
@@ -162,11 +191,12 @@ export class GLRenderer extends Renderer {
     const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
     this.fog(L, V, E, dt);
     // Creatures, machines, loot
-    this.props(G, E, seen, near); let pose = null; const allies = G.allies || [];
+    this.props(G, E, seen, near); this.ground(G, seen, near); let pose = null; const allies = G.allies || [];
     const lit = [p]; for (const a of allies) if (seen(a.p) && near(a.p, 3)) { this.ally(a, L, t, dt, Math.min(...lit.map((o) => Math.hypot(o.x - a.p.x, o.y - a.p.y)))); lit.push(a.p); }
     if (p.dead && G.down) { fx.shape(8, p.x, p.y, 0.03, 0.8, WHITE, 1); this.own(p); hero(this.rig, G, { mv: 0 }); this.own(); this.lamp(p.x + 0.75, p.y + 0.75, 3.1, 7, [1, 0.6, 0.5], 22, 0.02, 2); }
     if (!p.dead) { fx.shape(8, p.x, p.y, 0.03, 0.62, WHITE, 1); this.own(p); pose = hero(this.rig, G, { mv: this.ease(p, p.moving, dt) }); this.own(); const r = G.S.lightRadius, k = 1 + Math.sin(t * 7) * 0.012; this.lamp(p.x + 0.75, p.y + 0.75, 3.1, r * 1.55 + 2.4, L.town ? [1, 0.86, 0.7] : [1, 0.84, 0.64], (L.town ? 15 : 42) * k, 0.02, 2); this.lamp(p.x + 1.5, p.y + 1.5, 1.7, 3.6, [0.9, 0.95, 1], 4.5, 0); if (p.barrier > 0) { this.shell = [p.x, p.y, Math.min(1, 0.55 + (p.barrier / (p.barrierMax || 1)) * 0.5)]; this.lamp(p.x + 0.3, p.y + 0.3, 1, 2.6, [0.35, 0.7, 1], 5, 0.5); } else this.shell = null; this.muzzle(G, pose, dt); } else this.shell = null;
-    for (const m of L.mons) if (seen(m) && near(m, 3)) { const mv = this.ease(m, m.state === 'chase' && !(m.frozen > 0) && !(m.stun > 0), dt); fx.shape(8, m.x, m.y, 0.03, 0.62 * m.def.size + 0.08, WHITE, m.hop ? 0.4 : 1); this.own(m); monster(this.rig, m, t, mv, p); this.own(); this.aura(m, t, dt); }
+    this.wards = L.mons.some((m) => m.mods.includes('warding')) ? G : null;
+    for (const m of L.mons) if (m.rival === undefined && seen(m) && near(m, 3)) { const mv = this.ease(m, m.state === 'chase' && !(m.frozen > 0) && !(m.stun > 0), dt); fx.shape(8, m.x, m.y, 0.03, 0.62 * m.def.size + 0.08, WHITE, m.hop ? 0.4 : 1); this.own(m); monster(this.rig, m, t, mv, p); this.own(); this.aura(m, t, dt); }
     this.dead(L, dt, near, seen);
     for (const q of allies.length ? [...G.pets, ...allies.flatMap((a) => a.pets.filter(seen))] : G.pets) { const o = this.last?.get(q), mv = this.ease(q, o && Math.hypot(q.x - o[0], q.y - o[1]) > dt * 0.4, dt); this.own(q); pet(this.rig, q, t, mv); this.own(); (this.last ||= new WeakMap()).set(q, [q.x, q.y]); if (q.kind === 'pylon') { this.lamp(q.x + 0.2, q.y + 0.2, 1.3, 3.4, [0.6, 0.4, 1], 8, 1); fx.every(q, 5, dt, () => fx.bolt(q.x, q.y, 1, q.x + (Math.random() - 0.5) * 0.5, q.y + (Math.random() - 0.5) * 0.5, 1 + (Math.random() - 0.3) * 0.4, [0.62, 0.4, 1], 0.009, Math.random() * 99, 0.05, 1.3)); } if (q.shot > 0 && (q.kind === 'turret' || q.kind === 'drone')) { const d = q.kind === 'drone' ? 0.3 : 0.4, z = q.kind === 'drone' ? 0.6 : 0.4, mx = q.x + Math.cos(q.face) * d, my = q.y + Math.sin(q.face) * d; fx.splat(mx, my, z, 0.05, [1, 0.7, 0.3], 2.4, { ax: Math.cos(q.face) * 0.09, ay: Math.sin(q.face) * 0.09 }); this.lamp(mx, my, z + 0.2, 2.6, [1, 0.65, 0.3], 9, 0.5); } if (q.kind === 'flamer' && q.shot > 0) this.flames(q); }
     for (const g of L.items) if (seen(g) && g.t > 0) this.drop(g, t);
@@ -262,7 +292,14 @@ export class GLRenderer extends Renderer {
   flames(q) { const { fx } = this, c = Math.cos(q.face), s = Math.sin(q.face); fx.every(q, 90, this.dt, () => { const a = q.face + (Math.random() - 0.5) * 0.45, v = 4.5 + Math.random() * 2.5; fx.part({ x: q.x + c * 0.34, y: q.y + s * 0.34, z: 0.39, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (Math.random() - 0.3) * 0.7, drag: 2.4, r0: 0.05, r1: 0.26, life: 0.35 + Math.random() * 0.25, c: [1, 0.42, 0.1], c1: [0.8, 0.08, 0.01], a: 1.5, noise: 0.42 }); }); this.lamp(q.x + c, q.y + s, 0.7, 4.4, [1, 0.42, 0.12], 17, 1); }
   aura(m, t, dt) {
     const { fx } = this, d = m.def, k = d.size, c = lin(d.glow);
-    if (m.elite || d.unique) { const e = m.elite === 2 || d.unique ? [1, 0.55, 0.1] : [0.16, 0.34, 1]; fx.shape(6, m.x, m.y, 0.04, 0.42 * k + 0.12, e, 0.3); this.lamp(m.x + 0.1, m.y + 0.1, 0.35, 2.4, e, 2.2, 0.6); fx.every(m, 7, dt, () => { const a = Math.random() * 6.28, r = 0.45 * k; fx.part({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r, z: 0.05, vz: 0.5 + Math.random() * 0.6, r0: 0.014, life: 0.9, c: e, a: 1.9, fade: 1 }); }); }
+    if (m.elite || d.unique) {
+      // Gold for a leader, blue for a champion, and motes in the colour of every affix it has
+      const e = m.elite === 2 || d.unique ? [1, 0.55, 0.1] : [0.16, 0.34, 1], own = m.mods.map((q) => lin(ELITE_MODS[q].color)); fx.shape(6, m.x, m.y, 0.04, 0.42 * k + 0.12, e, 0.3); this.lamp(m.x + 0.1, m.y + 0.1, 0.35, 2.4, own[0] || e, 2.6, 0.6);
+      own.forEach((q, i) => { const a = t * 1.6 + (i / own.length) * 6.28, r = 0.42 * k + 0.2; fx.splat(m.x + Math.cos(a) * r, m.y + Math.sin(a) * r, 0.16 + Math.sin(t * 3 + i) * 0.05, 0.04, q, 2.6, { ax: -Math.sin(a) * 0.07, ay: Math.cos(a) * 0.07 }); fx.splat(m.x + Math.cos(a - 0.35) * r, m.y + Math.sin(a - 0.35) * r, 0.14, 0.026, q, 1.2, { ax: -Math.sin(a - 0.35) * 0.1, ay: Math.cos(a - 0.35) * 0.1 }); });
+      fx.every(m, 9, dt, () => { const a = Math.random() * 6.28, r = 0.45 * k; fx.part({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r, z: 0.05, vz: 0.5 + Math.random() * 0.6, r0: 0.015, life: 0.9, c: own.length ? own[Math.floor(Math.random() * own.length)] : e, a: 2, fade: 1 }); });
+      if (m.state !== 'sleep') for (const q of m.mods) { const o = ELITE_MODS[q]; if (o.aura) fx.shape(6, m.x, m.y, 0.04, o.aura, lin(o.color), 0.13 + Math.sin(t * 2.4) * 0.03); }
+    } else if (m.kin) { fx.shape(6, m.x, m.y, 0.04, 0.38 * k + 0.08, [1, 0.5, 0.1], 0.13); const c0 = m.mods[0] && lin(ELITE_MODS[m.mods[0]].color); if (c0) fx.every(m, 3, dt, () => fx.part({ x: m.x + (Math.random() - 0.5) * 0.5, y: m.y + (Math.random() - 0.5) * 0.5, z: 0.05, vz: 0.6, r0: 0.013, life: 0.8, c: c0, a: 1.6, fade: 1 })); }
+    if (this.wards && m.state !== 'sleep' && warded(this.wards, m)) { fx.shape(5, m.x, m.y, 0.05, 0.4 * k + 0.1, [1, 0.8, 0.42], 0.55); fx.splat(m.x, m.y, 0.5 * k, 0.3 * k, [1, 0.78, 0.4], 0.09, { az: 0.2 * k }); }
     if (d.boss && m.state !== 'sleep') { this.lamp(m.x + Math.cos(m.face) * 1.15, m.y + Math.sin(m.face) * 1.15, 0.75, 4.2, [1, 0.3, 0.09], 5 + Math.sin(t * 7) * 1.2, 1); const a = m.face, X = m.x - Math.cos(a) * 0.48, Y = m.y - Math.sin(a) * 0.48; fx.every(d, 14, dt, () => fx.part({ x: X + (Math.random() - 0.5) * 0.4, y: Y + (Math.random() - 0.5) * 0.4, z: 2.35, vx: 0.1, vy: -0.05, vz: 1, r0: 0.1, r1: 0.42, life: 1.5, c: [0.05, 0.045, 0.045], a: 0.5, lit: 1, noise: 0.55 })); fx.every(d.name, 10, dt, () => fx.part({ x: X, y: Y, z: 2.3, vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7, vz: 1.4, r0: 0.014, life: 0.9, c: [1, 0.4, 0.1], a: 2.4, wob: 1 })); } else if (d.look === 'sac' || d.look === 'spitter' || d.look === 'bloater') this.lamp(m.x + 0.3, m.y + 0.3, 0.5 * k, 1.9 * k, c.map((v) => v * 0.8 + 0.12), 1.3, 0.5);
     if (m.frozen > 0) fx.every(m, 5, dt, () => fx.part({ x: m.x + (Math.random() - 0.5) * 0.5, y: m.y + (Math.random() - 0.5) * 0.5, z: Math.random() * 0.8, vz: -0.1, r0: 0.06, r1: 0.16, life: 0.9, c: [0.4, 0.55, 0.65], a: 0.22, lit: 1, noise: 0.4, fade: 1 })); if (m.stun > 0) for (let i = 0; i < 3; i++) { const g = t * 6 + i * 2.1; fx.splat(m.x + Math.cos(g) * 0.22, m.y + Math.sin(g) * 0.22, 1.15 * k, 0.026, [1, 0.8, 0.2], 2.2); }
     if (m.state === 'wind' && d.ranged) { const q = m.t / d.wind, a = m.face; fx.splat(m.x + Math.cos(a) * 0.35, m.y + Math.sin(a) * 0.35, 0.65, 0.05 + q * 0.07, c, q * 1.8, { noise: 0.2, seed: (t * 2) % 1 }); }

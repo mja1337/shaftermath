@@ -7,7 +7,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | # | Topic | Decision |
 |---|-------|----------|
 | 1 | View | Isometric. Started as simple drawn shapes; now real-time 3D seen from the same fixed angle, with the 2D version kept as a fallback |
-| 2 | Controls | Click to move, plus full Xbox controller support (Bluetooth or USB), menus included |
+| 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
 | 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
 | 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. Zone 1 first |
@@ -26,6 +26,15 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling.
 - **Same mine until you reseed it.** Start a new shift at the lift for a fresh layout and fresh monsters. A body left behind is brought up to town.
+
+## The mine fights back
+
+- **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
+- **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
+- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks. They hurt monsters too, apart from bosses. None are placed in the start, Cutter or boss rooms.
+- **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): about one a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
+- **Elite packs** (`ELITE_MODS` in `src/data/monsters.js`): every floor has at least one named leader and one group of champions. Leaders gain an affix with each Threat Level and on the deeper floors, and pass one on to their pack.
+- **Two weapon sets.** Only the set in your hands counts.
 
 ## Layout
 
@@ -53,10 +62,11 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 - **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check, groups of 2 to 4 took 10 to 12 minutes per Threat Level and went down about once each on Threat Level Midnight. A lone bot goes down far more often there, so company is still a real help.
 - **Rewards.** Everyone on the floor gets full experience and rolls their own loot. Items dropped from a bag can be picked up by anyone, first come first served.
 - **Going down.** With teammates in the game you are down, not dead, until you give up. Someone standing next to you gets you up. The usual price (credits, gear on your body) is paid only if you give up. In Hardcore, giving up is final.
+- **Dueling** (`src/game/duel.js`, `src/net/referee.js`). With company, a fight promoter turns up in town. Challenge any teammates, and everyone who accepts goes to an arena: last one standing wins. Each opponent has a stand-in among the arena's monsters, so every skill works on them with no extra rules. Hits are scaled by `DUEL`, one hit takes a quarter of a life at most, and everyone gets two stims and two cells. Nothing is lost, even in Hardcore, and anyone taken from the mine gets a free beacon back.
 - **Bodies left in a host's mine** stay with the character (`hero.away`) and turn up in their own town, so gear is never lost with someone else's game.
 - **Characters belong to an address.** A browser keeps saves per address, so if the host's address changes, friends need Export save and Import save to bring a character along.
 - **Changing messages?** Raise `VERSION` in `pack.js`, and check every new field there. Never use anything received as it came.
-- **Testing.** `tests/coop.test.mjs` joins real games in memory. `tests/lan.test.mjs` checks what the network can reach.
+- **Testing.** `tests/coop.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach.
 
 ## Graphics
 
@@ -79,4 +89,3 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 - Zone 2 (floors 5-8), with its own monsters, tiles and boss
 - Fourth skill tier per branch, more uniques and sets
 - Balance from real play. The bot says the Engineer is too safe: it hardly ever dies, even at Threat Level Midnight
-- Music

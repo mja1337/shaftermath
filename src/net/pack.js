@@ -3,17 +3,22 @@ import { BASES } from '../data/bases.js';
 import { CLASSES } from '../data/classes.js';
 import { STATS } from '../data/stats.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
+import { SCENERY } from '../data/scenery.js';
+import { KINDS } from '../game/traps.js';
+import { stuffOf } from '../game/fx.js';
 import { UNIQUE, SET, SET_PIECE, CHIP, PROTOCOL } from '../data/named.js';
 import { RARITY } from '../game/items.js';
 import { makeMonster } from '../game/monsters.js';
-import { blank, FLOORS, FLOOR_NAMES } from '../game/mapgen.js';
+import { blank, FLOORS, FLOOR_NAMES, ARENA } from '../game/mapgen.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 1;
+export const VERSION = 3;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
+/** Town, a floor of the mine, or the arena. */
+export const floor = (v) => (v === ARENA ? ARENA : int(v, 0, FLOORS));
 export const hue = (v, d = '#ffffff') => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : d);
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 export const text = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max) : '');
@@ -36,12 +41,13 @@ export const EFFECTS = {
   swing: (x, y, dir, reach, c, life, arc) => [num(x), num(y), num(dir), num(reach, 0, 10), hue(c), num(life, 0.01, 2), num(arc, 0, 7)],
   beam: (x0, y0, x1, y1, c, life, o) => [num(x0), num(y0), num(x1), num(y1), hue(c), num(life, 0.01, 2), extras(o)],
   smoke: (x, y, n, c) => [num(x), num(y), int(n, 0, 20), hue(c, '#555555')],
+  chips: (x, y, stuff, n) => [num(x), num(y), stuffOf(int(stuff, 0, 9)), int(n, 0, 20)],
   decal: (x, y, c, s) => [num(x), num(y), hue(c, '#5e1414'), num(s, 0, 4)],
 };
 const LOOKS = ['bullet', 'bolt', 'fire', 'ice', 'spark', 'acid'];
 export const cleanShot = (o) => ({ x: num(o?.x), y: num(o?.y), dir: num(o?.dir), speed: num(o?.speed, 0.5, 40, 14), range: num(o?.range, 0.1, 40, 10), r: num(o?.r, 0.05, 1, 0.16), z: num(o?.z, 0, 80, 17), pierce: int(o?.pierce, 0, 50), look: LOOKS.includes(o?.look) ? o.look : 'bullet', color: hue(o?.color, '#ffe2a0'), erratic: Boolean(o?.erratic) });
 export const cleanLob = (o) => ({ x: num(o?.x), y: num(o?.y), x1: num(o?.x1), y1: num(o?.y1), z: num(o?.z, 0, 80, 16), color: hue(o?.color, '#6d7a5a') });
-export const cleanArea = (o) => { const t = num(o?.t, 0.01, 30); return { x: num(o?.x), y: num(o?.y), r: num(o?.r, 0.1, 10, 1), t, life: t, el: o?.el === 'toxin' ? 'toxin' : 'heat', marker: Boolean(o?.marker), meteor: Boolean(o?.meteor), color: hue(o?.color, '#ff8a3c'), team: 'x', dps: 0, tick: 0 }; };
+export const cleanArea = (o) => { const t = num(o?.t, 0.01, 30); return { x: num(o?.x), y: num(o?.y), r: num(o?.r, 0.1, 10, 1), t, life: t, el: o?.el === 'toxin' ? 'toxin' : 'heat', marker: Boolean(o?.marker), meteor: Boolean(o?.meteor), color: hue(o?.color, '#ff8a3c'), team: 'x', dps: 0, harm: num(o?.harm, 0, 1e4), tick: 0 }; };
 
 // ---------- items ----------
 
@@ -93,19 +99,19 @@ export function heedBody(a, d, due, far) {
 
 // ---------- floors ----------
 
-const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed'];
+const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack'];
 const code = (a) => Array.from(a, (v) => v.toString(36)).join('');
-export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), up: m.state !== 'sleep' });
+export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), up: m.state !== 'sleep' });
 function cleanMonster(d) {
   if (!has(MONSTERS, d?.key)) return null;
-  const m = makeMonster(d.key, int(d.lvl, 1, 99), num(d.x, 0, 200), num(d.y, 0, 200), { elite: int(d.elite, 0, 2), mods: list(d.mods, 4).filter((k) => has(ELITE_MODS, k)), name: text(d.name, 32) }), max = num(d.maxLife, 1, 1e9, m.maxLife);
+  const m = makeMonster(d.key, int(d.lvl, 1, 99), num(d.x, 0, 200), num(d.y, 0, 200), { elite: int(d.elite, 0, 2), mods: list(d.mods, 4).filter((k) => has(ELITE_MODS, k)), name: text(d.name, 32), kin: d.kin === true }), max = num(d.maxLife, 1, 1e9, m.maxLife);
   return Object.assign(m, { id: int(d.id, 0, 1e9), face: num(d.face), maxLife: max, life: num(d.life, 0.001, max, max), dmgK: num(d.dmgK, 0, 1e4, 1), loot: num(d.loot, 0, 5, 1), xp: num(d.xp, 0, 1e6), noLoot: Boolean(d.noLoot), state: d.up ? 'chase' : 'sleep' });
 }
 export const cleanMonsters = (d) => list(d, 400).map(cleanMonster).filter(Boolean);
 
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open })), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir })), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
@@ -118,7 +124,9 @@ export function unpackFloor(d, old) {
     Object.assign(L, { floor, name: FLOOR_NAMES[floor], start: spot(d.start), exit: d.exit ? spot(d.exit) : undefined, mlvl: int(d.mlvl, 1, 99) });
   }
   if (!L) return null;
-  L.objs = list(d.objs, 600).filter((o) => PROPS.includes(o?.type)).map((o) => ({ i: int(o.i, 0, 1e4), type: o.type, x: num(o.x, 0, L.w - 0.01), y: num(o.y, 0, L.h - 0.01), r: num(o.r, 0, 3, 0.45), solid: Boolean(o.solid), breakable: Boolean(o.breakable), seed: num(o.seed, 0, 1, 0.5), hue: hue(o.hue, '#6fd8ff'), floor: int(o.floor, 0, FLOORS), open: Boolean(o.open) }));
+  L.objs = list(d.objs, 600).filter((o) => PROPS.includes(o?.type)).map((o) => ({ i: int(o.i, 0, 1e4), type: o.type, x: num(o.x, 0, L.w - 0.01), y: num(o.y, 0, L.h - 0.01), r: num(o.r, 0, 3, 0.45), solid: Boolean(o.solid), breakable: Boolean(o.breakable), seed: num(o.seed, 0, 1, 0.5), hue: hue(o.hue, '#6fd8ff'), floor: int(o.floor, 0, FLOORS), open: Boolean(o.open), hp: has(SCENERY, o.type) && o.hp ? num(o.hp, 0.01, 20) : undefined, was: has(SCENERY, o.was) ? o.was : 'rock', rich: o.rich === true, dir: int(o.dir, 0, 1) }));
+  for (const o of L.objs) if (o.was === 'crack' && o.type === 'rubble') { const i = (o.y | 0) * L.w + (o.x | 0); if (!L.tiles[i]) { L.tiles[i] = 1; if (L.view) L.view.stale = true; } } // broken while you were elsewhere
+  L.traps = list(d.traps, 80).filter((q) => Array.isArray(q) && KINDS[q[0]]).map(([k, x, y, r, beat]) => ({ kind: KINDS[k], x: num(x, 0, L.w), y: num(y, 0, L.h), r: num(r, 0.2, 3, 1), beat: num(beat, 0, 1) }));
   L.block.fill(0); for (const o of L.objs) if (o.solid) L.block[(o.y | 0) * L.w + (o.x | 0)] = 1;
   L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;
   L.decals = list(d.decals, 60).map((q) => ({ x: num(q?.x), y: num(q?.y), c: hue(q?.c, '#5e1414'), s: num(q?.s, 0, 4), a: num(q?.a) }));

@@ -4,6 +4,7 @@ import { WEAPON_TYPES, GUN_TYPES, MELEE_TYPES, ARMOUR_TYPES } from './bases.js';
 const W = WEAPON_TYPES, G = GUN_TYPES, M = MELEE_TYPES, A = ARMOUR_TYPES;
 const J = ['implant', 'module'];
 const CAST = ['focus', 'tool', 'relay', 'helm', 'implant'];
+const PIERCE = ['pistol', 'rifle', 'shotgun', 'focus', 'tool', 'module'];
 const ALL = [...W, ...A, ...J];
 const mk = (kind) => ([name, group, lvl, stats, types, w = 10]) => ({ kind, name, group, lvl, stats, types, w, id: `${kind}:${name}` });
 
@@ -24,7 +25,7 @@ export const PREFIXES = [
   ['Insulated', 'res', 4, { resAll: [4, 8] }, ['shield', 'chest', 'implant', 'module'], 7], ['Shielded', 'res', 14, { resAll: [9, 16] }, ['shield', 'chest', 'implant', 'module'], 5], ['Prismatic', 'res', 24, { resAll: [17, 25] }, ['shield', 'implant'], 2],
   ['Capacitive', 'energy', 1, { energy: [6, 14] }, [...J, 'focus', 'tool', 'relay', 'helm', 'belt']], ['Reactor', 'energy', 10, { energy: [18, 36] }, [...J, 'focus', 'tool', 'relay', 'helm'], 7], ['Fusion', 'energy', 21, { energy: [40, 70] }, [...J, 'focus', 'relay'], 4],
   ['Lucky', 'mf', 3, { mf: [6, 14] }, [...J, 'helm', 'boots', 'gloves'], 7], ["Prospector's", 'mf', 13, { mf: [15, 28] }, [...J, 'boots'], 4],
-  ['Piercing', 'pierce', 10, { pierce: [1, 1] }, ['pistol', 'rifle'], 4],
+  ['Piercing', 'pierce', 6, { pierce: [15, 30] }, PIERCE, 6], ['Skewering', 'pierce', 17, { pierce: [32, 50] }, PIERCE, 4],
 ].map(mk('prefix'));
 
 export const SUFFIXES = [

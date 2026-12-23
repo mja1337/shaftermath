@@ -1,8 +1,8 @@
 // What each skill does. Keys match data/classes.js. ctx: { l: level, S, p, x, y: aim point, dir, target }
 import { sd, SKILLS, droneCount, turretCount } from '../data/classes.js';
-import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee } from './combat.js';
+import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
-import { nearestFree, moveBody, hasLOS, isFree } from './path.js';
+import { nearestFree, moveBody, hasLOS, isFree, clearShot } from './path.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
@@ -14,24 +14,24 @@ export function fireWeapon(G, dir, mult = 1, extra = {}) {
   const { S, p } = G, w = S.weapon, [look, color, speed] = SHOT_LOOK[w.type] || SHOT_LOOK.pistol, m = muzzle(G, p, dir);
   for (let i = 0; i < w.pellets; i++) {
     const spread = w.pellets > 1 ? (i - (w.pellets - 1) / 2) * 0.11 + rng.range(-0.03, 0.03) : rng.range(-0.015, 0.015);
-    shoot(G, { ...m, dir: dir + spread, speed: speed * rng.range(0.95, 1.05), range: w.range + 1.5, team: 'p', dmg: () => weaponHit(S, mult), weapon: true, pierce: S.pierce || 0, look, color, ...extra });
+    shoot(G, { ...m, dir: dir + spread, speed: speed * rng.range(0.95, 1.05), range: w.range + 1.5, team: 'p', dmg: () => weaponHit(S, mult), weapon: true, pierce: pierces(S), heft: w.pellets > 1 ? 0.4 : 1, look, color, ...extra });
   }
   flash(G, m.x, m.y, 0.8, color, 0.08);
   if (w.gun) burst(G, m.x, m.y, '#ffcf7a', 3, { dir, spread: 0.5, speed: 4, life: 0.15, glow: true, up: 10 });
-  sfx(`shot_${w.type}`);
+  sfx(`shot_${w.type}`, w.grade);
 }
 /** Melee arc. Hits everything in front, not just the one target. */
 export function meleeSwing(G, dir, mult = 1, o = {}) {
   const { S, p } = G, w = S.weapon, reach = w.range + 0.35 + (o.reach || 0);
   swing(G, p.x, p.y, dir, reach, o.color || '#dfe9ff');
-  sfx('swing');
+  sfx(w.type === 'blade' || w.type === 'hammer' ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : w.grade);
   let n = 0;
   for (const m of foesIn(G, p.x, p.y, reach)) {
     if (Math.abs(angleDiff(dir, Math.atan2(m.y - p.y, m.x - p.x))) > 1.05 && dist(m, p) > 0.6) continue;
     hurtMonster(G, m, weaponHit(S, mult * (n ? 0.6 : 1)), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
     n++;
   }
-  hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7);
+  hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7, { hammer: 2.5, fist: 0.5 }[w.type] || 1.2);
   if (n) G.shake = Math.max(G.shake, 1.5);
   return n;
 }
@@ -85,7 +85,7 @@ export const EFFECT = {
     const r = 2.5 + 0.06 * c.l, p = G.p, k = SKILLS.slam.pct(c.l) / 100;
     ring(G, p.x, p.y, r, '#ffcf8a', 0.4, { thick: true }); burst(G, p.x, p.y, '#8a7a66', 26, { speed: r * 2, up: 110 }); smoke(G, p.x, p.y, 8, '#6b6154'); decal(G, p.x, p.y, '#15110d', r * 0.5);
     for (const m of foesIn(G, p.x, p.y, r)) hurtMonster(G, m, weaponHit(c.S, k), { src: 'player', weapon: true, stun: 1 });
-    hitProps(G, p.x, p.y, r); G.shake = 9; G.rumble?.(1, 0.5, 220); sfx('slam');
+    hitProps(G, p.x, p.y, r, 3); G.shake = 9; G.rumble?.(1, 0.5, 220); sfx('slam');
   },
   stims(G, c) { G.p.life = Math.max(1, G.p.life - c.S.maxLife * 0.06); G.buff('stims', SKILLS.stims.dur(c.l), SKILLS.stims.buff(c.l)); flash(G, G.p.x, G.p.y, 1.2, '#7dff9a'); sfx('stim'); },
   rally(G, c) { G.buff('rally', 20, SKILLS.rally.buff(c.l)); G.wire?.('aid', G.p.x, G.p.y, 8, 'rally', 20, SKILLS.rally.buff(c.l)); ring(G, G.p.x, G.p.y, 4, '#ffb347', 0.5, { thick: true }); for (const m of foesIn(G, G.p.x, G.p.y, 4)) hurtMonster(G, m, { phys: 1 }, { src: 'env', stun: 1 }); G.shake = 5; sfx('shout'); },
@@ -93,11 +93,11 @@ export const EFFECT = {
   // Psion
   ember(G, c) {
     const d = spell(c, 7.7);
-    shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir, speed: 12, range: 11, r: 0.22, team: 'p', dmg: () => el('heat', d), look: 'fire', color: '#ff8a3c',
-      onHit: (x, y, hit) => { flash(G, x, y, 1.1, '#ff8a3c'); burst(G, x, y, '#ffb060', 8, { glow: true }); for (const m of foesIn(G, x, y, 0.9)) if (m !== hit) hurtMonster(G, m, el('heat', d * 0.4), { src: 'player', proc: true }); hitProps(G, x, y, 0.3); } });
+    shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir, speed: 12, range: 11, r: 0.22, team: 'p', pierce: pierces(c.S), dmg: () => el('heat', d), look: 'fire', color: '#ff8a3c',
+      onHit: (x, y, hit) => { flash(G, x, y, 1.1, '#ff8a3c'); burst(G, x, y, '#ffb060', 8, { glow: true }); for (const m of foesIn(G, x, y, 0.9)) if (m !== hit) hurtMonster(G, m, el('heat', d * 0.4), { src: 'player', proc: true }); hitProps(G, x, y, 0.3, 0); } });
     sfx('fire');
   },
-  immolate(G, c) { cloud(G, c.x, c.y, 1.8, spell(c, 6.5), 4, 'heat'); flash(G, c.x, c.y, 2.4, '#ff8a3c'); sfx('fire'); hitProps(G, c.x, c.y, 1.2); },
+  immolate(G, c) { cloud(G, c.x, c.y, 1.8, spell(c, 6.5), 4, 'heat'); flash(G, c.x, c.y, 2.4, '#ff8a3c'); sfx('fire'); hitProps(G, c.x, c.y, 1.2, 0); },
   flare(G, c) {
     const r = 2.5 + 0.04 * c.l, d = spell(c, 30);
     area(G, { x: c.x, y: c.y, r, t: 0.75, marker: true, color: '#ff8a3c', meteor: true, team: 'p' });
@@ -106,14 +106,14 @@ export const EFFECT = {
   },
   shard(G, c) {
     const n = 3 + Math.floor(c.l / 6), d = spell(c, 4);
-    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + (i - (n - 1) / 2) * 0.13, speed: 14, range: 9, team: 'p', dmg: () => el('cryo', d), slow: 2, look: 'ice', color: '#9be4ff' });
+    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + (i - (n - 1) / 2) * 0.13, speed: 14, range: 9, team: 'p', pierce: pierces(c.S), heft: 0.5, dmg: () => el('cryo', d), slow: 2, look: 'ice', color: '#9be4ff' });
     sfx('ice', 0.5);
   },
   nova: (G, c) => frostNova(G, G.p.x, G.p.y, 3.4, spell(c, 9), 0.9 + 0.06 * c.l),
   barrier(G, c) { G.p.barrier = G.p.barrierMax = SKILLS.barrier.absorb(c.l) * (1 + (c.S.spellMult - 1) * 0.5); G.p.barrierT = 30; ring(G, G.p.x, G.p.y, 1.2, '#c8f2ff', 0.4); sfx('ice'); },
   spark(G, c) {
     const n = 3 + Math.floor(c.l / 3), d = spell(c, 4.2);
-    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + rng.range(-0.35, 0.35), speed: rng.range(6, 8), range: 9, team: 'p', dmg: () => el('volt', d), look: 'spark', color: '#c9a2ff', erratic: true });
+    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + rng.range(-0.35, 0.35), speed: rng.range(6, 8), range: 9, team: 'p', pierce: pierces(c.S), heft: 0.4, dmg: () => el('volt', d), look: 'spark', color: '#c9a2ff', erratic: true });
     sfx('volt', 0.5);
   },
   blink(G, c) {
@@ -158,7 +158,7 @@ export function updatePets(G, dt) {
       return;
     }
     if (S.minionRegen) t.life = Math.min(t.maxLife, t.life + (t.maxLife * S.minionRegen * dt) / 100);
-    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && m.state !== 'sleep' && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t)).find((m) => hasLOS(L, t.x, t.y, m.x, m.y));
+    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && m.state !== 'sleep' && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
     if (foe) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
     if (!t.fixed) {
       const far = dist(t, p);
@@ -180,7 +180,7 @@ export function updatePets(G, dt) {
     const dmg = sd(d.base, t.l) * S.minionMult, dst = dist(foe, t);
     if (dst > d.range) return;
     t.cd = 1 / d.rate; t.shot = 0.08;
-    if (t.kind === 'drone' || t.kind === 'turret') { shoot(G, { x: t.x + Math.cos(t.face) * 0.3, y: t.y + Math.sin(t.face) * 0.3, dir: t.face + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
+    if (t.kind === 'drone' || t.kind === 'turret') { shoot(G, { x: t.x + Math.cos(t.face) * 0.3, y: t.y + Math.sin(t.face) * 0.3, dir: t.face + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', heft: 0.3, dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
     else if (t.kind === 'walker') { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, 1.6, { heat: dmg }, { src: 'pet' }) }); sfx('throw'); }
     else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
     else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => m.state !== 'sleep' && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40 }); hurtMonster(G, m, el('volt', dmg), { src: 'pet' }); } sfx('volt', 0.4); }

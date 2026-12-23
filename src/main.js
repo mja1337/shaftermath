@@ -4,7 +4,8 @@ import { Input } from './core/input.js';
 import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
 import { dress } from './ui/skin.js';
-import { initAudio, setVolume, ambience } from './core/audio.js';
+import { initAudio, setVolume, sleep } from './core/audio.js';
+import { Ears } from './ui/ears.js';
 import { loadHeroes, settings } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
@@ -19,7 +20,7 @@ const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean
 
 const ui = new UI(input, {
   play(id) { const hero = alive(id); if (hero) start(hero); },
-  quit() { lobby?.close(); lobby = null; G?.party?.close(); G = null; ambience(null); expose(); },
+  quit() { lobby?.close(); lobby = null; G?.party?.close(); G = null; expose(); },
   /** Opens your game to the network. */
   async host() {
     const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); });
@@ -39,10 +40,9 @@ const ui = new UI(input, {
   portrait(c, look) { if (!renderer.studio) return false; renderer.studio.portrait(c, look); return true; },
 });
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
-function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => ui.reskin(), (e) => console.warn('Interface pictures unavailable:', e)); if (globalThis.blackseam) expose(); }
+function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => ui.reskin(), (e) => console.warn('Interface pictures unavailable:', e)); if (globalThis.shaftermath) expose(); }
 setRenderer();
-setVolume(settings.volume, settings.muted);
-const wake = () => { initAudio(); setVolume(settings.volume, settings.muted); };
+const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
 
 function layout() {
@@ -68,6 +68,7 @@ function frame(now) {
     for (let i = 0; i < steps && G; i++) { const ctl = ui.screen ? controls.none(G) : controls.read(G, dt / steps, ui.busy); G.update(dt / steps, ctl); input.mouse.leftHit = false; }
     ui.focus = controls.focus;
   }
+  ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
   if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, showNumbers: settings.numbers }); } else renderer.idle(dt);
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
@@ -75,6 +76,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 let tellT = 0;
+// A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it
+document.addEventListener('visibilitychange', () => { if (!G?.party) sleep(document.hidden); });
 requestAnimationFrame(frame);
 // In co-op the others are still playing when this window is hidden, so the rules keep running without the picture
 new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {

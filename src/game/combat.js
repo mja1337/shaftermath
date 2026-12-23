@@ -1,9 +1,12 @@
 // Damage in and out, plus the effects shared by skills, item procs and monsters.
 // In co-op each player's own browser decides what they hit and what hits them. Only the host's (G.auth) changes a monster's life.
 import { ELEMENT_COLOR } from '../data/stats.js';
+import { ELITE_MODS } from '../data/monsters.js';
 import { armourReduction } from './hero.js';
-import { hasLOS, moveBody } from './path.js';
+import { hasLOS, moveBody, isRock } from './path.js';
+import { SCENERY } from '../data/scenery.js';
 import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
+import { DUEL } from './duel.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist } from '../core/util.js';
 
@@ -19,13 +22,20 @@ export function weaponHit(S, mult = 1) {
   return d;
 }
 
+/** How many enemies or pieces of scenery one shot goes through. Every one is a fresh roll of your chance to pierce. */
+export function pierces(S) { let n = 0; while (S.pierce && n < 9 && rng.chance(S.pierce / 100)) n++; return n; }
+
 export const alive = (m) => m.life > 0;
 export const foesIn = (G, x, y, r) => G.level.mons.filter((m) => alive(m) && !m.hidden && Math.hypot(m.x - x, m.y - y) < r + m.r);
 export const canSee = (G, a, b) => hasLOS(G.level, a.x, a.y, b.x, b.y);
 
+/** True while a Warding monster stands close enough to protect this one. */
+export const warded = (G, m) => G.level.mons.some((o) => o !== m && o.mods.includes('warding') && alive(o) && dist(o, m) < ELITE_MODS.warding.aura);
+
 /** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d} */
 export function hurtMonster(G, m, dmg, o = {}) {
   if (!alive(m) || m.hidden) return 0;
+  if (m.rival !== undefined) return clash(G, m, dmg, o);
   const S = G.S;
   let total = 0, top = 'phys', topV = 0;
   for (const e in dmg) {
@@ -33,6 +43,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
+  if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard;
   let crit = false;
   if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
   if (G.auth) m.life -= total;
@@ -50,8 +61,19 @@ export function hurtMonster(G, m, dmg, o = {}) {
   }
   if (o.src === 'player' && !o.proc && !o.dot) runProcs(G, 'hit', m);
   if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
-  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx('hit'); }
+  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : m.def.look === 'bug' ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
+  return total;
+}
+/** A hit on another player in a duel. Their computer takes off armour and resistance, so the number shown is before those. */
+function clash(G, m, dmg, o) {
+  const S = G.S, crit = o.src === 'player' && !o.dot && rng.chance(S.crit / 100), k = crit ? S.critMult : o.src === 'pet' ? DUEL.machines : 1, d = {}; for (const e in dmg) d[e] = dmg[e] * k;
+  const total = TOTAL(d) * DUEL.scale; m.flash = 0.1;
+  G.party.smack(m.rival, m.pid || 0, d, o.dot || o.src === 'env' ? 2 : o.proc ? 1 : 0, Boolean(o.stun || o.freeze || o.slow || dmg.cryo));
+  if (!o.dot || rng.chance(0.25)) { float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : '#fff', crit ? 18 : 12); burst(G, m.x, m.y, m.def.blood, crit ? 9 : 4, { z: 18, speed: 2.4, glow: m.def.machine }); }
+  if (o.weapon) { if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100); if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100); }
+  if (o.src === 'player' && !o.proc && !o.dot) runProcs(G, 'hit', m);
+  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : 'hit', 0.5, 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   return total;
 }
 function afflict(G, m, b) {
@@ -87,17 +109,19 @@ export function explode(G, x, y, r, dmg, o = {}) {
   flash(G, x, y, r * 1.5, c, 0.3); ring(G, x, y, r, c, 0.35);
   burst(G, x, y, c, Math.min(26, 10 + r * 5), { speed: r * 2.6, up: 90, glow: true, size: 3 });
   smoke(G, x, y, 5); decal(G, x, y, '#0c0a08', r * 0.55);
-  sfx('explode', Math.min(1, r / 2.6)); G.shake = Math.max(G.shake, Math.min(7, r * 2));
+  sfx('explode', Math.min(1, r / 2.6), 1, { x, y }); G.shake = Math.max(G.shake, Math.min(7, r * 2));
   for (const m of foesIn(G, x, y, r)) {
     const d = {}; for (const e in dmg) d[e] = vary(dmg[e]);
     const a = Math.atan2(m.y - y, m.x - x);
     hurtMonster(G, m, d, { src: 'player', knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 }, ...o });
   }
-  hitProps(G, x, y, r);
+  hitProps(G, x, y, r, 3);
+  // Walls caught in the blast lose a few stones
+  for (let i = 0; i < 6; i++) { const a = i * 1.047 + rng.range(0, 1); for (let d = 0.4; d < r; d += 0.3) if (isRock(G.level, x + Math.cos(a) * d, y + Math.sin(a) * d)) { G.scar(x + Math.cos(a) * (d - 0.3), y + Math.sin(a) * (d - 0.3), 3); break; } }
 }
-/** Breaks crates and sets off barrels. */
-export function hitProps(G, x, y, r) {
-  for (const o of G.level.objs) if (o.breakable && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.breakProp(o);
+/** Breaks crates, sets off barrels, and wears down other scenery by k hits. */
+export function hitProps(G, x, y, r, k = 1) {
+  for (const o of [...G.level.objs]) if ((o.breakable || (k && SCENERY[o.type])) && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.dent(o, k);
 }
 export function frostNova(G, x, y, r, dmg, freeze, o = {}) {
   ring(G, x, y, r, '#9be4ff', 0.45, { thick: true }); burst(G, x, y, '#c8f2ff', 24, { speed: r * 2.4, up: 30, g: 60, glow: true });
@@ -120,8 +144,8 @@ export function chainArc(G, x, y, jumps, dmg, o = {}) {
 export function cloud(G, x, y, r, dps, t, kind, o = {}) { area(G, { x, y, r, t, dps, el: kind, team: 'p', ...o }); }
 /** A patch of ground: something burning there, or a warning that something is about to land. */
 export function area(G, a) {
-  G.wire?.('area', { x: a.x, y: a.y, r: a.r, t: a.t, el: a.el, marker: a.marker, color: a.color, meteor: a.meteor });
-  G.level.areas.push({ life: a.t, dps: 0, tick: 0, ...a });
+  G.wire?.('area', { x: a.x, y: a.y, r: a.r, t: a.t, el: a.el, marker: a.marker, color: a.color, meteor: a.meteor, harm: a.harm });
+  G.level.areas.push({ life: a.t, dps: 0, harm: 0, tick: 0, ...a });
 }
 
 // ---------- projectiles ----------
@@ -148,14 +172,17 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
   let total = 0;
   for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
-  if (!o.dot) total = Math.max(1, total - (S.dr || 0));
+  if (!o.dot) total = Math.max(1, total - (S.dr || 0)); if (o.cap) total = Math.min(total, S.maxLife * o.cap);
   if (p.barrier > 0) {
     const soak = Math.min(p.barrier, total);
     p.barrier -= soak; total -= soak;
     if (m && !m.def.boss) m.slow = Math.max(m.slow, 1.5);
     if (p.barrier <= 0) { burst(G, p.x, p.y, '#c8f2ff', 20, { glow: true }); sfx('ice'); }
   }
+  // Cold slows you, unless a barrier took it. The more Cryo Resistance, the shorter.
+  if (dmg.cryo && !(p.barrier > 0)) { const t = 1.5 * (1 - Math.max(0, S.res.cryo || 0) / 100); if (!(p.chill > 0)) { float(G, p.x, p.y, 'Chilled', '#9be4ff', 12); sfx('chill'); } p.chill = Math.max(p.chill || 0, t); }
   p.life -= total;
+  if (total > 0 && o.dot && dmg.heat) { sfx('burn'); p.hurt = Math.max(p.hurt, 0.1); burst(G, p.x, p.y, '#ff8a3c', 2, { glow: true, up: 70, speed: 0.8, z: 6 }); }
   if (total > 0 && !o.dot) {
     p.hurt = 0.18; sfx('hurt');
     burst(G, p.x, p.y, '#b3262a', 4, { z: 20 });

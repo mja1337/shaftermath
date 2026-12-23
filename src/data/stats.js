@@ -19,7 +19,7 @@ export const STATS = {
   resAll: pct('All Resistances'), dr: (v) => `Damage Taken Reduced by ${v}`, thorns: (v) => `Attackers Take ${v} Damage`,
   skillAll: plus('to All Skills'), skillMarine: plus('to Marine Skills'), skillPsion: plus('to Psion Skills'), skillEngineer: plus('to Engineer Skills'),
   mf: pct('Better Chance of Rare Tech'), cf: pct('Credits from Kills'), light: plus('Light Radius'), stimCap: plus('Stim and Cell Capacity'),
-  pierce: (v) => `Shots Pierce ${v} Target${v === 1 ? '' : 's'}`, sockets: (v) => `Socketed (${v})`,
+  pierce: (v) => `${v}% Chance for Shots to Pierce`, sockets: (v) => `Socketed (${v})`,
 };
 
 export const PROC_TEXT = {

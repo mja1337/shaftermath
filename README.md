@@ -1,8 +1,14 @@
 # Shaftermath
 
-An action RPG in an infested mine, played in the browser. Three classes, random loot, and co-op for up to four.
+An action RPG in an infested mine, played in the browser. Three classes, random loot, and co-op for up to four, with an arena to settle arguments in.
 
 **[Play now](https://mja1337.github.io/shaftermath/)** on your own, with nothing to install.
+
+## Controls
+
+Mouse and keyboard: click to move and attack, or walk with **WASD**. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. The full list is under **Controls** on the title screen.
+
+Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 
 ## Play with friends
 

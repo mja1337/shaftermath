@@ -1,0 +1,132 @@
+// The score and the background of each place, written as it plays. Town has plucked strings. The mine has separate
+// layers (drone, bells, bass, drums, brass) that come and go with how much trouble you are in.
+import { clamp } from './util.js';
+
+const hz = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), odds = (p) => Math.random() < p;
+const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
+/** Deeper floors are lower and sourer. `move` is where the bass goes, four bars at a time. */
+const FLOORS = {
+  1: { root: 38, scale: AEOLIAN, move: [0, 0, -4, -2], bpm: 84 },
+  2: { root: 36, scale: PHRYGIAN, move: [0, 1, 0, -2], bpm: 88 },
+  3: { root: 35, scale: LOCRIAN, move: [0, 0, 1, 6], bpm: 82 },
+  4: { root: 33, scale: HARSH, move: [0, 1, 0, 1], bpm: 92 },
+};
+// Town: a chord a bar as steps up from D, and ways to pick it. Rests are nulls.
+const CHORDS = [[0, 7, 12, 15, 19], [0, 7, 12, 14, 17], [-4, 3, 8, 12, 15], [-2, 5, 10, 14, 17], [-7, 0, 5, 9, 12], [0, 7, 12, 15, 22], [-4, 3, 8, 15, 17], [-5, 2, 7, 10, 14]];
+const PICKING = [[0, null, 2, 3, 1, null, 4, 3], [0, 2, 1, 3, null, 4, 2, null], [0, null, 1, 2, 3, 2, 4, null], [0, 1, 2, null, 4, null, 3, 1], [0, null, null, 2, null, 3, null, null]];
+const PHRASES = [[[0, 24], [6, 26], [8, 27], [14, 26]], [[4, 31], [8, 29], [12, 27]], [[0, 22], [2, 24], [10, 19]], [[6, 27], [10, 26], [12, 22], [15, 24]], []];
+/** Bass figures over a bar of sixteenths: a scale step, or null to rest. Later ones are busier. */
+const BASS = [[0, null, null, null, null, null, 0, null, null, null, 0, null, null, null, null, null], [0, null, 0, null, null, 0, null, 0, null, null, 0, null, 1, null, 0, null], [0, 0, null, 0, 0, null, 0, 0, null, 0, 0, null, 1, 1, 0, null]];
+
+export class Score {
+  constructor(ctx, B) {
+    this.ctx = ctx; this.B = B; this.step = 0; this.bar = 0; this.next = 0; this.heat = 0; this.strings = {}; this.s = {}; this.voices = 0;
+    const layer = (send) => { const g = B.gain(0, B.music); g.connect(B.gain(send, B.musicSend)); return g; };
+    this.L = { drone: layer(0.4), bells: layer(1.6), bass: layer(0.15), drums: layer(0.45), brass: layer(0.9), town: layer(0.55) };
+    this.bed();
+  }
+
+  /** The air of a place: rumble and wind, both slowly wandering, and the loops of things close by. */
+  bed() {
+    const { ctx, B } = this, loop = () => { const s = ctx.createBufferSource(); s.buffer = B.noise; s.loop = true; s.start(0, Math.random()); return s; };
+    const osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+    const wander = (param, rate, depth) => { const o = ctx.createOscillator(), g = B.gain(depth, param); o.frequency.value = rate; o.connect(g); o.start(); };
+    this.rumble = B.gain(0, B.amb); const rf = B.filter('lowpass', 150, 0.8, this.rumble); loop().connect(rf); wander(rf.frequency, 0.07, 60); wander(rf.frequency, 0.19, 25);
+    this.hum = B.gain(0, B.amb); const hf = B.filter('lowpass', 380, 1, this.hum); this.humA = osc('sawtooth', 46, hf); this.humB = osc('sawtooth', 46.35, hf);
+    this.wind = B.gain(0, B.amb); const wg = B.gain(0.6, this.wind), wf = B.filter('bandpass', 420, 1.1, wg); loop().connect(wf); wander(wf.frequency, 0.05, 190); wander(wf.frequency, 0.13, 90); wander(wg.gain, 0.083, 0.35);
+    // Things near you: each is one loop, turned up and moved to wherever the nearest one is
+    const near = (make) => { const pan = ctx.createStereoPanner(), g = B.gain(0, pan); pan.connect(B.amb); pan.connect(B.gain(0.2, B.echo)); make(g); return { g, pan }; };
+    this.near = {
+      portal: near((g) => { const f = B.filter('bandpass', 420, 2, g), a = B.gain(0.5, f); osc('sawtooth', 110, a); osc('sawtooth', 165.6, a); osc('sawtooth', 110.8, a); wander(f.frequency, 0.6, 240); }),
+      fire: near((g) => { const a = B.gain(0.6, g), f = B.filter('lowpass', 700, 0.7, a); loop().connect(f); wander(a.gain, 7.3, 0.22); wander(a.gain, 11.9, 0.18); wander(f.frequency, 3.1, 260); }),
+      gas: near((g) => { const f = B.filter('highpass', 3400, 0.7, g); loop().connect(f); wander(f.frequency, 0.9, 900); }),
+      sac: near((g) => { const a = B.gain(0.25, g), f = B.filter('lowpass', 210, 3, a); loop().connect(f); osc('sine', 52, a); wander(a.gain, 1.15, 0.5); }),
+      machine: near((g) => { const f = B.filter('lowpass', 420, 2, g); osc('sawtooth', 58, f); osc('square', 87.4, f); wander(f.frequency, 5.2, 130); }),
+      boss: near((g) => { const a = B.gain(0.35, g), f = B.filter('bandpass', 190, 2.2, a); loop().connect(f); osc('sawtooth', 37, f); wander(a.gain, 0.42, 0.6); }),
+    };
+  }
+  /** @param k loudness 0 to 1 @param pan -1 to 1 */
+  loop(name, k, pan = 0) { const n = this.near[name], t = this.ctx.currentTime; n.g.gain.setTargetAtTime(k, t, 0.15); if (k > 0.01) n.pan.pan.setTargetAtTime(pan, t, 0.15); }
+
+  /**
+   * Call every frame.
+   * @param s { place: 'town' | 'mine' | null, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
+   */
+  set(s, dt) {
+    const t = this.ctx.currentTime;
+    if (s.place !== this.s.place || s.floor !== this.s.floor || s.tier !== this.s.tier) { this.step = 0; this.bar = 0; this.next = t + (this.s.place === undefined ? 0.15 : 1.1); this.heat = 0; }
+    this.s = s; const want = s.boss ? 1 : s.danger || 0;
+    this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 0.9 : 5.5)));
+    const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
+    fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? 0.42 + h * 0.2 : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
+    fade(L.bass, mine ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine ? up(0.2, 0.62) : 0); fade(L.brass, mine ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
+    fade(this.rumble, mine ? 0.42 + deep * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
+    const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
+    if (!s.place) return;
+    if (this.next < t - 0.5) this.next = t + 0.05; // the page was away: carry on from now
+    while (this.next < t + 0.3) { const len = this.beat(); mine ? this.mine(this.next, len) : this.town(this.next, len); this.next += len; if (++this.step === 16) { this.step = 0; this.bar++; } }
+  }
+  /** The length of one sixteenth. Tempo only changes at the start of a bar. */
+  beat() {
+    const { s } = this; if (this.step === 0 || !this.len) { const f = FLOORS[s.floor] || FLOORS[1]; this.len = 15 / (s.place === 'town' ? 68 : (s.boss ? 118 + s.boss * 7 : f.bpm + this.heat * 26) + ((s.tier || 1) - 1) * 4); }
+    return this.len;
+  }
+
+  // ---------- town ----------
+  town(t, len) {
+    const { step, bar } = this, chord = CHORDS[(bar + (bar >> 3)) % CHORDS.length], late = () => rnd(0, 0.018);
+    if (step === 0) { this.line = PICKING[(bar >> 1) % 4 === 3 ? 4 : Math.floor(Math.random() * 4)]; this.tune = bar % 8 < 2 ? [] : pick(PHRASES); this.pad(this.L.town, chord.slice(0, 3).map((n) => 50 + n), t, len * 16.5, 0.045, 620); this.pluck(this.L.town, 38 + chord[0], t, 0.34); }
+    if (step % 2 === 0) { const i = this.line[step / 2]; if (i !== null && !odds(0.08)) { const n = 50 + chord[i], v = (step === 0 ? 0.3 : 0.2) * rnd(0.75, 1.1), at = t + late(); this.pluck(this.L.town, n, at, v); this.pluck(this.L.town, n + 12, at + 0.012, v * 0.3); } } // two strings to a note, like a twelve-string
+    for (const [at, n] of this.tune) if (at === step) { const w = t + late(); this.pluck(this.L.town, 50 + n, w, 0.3); this.pluck(this.L.town, 50 + n + 0.07, w + 0.01, 0.2); }
+  }
+
+  // ---------- the mine ----------
+  mine(t, len) {
+    const { step, bar, s, heat: h, L } = this, F = FLOORS[s.floor] || FLOORS[1], move = F.move[(bar >> 2) % 4], root = F.root + move, deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    if (step === 0) {
+      if (bar % 4 === 0) { this.pad(L.drone, [root, root + 7, root + 12, ...(odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
+      this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
+    }
+    if (h < 0.6 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
+    if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
+    if (h > 0.22) {
+      const hard = h > 0.72 || s.boss, kick = hard ? [0, 3, 6, 8, 11, 14] : h > 0.45 ? [0, 6, 10] : [0, 8];
+      if (kick.includes(step)) this.kick(t, step ? 0.6 : 0.8);
+      if (step === 4 || step === 12) h > 0.4 ? this.clank(t, 0.3) : this.tom(t, 41, 0.35);
+      if (h > 0.5 && (hard || step % 2 === 0)) this.tick(t, step % 4 === 2 ? 0.09 : 0.05);
+      if (this.fill && step > 11) this.tom(t, 50 - (step - 12) * 3, 0.45);
+    }
+    if ((h > 0.62 || s.boss) && (step === 0 || (step === 10 && bar % 2) || (s.boss > 1 && step === 6))) { const n = root + 12 + deg([0, 1, 0, 4][bar % 4]); for (const q of [n, n + 7, n + (s.boss ? 13 : 12)]) this.note(L.brass, hz(q) * rnd(0.996, 1.004), t, len * (step ? 1.6 : 5), 0.26, 'sawtooth', 1500, 0.8, 0.03); }
+  }
+
+  // ---------- instruments ----------
+  play(n, t, end, off) { n.start(t, off); n.stop(end); }
+  note(to, f, t, d, v, type, cut, q = 1, a = 0.006) {
+    const o = this.ctx.createOscillator(), g = this.B.gain(0, to), c = this.B.filter('lowpass', cut, q, g), p = g.gain; o.type = type; o.frequency.value = f; o.connect(c);
+    c.frequency.setValueAtTime(cut, t); c.frequency.exponentialRampToValueAtTime(Math.max(90, cut * 0.35), t + a + d); p.setValueAtTime(0.0001, t); p.exponentialRampToValueAtTime(v, t + a); p.exponentialRampToValueAtTime(0.0001, t + a + d); this.play(o, t, t + a + d + 0.05);
+  }
+  pad(to, notes, t, d, v, cut) {
+    const g = this.B.gain(0, to), c = this.B.filter('lowpass', cut, 0.7, g), rise = Math.min(2.4, d * 0.3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + rise); g.gain.setValueAtTime(v, t + d - rise * 0.4); g.gain.linearRampToValueAtTime(0, t + d + rise * 0.6);
+    c.frequency.setValueAtTime(cut * 0.6, t); c.frequency.linearRampToValueAtTime(cut * 1.5, t + d * 0.5); c.frequency.linearRampToValueAtTime(cut * 0.6, t + d);
+    for (const n of notes) for (const w of [-0.06, 0.07]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + w); o.connect(c); this.play(o, t, t + d + rise); }
+  }
+  sub(t, n, d) { const o = this.ctx.createOscillator(), g = this.B.gain(0, this.L.drone); o.frequency.value = hz(n); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.3, t + 2); g.gain.linearRampToValueAtTime(0, t + d); o.connect(g); this.play(o, t, t + d + 0.1); }
+  bell(t, n, v) { const { ctx, B } = this, f = hz(n), o = ctx.createOscillator(), m = ctx.createOscillator(), mg = B.gain(0, o.frequency), g = B.gain(0, this.L.bells); o.frequency.value = f; m.frequency.value = f * 2.76; mg.gain.setValueAtTime(f * 1.4, t); mg.gain.exponentialRampToValueAtTime(1, t + 1.4); m.connect(mg); o.connect(g); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8); this.play(o, t, t + 2.9); this.play(m, t, t + 2.9); }
+  hit(t, f0, f1, d, v) { const o = this.ctx.createOscillator(), g = this.B.gain(0, this.L.drums); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d * 0.6); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); this.play(o, t, t + d + 0.03); }
+  hiss(t, f, q, d, v, type) { const s = this.ctx.createBufferSource(), g = this.B.gain(0, this.L.drums), c = this.B.filter(type, f, q, g); s.buffer = this.B.noise; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(c); this.play(s, t, t + d + 0.03, Math.random()); }
+  kick(t, v) { this.hit(t, 140, 40, 0.3, v); this.hiss(t, 1800, 0.7, 0.02, v * 0.3, 'lowpass'); }
+  tom(t, n, v) { this.hit(t, hz(n) * 1.7, hz(n), 0.34, v); this.hiss(t, 700, 1, 0.05, v * 0.3, 'bandpass'); }
+  tick(t, v) { this.hiss(t, 7600, 0.8, 0.035, v, 'highpass'); }
+  clank(t, v) { this.hiss(t, 1900, 1.4, 0.13, v * 1.5, 'bandpass'); this.hit(t, 420, 190, 0.09, v * 0.7); this.hit(t, 1130, 1090, 0.12, v * 0.16); this.hit(t, 1690, 1650, 0.1, v * 0.12); }
+  /** A plucked string: a burst of noise going round a loop as long as the note, losing its edge each time. Kept once made. */
+  pluck(to, n, t, v) {
+    const key = Math.round(n), s = this.ctx.createBufferSource(), g = this.B.gain(v * 1.5, to), { buf, f } = (this.strings[key] ||= this.string(hz(key))); s.buffer = buf; s.playbackRate.value = hz(n) / f; s.connect(g); s.start(t);
+  }
+  string(f) {
+    const rate = this.ctx.sampleRate, n = Math.max(2, Math.floor(rate / f - 0.5)), len = Math.floor(rate * 2.6), buf = this.ctx.createBuffer(1, len, rate), d = buf.getChannelData(0), keep = 0.001 ** (1 / (f * clamp(5.2 - f / 260, 1.6, 4.6)));
+    let lp = 0, top = 0; for (let i = 0; i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.45; d[i] = lp; } let mean = 0; for (let i = 0; i < n; i++) mean += d[i] / n; for (let i = 0; i < n; i++) d[i] -= mean;
+    for (let i = n; i < len; i++) d[i] = keep * 0.5 * (d[i - n] + (i > n ? d[i - n - 1] : d[0]));
+    for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(d[i])); const end = rate * 0.4; for (let i = 0; i < len; i++) d[i] = (d[i] / top) * 0.5 * Math.min(1, i / 60) * Math.min(1, (len - i) / end);
+    return { buf, f: rate / (n + 0.5) };
+  }
+}

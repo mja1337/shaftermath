@@ -19,13 +19,18 @@ const kill = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test',
 const worn = (h) => SLOTS.filter((s) => h.equip[s]).map((s) => h.equip[s].uid).sort();
 const find = (G, type) => G.level.objs.find((o) => o.type === type);
 
-test('300 random mines: every lift, exit, chest and monster can be reached', () => {
+test('300 random mines: every lift, exit, chest, hidden room and monster can be reached', () => {
+  let hidden = 0;
   for (let seed = 1; seed <= 75; seed++) for (let f = 1; f <= FLOORS; f++) {
     const L = generateFloor(f, seed * 7919);
+    // Hidden rooms are shut off until their wall is broken, and then they are part of the floor
+    for (const v of L.vaults) { hidden++; const q = nearestFree(L, v.cx + 0.5, v.cy + 0.5, 0.3); assert.equal(findPath(L, L.start.x, L.start.y, q.x, q.y), null, `seed ${seed} floor ${f}: a hidden room is open`); }
+    for (const o of L.objs.filter((x) => x.type === 'crack')) { const i = (o.y | 0) * L.w + (o.x | 0); assert.equal(L.tiles[i], 0); L.tiles[i] = 1; L.block[i] = 0; }
     for (const o of L.objs.filter((x) => ['lift', 'down', 'up', 'chest', 'sealed'].includes(x.type))) { const q = nearestFree(L, o.x, o.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${o.type} is cut off`); }
     L.born = []; spawnFloor(L, 5); assert.ok(L.mons.length > 15); for (const m of L.mons) { const q = nearestFree(L, m.x, m.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${m.key} is cut off`); }
     assert.ok(L.objs.some((o) => o.type === 'lift')); assert.equal(L.objs.some((o) => o.type === 'down'), f < FLOORS);
   }
+  assert.ok(hidden > 200);
   const T = buildTown(); for (const o of T.objs.filter((x) => ['npc', 'lift', 'stash', 'fabricator'].includes(x.type))) { const q = nearestFree(T, o.x, o.y, 0.3); assert.ok(findPath(T, T.start.x, T.start.y, q.x, q.y), o.name); }
 });
 

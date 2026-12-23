@@ -1,6 +1,7 @@
 // Short-lived visuals. Gameplay never depends on anything in here.
 // In co-op, G.wire passes each one on to the teammates on the same floor.
 import { TAU } from '../core/util.js';
+import { isRock } from './path.js';
 const R = Math.random;
 const MAX = 700;
 
@@ -25,6 +26,19 @@ export function decal(G, x, y, c, s = 0.7) {
   const d = G.level.decals;
   if (d.length > 260) d.splice(0, 40);
   d.push({ x, y, c, s, a: R() * TAU });
+}
+/** What scenery is made of: the colour of its dust and splinters. */
+export const STUFF = { stone: '#8d7f6e', metal: '#8f969c', wood: '#a8834f', bone: '#c9b8a0', glass: '#bfe8ff', flesh: '#b0503c' };
+const STUFFS = Object.keys(STUFF);
+export const stuffOf = (i) => STUFFS[i] || 'stone';
+/** Bits knocked off a wall or a piece of scenery. Some of them stay on the floor for good. */
+export function chips(G, x, y, stuff = 'stone', n = 3) {
+  G.wire?.('chips', x, y, STUFFS.indexOf(stuff), n);
+  const L = G.level, bits = L.bits ||= [], c = STUFF[stuff];
+  for (let i = 0; i < n * 2 + 2 && G.fx.length < MAX; i++) { const a = R() * TAU, v = 0.8 + R() * 2; G.fx.push({ k: 'p', x, y, z: 12 + R() * 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 30 + R() * 70, g: 260, t: 0, life: 0.35 + R() * 0.4, color: c, size: 1.4 + R() * 2 }); }
+  for (let i = 0; i < Math.ceil(n / 3); i++) G.fx.length < MAX && G.fx.push({ k: 'smoke', x: x + (R() - 0.5) * 0.3, y: y + (R() - 0.5) * 0.3, z: 8 + R() * 8, vz: 8 + R() * 10, t: 0, life: 0.5 + R() * 0.4, color: c, size: 3 + R() * 3 });
+  for (let i = 0; i < n; i++) { const a = R() * TAU, d = 0.12 + R() * 0.45, q = { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, a: R() * TAU, s: 0.35 + R() * 0.5, m: stuff, v: R() }; if (R() < 0.45 && !isRock(L, q.x, q.y)) bits.push(q); }
+  if (bits.length > 150) bits.splice(0, 30);
 }
 /** The ground shakes for everyone on the floor. */
 export const quake = (G, v) => { G.wire?.('shake', v); G.shake = Math.max(G.shake, v); };

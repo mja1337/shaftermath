@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { Game } from '../src/game/world.js';
 import { createHero, learnSkill, equipFromGrid, slotFor, computeStats, skillLock } from '../src/game/hero.js';
 import { SKILLS, classSkills, droneCount } from '../src/data/classes.js';
-import { hasLOS, findPath, nearestFree } from '../src/game/path.js';
+import { hasLOS, clearShot, isFree, findPath, nearestFree } from '../src/game/path.js';
 import { alive } from '../src/game/combat.js';
 import { sellPrice } from '../src/game/items.js';
 import { removeItem, sortGrid } from '../src/game/grid.js';
@@ -40,12 +40,16 @@ export function restock(G) { const h = G.hero, p = 18 * (1 + (h.level - 1) * 0.0
 
 /** What a sensible player would press now, or null when the floor is clear. st remembers the route between calls. follow: a teammate to stay near. */
 export function think(G, st, dt, follow = null) {
-  const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter(alive); if (!live.length) return null;
+  const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep')); if (!live.length) return null;
   if (st.from) { st.stuck += Math.hypot(p.x - st.from.x, p.y - st.from.y) < 0.02 ? 0.2 : 0; st.from = null; }
   if (p.life < G.S.maxLife * 0.45) G.useStim('stim');
   if (p.energy < 9) G.useStim('cell');
   const foe = live.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
-  if (foe && !(follow?.dead && dist(foe, p) > 3.5)) {
+  const blocked = foe && G.S.weapon.ranged && !clearShot(L, p.x, p.y, foe.x, foe.y); // cover in the way: step round it
+  if (blocked && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it
+    st.side = (st.sideT = (st.sideT || 0) - dt) > 0 ? st.side : (st.sideT = 0.7, sidestep(L, p, foe)); if (st.side) { st.path = null; ctl.move = { x: Math.cos(st.side.a), y: Math.sin(st.side.a) }; return ctl; }
+  }
+  if (foe && !blocked && !(follow?.dead && dist(foe, p) > 3.5)) {
     st.path = null; ctl.aim = { x: foe.x, y: foe.y, target: foe };
     const use = pick(G, foe, live);
     // Backs off like a cautious player when something gets close
@@ -54,7 +58,7 @@ export function think(G, st, dt, follow = null) {
   }
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
   const loot = L.items.find((g) => dist(g, p) < 2 && g.t > 0.5 && g.kind === 'item'); if (loot && !G.pickUp(loot)) manage(G);
-  const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open && !o.rich).sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (goal?.type === 'chest' && dist(goal, p) < 1.8) G.interact(goal);
   const to = follow?.dead || (follow && dist(follow, p) > 5) ? follow : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
@@ -62,6 +66,12 @@ export function think(G, st, dt, follow = null) {
   while (st.path.length && dist(st.path[0], p) < 0.25) st.path.shift();
   if (st.path.length) { const a = Math.atan2(st.path[0].y - p.y, st.path[0].x - p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.from = { x: p.x, y: p.y }; }
   return ctl;
+}
+/** The direction whose next step or two has the clearest shot, keeping away from the monster. */
+function sidestep(L, p, foe) {
+  let best = null, top = -1e9; const d0 = dist(foe, p);
+  for (let i = 0; i < 12; i++) { const a = i * 0.5236; for (const r of [0.7, 1.4]) { const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r; if (!isFree(L, x, y, 0.3) || !isFree(L, p.x + Math.cos(a) * 0.4, p.y + Math.sin(a) * 0.4, 0.3)) break; const d = Math.hypot(foe.x - x, foe.y - y), v = (clearShot(L, x, y, foe.x, foe.y) ? 3 : 0) + Math.min(d, 5) - r * 0.4 - (d < d0 - 0.2 ? 2 : 0); if (v > top) { top = v; best = { a }; } } }
+  return best;
 }
 export const newMind = () => ({ path: null, stuck: 0, kite: 0, from: null });
 

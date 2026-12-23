@@ -61,7 +61,7 @@ export function gearLook(it, base = it?.base) {
 export function hero(R, G, o = {}) {
   const p = G.p, c = CLASSES[G.hero.cls], P = HERO[G.hero.cls], eq = G.hero.equip, tier = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1, wt = eq.weapon ? G.S.weapon.type : null, gl = wt ? gearLook(eq.weapon) : null;
   if (wt === 'focus' && !(eq.weapon.rarity === 'unique')) gl.glow = lin(c.trim);
-  R.start(p.x || 0, p.y || 0, 0, p.face, 1.06, { flash: p.hurt > 0.12 ? 0.09 : 0, tint: tier < 0 ? lin(c.color).map((v) => v * 0.8) : lighten(c.color, [0.02, 0.06, 0.1, 0.24][tier]), glow: lin(eq.helm ? c.visor : c.trim), gk: 1, rim: o.rim });
+  R.start(p.x || 0, p.y || 0, 0, p.face, 1.06, { flash: p.hurt > 0.12 ? 0.09 : 0, tint: tier < 0 ? lin(c.color).map((v) => v * 0.8) : lighten(c.color, [0.02, 0.06, 0.1, 0.24][tier]), glow: lin(eq.helm ? c.visor : c.trim), gk: 1, rim: o.rim, frost: p.chill > 0 ? 0.5 : 0 });
   if (p.dead) R.root = mul(R.root, place(0.42, 0, 0.13, -1.5, 0, 0)); // down, on their back
   const mv = p.moving ? 1 : 0; o.mv = o.mv === undefined ? mv : o.mv;
   const pose = { time: G.time, id: 1, walk: p.walk, move: o.mv, act: p.act ? min(1, p.act.t / p.act.dur) : null, cast: p.act?.look === 'cast', weapon: wt, item: wt ? `${wt}${variant(eq.weapon.base)}` : null, itemO: gl, bulk: P.bulk };
@@ -69,10 +69,10 @@ export function hero(R, G, o = {}) {
   person(R, { ...P, torso: P.torso[tier < 0 ? 0 : 1], head: P.head[eq.helm ? 1 : 0] }, pose); return pose;
 }
 
-const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1] };
+const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1], brawler: ['#a8372a', 1.22] };
 export function npc(R, o, time) {
-  const [c, bulk] = FOLK[o.look]; R.start(o.x, o.y, 0, o.face, 1.06, { tint: lin(c).map((v) => v * 1.25), glow: lin('#ffd9a0') });
-  person(R, { torso: `${o.look}Torso`, head: `${o.look}Head`, uarm: 'folkUarm', farm: 'folkFarm', thigh: 'engThigh', shin: 'engShin', boot: 'engBoot', flap: o.look === 'robed' ? 'flap' : null }, { time, id: o.x, walk: 0, move: 0, act: null, weapon: o.look === 'soldier' ? 'rifle' : null, item: o.look === 'soldier' ? 'rifle1' : null, itemO: gearLook(null, 'rifle1'), fold: o.look !== 'soldier', bulk, look: sin(time * 0.35 + o.x) * 0.35 });
+  const [c, bulk] = FOLK[o.look], suit = o.look === 'brawler' ? 'soldier' : o.look; R.start(o.x, o.y, 0, o.face, 1.06, { tint: lin(c).map((v) => v * 1.25), glow: lin('#ffd9a0') });
+  person(R, { torso: `${suit}Torso`, head: `${suit}Head`, uarm: 'folkUarm', farm: 'folkFarm', thigh: 'engThigh', shin: 'engShin', boot: 'engBoot', flap: o.look === 'robed' ? 'flap' : null }, { time, id: o.x, walk: 0, move: 0, act: null, weapon: o.look === 'soldier' ? 'rifle' : null, item: o.look === 'soldier' ? 'rifle1' : null, itemO: gearLook(null, 'rifle1'), fold: o.look !== 'soldier', bulk, look: sin(time * 0.35 + o.x) * 0.35 });
 }
 
 // ---------- the engineer's machines ----------

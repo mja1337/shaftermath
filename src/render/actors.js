@@ -90,6 +90,7 @@ export function drawHero(ctx, x, y, G) {
 const NPC = {
   soldier: { color: '#5a6b4a', headColor: '#b58a68', hat: '#3d4a33', bulk: 1.15, plate: '#6d7a5a', eyes: '#20242a' }, medic: { color: '#c9ced2', headColor: '#8a6248', bulk: 0.95, plate: '#d8544a', eyes: '#20242a' },
   robed: { color: '#54486e', robe: true, hood: '#3f3556', headColor: '#2a2438', eyes: '#9fe8ff', bulk: 0.92 }, dealer: { color: '#6e3f3a', headColor: '#caa07e', hat: '#2b2320', bulk: 1, pack: '#3a2a22', eyes: '#20242a' },
+  brawler: { color: '#a8372a', headColor: '#9a6a4c', bulk: 1.25, plate: '#d6a028', eyes: '#20242a' },
 };
 export function drawNpc(ctx, x, y, o, time) { shadow(ctx, x, y, 12); begin(ctx, x, y, o.face, 1.06, 0); person({ time, id: o.x, walk: 0, moving: false, act: null, ...NPC[o.look] }); end(); }
 
@@ -119,6 +120,7 @@ const LOOK = {
 export function drawMonster(ctx, x, y, m, time) {
   const d = m.def, k = d.size * (m.elite === 2 ? 1.18 : m.elite ? 1.06 : 1), winding = m.state === 'wind', a = winding ? Math.sin(Math.min(1, m.t / d.wind) * Math.PI * 0.5) : 0;
   shadow(ctx, x, y, (d.look === 'bug' ? 15 : 14) * k);
+  if (m.kin) { ctx.strokeStyle = 'rgba(255,180,90,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, 15 * k, 7.5 * k, 0, 0, 7); ctx.stroke(); }
   if (m.elite) { ctx.strokeStyle = m.elite === 2 ? 'rgba(255,215,90,.75)' : 'rgba(110,150,255,.75)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, y, 17 * k, 8.5 * k, 0, 0, 7); ctx.stroke(); }
   const cold = m.frozen > 0 ? '#8fd4ee' : m.slow > 0 ? null : null;
   begin(ctx, x, y - (m.hop || 0), m.face, k, m.flash > 0.04);

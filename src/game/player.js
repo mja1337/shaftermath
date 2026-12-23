@@ -1,18 +1,21 @@
 // The player's body: orders, walking, and the timing of attacks and skills.
 import { SKILLS } from '../data/classes.js';
 import { EFFECT } from './skills.js';
-import { findPath, moveBody, nearestFree, isFree, hasLOS } from './path.js';
+import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
 import { burst, smoke } from './fx.js';
 import { clamp, dist, angleDiff } from '../core/util.js';
 
-export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face: 0.8, walk: 0, moving: false, act: null, intent: null, path: null, buffs: [], cds: {}, barrier: 0, barrierMax: 1, barrierT: 0, dash: null, hurt: 0, dead: false, safe: 0, stimT: 0, cellT: 0 });
+export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face: 0.8, walk: 0, moving: false, act: null, intent: null, path: null, buffs: [], cds: {}, barrier: 0, barrierMax: 1, barrierT: 0, dash: null, hurt: 0, dead: false, safe: 0, stimT: 0, cellT: 0, chill: 0 });
 
 const useReach = (G, sk, target) => {
   const w = G.S.weapon;
   if (sk.id === 'attack') return w.range + (target?.r || 0) + (w.melee ? 0 : -0.5);
   return sk.aim === 'melee' ? w.range + (target?.r || 0) : Infinity;
 };
+
+/** True if nothing is in the way of hitting the target from here. Scenery stops shots, but not blades and lightning. */
+const open = (G, sk, t) => (G.S.weapon.ranged && sk.id === 'attack' ? clearShot : hasLOS)(G.level, G.p.x, G.p.y, t.x, t.y, t);
 
 /** Starts the skill in a bar slot. Returns 'ok', 'walk' (closing in first) or null. */
 export function tryUse(G, slot, aim) {
@@ -27,7 +30,7 @@ export function tryUse(G, slot, aim) {
   if (p.energy < cost) return G.warn('Not enough energy');
   if (target) {
     const reach = useReach(G, sk, target);
-    if (reach < Infinity && (dist(p, target) > reach || !hasLOS(G.level, p.x, p.y, target.x, target.y))) { p.intent = { type: 'use', slot, target }; return 'walk'; }
+    if (reach < Infinity && (dist(p, target) > reach || !open(G, sk, target))) { p.intent = { type: 'use', slot, target }; return 'walk'; }
   }
   let x = target ? target.x : aim.x, y = target ? target.y : aim.y;
   const dir = Math.hypot(x - p.x, y - p.y) < 0.05 ? p.face : Math.atan2(y - p.y, x - p.x);
@@ -56,6 +59,9 @@ const standNear = (L, p, o) => {
   return best || nearestFree(L, o.x, o.y, 0.3, 3);
 };
 
+/** Walking speed right now. Cold takes a third off it. */
+const pace = (G) => G.S.moveSpeed * (G.p.chill > 0 ? 0.65 : 1);
+
 function follow(G, dt, gx, gy, repath) {
   const p = G.p;
   p.repath = (p.repath || 0) - dt;
@@ -68,7 +74,7 @@ function follow(G, dt, gx, gy, repath) {
   }
   while (p.path.length && Math.hypot(p.path[0].x - p.x, p.path[0].y - p.y) < 0.12) p.path.shift();
   if (!p.path.length) { p.path = null; return false; }
-  const n = p.path[0], dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), step = Math.min(d, G.S.moveSpeed * dt);
+  const n = p.path[0], dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), step = Math.min(d, pace(G) * dt);
   return walk(G, dt, dx / d, dy / d, step);
 }
 function walk(G, dt, dx, dy, step) {
@@ -84,7 +90,7 @@ function walk(G, dt, dx, dy, step) {
 /** @param ctl { move: {x, y} | null, order, held: bool[6], aim: {x, y, target} } */
 export function updatePlayer(G, ctl, dt) {
   const { p, S } = G;
-  p.moving = false; p.hurt = Math.max(0, p.hurt - dt); p.safe = Math.max(0, p.safe - dt);
+  p.moving = false; p.hurt = Math.max(0, p.hurt - dt); p.safe = Math.max(0, p.safe - dt); p.chill = Math.max(0, p.chill - dt);
   if (p.dead) return;
   p.life = Math.min(S.maxLife, p.life + S.lifeRegen * dt * (G.level.town ? 8 : 1));
   p.energy = Math.min(S.maxEnergy, p.energy + S.energyRegen * dt * (G.level.town ? 5 : 1));
@@ -102,7 +108,8 @@ export function updatePlayer(G, ctl, dt) {
     smoke(G, p.x, p.y, 1, '#c87a3c'); burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.5 });
     const n = Math.hypot(d.vx, d.vy);
     for (const m of foesIn(G, p.x, p.y, 0.8)) if (!d.hit.has(m)) { d.hit.add(m); hurtMonster(G, m, weaponHit(S, d.k), { src: 'player', weapon: true, stun: 0.4, knock: { x: d.vx / n, y: d.vy / n, d: 1 } }); G.shake = Math.max(G.shake, 4); }
-    hitProps(G, p.x, p.y, 0.5);
+    hitProps(G, p.x, p.y, 0.5, 0);
+    if (moved < want * 0.3) hitProps(G, p.x + (d.vx / n) * 0.6, p.y + (d.vy / n) * 0.6, 0.5, 3); // ran into something solid
     if (d.t <= 0 || moved < want * 0.3) p.dash = null;
     return;
   }
@@ -112,12 +119,13 @@ export function updatePlayer(G, ctl, dt) {
     if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); }
     if (a.t >= a.dur) p.act = null; else return;
   }
+  if (p.swap) G.swapWeapons();
   for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') return; if (r === 'walk') break; }
 
   if (ctl.move) {
     p.intent = null; p.path = null;
     const m = Math.min(1, Math.hypot(ctl.move.x, ctl.move.y));
-    if (m > 0.01) walk(G, dt, ctl.move.x / Math.hypot(ctl.move.x, ctl.move.y), ctl.move.y / Math.hypot(ctl.move.x, ctl.move.y), S.moveSpeed * dt * clamp(m * 1.15, 0.35, 1));
+    if (m > 0.01) walk(G, dt, ctl.move.x / Math.hypot(ctl.move.x, ctl.move.y), ctl.move.y / Math.hypot(ctl.move.x, ctl.move.y), pace(G) * dt * clamp(m * 1.15, 0.35, 1));
     return;
   }
   const it = p.intent;
@@ -126,8 +134,8 @@ export function updatePlayer(G, ctl, dt) {
   else if (it.type === 'use') {
     const t = it.target;
     if (t.def ? !alive(t) : t.gone) { p.intent = null; return; }
-    const reach = useReach(G, SKILLS[G.hero.slots[it.slot]] || SKILLS.attack, t);
-    if (dist(p, t) <= reach && hasLOS(G.level, p.x, p.y, t.x, t.y)) { p.path = null; p.intent = null; tryUse(G, it.slot, { x: t.x, y: t.y, target: t }); }
+    const sk = SKILLS[G.hero.slots[it.slot]] || SKILLS.attack, reach = useReach(G, sk, t);
+    if (dist(p, t) <= reach && open(G, sk, t)) { p.path = null; p.intent = null; tryUse(G, it.slot, { x: t.x, y: t.y, target: t }); }
     else if (!follow(G, dt, t.x, t.y, true)) p.intent = null;
   } else if (it.type === 'pick') {
     if (it.g.gone) { p.intent = null; return; }

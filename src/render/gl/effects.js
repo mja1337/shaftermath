@@ -35,6 +35,7 @@ export class Effects {
       if (o.type === 'fabricator') { this.every(key, 9, dt, () => this.part({ x: o.x + rr(-0.05, 0.12), y: o.y + rr(-0.05, 0.12), z: 0.68, vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.5, 1.2), r0: 0.011, life: rr(0.6, 1.4), c: [1, 0.42, 0.1], a: 2.4, wob: 1 })); this.every(o.x + 900, 2.5, dt, () => this.part({ x: o.x - 0.2, y: o.y + 0.24, z: 1.1, vx: 0.1, vy: -0.05, vz: 0.5, r0: 0.07, r1: 0.3, life: 2.4, c: [0.09, 0.085, 0.08], a: 0.35, lit: 1, noise: 0.6 })); } else if (o.type === 'lamp') this.every(key, 1.6, dt, () => this.part({ x: o.x + rr(-0.9, 0.9), y: o.y + rr(-0.9, 0.9), z: rr(0.3, 1.6), vx: rr(-0.08, 0.08), vy: rr(-0.08, 0.08), vz: rr(-0.06, 0.05), r0: 0.0085, life: rr(2, 4), c: [1, 0.8, 0.5], a: 0.42, fade: 1, wob: 0.4 }));
       else if (o.type === 'crystal') this.every(key, 2.2, dt, () => this.part({ x: o.x + rr(-0.3, 0.3), y: o.y + rr(-0.3, 0.3), z: rr(0.1, 0.8), vz: rr(0.08, 0.25), r0: 0.011, life: rr(1.2, 2.6), c: lin(o.hue || '#6fd8ff'), a: 1.5, fade: 1, wob: 0.5 }));
       else if (o.type === 'glowsac' || o.type === 'spine') this.every(key, o.type === 'spine' ? 0.8 : 2.4, dt, () => this.part({ x: o.x + rr(-0.4, 0.4), y: o.y + rr(-0.4, 0.4), z: rr(0.1, 0.5), vz: rr(0.1, 0.3), r0: 0.012, life: rr(1.6, 3), c: [1, 0.35, 0.16], a: 1.1, fade: 1, wob: 0.8 }));
+      else if (o.type === 'crack') this.every(key, 1.6, dt, () => this.part({ x: o.x + rr(-0.4, 0.4), y: o.y + rr(-0.4, 0.4), z: 0.6, vz: -0.1, g: 1.2, r0: 0.012, life: rr(0.7, 1.1), c: [0.5, 0.43, 0.35], a: 0.9, lit: 1 })); // dust trickles out of the cracks
       else if (o.type === 'down') this.every(key, 3, dt, () => this.part({ x: o.x + rr(-0.45, 0.45), y: o.y + rr(-0.45, 0.45), z: 0.02, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.1, 0.3), r0: 0.16, r1: 0.36, life: 2.4, c: [0.11, 0.09, 0.07], a: 0.3, lit: 1, noise: 0.55, fade: 1 }));
       else if (o.type === 'portal') this.portal(o, t, dt, key);
       else if (o.type === 'corpse') this.every(key, 4, dt, () => this.part({ x: o.x + rr(-0.35, 0.35), y: o.y + rr(-0.35, 0.35), z: 0.1, vz: rr(0.35, 0.8), r0: 0.013, life: rr(1, 2), c: [0.45, 0.68, 1], a: 1.6, fade: 1 }));
@@ -66,6 +67,7 @@ export class Effects {
     }
     for (const b of L.projs) if (seen(b)) this.proj(b, t, dt);
     for (const a of L.areas) if (seen(a)) this.area(a, t, dt);
+    for (const o of L.traps) if (seen(o)) this.hazard(o, t, dt);
     for (const s of this.shocks) s.t += dt; this.shocks = this.shocks.filter((s) => s.t < 0.45);
     this.simulate(dt, t);
   }
@@ -82,6 +84,15 @@ export class Effects {
     if (b.lob) { this.every(b, 40, dt, () => this.part({ x: b.x, y: b.y, z, r0: 0.03, r1: 0.1, life: 0.5, vz: 0.1, c: [0.16, 0.15, 0.14], a: 0.4, lit: 1, noise: 0.4 })); this.light(b.x, b.y, z, 1.4, [1, 0.4, 0.15], 2, 0.5); return; }
     const tail = (n, len, w, col, a, noise = 0) => { for (let i = 0; i < n; i++) { const q = i / n; this.splat(b.x - ux * len * q, b.y - uy * len * q, z, w * (1 - q * 0.7), col, a * (1 - q) ** 1.5, { ax: ux * len * 0.5 / n, ay: uy * len * 0.5 / n, noise, seed: (b._s + q * 0.7 + t * 1.5) % 1 }); } };
     if (b.look === 'fire') { for (let i = 0; i < 6; i++) { const q = i / 6; this.splat(b.x - ux * q * 0.5 + sin(t * 31 + i * 9) * 0.03, b.y - uy * q * 0.5, z + sin(t * 23 + i * 7) * 0.035 + q * 0.06, 0.17 * (1 - q * 0.6), i < 2 ? [1, 0.55, 0.18] : [1, 0.2, 0.03], 1.7 * (1 - q), { noise: 0.5, seed: (t * 2 + q + b._s) % 1, ax: ux * 0.06, ay: uy * 0.06 }); } this.splat(b.x, b.y, z, 0.07, [1, 0.85, 0.5], 3); this.every(b, 55, dt, () => this.part({ x: b.x - ux * 0.2, y: b.y - uy * 0.2, z, vx: rr(-0.4, 0.4), vy: rr(-0.4, 0.4), vz: rr(0.1, 0.9), r0: 0.02, r1: 0.05, life: rr(0.25, 0.6), c: [1, 0.35, 0.06], a: 1.8, noise: 0.3 })); this.light(b.x, b.y, z + 0.25, 4.2, [1, 0.42, 0.12], 17, 1.1); } else if (b.look === 'ice') { tail(5, 0.6, 0.055, c, 1.6); this.splat(b.x, b.y, z, 0.035, [0.85, 0.97, 1], 4, { ax: ux * 0.16, ay: uy * 0.16 }); this.every(b, 40, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: rr(-0.2, 0.2), r0: 0.03, r1: 0.1, life: 0.5, c: [0.4, 0.6, 0.75], a: 0.35, noise: 0.4, lit: 1 })); this.light(b.x, b.y, z + 0.2, 2.8, c, 9); } else if (b.look === 'spark') { for (let i = 0; i < 3; i++) { const a = R() * 6.28; this.bolt(b.x, b.y, z, b.x + cos(a) * 0.24, b.y + sin(a) * 0.24, z + rr(-0.15, 0.2), c, 0.0095, R() * 99, 0.05, 1.2); } this.splat(b.x, b.y, z, 0.075, [0.9, 0.8, 1], 2.4); this.light(b.x, b.y, z + 0.2, 2.8, c, 10); } else if (b.look === 'acid') { for (let i = 0; i < 4; i++) { const q = i / 4; this.splat(b.x - ux * q * 0.3, b.y - uy * q * 0.3, z + sin(t * 17 + i * 3) * 0.03, 0.105 * (1 - q * 0.6), c, 1.1 * (1 - q), { noise: 0.25, seed: (b._s + q) % 1 }); } this.splat(b.x, b.y, z, 0.045, [0.9, 1, 0.55], 2); this.every(b, 26, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: 0, g: 6, r0: 0.018, life: 0.5, c, a: 1.4 })); this.light(b.x, b.y, z + 0.2, 2.5, c, 7); } else { const e = b.look === 'bolt'; tail(e ? 5 : 4, e ? 0.5 : 0.75, e ? 0.042 : 0.02, c, e ? 1.9 : 2.2); this.splat(b.x, b.y, z, e ? 0.028 : 0.0125, [1, 0.96, 0.85], 5, { ax: ux * 0.13, ay: uy * 0.13 }); this.light(b.x, b.y, z + 0.15, 1.9, c, e ? 6 : 3.4, 0.4); }
+  }
+  /** Ground that always hurts. Spikes are models, so there is only dust to add when they come up. */
+  hazard(o, t, dt) {
+    if (o.kind === 'fire') { this.area(o._a ||= { x: o.x, y: o.y, r: o.r, t: 1e6, life: 2e6, el: 'heat' }, t, dt); return; }
+    if (o.kind !== 'ice') return;
+    const at = () => { const g = R() * 6.28, q = Math.sqrt(R()) * o.r * 0.95; return [o.x + cos(g) * q, o.y + sin(g) * q]; };
+    this.shape(9, o.x, o.y, 0.035, o.r * 1.04, [1, 1, 1], 0.8, 1); this.light(o.x + 0.1, o.y + 0.1, 0.5, o.r * 2 + 0.8, [0.3, 0.68, 1], 4 + sin(t * 1.3 + o.x) * 0.6, 0.8);
+    this.every(o, 5 * o.r, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.05, vx: rr(-0.12, 0.12), vy: rr(-0.12, 0.12), vz: rr(0.03, 0.14), r0: 0.16, r1: 0.42, life: rr(1.6, 2.8), c: [0.32, 0.48, 0.6], a: 0.24, lit: 1, noise: 0.5, fade: 1 }); });
+    this.every(o.x + o.y * 91, 9 * o.r, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.02, 0.5), vz: rr(-0.05, 0.12), r0: 0.0105, life: rr(0.7, 1.6), c: [0.55, 0.85, 1], a: 1.8, fade: 1, wob: 0.6 }); });
   }
   area(a, t, dt) {
     if (a.marker) {

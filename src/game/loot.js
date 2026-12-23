@@ -10,6 +10,7 @@ export const DROP_TABLES = {
   cutter: { items: [4, 4], credits: 1, stim: 1, cell: 1, chip: 1, misc: 0.5, boost: 7, ilvl: 3, min: 'magic', sure: 'rare' },
   boss: { items: [6, 7], credits: 1, stim: 1, cell: 1, chip: 1, chips: 2, misc: 1, boost: 10, ilvl: 3, min: 'magic', sure: 'rare' },
   chest: { items: [2, 3], credits: 0.8, stim: 0.3, cell: 0.3, chip: 0.1, misc: 0.25, boost: 1.4, ilvl: 1 },
+  vault: { items: [3, 4], credits: 1, stim: 0.6, cell: 0.6, chip: 0.35, misc: 0.5, boost: 3.5, ilvl: 3, min: 'magic', sure: 'rare' },
   crate: { chance: 0.07, credits: 0.2, stim: 0.05, cell: 0.05, chip: 0.006, misc: 0.02, boost: 1, ilvl: 0 },
 };
 

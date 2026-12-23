@@ -45,6 +45,21 @@ export function hasLOS(L, x0, y0, x1, y1) {
   }
   return false;
 }
+/** Solid things and how wide each one is to a shot, as a radius. What is not listed is too low to stop one. */
+export const COVER = { rock: 0.42, crate: 0.42, barrel: 0.32, cart: 0.44, console: 0.4, spine: 0.34, crystal: 0.32, glowsac: 0.36, lamp: 0.15, chest: 0.4, crack: 0.75, lift: 0.48, up: 0.4, sealed: 0.5 };
+/** The solid thing a shot at this point would hit, or null. */
+export function coverAt(L, x, y) {
+  const tx = x | 0, ty = y | 0; if (x < 0 || y < 0 || tx >= L.w || ty >= L.h || !L.block[ty * L.w + tx]) return null;
+  const o = L.objs.find((q) => q.solid && (q.x | 0) === tx && (q.y | 0) === ty), r = o && COVER[o.type];
+  return r && Math.hypot(o.x - x, o.y - y) < r ? o : null;
+}
+/** True if a shot fired from one point would reach the other. ignore: the thing being shot at, if it is scenery. */
+export function clearShot(L, x0, y0, x1, y1, ignore = null) {
+  if (!hasLOS(L, x0, y0, x1, y1)) return false;
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.15);
+  for (let i = 1; i < n; i++) { const o = coverAt(L, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n); if (o && o !== ignore) return false; }
+  return true;
+}
 /** True if a body of radius r can walk straight there without touching rock or props. */
 export function walkLine(L, x0, y0, x1, y1, r) {
   const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 0.2);

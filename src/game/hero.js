@@ -25,11 +25,11 @@ export function createHero(name, cls, hardcore = false) {
     level: 1, xp: 0, attrPoints: 0, skillPoints: 1, attrs: { ...c.base }, skills: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
-    stims: 4, cells: 3, scans: 3, beacons: 2,
+    alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2,
     run: newRun(1), tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
   };
   hero.equip.weapon = plainItem(c.start[0]);
-  if (c.start[1]) autoPlace(hero.inv, plainItem(c.start[1]));
+  if (c.start[1]) hero.alt.weapon = plainItem(c.start[1]);
   hero.equip.chest = plainItem('chest1');
   learnSkill(hero, c.startSkill);
   return hero;
@@ -95,6 +95,25 @@ export function slotFor(hero, it) {
   return s === 'module' ? (!hero.equip.module1 ? 'module1' : !hero.equip.module2 ? 'module2' : 'module1') : s;
 }
 export const slotAccepts = (slot, it) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot);
+
+/** The weapon set you are not holding. Characters from before there were two sets get an empty one. */
+export const spareSet = (hero) => (hero.alt ||= { weapon: null, offhand: null });
+export const spareEmpty = (hero) => !hero.alt?.weapon && !hero.alt?.offhand;
+/** Trades the weapon and off-hand you hold for the other set. Only what you hold counts towards your stats. */
+export function swapSets(hero) {
+  const alt = spareSet(hero), { weapon, offhand } = hero.equip;
+  Object.assign(hero.equip, alt); hero.alt = { weapon, offhand }; hero.set2 = !hero.set2;
+}
+/** Everything worn, both weapon sets included, by the name it has on a body: the spare set is weapon2 and offhand2. */
+export const allWorn = (hero) => Object.fromEntries([...SLOTS.map((s) => [s, hero.equip[s]]), ['weapon2', hero.alt?.weapon], ['offhand2', hero.alt?.offhand]].filter(([, it]) => it));
+export function stripAll(hero) { const items = allWorn(hero); for (const s of SLOTS) hero.equip[s] = null; hero.alt = { weapon: null, offhand: null }; return items; }
+/** Puts something from a body back where it was, or in the bag if that place is taken. False if there is no room. */
+export function wearAgain(hero, name, it) {
+  const spare = name.endsWith('d2') || name === 'weapon2', set = spare ? spareSet(hero) : hero.equip, s = spare ? name.slice(0, -1) : name;
+  const clash = (s === 'offhand' && set.weapon && baseOf(set.weapon).hands === 2) || (s === 'weapon' && baseOf(it).hands === 2 && set.offhand);
+  if (!set[s] && !clash) { set[s] = it; return true; }
+  return autoPlace(hero.inv, it);
+}
 
 /** Puts an item in a slot. Returns { ok, out, why }: `out` is whatever came off that slot. */
 export function equipItem(hero, S, it, slot = slotFor(hero, it)) {
@@ -179,7 +198,7 @@ export function computeStats(hero, buffs = []) {
   const attr = MELEE_TYPES.includes(wb.type) || wb.type === 'fist' ? 'might' : GUN_TYPES.includes(wb.type) ? 'reflex' : 'focus';
   const k = 1 + ((out[attr] - 10) * 1 + g('allDmg')) / 100;
   out.weapon = {
-    type: wb.type, name: wi ? wb.name : 'Fists', ranged: Boolean(wb.ranged), gun: GUN_TYPES.includes(wb.type), melee: !wb.ranged, arc: wb.arc, psi: wb.psi,
+    type: wb.type, name: wi ? wb.name : 'Fists', grade: wi ? clamp((+wi.base.slice(-1) - 1) / 3, 0, 1) : 0, ranged: Boolean(wb.ranged), gun: GUN_TYPES.includes(wb.type), melee: !wb.ranged, arc: wb.arc, psi: wb.psi,
     range: wb.range, pellets: wb.pellets || 1, min: lo * k, max: hi * k, speed: wb.speed * (1 + Math.min(150, g('ias')) / 100),
     elem: { heat: g('heat'), cryo: g('cryo'), volt: g('volt'), toxin: g('toxin') },
   };

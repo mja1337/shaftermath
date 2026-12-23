@@ -25,7 +25,7 @@ function play(n, first, tiers) {
   for (let k = 0; k < tiers * 4; k++) {
     const f = (k % 4) + 1, tier = 1 + Math.floor(k / 4); if (f === 1 && tier > 1) { H.enter(0); H.hero.tierUnlocked = tier; H.newShift(tier); rest(0.3); }
     all.forEach((G) => G.enter(f)); rest(0.3); const minds = all.map(newMind), downT = all.map(() => 0), before = all.map((G) => G.hero.deaths); let t = 0, up = 0, gaveUp = 0, boss = 0, hurt = 0, was = all.map((G) => G.p.life);
-    for (; t < 900 && gaveUp < 12 * n && H.levels[f].mons.some(alive); t += DT) { // gives up on a floor as bot.mjs does
+    for (; t < 900 && gaveUp < 12 * n && H.levels[f].mons.some((m) => alive(m) && (!m.vault || m.state !== 'sleep')); t += DT) { // gives up on a floor as bot.mjs does
       if (H.levels[f].mons.some((m) => m.def.boss && m.state !== 'sleep' && alive(m))) boss += DT;
       step(all.map((G, i) => {
         if (G.p.dead) {
@@ -38,7 +38,7 @@ function play(n, first, tiers) {
       all.forEach((G, i) => { hurt += Math.max(0, was[i] - G.p.life) / G.S.maxLife; was[i] = G.p.life; });
       if (t % 10 < DT) all.forEach(manage);
     }
-    rows.push({ tier, floor: f, mins: t / 60, boss, hurt: hurt / n, downs: all.reduce((s, G, i) => s + G.hero.deaths - before[i], 0) / n, helped: up / n, gaveUp: gaveUp / n, lvl: all.reduce((s, G) => s + G.hero.level, 0) / n, left: H.levels[f].mons.length });
+    rows.push({ tier, floor: f, mins: t / 60, boss, hurt: hurt / n, downs: all.reduce((s, G, i) => s + G.hero.deaths - before[i], 0) / n, helped: up / n, gaveUp: gaveUp / n, lvl: all.reduce((s, G) => s + G.hero.level, 0) / n, left: H.levels[f].mons.filter((m) => !m.vault || m.state !== 'sleep').length });
     all.forEach((G) => { manage(G); restock(G); });
   }
   return rows;

@@ -1,19 +1,21 @@
 // Spawning and AI for the swarm, including the two bosses.
 import { MONSTERS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, scale } from '../data/monsters.js';
-import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree } from './path.js';
+import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree, clearShot } from './path.js';
+import { trapsOnThem } from './traps.js';
 import { shoot, area, hurtTarget, blastPlayers, alive, sparks, vary } from './combat.js';
-import { burst, ring, flash, swing, smoke, decal, quake } from './fx.js';
+import { burst, ring, flash, swing, beam, smoke, decal, quake } from './fx.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff, lerp } from '../core/util.js';
 
-export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name } = {}) {
+export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name, kin = false } = {}) {
   const def = MONSTERS[key], k = scale(lvl), m = {
     key, def, lvl, x, y, r: def.r * (elite === 2 ? 1.15 : 1), face: rng.range(0, 6.28), state: 'sleep', t: 0, cd: rng.range(0, 1), stun: 0, slow: 0, frozen: 0, flash: 0, walk: rng.range(0, 6),
-    elite, mods, name: name || def.name, res: { ...def.res }, speed: def.speed * rng.range(0.92, 1.08), cdK: 1, dmgK: k.dmg, regen: 0, adds: [], loot: 1,
+    elite, mods, kin, name: name || def.name, res: { ...def.res }, speed: def.speed * rng.range(0.92, 1.08), cdK: 1, dmgK: k.dmg, regen: 0, adds: [], loot: 1,
   };
   let life = def.life * k.life * rng.range(0.9, 1.1), xp = def.xp * k.xp;
   if (elite === 1) { life *= 2.2; m.dmgK *= 1.3; xp *= 3; m.speed *= 1.1; }
   if (elite === 2) { life *= 4; m.dmgK *= 1.4; xp *= 6; }
+  if (kin) { life *= 1.3; m.dmgK *= 1.1; xp *= 1.5; }
   for (const id of mods) {
     const e = ELITE_MODS[id];
     m.speed *= e.speed || 1; m.cdK *= e.cd || 1; m.dmgK *= e.dmg || 1; life *= e.life || 1; m.regen += e.regen || 0; m.loot *= e.loot || 1;
@@ -27,22 +29,28 @@ export function spawnFloor(L, mlvl) {
   const r = rng, floor = L.floor, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'cutter');
   const table = Object.entries(MONSTERS).filter(([, d]) => d.w && floor >= d.floors[0] && floor <= d.floors[1]).map(([key, d]) => ({ key, w: d.w }));
   const put = (key, x, y, o) => { const s = nearestFree(L, x, y, 0.35, 4); if (s && Math.hypot(s.x - L.start.x, s.y - L.start.y) > 7) { const m = makeMonster(key, mlvl, s.x, s.y, o); L.mons.push(m); return m; } return null; };
-  const pack = (o, eliteChance) => {
-    const x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(table).key, d = MONSTERS[key];
-    let n = r.int(...d.pack);
-    const roll = r.next(), mods = r.shuffle(Object.keys(ELITE_MODS)), id = {};
+  // Leaders gain an affix deeper down and one more with each Threat Level
+  const tier = mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1, marks = Math.min(4, tier + (floor > 2 ? 1 : 0)), led = [0, 0, 0];
+  const pack = (o, eliteChance, want = 0) => {
+    const x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(want ? table.filter((t) => t.key !== 'sac') : table).key, d = MONSTERS[key];
+    let n = r.int(...d.pack), kin = null;
+    const roll = want === 2 ? 0 : want === 1 ? eliteChance : r.next(), mods = r.shuffle(Object.keys(ELITE_MODS).filter((k) => !ELITE_MODS[k].near || !(d.ranged || d.bursts))), id = {};
     const around = () => [x + r.range(-1.6, 1.6), y + r.range(-1.6, 1.6)];
     if (key !== 'sac' && roll < eliteChance) {
-      const m = put(key, x, y, { elite: 2, mods: mods.slice(0, floor > 2 ? 2 : 1), name: r.pick(ELITE_FIRST) + r.pick(ELITE_LAST) });
-      if (m) m.pack = id;
-      n += 1;
+      const m = put(key, x, y, { elite: 2, mods: mods.slice(0, marks), name: r.pick(ELITE_FIRST) + r.pick(ELITE_LAST) });
+      if (m) { m.pack = id; led[2]++; kin = { kin: true, mods: m.mods.filter((k) => ELITE_MODS[k].share).slice(0, 1) }; }
+      n = Math.max(n + 1, d.life > 30 ? 2 : 3);
     } else if (key !== 'sac' && roll < eliteChance * 2.4) {
-      for (let i = 0; i < 2; i++) { const m = put(key, ...around(), { elite: 1, mods: mods.slice(0, 1) }); if (m) m.pack = id; }
+      for (let i = 0; i < 2; i++) { const m = put(key, ...around(), { elite: 1, mods: mods.slice(0, Math.min(2, tier)) }); if (m) { m.pack = id; led[1]++; } }
       n -= 1;
     }
-    for (let i = 0; i < n; i++) { const m = put(key, ...around()); if (m) m.pack = id; }
+    for (let i = 0; i < n; i++) { const m = put(key, ...around(), kin || undefined); if (m) m.pack = id; }
   };
   for (const o of rooms) { const n = Math.max(1, Math.round((o.w * o.h) / 58) + r.int(0, 1)); for (let i = 0; i < n; i++) pack(o, 0.1); }
+  // Every floor has at least one leader with a pack, and one group of champions
+  for (const want of [2, 1]) for (let i = 0; i < 12 && !led[want]; i++) pack(r.pick(rooms), 0.1, want);
+  // Whatever was walled in with the treasure has been waiting. It cannot hear the rest of the floor.
+  for (const v of L.vaults) { const from = L.mons.length; pack(v, 0.1, r.chance(0.6) ? 2 : 1); pack(v, 0); for (const m of L.mons.slice(from)) m.vault = v; }
   if (L.cutterAt) L.mons.push(makeMonster('cutter', mlvl + 1, L.cutterAt.x, L.cutterAt.y));
   if (L.bossAt) L.mons.push(makeMonster('foreman', mlvl + 1, L.bossAt.x, L.bossAt.y));
 }
@@ -55,8 +63,8 @@ function digUp(G, m) {
 }
 function wake(G, m) {
   digUp(G, m); m.state = 'chase'; m.cd = Math.max(m.cd, 0.25);
-  if (m.def.shout) { G.shout(m.def.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); }
-  for (const o of G.level.mons) if (o !== m && o.state === 'sleep' && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
+  if (m.def.shout) { G.shout(m.def.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
+  for (const o of G.level.mons) if (o !== m && o.state === 'sleep' && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
 }
 
 /** Matches a monster to the number of players on its floor. Its share of life left stays the same. */
@@ -75,7 +83,7 @@ export function swarm(G, dt) {
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
   for (const m of L.mons) toughen(m, n);
-  updateMonsters(G, dt);
+  trapsOnThem(G, dt); updateMonsters(G, dt);
   if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
   applyPush(L);
 }
@@ -106,16 +114,38 @@ function updateMonsters(G, dt) {
       continue;
     }
     if (m.regen) m.life = Math.min(m.maxLife, m.life + m.maxLife * m.regen * dt);
-    m.cd -= dt; m.slow = Math.max(0, m.slow - dt);
+    m.cd -= dt; m.slow = Math.max(0, m.slow - dt); m.haste = Math.max(0, (m.haste || 0) - dt);
     if (m.frozen > 0) { m.frozen -= dt; continue; }
     if (m.stun > 0) { m.stun -= dt; continue; }
-    const k = m.slow > 0 ? 0.6 : 1;
+    const k = (m.slow > 0 ? 0.6 : 1) * (m.haste > 0 ? ELITE_MODS.rallying.haste : 1);
+    if (m.mods.length) affixes(G, m, dt);
     if (m.def.boss) { bossAI(G, m, dt * k); continue; }
     if (m.key === 'sac') { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
     normalAI(G, m, dt * k);
   }
   separate(L.mons);
   L.mons = L.mons.filter(alive);
+}
+
+/** What affixes do while their owner is up and about. */
+function affixes(G, m, dt) {
+  const L = G.level, has = (k) => m.mods.includes(k), every = (k, t) => { if ((m[k] = (m[k] ?? t * rng.next()) - dt) > 0) return false; m[k] = t; return true; };
+  if (has('phasing') && every('phaseT', 0.4) && m.prey && m.state === 'chase') {
+    const t = m.prey, d = dist(m, t), a = rng.range(0, 6.28), k = m.def.ranged ? 4 : 1.6 + m.r, x = t.x + Math.cos(a) * k, y = t.y + Math.sin(a) * k;
+    if (d > k + 1 && d < 9 && isFree(L, x, y, Math.min(m.r, 0.42)) && hasLOS(L, x, y, t.x, t.y)) {
+      burst(G, m.x, m.y, '#e07aff', 12, { glow: true }); flash(G, m.x, m.y, 1.1, '#e07aff'); sfx('blink');
+      m.x = x; m.y = y; m.face = Math.atan2(t.y - y, t.x - x); burst(G, x, y, '#e07aff', 12, { glow: true }); flash(G, x, y, 1.3, '#f0b8ff');
+      m.cd = Math.max(m.cd, 0.55); m.phaseT = rng.range(3.5, 5.5); // long enough to see it land before it bites
+    }
+  }
+  if (has('rallying') && every('cheerT', 0.4)) for (const o of L.mons) if (o !== m && o.state !== 'sleep' && dist(o, m) < ELITE_MODS.rallying.aura) o.haste = 0.6;
+  if (has('chilling') && every('coldT', 0.5)) for (const p of G.crew) if (dist(p, m) < ELITE_MODS.chilling.aura + p.r && hasLOS(L, m.x, m.y, p.x, p.y)) hurtTarget(G, p, { cryo: 0.6 * m.dmgK }, m, { dot: true });
+  if (has('scorching') && m.def.speed && Math.hypot(m.x - (m.sx ?? -9), m.y - (m.sy ?? -9)) > 0.85) { m.sx = m.x; m.sy = m.y; area(G, { x: m.x, y: m.y, r: 0.62, t: 3.2, el: 'heat', team: 'm', harm: 3.4 * m.dmgK, src: m }); }
+}
+/** A bite that lands. A Vampiric monster gets some life back from it. */
+function bite(G, m, target) {
+  hurtTarget(G, target, hitDmg(m), m);
+  if (m.mods.includes('vampiric') && m.life < m.maxLife) { m.life = Math.min(m.maxLife, m.life + m.maxLife * ELITE_MODS.vampiric.leech); beam(G, target.x, target.y, m.x, m.y, '#ff2f5a', 0.22, { w: 1.5 }); }
 }
 
 function walkTo(G, m, x, y, dt, speed = m.speed) {
@@ -152,11 +182,11 @@ function normalAI(G, m, dt) {
     const x = lerp(m.lx0, m.lx1, Math.min(1, m.t)), y = lerp(m.ly0, m.ly1, Math.min(1, m.t));
     if (isFree(L, x, y, 0.25)) { m.x = x; m.y = y; }
     m.hop = Math.sin(Math.min(1, m.t) * Math.PI) * 34;
-    if (m.t >= 1) { m.state = 'chase'; m.hop = 0; m.cd = def.cd * m.cdK; if (dist(m, target) < 1.1) hurtTarget(G, target, hitDmg(m), m); }
+    if (m.t >= 1) { m.state = 'chase'; m.hop = 0; m.cd = def.cd * m.cdK; if (dist(m, target) < 1.1) bite(G, m, target); }
     return;
   }
   const see = hasLOS(L, m.x, m.y, target.x, target.y);
-  if (def.ranged && see) {
+  if (def.ranged && see && clearShot(L, m.x, m.y, target.x, target.y)) { // behind cover you are safe from it, until it finds a better spot
     if (d < 3 && m.cd > 0) { walkTo(G, m, m.x * 2 - target.x, m.y * 2 - target.y, dt); return; }
     if (d < def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } else m.face += angleDiff(m.face, Math.atan2(target.y - m.y, target.x - m.x)) * dt * 5; return; }
   }
@@ -180,7 +210,7 @@ function strike(G, m, target, d) {
   }
   const big = def.look === 'loader' || def.look === 'cutter';
   if (big) { swing(G, m.x, m.y, m.face, def.range + 0.6, def.glow, 0.2); sfx('swing', 0.8); }
-  if (d < def.range + 0.35) hurtTarget(G, target, hitDmg(m), m);
+  if (d < def.range + 0.35) bite(G, m, target);
 }
 
 function sacAI(G, m, d) {
@@ -301,4 +331,8 @@ export function deathEffects(G, m) {
   if (m.mods.includes('molten')) { area(G, { x: m.x, y: m.y, r: 2, t: 0.8, marker: true, color: '#ff8a3c', team: 'm' }); const { x, y } = m, d = 8 * m.dmgK; G.after(0.8, () => { flash(G, x, y, 3, '#ff8a3c'); ring(G, x, y, 2, '#ff8a3c', 0.35, { thick: true }); sfx('explode'); blastPlayers(G, x, y, 2, { heat: d }, null); }); }
   if (m.mods.includes('frozen')) for (let i = 0; i < 10; i++) shoot(G, { x: m.x, y: m.y, dir: (i / 10) * 6.283, speed: 5, range: 5, team: 'm', dmg: { cryo: 5 * m.dmgK }, look: 'ice', color: '#9be4ff', src: null });
   if (m.mods.includes('charged')) sparks(G, m, 8);
+  if (m.mods.includes('brooding') && !m.noLoot) { // not once the boss is dead and the swarm goes with it
+    for (let i = 0; i < 3; i++) { const s = nearestFree(G.level, m.x + rng.range(-0.8, 0.8), m.y + rng.range(-0.8, 0.8), 0.3); if (s) { const o = makeMonster('skitter', m.lvl, s.x, s.y); o.state = 'chase'; o.cd = 0.5; o.xp *= 0.3; o.noLoot = true; G.level.born.push(o); } }
+    burst(G, m.x, m.y, '#9bdf3a', 16, { up: 90 }); sfx('spit');
+  }
 }
