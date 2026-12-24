@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, suits, scale, small } from '../data/monsters.js';
+import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, suits, scale, small } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -8,6 +8,9 @@ import { STAR, GREETING, GOLD } from '../data/star.js';
 import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree, clearShot } from './path.js';
 import { calm, exposure, spots, search } from './senses.js';
 import { trapsOnThem, TRAIL } from './traps.js';
+import { tickClock, late } from './office.js';
+import { NIGHT } from '../data/office.js';
+import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
 import { shoot, area, hurtTarget, blastPlayers, surge, alive, sparks, vary } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal, quake } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -38,12 +41,12 @@ export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name, kin = 
 /** How much room a body needs to stand and walk. The same limit as in moveBody. */
 const girth = (m) => Math.min(m.r, 0.42);
 /** The hidden room somewhere belongs to, counting the passage behind its wall. The nearest free spot can be on the wrong side of the rock. */
-const walled = (L, x, y) => L.vaults.find((v) => { const a = x | 0, b = y | 0; return (a >= v.x && a < v.x + v.w && b >= v.y && b < v.y + v.h) || (Math.abs(a - v.door.x) + Math.abs(b - v.door.y) === 1 && Math.hypot(a - v.cx, b - v.cy) < Math.hypot(v.door.x - v.cx, v.door.y - v.cy)); });
+export const walled = (L, x, y) => L.vaults.find((v) => { const a = x | 0, b = y | 0; return (a >= v.x && a < v.x + v.w && b >= v.y && b < v.y + v.h) || (Math.abs(a - v.door.x) + Math.abs(b - v.door.y) === 1 && Math.hypot(a - v.cx, b - v.cy) < Math.hypot(v.door.x - v.cx, v.door.y - v.cy)); });
 
 /** What lives on a floor, and how common each kind is. In Overtime that goes by the floor it is shaped like. */
 export const locals = (floor) => { const f = likeness(floor); return Object.entries(MONSTERS).filter(([, d]) => d.w && f >= d.floors[0] && f <= d.floors[1]).map(([key, d]) => ({ key, w: d.w })); };
 /** The ones that can lead a pack or stand guard, which takes legs. */
-export const movers = (table) => table.filter((t) => MONSTERS[t.key].speed > 0);
+export const movers = (table) => table.filter((t) => MONSTERS[t.key].speed > 0 && !MONSTERS[t.key].solo);
 /** Things made for water start in it, if there is any in the room. */
 const bedFor = (L, d, o, x, y, r) => { if (!(d.swims?.[0] > 1.3)) return [x, y]; for (let i = 0; i < 12 && !wetAt(L, x, y); i++) { x = r.range(o.x + 1, o.x + o.w - 1); y = r.range(o.y + 1, o.y + o.h - 1); } return [x, y]; };
 /** How many affixes a leader has. One more deeper down, and one more with each Threat Level. */
@@ -62,15 +65,16 @@ export function spawnFloor(L, mlvl) {
     let n = r.int(...d.pack), kin = null;
     const roll = want === 2 ? 0 : want === 1 ? lead : r.next(), mods = r.shuffle(Object.keys(ELITE_MODS).filter((k) => suits(k, d))), id = {};
     const around = () => [x + r.range(-1.6, 1.6), y + r.range(-1.6, 1.6)];
-    if (d.speed && roll < lead) {
+    if (d.speed && !d.solo && roll < lead) {
       const m = put(L, key, mlvl, x, y, { elite: 2, mods: mods.slice(0, marks(mlvl, floor)), name: leaderName(r) });
       if (m) { m.pack = id; led[2]++; kin = { kin: true, mods: m.mods.filter((k) => ELITE_MODS[k].share).slice(0, 1) }; }
       n = Math.max(n + 1, d.life > 30 ? 2 : 3);
-    } else if (d.speed && roll < lead + eliteChance * 1.4) {
+    } else if (d.speed && !d.solo && roll < lead + eliteChance * 1.4) {
       for (let i = 0; i < 2; i++) { const m = put(L, key, mlvl, ...around(), { elite: 1, mods: mods.slice(0, Math.min(2, tier)) }); if (m) { m.pack = id; led[1]++; } }
       n -= 1;
     }
     for (let i = 0; i < n; i++) { const m = put(L, key, mlvl, ...around(), kin || undefined); if (m) m.pack = id; }
+    if (d.brings) for (let i = r.int(d.brings[1], d.brings[2]); i > 0; i--) { const m = put(L, d.brings[0], mlvl, ...around()); if (m) m.pack = id; }
   };
   for (const o of rooms) { const n = Math.max(1, Math.round(((o.w * o.h) / 58 + r.int(0, 1)) * L.rules.packs)); for (let i = 0; i < n; i++) pack(o, 0.1); }
   // Every floor has at least one leader with a pack, and one group of champions
@@ -83,17 +87,19 @@ export function spawnFloor(L, mlvl) {
     for (let i = 0; i < 8 && L.mons.length === from; i++) { pack(bed, 0.1, 2); const all = L.mons.splice(from).filter((m) => Math.hypot(m.x - box.x, m.y - box.y) >= BOX.gap); if (all.some((m) => m.elite === 2)) L.mons.push(...all.map((m) => Object.assign(m, { post: true }))); }
   }
   if (L.den) { const { key } = L.den, s = nearestFree(L, L.den.x, L.den.y, girth(MONSTERS[key])) || L.den; L.mons.push(makeMonster(key, mlvl + 1, s.x, s.y)); } // a crate may stand on its spot
-  if (L.bossAt) { const key = bossOf(floor); L.mons.push(makeMonster(key, mlvl + 1, L.bossAt.x, L.bossAt.y, nth(floor) ? { name: STAND_IN[key] } : {})); }
+  if (L.bossAt) PITS[bossOf(floor)].forEach((key, i, all) => { const m = makeMonster(key, mlvl + 1, L.bossAt.x + [0, -3, 3][i], L.bossAt.y, nth(floor) ? { name: all.length > 1 ? MONSTERS[key].name.replace('The', 'The Acting') : STAND_IN[bossOf(floor)] } : {}); if (all.length > 1) { m.pack = all; m.face = Math.PI / 2; } L.mons.push(m); });
+  for (const m of L.mons) if (m.def.round && !m.vault && !m.post) m.state = 'search'; // on their rounds already
 }
 
 /** With more players about, a waking monster may dig up another. Those are worth less, so a group does not level faster. */
 function digUp(G, m) {
-  if (!(m.crowd > 1) || m.noLoot || !m.def.speed || m.elite || m.def.unique || m.def.boss || !rng.chance(CROWD.extra * (m.crowd - 1))) return;
+  if (!(m.crowd > 1) || m.noLoot || !m.def.speed || m.def.solo || m.elite || m.def.unique || m.def.boss || !rng.chance(CROWD.extra * (m.crowd - 1))) return;
   const L = G.level, s = nearestFree(L, m.x + rng.range(-1.6, 1.6), m.y + rng.range(-1.6, 1.6), m.r); if (!s) return;
   const o = makeMonster(m.key, m.lvl, s.x, s.y); o.state = 'chase'; o.cd = rng.range(0.4, 1); o.xp *= 0.3; o.loot *= 0.3; L.born.push(o); burst(G, s.x, s.y, wetAt(L, s.x, s.y) ? '#a8f0ea' : '#6b5a48', 10, { up: 70 });
 }
 function wake(G, m) {
   digUp(G, m); m.state = 'chase'; if (m.hidden) { m.hidden = false; burst(G, m.x, m.y, '#a8f0ea', 26, { up: 130, speed: 3 }); ring(G, m.x, m.y, 2.2, '#ffb45a', 0.4, { thick: true }); } m.cd = Math.max(m.cd, 0.25); m.alertT = G.time; G.wire?.('alert', m.id);
+  if (m.def.round) caught(G);
   if (m.def.shout) { G.shout(m.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.star) { G.shout(m.name, `“${rng.pick(GREETING)}”`, GOLD); sfx('boss'); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
   for (const o of G.level.mons) if (o !== m && calm(o) && !o.hidden && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
 }
@@ -113,7 +119,7 @@ const players = (G) => { const l = G.allies.filter((a) => !a.p.dead).map((a) => 
 
 /** One step for everything hostile on a floor. Runs in the host's browser for every floor with someone on it. */
 export function swarm(G, dt) {
-  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; for (const p of crew) p.shown = exposure(L, p);
+  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; tickClock(G, dt); for (const p of crew) { if (p !== G.p && p.stamped > 0) p.stamped -= dt; p.shown = exposure(L, p); }
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
   for (const m of L.mons) toughen(m, n);
@@ -123,7 +129,7 @@ export function swarm(G, dt) {
 }
 
 /** Nearest thing worth biting. Hunters ignore machines, apart from the Siege Walker. LURE says how much closer or further machines look, and a monster is slow to change its mind between players. */
-function pickTarget(G, m) {
+export function pickTarget(G, m) {
   let best = null, bd = Infinity;
   for (const p of G.crew) { const d = dist(m, p) * (p === m.prey && G.crew.length > 1 ? 0.75 : 1); if (d < bd) { bd = d; best = p; } }
   m.prey = best; m.hunt ??= m.elite === 2 || Boolean(m.def.unique || m.def.boss) || rng.chance(LURE.hunters);
@@ -135,7 +141,7 @@ function pickTarget(G, m) {
   return best;
 }
 
-const hitDmg = (m) => { const d = { [m.def.el || 'phys']: rng.range(...m.def.dmg) * m.dmgK }; for (const a of m.adds) d[a] = (d[a] || 0) + vary(2.2 * m.dmgK); return d; };
+export const hitDmg = (m) => { const d = { [m.def.el || 'phys']: rng.range(...m.def.dmg) * m.dmgK }; for (const a of m.adds) d[a] = (d[a] || 0) + vary(2.2 * m.dmgK); return d; };
 
 function updateMonsters(G, dt) {
   const L = G.level;
@@ -151,12 +157,13 @@ function updateMonsters(G, dt) {
     m.cd -= dt; m.slow = Math.max(0, m.slow - dt); m.haste = Math.max(0, (m.haste || 0) - dt);
     if (m.frozen > 0) { m.frozen -= dt; continue; }
     if (m.stun > 0) { m.stun -= dt; continue; }
-    const k = (m.slow > 0 ? 0.6 : 1) * stroke(L, m) * (m.haste > 0 ? ELITE_MODS.rallying.haste : 1);
+    const k = (m.slow > 0 ? 0.6 : 1) * stroke(L, m) * (m.haste > 0 ? ELITE_MODS.rallying.haste : 1) * (m.def.staff && late(L) ? NIGHT.haste : 1);
     if (m.mods.length) affixes(G, m, dt);
     if (m.state === 'search') { search(G, m, dt * k, walkTo); continue; }
     if (m.state === 'rise') { if ((m.t += dt) > RISE) { m.state = 'chase'; m.cd = 0.5; } continue; }
     if (m.hidden) m.hidden = false; // up and about, so no more pretending
-    if (m.def.boss) { BOSS[m.key](G, m, dt * k); continue; }
+    if (m.def.boss) { BOSS[m.key](G, m, dt * k, dt); continue; }
+    if (staffAI(G, m, dt * k)) continue;
     if (m.def.spawns) { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
     normalAI(G, m, dt * k);
   }
@@ -185,7 +192,7 @@ function bite(G, m, target) {
   if (m.mods.includes('vampiric') && m.life < m.maxLife) { m.life = Math.min(m.maxLife, m.life + m.maxLife * ELITE_MODS.vampiric.leech * m.heal); beam(G, target.x, target.y, m.x, m.y, '#ff2f5a', 0.22, { w: 1.5 }); }
 }
 
-function walkTo(G, m, x, y, dt, speed = m.speed) {
+export function walkTo(G, m, x, y, dt, speed = m.speed) {
   // Anything that ends up half inside a wall or a crate steps out first. Otherwise every step it tries is refused, and it stands there for ever.
   // It picks one way out and keeps to it, or in a tight corner it would dither between two.
   if (isFree(G.level, m.x, m.y, girth(m))) m.exit = null; else { const s = m.exit ||= nearestFree(G.level, m.x, m.y, girth(m), 1.5); if (s) { const n = Math.hypot(s.x - m.x, s.y - m.y), k = Math.min(1, (speed * dt) / n); m.x += (s.x - m.x) * k; m.y += (s.y - m.y) * k; return speed * dt; } }
@@ -198,7 +205,7 @@ function walkTo(G, m, x, y, dt, speed = m.speed) {
   return moved;
 }
 
-function chase(G, m, target, dt) {
+export function chase(G, m, target, dt) {
   const L = G.level;
   // Seeing the target is not enough: a wide body can snag on a corner that a glance passes. Only the walk up to the target counts.
   const d = dist(m, target), k = Math.max(0, d - 0.8) / (d || 1), x = m.x + (target.x - m.x) * k, y = m.y + (target.y - m.y) * k;
@@ -246,12 +253,12 @@ function strike(G, m, target, d) {
   if (def.ranged) {
     const n = m.elite === 2 ? 3 : 1;
     const volt = def.el === 'volt';
-    for (let i = 0; i < n; i++) shoot(G, { x: m.x + Math.cos(a) * 0.4, y: m.y + Math.sin(a) * 0.4, dir: a + (i - (n - 1) / 2) * 0.22, speed: 7, range: def.range + 2, team: 'm', dmg: hitDmg(m), look: volt ? 'spark' : 'acid', color: def.glow, r: 0.2, src: m });
-    sfx(volt ? 'zap' : 'spit'); return;
+    for (let i = 0; i < n; i++) shoot(G, { x: m.x + Math.cos(a) * 0.4, y: m.y + Math.sin(a) * 0.4, dir: a + (i - (n - 1) / 2) * 0.22, speed: 7, range: def.range + 2, team: 'm', dmg: hitDmg(m), look: volt ? 'spark' : def.fines ? 'memo' : 'acid', color: def.glow, r: 0.2, src: m });
+    sfx(volt ? 'zap' : def.fines ? 'paper' : 'spit'); if (def.fines) audited(G, m); return;
   }
   const big = def.unique || def.life > 45;
   if (big) { swing(G, m.x, m.y, m.face, def.range + 0.6, def.glow, 0.2); sfx('swing', 0.8); }
-  if (d < def.range + 0.35) bite(G, m, target);
+  if (d < def.range + 0.35) { bite(G, m, target); if (def.stamps) stamp(G, target); }
 }
 
 function sacAI(G, m, d) {
@@ -327,7 +334,7 @@ function bossAI(G, m, dt) {
 const LIVE = 1.9;
 /** It works with the water: a hook on a chain that drags you in, a charge through everything wet, and at two points in the fight it opens the sluices. */
 /** How many come when a boss calls: more in each phase, and more for each extra player. crowd is not set for one alone. */
-const help = (m, n) => n + m.phase * 2 + CROWD.adds * ((m.crowd || 1) - 1);
+export const help = (m, n) => n + m.phase * 2 + CROWD.adds * ((m.crowd || 1) - 1);
 function officerAI(G, m, dt) {
   const target = pickTarget(G, m);
   if (!target) return;
@@ -379,7 +386,7 @@ function officerAI(G, m, dt) {
   if (d < m.def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } return; }
   chase(G, m, target, dt * fury);
 }
-const BOSS = { foreman: bossAI, officer: officerAI };
+const BOSS = { foreman: bossAI, officer: officerAI, chair: boardAI, treasurer: boardAI, secretary: boardAI };
 
 /** Something killed in water that will not stay down. True if it is only having a rest. Kill it on dry ground, or hit it again while it lies there. */
 export const RISE = 1.7;
@@ -402,9 +409,9 @@ function applyPush(L) {
   for (const m of L.mons) if (m.px || m.py) { moveBody(L, m, m.px, m.py); m.px = m.py = 0; }
 }
 
-const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise'];
+const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise', 'flee', 'print'];
 /** What teammates need to see of each monster that is up, many times a second. */
-export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0)]);
+export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0) + (m.ward > 0 ? 8 : 0)]);
 /** The other end of it. The monster then walks to where the host says it is. */
 export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
   const state = STATES[st] || 'chase';
@@ -412,7 +419,7 @@ export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
   Object.assign(m, { tx: x, ty: y, tface: face, due });
   if (state !== m.state || Math.abs(t - m.t) > 0.15) m.t = t;
   m.state = state; m.hidden = Boolean(m.def.lurks) && state === 'sleep'; if (life * m.maxLife < m.life - 0.01) m.flash = 0.1;
-  m.life = life * m.maxLife; m.frozen = bits & 1 ? 0.3 : 0; m.stun = bits & 2 ? 0.3 : 0; m.slow = bits & 4 ? 0.3 : 0;
+  m.life = life * m.maxLife; m.frozen = bits & 1 ? 0.3 : 0; m.stun = bits & 2 ? 0.3 : 0; m.slow = bits & 4 ? 0.3 : 0; m.ward = bits & 8 ? 0.3 : 0;
 }
 /** Smooths the steps between two messages from the host. */
 export function glideMonsters(L, dt) {
@@ -429,7 +436,7 @@ export function glideMonsters(L, dt) {
 export const BUGS = ['bug', 'nipper', 'shellback'];
 /** Everything that happens where a monster dies, apart from rewards. */
 export function deathEffects(G, m) {
-  const def = m.def;
+  const def = m.def; noted(G, m);
   burst(G, m.x, m.y, def.machine ? '#ffc46b' : def.blood, 14 * def.size, { speed: 3.6, up: 90, z: 14, glow: def.machine });
   decal(G, m.x, m.y, def.machine ? '#14120f' : def.blood, 0.55 * def.size + 0.2);
   if (def.machine) smoke(G, m.x, m.y, 6);

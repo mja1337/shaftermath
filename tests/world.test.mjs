@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
 import { createHero } from '../src/game/hero.js';
 import { SLOTS } from '../src/data/bases.js';
-import { floorLevel } from '../src/data/monsters.js';
+import { floorLevel, pitOf } from '../src/data/monsters.js';
 import { generateFloor, buildTown, FLOORS } from '../src/game/mapgen.js';
-import { bossOf } from '../src/data/depth.js';
+import { bossOf, ZONES } from '../src/data/depth.js';
 import { findPath, hasLOS, isRock, isFree, nearestFree } from '../src/game/path.js';
 import { hurtPlayer, hurtMonster } from '../src/game/combat.js';
 import { makeMonster, spawnFloor } from '../src/game/monsters.js';
@@ -20,18 +20,29 @@ const kill = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test',
 const worn = (h) => SLOTS.filter((s) => h.equip[s]).map((s) => h.equip[s].uid).sort();
 const find = (G, type) => G.level.objs.find((o) => o.type === type);
 
-test('600 random mines: every lift, exit, chest, hidden room and monster can be reached', () => {
+/** Digs 75 mines and walks to everything in one zone. */
+const walkAll = (zone) => {
   let hidden = 0;
-  for (let seed = 1; seed <= 75; seed++) for (let f = 1; f <= FLOORS; f++) {
+  for (let seed = 1; seed <= 75; seed++) for (let f = ZONES[zone].from; f <= ZONES[zone].to; f++) {
     const L = generateFloor(f, seed * 7919);
     // Hidden rooms are shut off until their wall is broken, and then they are part of the floor
     for (const v of L.vaults) { hidden++; const q = nearestFree(L, v.cx + 0.5, v.cy + 0.5, 0.3); assert.equal(findPath(L, L.start.x, L.start.y, q.x, q.y), null, `seed ${seed} floor ${f}: a hidden room is open`); }
+    // Store rooms and short cuts in Head Office are behind shutters until After Hours. Nothing else may need one
+    const shut = L.objs.filter((o) => o.type === 'shutter'), inStore = (o) => (L.closets || []).some((v) => o.x > v.x && o.x < v.x + v.w && o.y > v.y && o.y < v.y + v.h), walks = (o) => { const q = nearestFree(L, o.x, o.y, 0.3); return Boolean(q && findPath(L, L.start.x, L.start.y, q.x, q.y)); };
+    for (const o of L.objs.filter((x) => ['lift', 'down', 'up', 'chest', 'sealed'].includes(x.type) && !x.rich && !inStore(x))) assert.ok(walks(o), `seed ${seed} floor ${f}: ${o.type} needs a shutter open`);
+    for (const v of L.closets || []) assert.ok(!walks({ x: v.cx + 0.5, y: v.cy + 0.5 }), `seed ${seed} floor ${f}: a store room is open`);
+    for (const o of shut) L.block[(o.y | 0) * L.w + (o.x | 0)] = 0; assert.equal(shut.length > 0, zone === 2);
     for (const o of L.objs.filter((x) => x.type === 'crack')) { const i = (o.y | 0) * L.w + (o.x | 0); assert.equal(L.tiles[i], 0); L.tiles[i] = 1; L.block[i] = 0; }
     for (const o of L.objs.filter((x) => ['lift', 'down', 'up', 'chest', 'sealed'].includes(x.type))) { const q = nearestFree(L, o.x, o.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${o.type} is cut off`); }
     L.born = []; spawnFloor(L, 5); assert.ok(L.mons.length > 15); for (const m of L.mons) { const q = nearestFree(L, m.x, m.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${m.key} is cut off`); }
     assert.ok(L.objs.some((o) => o.type === 'lift')); assert.equal(L.objs.some((o) => o.type === 'down'), !bossOf(f)); assert.equal(L.objs.some((o) => o.type === 'sealed'), Boolean(bossOf(f)));
   }
-  assert.ok(hidden > 200);
+  assert.ok(hidden > 80, `${hidden} hidden rooms`);
+};
+test('75 random mines: every lift, exit, chest, hidden room and monster in the mine can be reached', () => walkAll(0));
+test('75 random mines: the same for the waterworks', () => walkAll(1));
+test('75 random mines: the same for Head Office', () => walkAll(2));
+test('everything in town can be reached', () => {
   const T = buildTown(); for (const o of T.objs.filter((x) => ['npc', 'lift', 'stash', 'fabricator'].includes(x.type))) { const q = nearestFree(T, o.x, o.y, 0.3); assert.ok(findPath(T, T.start.x, T.start.y, q.x, q.y), o.name); }
 });
 
@@ -82,11 +93,12 @@ test('a recall beacon goes to town and back to the same spot once', () => {
   G.enter(0); G.openBeacon(); assert.equal(G.hero.beacons, n - 1, 'no beacon spent in town');
 });
 
-test('killing the last boss pays out once per Threat Level and opens the next, and the Foreman opens the way down to them', () => {
-  const { G } = start(), sp = G.hero.skillPoints, fell = (f) => { G.enter(f, 'start'); const boss = G.level.mons.find((m) => m.def.boss); assert.equal(boss?.key, bossOf(f)); G.p.safe = 1e9; hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6); };
-  G.hero.level = 40; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
-  G.interact(find(G, 'down')); assert.equal(G.level.floor, 5); assert.ok(find(G, 'lift')); fell(8); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 4); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
-  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5], 'the lift to the waterworks stays open'); assert.equal(G.reachable(5), true); fell(4); fell(8); assert.equal(G.hero.skillPoints, sp + 4, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
+test('each boss opens the way down and pays out once per Threat Level, and the last one opens the next Threat Level', () => {
+  const { G } = start(), sp = G.hero.skillPoints, fell = (f) => { G.enter(f, 'start'); const boss = G.level.mons.filter((m) => m.def.boss); assert.ok(boss.length); assert.ok(boss.every((m) => pitOf(m.key) === bossOf(f))); G.p.safe = 1e9; for (const m of boss) hurtMonster(G, m, { phys: 1e7 }, {}); run(G, 3); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6); };
+  G.hero.level = 45; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 5); assert.ok(find(G, 'lift')); assert.equal(G.reachable(9), false); fell(8); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 4); assert.equal(G.reachable(9), true);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 9); assert.ok(find(G, 'lift')); fell(12); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 6); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
+  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5, 9], 'the lifts to the zones below stay open'); assert.ok(G.reachable(5) && G.reachable(9)); fell(4); fell(8); fell(12); assert.equal(G.hero.skillPoints, sp + 6, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
 });
 
 test('a boss that calls for help gets it, also when you are alone', () => {

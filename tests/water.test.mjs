@@ -34,7 +34,7 @@ const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion')
 
 // ---------- the floors ----------
 test('every floor of the waterworks is wet, but never where you arrive, and the mine above is dry', () => {
-  for (let i = 1; i <= 60; i++) for (let f = 1; f <= FLOORS; f++) {
+  for (let i = 1; i <= 60; i++) for (let f = 1; f <= 8; f++) {
     const L = generateFloor(f, i * 7919), ground = [...L.tiles].reduce((n, t) => n + t, 0), wet = [...L.water].filter((w, k) => w && L.tiles[k]).length / ground;
     if (f < 5) { assert.equal(wet, 0); assert.ok(L.traps.every((t) => ['fire', 'spikes', 'ice'].includes(t.kind))); assert.ok(Math.max(...L.kind) < 6); continue; }
     assert.ok(wet > 0.1 && wet < 0.62, `floor ${f}: ${wet}`); assert.equal(wetAt(L, L.start.x, L.start.y), false); for (const t of L.traps.filter((q) => q.kind === 'live')) assert.ok(wetAt(L, t.x, t.y), 'a cable is only live in water');
@@ -51,7 +51,7 @@ test('the Safety Officer’s tank floods in two steps, always leaves dry ground 
   }
 });
 test('zones, bosses and levels line up', () => {
-  assert.deepEqual([1, 4, 5, 8].map(zoneOf), [0, 0, 1, 1]); assert.deepEqual([4, 8, 3, 7].map(bossOf), ['foreman', 'officer', null, null]); assert.equal(FIRST, FLOORS + 1);
+  assert.deepEqual([1, 4, 5, 8, 9, 12].map(zoneOf), [0, 0, 1, 1, 2, 2]); assert.deepEqual([4, 8, 12, 3, 7, 11].map(bossOf), ['foreman', 'officer', 'board', null, null, null]); assert.equal(FIRST, FLOORS + 1);
   for (let f = 5; f <= 8; f++) { const L = generateFloor(f, f * 31); L.born = []; spawnFloor(L, floorLevel(f, 1)); assert.ok(L.mons.length > 15); const own = L.mons.filter((m) => m.def.floors[0] > 4).length; assert.ok(own > L.mons.length * 0.7, `floor ${f}: ${own} of ${L.mons.length} belong here`); }
 });
 
@@ -126,15 +126,25 @@ test('beating the Foreman opens the way down, on that Threat Level, for good', (
   const G = start(); G.newShift(1); assert.deepEqual(openLifts(G.hero, 1), [1]); assert.equal(G.reachable(5), false); G.enter(4); G.p.safe = 1e9; hurtMonster(G, G.level.mons.find((m) => m.def.boss), { phys: 1e8 }, { src: 'player' }); run(G, 1); assert.ok(beaten(G.hero, 0, 1)); assert.ok(G.reachable(5)); G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5]); assert.deepEqual(openLifts(G.hero, 2), [1]);
 });
 test('contracts reach the waterworks once you have, but there is always one that does not', () => {
-  let deep = 0; for (let s = 1; s < 200; s++) { const near = offers(s, 1, [], false), far = offers(s, 1, [], true); assert.ok(near.every((o) => !o.zone)); assert.equal(far.length, 3); assert.ok(far.some((o) => !o.zone)); deep += far.filter((o) => o.zone).length; for (const o of far) { const fl = jobFloors(o); assert.ok(fl.every((f) => zoneOf(f) === (o.zone || 0))); assert.equal(fl.length, JOBS[o.id].floors.length); } } assert.ok(deep > 150);
+  let deep = 0; for (let s = 1; s < 200; s++) { const near = offers(s, 1, [], 0), far = offers(s, 1, [], 1); assert.ok(near.every((o) => !o.zone)); assert.equal(far.length, 3); assert.ok(far.some((o) => !o.zone)); deep += far.filter((o) => o.zone).length; for (const o of far) { const fl = jobFloors(o); assert.ok(fl.every((f) => zoneOf(f) === (o.zone || 0))); assert.equal(fl.length, JOBS[o.id].floors.length); } } assert.ok(deep > 150);
   assert.equal(knownJob({ id: 'pumps', pay: 'cash', zone: 7 }).zone, 0);
 });
 test('a character from before there were waterworks loses nothing', () => {
   const old = (more) => { const h = createHero('Old', 'marine'); delete h.zones; Object.assign(h, { level: 25, tierUnlocked: 3 }, more.hero); Object.assign(h.run, more.run); const c = JSON.parse(JSON.stringify(h)); modernise(c); return c; };
   const a = old({ hero: { deep: 6, quests: { foreman1: true, foreman2: true, foreman3: true } }, run: { tier: 3, over: true, lifts: [5, 6, 7], met: 7, cleared: { boss: true }, corpses: [{ floor: 7, x: 4, y: 4, items: {} }, { floor: 2, x: 9, y: 9, items: {} }] } });
-  assert.deepEqual(a.run.lifts, [9, 10, 11]); assert.equal(a.run.met, 11); assert.equal(a.quests.over, true); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 2]);
-  const G = new Game(a, stub()); assert.equal(G.level.floor, 0); assert.ok(G.level.objs.some((o) => o.type === 'corpse')); G.enter(9); assert.equal(G.level.floor, 9);
+  assert.deepEqual(a.run.lifts, [13, 14, 15]); assert.equal(a.run.met, 15); assert.equal(a.quests.over, true); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 2]);
+  const G = new Game(a, stub()); assert.equal(G.level.floor, 0); assert.ok(G.level.objs.some((o) => o.type === 'corpse')); G.enter(13); assert.equal(G.level.floor, 13);
   const b = old({ hero: { quests: { foreman1: true } }, run: { tier: 1, lifts: [1, 3], cleared: {} } }); assert.deepEqual(b.run.lifts, [1, 3, 5]); assert.ok(!b.quests.over); const again = JSON.parse(JSON.stringify(b)); modernise(again); assert.deepEqual(again, b, 'only done once');
+});
+test('a character from before Head Office loses nothing either', () => {
+  const old = (more) => { const h = createHero('Old', 'marine'); Object.assign(h, { zones: 2, level: 38, tierUnlocked: 3 }, more.hero); Object.assign(h.run, more.run); const c = JSON.parse(JSON.stringify(h)); modernise(c); return c; };
+  // In Overtime, with a body down there
+  const a = old({ hero: { deep: 4, quests: { foreman3: true, officer1: true, officer2: true, officer3: true, over: true } }, run: { tier: 3, over: true, lifts: [9, 10, 12], met: 12, cleared: { foreman: true, officer: true }, corpses: [{ floor: 11, x: 4, y: 4, items: {} }, { floor: 7, x: 9, y: 9, items: {} }] } });
+  assert.deepEqual(a.run.lifts, [13, 14, 16]); assert.equal(a.run.met, 16); assert.equal(a.quests.over, true); assert.equal(a.deep, 4); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 7]); const G = new Game(a, stub()); assert.ok(G.reachable(13) && G.reachable(17)); G.enter(14); assert.equal(G.level.floor, 14);
+  // The Safety Officer was beaten on Midnight, but Overtime was never tried
+  const b = old({ hero: { quests: { foreman3: true, officer3: true } }, run: { tier: 3, lifts: [1, 5, 7], cleared: { foreman: true, officer: true } } }); assert.equal(b.quests.over, true); assert.deepEqual(b.run.lifts, [1, 5, 7, 9]); assert.ok(!b.run.cleared.board); assert.ok(new Game(b, stub()).reachable(9));
+  // Part way down, having beaten the Safety Officer on an earlier shift, and not
+  for (const [quests, lifts] of [[{ foreman1: true, officer1: true }, [1, 5, 6, 9]], [{ foreman1: true }, [1, 5, 6]]]) { const c = old({ hero: { tierUnlocked: quests.officer1 ? 2 : 1, quests }, run: { tier: 1, lifts: [1, 5, 6], cleared: { foreman: true } } }); assert.deepEqual(c.run.lifts, lifts); assert.equal(c.tierUnlocked, quests.officer1 ? 2 : 1); assert.ok(!c.quests.over); assert.deepEqual(c.run.cleared, { foreman: true }); const again = JSON.parse(JSON.stringify(c)); modernise(again); assert.deepEqual(again, c, 'only done once'); }
 });
 
 // ---------- with friends ----------
@@ -148,9 +158,9 @@ test('co-op: whoever lands the last blow on the Safety Officer, the tank drains 
   for (const who of [0, 1]) {
     const H = start('marine'), G = joinTo(H), all = [H, G]; for (const X of all) { X.enter(8); X.p.safe = 1e9; } run(all, 0.4); const boss = H.level.mons.find((m) => m.def.boss); for (const X of all) { X.level.mons = X.level.mons.filter((m) => m.id === boss.id); X.level.traps = []; }
     Object.assign(boss, { state: 'chase', wake: true, life: boss.maxLife * 0.3 }); run(all, 0.6); assert.deepEqual(all.map((X) => X.level.tide), [2, 2]); boss.life = 1; boss.stun = 1e9;
-    for (const X of all) { const at = nearestFree(X.level, boss.x + 3, boss.y, 0.3); Object.assign(X.p, at, { reel: null }); } const tier = all.map((X) => X.hero.tierUnlocked);
+    for (const X of all) { const at = nearestFree(X.level, boss.x + 3, boss.y, 0.3); Object.assign(X.p, at, { reel: null }); }
     run(all, 4, (X) => { const m = X.level.mons.find((q) => q.def.boss); return X === all[who] && m ? { ...idle(X), held: [true, false, false, false, false, false], aim: { x: m.x, y: m.y, target: m } } : idle(X); });
-    assert.ok(!alive(boss), `player ${who} killed it`); assert.deepEqual(all.map((X) => X.level.tide), [0, 0]); assert.ok(all.every((X) => X.level.swell < 0.01)); all.forEach((X, i) => assert.equal(X.hero.tierUnlocked, tier[i] + 1));
+    assert.ok(!alive(boss), `player ${who} killed it`); assert.deepEqual(all.map((X) => X.level.tide), [0, 0]); assert.ok(all.every((X) => X.level.swell < 0.01)); assert.ok(all.every((X) => X.hero.quests.officer1 && X.run.cleared.officer));
   }
 });
 test('co-op: the Angler stays hidden on both sides, and shows itself to both', () => {

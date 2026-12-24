@@ -1,12 +1,16 @@
-import { FLOORS, nth, likeness } from './depth.js';
+import { FLOORS, nth, zoneOf } from './depth.js';
 
 // The swarm. Numbers are for level 1 and grow with monster level (see scale()).
 export const scale = (l) => ({ life: 1.15 + 0.46 * (l - 1) + 0.052 * (l - 1) ** 2, dmg: 1 + 0.23 * (l - 1) + 0.004 * (l - 1) ** 2, xp: l ** 1.1 });
-/** Monster level by floor for each Threat Level. */
-export const floorLevel = (floor, tier) => [0, 1, 3, 5, 7, 9, 11, 13, 15][Math.min(floor, FLOORS)] + [0, 0, 10, 21][tier] + DEEPER * nth(floor);
+const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19], [0, 16, 17, 19, 20, 22, 23, 25, 26, 28, 29, 30, 32]];
+/**
+ * Monster level by floor for each Threat Level. The upper two climb evenly. New characters grow fast and then slower, so the first climbs that way too.
+ * Checked with npm run bot: heroes should start a Threat Level about nine levels ahead and finish it a few ahead.
+ */
+export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 13 : 0) + DEEPER * nth(floor) : 0);
 /** How many levels each floor of Overtime adds. */
 const DEEPER = 2;
-/** Past this level, about half way down on the highest Threat Level, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
+/** Past this level, where Threat Level Midnight begins, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
 export const FIT = 29;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
@@ -26,6 +30,9 @@ export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Lev
  * Fields that need explaining. swims: how fast it is in water and out of it, as a share of its speed. leap: jumps at you. spawns: what keeps coming out of it.
  * rises: killed in water, it gets up again once. guard: the share of a hit that its shell lets through from the front. turn: how fast it turns round, next to the others.
  * chills: every hit slows you. lurks: until you come close it looks like something else. floats: hangs over the ground.
+ * cap: the most of your life that one hit can take. The staff of Head Office, whose numbers are in office.js: staff: sits at a desk in Office Hours, and goes looking for you After Hours.
+ * term: let go a while after it wakes. stamps: its hits mark you. fines: its hits take credits. round: never sits down, and only sees what its torch lights up. prints: makes copies of the dead.
+ * delegates: hands its hurt to the staff around it. brings: who comes with it. solo: never leads a pack. seat: what it does on the Board.
  */
 export const MONSTERS = {
   skitter: { name: 'Skitter', look: 'bug', life: 7, dmg: [1, 3], speed: 3.3, r: 0.28, xp: 6, range: 0.75, wind: 0.22, cd: 0.9, pack: [4, 7], w: 10, floors: [1, 4], res: { heat: -20 }, size: 0.72, color: '#7a4b3a', glow: '#ffb054', blood: '#9bbf3a' },
@@ -46,9 +53,24 @@ export const MONSTERS = {
   clutch: { name: 'Clutch', look: 'clutch', life: 36, dmg: [0, 0], speed: 0, r: 0.45, xp: 16, range: 0, wind: 0, cd: 5, spawns: 'nipper', pack: [1, 1], w: 3, floors: [6, 8], res: { heat: -30, volt: -30, phys: 10 }, size: 1.1, color: '#3f8a86', glow: '#7dffe0', blood: '#3fb8b0' },
   angler: { name: 'The Angler', look: 'angler', life: 175, dmg: [9, 15], speed: 2.7, swims: [1.2, 1], r: 0.5, xp: 220, range: 1.4, wind: 0.42, cd: 1.05, leap: true, lurks: true, w: 0, floors: [6, 6], res: { cryo: 30, phys: 10 }, size: 1.55, color: '#3a4f5c', glow: '#ffb45a', blood: '#3a6a8a', unique: true, title: 'Lost and Found', shout: 'Ooh. Shiny.' },
   officer: { name: 'The Safety Officer', look: 'officer', life: 391, dmg: [10, 16], speed: 1.9, swims: [1, 1], r: 0.62, xp: 700, range: 2, wind: 0.62, cd: 1.5, w: 0, floors: [8, 8], res: { phys: 20, volt: 60, cryo: 40, heat: -10 }, size: 2, color: '#a87a2c', glow: '#ffd76a', blood: '#2f6a62', boss: true, title: 'Zero Days Since Last Incident', shout: 'MIND. THE. WET. FLOOR.' },
+// Head Office
+  temp: { name: 'Temp', look: 'temp', life: 10, dmg: [3, 6], speed: 3.1, r: 0.28, xp: 7, range: 0.75, wind: 0.24, cd: 0.95, staff: true, term: true, pack: [5, 7], w: 10, floors: [9, 12], res: {}, size: 0.88, color: '#8fa3b8', glow: '#fff0b0', blood: '#7c2b2b' },
+  clerk: { name: 'Clerk', look: 'clerk', life: 48, dmg: [8, 13], speed: 1.55, r: 0.38, xp: 22, range: 1.05, wind: 0.6, cd: 1.6, staff: true, stamps: true, pack: [1, 3], w: 7, floors: [9, 12], res: { phys: 10, volt: -15 }, size: 1.12, color: '#6f7f5c', glow: '#ff6a5a', blood: '#7c2b2b' },
+  auditor: { name: 'Auditor', look: 'auditor', life: 23, dmg: [5, 9], speed: 2.5, r: 0.34, xp: 19, range: 7, ranged: true, wind: 0.5, cd: 2, staff: true, fines: true, pack: [1, 2], w: 6, floors: [9, 12], res: { cryo: 20, heat: -20 }, size: 1, color: '#3a3f4c', glow: '#ff5a5a', blood: '#7c2b2b' },
+  security: { name: 'Security', look: 'guard', life: 54, dmg: [8, 14], el: 'volt', speed: 2.3, r: 0.4, xp: 28, range: 1.15, wind: 0.42, cd: 1.3, round: true, pack: [1, 1], w: 3, floors: [9, 12], res: { phys: 15, volt: 30, toxin: -20 }, size: 1.18, color: '#2f4468', glow: '#fff2c0', blood: '#7c2b2b' },
+  copier: { name: 'Copier', look: 'copier', life: 44, dmg: [0, 0], speed: 0, r: 0.46, xp: 18, range: 0, wind: 0, cd: 5, prints: true, pack: [1, 1], w: 3, floors: [9, 12], res: { toxin: 80, heat: 20, volt: -30 }, size: 1.15, color: '#b9beb8', glow: '#8dffb0', blood: '#33302a', machine: true },
+  manager: { name: 'Middle Manager', look: 'manager', life: 34, dmg: [0, 0], speed: 2.2, r: 0.36, xp: 34, range: 0, wind: 0, cd: 1, staff: true, delegates: true, solo: true, brings: ['temp', 3, 5], pack: [1, 1], w: 3, floors: [10, 12], res: {}, size: 1.05, color: '#8c5a6e', glow: '#ffd0e0', blood: '#7c2b2b' },
+  double: { name: 'The Replacement', look: 'double', life: 235, dmg: [11, 17], speed: 2.9, r: 0.36, xp: 280, range: 1.3, wind: 0.42, cd: 1.1, cap: 0.25, w: 0, floors: [10, 10], res: { phys: 15, heat: 15, cryo: 15, volt: 15 }, size: 1.12, color: '#9aa4b0', glow: '#ff5a5a', blood: '#7c2b2b', unique: true, title: 'Has Your Job, and Your Coat', shout: 'Hello. I am you now.' },
+  chair: { name: 'The Chair', look: 'chair', life: 270, dmg: [13, 20], speed: 1.9, r: 0.56, xp: 420, range: 1.9, wind: 0.62, cd: 1.5, seat: 'gavel', w: 0, floors: [12, 12], res: { phys: 25, volt: 20, cryo: 20, heat: 20 }, size: 1.8, color: '#4a2f3a', glow: '#ffcf6a', blood: '#7c2b2b', boss: true, title: 'Has the Gavel', shout: 'This meeting will come to ORDER.' },
+  treasurer: { name: 'The Treasurer', look: 'treasurer', life: 220, dmg: [10, 17], speed: 1.8, r: 0.52, xp: 380, range: 7.5, ranged: true, wind: 0.55, cd: 1.9, seat: 'shield', w: 0, floors: [12, 12], res: { phys: 20, volt: -10, cryo: 20, heat: 20 }, size: 1.65, color: '#3f5a3a', glow: '#ffe27a', blood: '#7c2b2b', boss: true, title: 'Holds the Purse', shout: 'That is coming out of your pay.' },
+  secretary: { name: 'The Secretary', look: 'secretary', life: 180, dmg: [9, 15], speed: 2.3, r: 0.46, xp: 360, range: 7, ranged: true, wind: 0.45, cd: 1.6, seat: 'temps', w: 0, floors: [12, 12], res: { volt: 20, cryo: 20, heat: -10 }, size: 1.5, color: '#5a4a72', glow: '#d8b0ff', blood: '#7c2b2b', boss: true, title: 'Takes the Minutes', shout: 'Do you have an appointment?' },
 };
+/** Who is waiting in each boss room, by the name it goes by in saves (see ZONES in depth.js). */
+export const PITS = { foreman: ['foreman'], officer: ['officer'], board: ['chair', 'treasurer', 'secretary'] };
+/** Which boss room a boss belongs to. */
+export const pitOf = (key) => Object.keys(PITS).find((k) => PITS[k].includes(key));
 /** The small biting things of a floor, for whatever calls or breeds them. */
-export const small = (floor) => (likeness(floor) > 4 ? 'nipper' : 'skitter');
+export const small = (floor) => ['skitter', 'nipper', 'temp'][zoneOf(floor)] || 'skitter';
 
 /**
  * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
@@ -75,7 +97,7 @@ export const ELITE_MODS = {
   chilling: { name: 'Chilling', desc: 'Slows you when you stand close', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
   /** Leaves burning ground behind it. */
   scorching: { name: 'Scorching', desc: 'Leaves burning ground behind it', color: '#ff6a2c', res: { heat: 75 } },
-  /** Bursts into skitters or nippers when it dies. */
+  /** Bursts into skitters, nippers or Temps when it dies. */
   brooding: { name: 'Brooding', desc: 'Bursts into small biting things when it dies', color: '#9bdf3a' },
 };
 /** Whether a kind of monster can have an affix. */

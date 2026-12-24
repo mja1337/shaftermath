@@ -10,7 +10,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
 | 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
-| 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. Zones 1 and 2 are built |
+| 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. Zones 1 to 3 are built |
 | 6 | Loot rate | D2 style: lots of junk, uniques and set items properly rare |
 | 7 | Runewords | "Protocols": data chips socketed in the right order |
 | 8 | Inventory | D2 grid with auto-sort |
@@ -22,7 +22,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 
 - **No build step.** Plain JavaScript modules, no dependencies. GitHub Pages serves the folder as it is.
 - **Saves** live in the browser (localStorage), with export and import to a file.
-- **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, eight floors would never reach the item levels where the best loot drops.
+- **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, twelve floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling.
 - **Same mine until you reseed it.** Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
@@ -40,14 +40,26 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 `npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
-- **Last check** (2 runs per style, 8 floors). Deaths on Midnight: Marine 0, brawler 2.5, Psion 1.5, Engineer 1.5, sapper 0. Overtime quotas met by characters fresh from Midnight, on average: 6, 3, 11, 2 and 5. With so few runs, a difference of one or two means nothing.
+- **Last check** (12 floors on all three Threat Levels, 5 runs per style and 8 for each Engineer). With so few runs, a difference of one or two means nothing.
+
+  | | Marine | Brawler | Psion | Engineer | Sapper |
+  |---|---|---|---|---|---|
+  | Deaths in a whole run | 9.6 | 5.6 | 2.8 | 1.5 | 1 |
+  | Of those on Midnight | 5.4 | 1.2 | 1 | 0.5 | 0.3 |
+  | Overtime quotas met, fresh from Midnight | 3.3 | 4.9 | 7.8 | 5.7 | 4.6 |
+
+- **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
 - **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
+- **What was still missing.** In Overtime the drone Engineer died with every machine standing and a full tank of energy: the swarm walks past machines, and there was nothing left to press. So machines now help the person as well.
+  - **They share your damage.** With Repair Swarm, the healthiest drone or Siege Walker within reach takes part of every hit (`SHARE`), and loses as much of its life as you would have lost of yours. Turrets do not count, and it does not work in duels, which were tuned without it.
+  - **They land hard.** Every machine but a mine hurts and briefly stuns what it comes down on (`LANDING`), so a turret dropped into a crowd buys a moment. It is not an explosion: scenery is left alone, and only what it lands on wakes up. Leaders shake it off sooner and bosses do not feel the stun.
+  - **What it did.** Before, drone Engineers met about 2 Overtime quotas and sappers 3. The first version of the share (10%, 1% more per level, at most 35%) left Engineers with hardly a death anywhere, so it was lowered.
 
 ## The Waterworks
 
 Zone 2, floors 5 to 8. The pumps stopped when the shift did, so everything under the Foreman's Pit has flooded. Zones, bosses and floor numbers are in `src/data/depth.js`, the monsters in `src/data/monsters.js`, and the water in `src/game/water.js`.
 
-- **How it opens.** The Foreman's death opens the shaft to floor 5 on every Threat Level. The Safety Officer on floor 8 unlocks the next Threat Level, and on Midnight opens Overtime. Once the Foreman is dead on a Threat Level, new shifts there start with the lift to floor 5 open. Characters from before zone 2 keep everything they had unlocked (`modernise` in `src/game/hero.js`).
+- **How it opens.** The Foreman's death opens the shaft to floor 5 on every Threat Level. The Safety Officer on floor 8 opens the shaft to Head Office. Once the Foreman is dead on a Threat Level, new shifts there start with the lift to floor 5 open. Characters from before zone 2 keep everything they had unlocked (`modernise` in `src/game/hero.js`).
 - **Three rules of water.** Wading is slow, wading can be heard, and volts run through it to everything else standing in it. They run through you too, and hurt a quarter more there, but your own never do.
 - **Hazards.** A live cable charges the water round it, so it is harmless to anyone on dry ground. A steam vent blows on a beat. Both hurt monsters as well.
 - **Monsters.** Nippers come in packs and are quicker in water. A Gulper leaps, and is slow on land. A Drowned Hand killed in water gets up once, so kill it on dry floor or hit it again while it lies there. A Jolter shoots volts. A Shellback is armoured in front and turns slowly. A Clutch hatches nippers until it is broken.
@@ -56,6 +68,34 @@ Zone 2, floors 5 to 8. The pumps stopped when the shift did, so everything under
 - **How water is stored.** `L.water` says how high the tide must be before a tile is wet, and `L.tide` is where it stands, so flooding is one number to send in co-op. `L.swell` is what you see, and follows more slowly.
 - **Boots that ignore it.** The `wade` stat, on the Last Pair of Waders and on two pieces of the Dive Team, takes away the slowness and the noise.
 - **Checked by** `tests/water.test.mjs`, and by comparing 600 floors of zone 1 with the version before zone 2: all the same.
+
+## Head Office
+
+Zone 3, floors 9 to 12. Something under the Settling Tank has been taking in clock cards, and has built an office out of what four hundred workers remember of one. The first two zones are dark, so this one is bright. The numbers are in `src/data/office.js`, the clock and shutters in `src/game/office.js`, the staff in `src/game/staff.js`.
+
+**The rule is time.** Zone 1 is about light, noise and cover, zone 2 about where you stand, and zone 3 about when you act.
+
+| | Office Hours (40 seconds) | After Hours (25 seconds) |
+|---|---|---|
+| Light | Strip lights on. Under one you are seen from 10 tiles off, lamp or no lamp | Dark. Your lamp and the noise you make matter as usual |
+| Staff | At their desks. They leave you alone unless you come close, make noise or hit one | Up and looking for you, and a fifth faster |
+| The place | Shutters down, shredders running | Shutters up, which opens short cuts and side rooms |
+
+- **The clock** is `L.clock`, seconds from the start of Office Hours, and -1 on floors without one. A bell and flickering lights give three seconds of warning. The time left is in the line under the map (`jobLine`), not in a HUD icon. In co-op it is one number from the host.
+- **You never have to wait.** Every room can be reached in either half. Shutters only hide short cuts and extras, and a test checks it on hundreds of floors. If one shuts you in a store room, a few hits break it.
+- **Hidden rooms stay asleep.** Staff call each other, stamp you and pass damage on, but never through the wall of a hidden room (`together()` in `src/game/staff.js`).
+- **A strip light that is shot out** leaves its patch dark for good.
+- **Hazards.** Shredders in the floor run in Office Hours. Shutters hurt whatever they come down on and push it out. Both hurt monsters too.
+- **Temps** come in packs and are let go 15 seconds after they wake, unless they lead one. They are worth nothing then, but in Overtime they count towards the quota.
+- **A Clerk's** stamp marks you, so everything within 9 tiles knows where you are for five seconds. **Auditors** shoot, and every hit takes credits. Killing one gives them all back, but it leaves with them after six shots.
+- **A Middle Manager** never fights. Whatever hurts it is passed to the staff around it. **Security** walks a round and sees only what its torch lights. If it finds you, After Hours starts early.
+- **A Copier** prints weaker copies of the last thing that died near it, up to three at a time, until it is broken. Copies give next to nothing, so they cannot be farmed.
+- **The Replacement** (floor 10) is you: your look, your weapon and two of your skills. Every active skill belongs to one of eight kinds of trick (`TRICKS`), so a new skill needs a line there. No hit of its takes more than a quarter of your life. In co-op it copies one of the players.
+- **The Board** (floor 12) is three bosses. The Chair shakes the floor, the Treasurer shields whoever is weakest and the Secretary calls in Temps. Each one that dies leaves its power to the others. Every 20 seconds they vote, and the motion is read out three seconds before it applies: lights out, no standing still, or a restructure that shares their life out evenly. The clock stands still meanwhile.
+- **Loot.** Nine uniques and a set, The Night Shift. Its `night` stat adds damage After Hours, and anywhere else while your lamp is out and nothing lights you up (`inDark()`), so it works in every zone.
+- **Contracts** are the same three jobs in other words (`jobText()`): a generator, a post trolley and the lost property box.
+- **The Board opens what the Safety Officer used to:** the next Threat Level, and Overtime on Midnight. Characters from before keep both if they had them. Most levels a character can have went from 40 to 45, and all three Threat Levels were stretched (`CLIMB` in `src/data/monsters.js`): monsters are now 1 to 19, 16 to 32 and 29 to 45.
+- **Checked by** `tests/office.test.mjs`, and by comparing floors 1 to 8 with the version before: rooms, props and monsters are all the same.
 
 ## The lift and Dot
 
@@ -70,7 +110,8 @@ Both are in `src/ui/shift.js`. They used to be one panel with up to 20 buttons o
 
 The jobs and their pay are in `src/data/contracts.js`, the rules in `src/game/contract.js`.
 
-- **The choice.** Dot offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The three stay the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Midnight adds two. Once the Waterworks is open on a Threat Level, some of the three are down there, but never all of them.
+- **The choice.** Dot offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The three stay the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Midnight adds two. Once the Waterworks is open on a Threat Level, some of the three are down there, but never all of them. Once Head Office is, there is one for each zone.
+- **Floors** are counted from the top of the zone, and Head Office has its own words and props for each job (`office` in `JOBS`).
 - **Restart the Pumps** (floors 1 to 3): start it, then stay near while it gets going. It is loud, and more of them come up twice.
 - **Bring Up the Ore** (floors 2 and 3): the cart rolls along its track to the lift while someone is beside it and nothing is attacking.
 - **Lost Property** (floors 1 to 3): a black box with a sleeping leader pack beside it. Nobody waking up pays a bonus on the spot. With the lamp off that works in about 19 mines out of 20, with it on almost never. The placer looks for a dark way in and puts the guards off to one side.
@@ -107,11 +148,11 @@ Four people are still alive in the mine, one to a floor, each walled into a hidd
 
 ## Overtime
 
-Endless floors under the Settling Tank, opened by killing the Safety Officer on Threat Level Midnight. The numbers are in `src/data/depth.js` and `src/data/overtime.js`, the rules in `src/game/overtime.js`.
+Endless floors under the Boardroom, opened by killing the Board on Threat Level Midnight. The numbers are in `src/data/depth.js` and `src/data/overtime.js`, the rules in `src/game/overtime.js`.
 
-- **Floor numbers.** 1 to 8 are the mine, 9 and up are Overtime 1 and on (`nth()`), and 999 is the arena. Overtime starts right after the last floor of the mine, so it moves down when a zone is added. `modernise` converts saved shifts that were in it.
-- **Shape.** Each floor borrows the layout, look and sounds of one of the eight above (`likeness()`, kept as `L.like`). Every fifth is a boss floor with a stand-in for the Foreman or the Safety Officer, in turn. Stand-ins give no skill points and unlock nothing.
-- **Harder.** Two monster levels a floor, and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 29 (`FIT` in `src/data/monsters.js`), because players stop at 40 and Mending leaders could not be killed otherwise.
+- **Floor numbers.** 1 to 12 are the mine, 13 and up are Overtime 1 and on (`nth()`), and 999 is the arena. Overtime starts right after the last floor of the mine, so it moves down when a zone is added. `modernise` converts saved shifts that were in it.
+- **Shape.** Each floor borrows the layout, look, sounds and clock of one of the twelve above (`likeness()`, kept as `L.like`). Every fifth is a boss floor with a stand-in for the Foreman, the Safety Officer or the Board, in turn. Stand-ins give no skill points and unlock nothing.
+- **Harder.** Two monster levels a floor, and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 29 (`FIT` in `src/data/monsters.js`), because players stop at 45 and Mending leaders could not be killed otherwise.
 - **The quota.** 60% of a floor's monsters, not counting hidden rooms or anything that turns up later, or just the stand-in on a boss floor. Meeting it opens the way down and pays everyone on the floor, once.
 - **It ends when you die.** The next one is dug afresh from the top (`run.dig`), and bodies are brought up to town. That is settled at the moment of death, so closing the page changes nothing. In co-op it lasts as long as anyone is still down there.
 - **The record** is `hero.deep`, the deepest quota met. After the first time, Dot can start you there (`G.overShift()`).
@@ -132,7 +173,7 @@ One shift a day that is the same for everyone, with no server: it all comes from
 
 The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 
-- **Your lamp gives you away.** Sleeping monsters notice you at about 8 tiles with it on and 3 with it off, and only if they can see you. A brighter lamp is seen from further. With it off, standing by a mine lamp, crystal, glow sac, console or fire counts as lit. All of those but the fire can be shot out, and a mine lamp takes one hit.
+- **Your lamp gives you away.** Sleeping monsters notice you at about 8 tiles with it on and 3 with it off, and only if they can see you. A brighter lamp is seen from further. With it off, standing by a mine lamp, crystal, glow sac, console, vending machine or fire counts as lit. The strip lights of Head Office show you from further off than your own lamp does. All of those but the fire can be shot out, and a mine lamp takes one hit.
 - **Noise draws them.** Every weapon, skill, blast and breaking wall has a reach in tiles. Rock takes away almost half of it. What hears it goes to look with the rest of its pack (`search`), and attacks only if it finds someone. Otherwise it settles down where it looked. Bosses, brood sacs and walled-in vault packs do not come.
 - **Ambush.** The first hit on something that has not noticed you does half as much again. Every pellet of the same shot counts.
 - **What you see.** The HUD shows your lamp and how loud you are. A dashed ring shows how close is too close while your lamp is off. "?" means it heard something, "!" means it found you.
@@ -141,9 +182,9 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 
 ## The mine fights back
 
-- **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
+- **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot, and so do the Replacement and the Board. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
 - **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
-- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, and in the Waterworks live cables and steam. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
+- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, in the Waterworks live cables and steam, and in Head Office shredders and shutters. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
 - **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): one or two a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
 - **Elite packs** (`ELITE_MODS` in `src/data/monsters.js`): every floor has at least one named leader and one group of champions. Leaders gain an affix with each Threat Level and on the deeper floors, and pass one on to their pack.
 - **Two weapon sets.** Only the set in your hands counts. X swaps them, and a tag on the attack slot says so once both are filled. A two-handed weapon shows in both hands' slots (`filledBy()`), and either one works.
@@ -171,7 +212,7 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 
 - **Who decides what.** Every browser runs its own character completely, so moving and aiming never wait for the network. The host's browser runs the monsters on every floor that has a player on it, and passes messages between the others. Browsers talk directly (WebRTC data channels).
 - **The local server** (`tools/lan.mjs`) only hands out the game and introduces the browsers. It answers this computer alone until the host opens the game, then gives the network `index.html`, `css` and `src` and nothing else. It closes when the host stops.
-- **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check (one run of each size), groups of 2 to 4 took about 12 to 13 minutes for the eight floors of Threat Level Midnight, and hardly ever went down. A lone bot goes down more often there, so company is still a real help.
+- **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check (one run of each size), groups of 2 to 4 took 19 to 22 minutes for the twelve floors of Threat Level Midnight. Players went down about once each in the group of three, all in Head Office, and never in the others. A lone bot took 47 minutes, so company is still a real help.
 - **Rewards.** Everyone on the floor gets full experience and rolls their own loot. Items dropped from a bag can be picked up by anyone, first come first served.
 - **Going down.** With teammates in the game you are down, not dead, until you give up. Someone standing next to you gets you up. The usual price (credits, gear on your body) is paid only if you give up. In Hardcore, giving up is final.
 - **Dueling** (`src/game/duel.js`, `src/net/referee.js`). With company, a fight promoter turns up in town. Challenge any teammates, and everyone who accepts goes to an arena: last one standing wins. Each opponent has a stand-in among the arena's monsters, so every skill works on them with no extra rules. Hits are scaled by `DUEL`, one hit takes a quarter of a life at most, and everyone gets two stims and two cells. Nothing is lost, even in Hardcore, and anyone taken from the mine gets a free beacon back.
@@ -186,10 +227,11 @@ Everything is made by code when the game starts. There are no image or model fil
 
 One bad frame never stops the game (`frame()` in `src/main.js`). If the picture keeps failing for half a second, it saves and switches to Classic 2D. Anything that shows how worn scenery is goes through `wear()`, because rubble has no toughness to look up, and that once froze the game.
 
-- **Models** (`gl/models.js`, enemies in `gl/swarm.js`, the Waterworks in `gl/tide.js`) are sculpted from simple solids by `sculpt.js`, in background workers. To add one, add an entry there. `stain` paints blood, rust or grime onto a shape without changing it.
-- **Surfaces** (`gl/bake.js`): 25 painted materials, such as rock, plate, shell, flesh, bone and hide. Flesh also lets some light through.
-- **Movement.** `gl/rig.js` poses heroes, townsfolk and machines. `gl/beasts.js` moves the enemies: no recorded animation, each one keeps its own speed, recoil and foot positions, so planted feet stay put. It also handles how they fall when killed. A new enemy `look` needs a pose there.
+- **Models** (`gl/models.js`, enemies in `gl/swarm.js`, the Waterworks in `gl/tide.js`, Head Office in `gl/office.js`) are sculpted from simple solids by `sculpt.js`, in background workers. To add one, add an entry there. `stain` paints blood, rust or grime onto a shape without changing it.
+- **Surfaces** (`gl/bake.js`): 30 painted materials, such as rock, plate, shell, flesh, carpet and plaster. Flesh also lets some light through.
+- **Movement.** `gl/rig.js` poses heroes, townsfolk and machines. `gl/beasts.js` moves the enemies: no recorded animation, each one keeps its own speed, recoil and foot positions, so planted feet stay put. It also handles how they fall when killed. A new enemy `look` needs a pose there, or in `gl/officebeasts.js` for the staff.
 - **Water** is part of the floor (`uWater` in `FLOOR_FS`): a small map of what is wet and how deep, with ripples, light patterns, foam at the edge and the glow of a charge. Whoever stands in it is sunk by `DIP` in `renderer.js`, which differs by body so that small ones do not vanish.
+- **Strip lights** are not lights of their own, because a real one for each would be far too slow. The whole floor shares one light level (`L.glow`) and a small map of where the strips shine (`uStrips`).
 - **Smoothness.** Each frame is joined with the ones before it (`JOIN_FS` in `shaders.js`), which smooths edges and adds detail. Anything that moves must be drawn between `own(it)` and `own()` in `renderer.js`, or it will smear.
 - **Lighting** (`shaders.js`, `renderer.js`): every lamp, shot and spell casts real light, with a shadow-casting lantern on the hero, fog, glow and reflections.
 - **Fire, smoke, blood and sparks** (`effects.js`) are Gaussian splats: thousands of soft, lit blobs. Solid things stay as models, because those have to move, change colour and take light.
@@ -200,68 +242,9 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 ## Next up
 
-- Engineers who rely on drones and turrets still get the least far in Overtime (see Class balance)
+- Marines with guns now get the least far in Overtime, and the Replacement ends many of those shifts (see Class balance)
+- A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
-- Zone 3 (floors 9-12), Head Office. The plan is below
-- Fourth skill tier per branch, more uniques and sets
+- Fourth skill tier per branch. The new cap of 45 leaves points for it
+- Zone 4 (floors 13-16), the last one
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people
-
-## Zone 3: Head Office (planned, not built)
-
-Floors 9 to 12. Something under the Settling Tank has been taking in clock cards, and has built an office out of what four hundred workers remember of one. Carpet tiles, strip lights, partitions and filing cabinets, all slightly wrong, with rock coming through the walls. The first two zones are dark, so this one is bright.
-
-**The rule is time.** Zone 1 is about light, noise and cover. Zone 2 is about where you stand. Zone 3 is about when you act.
-
-| | Office Hours (about 40 seconds) | After Hours (about 25 seconds) |
-|---|---|---|
-| Light | Strip lights on. You are seen from far off, lamp or no lamp | Dark. Your lamp and the noise you make matter as usual |
-| Staff | At their desks. They leave you alone unless you come close, make noise or hit one | Up and looking for you, and faster |
-| The place | Shutters down, shredders running | Shutters up, which opens short cuts and side rooms |
-
-- A bell and flickering lights give three seconds of warning. The time left goes in the line under the map, not in a new HUD icon.
-- Shooting out a strip light leaves that patch dark for good.
-- **You never have to wait.** Every room can be reached in either half. Shutters only hide short cuts and extras, and a test will check it on hundreds of floors.
-- In co-op the clock is one number from the host, sent the way the tide is.
-
-**Floors:** Reception, The Open Plan, Records, The Boardroom.
-
-**Hazards:** shredders set in the floor, which run in Office Hours, and shutters, which hurt whatever they come down on. Both hurt monsters too.
-
-| Monster | What it does | What it asks of you |
-|---|---|---|
-| Temp | Comes in packs of six or so, and is let go 15 seconds after it wakes | Hold out or back off |
-| Clerk | Slow and tough. Its stamp marks you, so everything near knows where you are for five seconds | Do not get stamped in a crowd |
-| Auditor | Shoots, and each hit takes credits. Killing it gives them all back | Chase it before it leaves with your money |
-| Middle Manager | Never fights. Anything that hurts it is passed to the staff around it | Clear the staff first |
-| Security | Walks a round with a torch. If the beam finds you, After Hours starts early | Stay out of the beam, or get it first |
-| Copier | Prints a weaker copy of the last thing that died near it, until it is broken | Break it, or fight somewhere else |
-
-- **The Replacement** (floor 10) is you: your character's look and weapon, and two of your skills, with a name badge. It gives a skill point. In co-op it copies one of the players.
-- **The Board** (floor 12) is three bosses at a long table. The Chair has a gavel that shakes the floor, the Treasurer shields whoever is weakest, and the Secretary calls in Temps. Every 20 seconds they vote, and the motion is read out before it applies: lights out, no standing still, or a restructure that evens out their life. Each one that dies leaves its power to the others, so the order you pick decides the end of the fight.
-- **Loot:** nine uniques (Golden Handcuffs, Red Tape, Reply All, Severance and so on) and a set, The Night Shift, which is at its best After Hours.
-- **Sound:** lift music, which goes out of tune After Hours.
-- **Contracts:** the same three jobs with office props: a generator, a post trolley and the lost property box.
-
-**Levels have to be settled first.** Characters finish Midnight at about 38 of 40 with two zones, so a third has no room to grow into. First numbers, for the bots to check:
-
-| | Now | With zone 3 |
-|---|---|---|
-| Most levels a character can have | 40 | 45 |
-| Threat Level 1 monsters | 1 to 16 | 1 to 20 |
-| Threat Level 2 monsters | 11 to 26 | 14 to 33 |
-| Midnight monsters | 22 to 37 | 27 to 46 |
-| Overtime starts on | floor 9 | floor 13 |
-
-As before, the last boss unlocks the next Threat Level, so that moves from the Safety Officer to the Board, and existing characters keep what they have unlocked.
-
-**Order of work.** Each step can be played before the next one starts.
-
-1. Levels, the new cap and saves, with stand-in floors and the bots. Floors 1 to 8 must keep their exact layouts, as floors 1 to 4 did for zone 2.
-2. The office layout and the clock.
-3. The six monsters and two hazards, in Classic 2D.
-4. The Replacement and the Board.
-5. The 3D look, the sounds and the music.
-6. Loot, what the town says, contracts, and Overtime floors in the new style.
-7. Bots with every class, groups of one to four, and a browser check.
-
-**Risks.** A bright zone shows flaws that the dark hides, and a real light for each strip would be too slow, so the strips will share one light level for the floor. The Replacement could hit far too hard with a good weapon, so its damage will be capped the way duels are. The fourth skill tier is a separate job, and is best done after this one, because it needs the higher cap.

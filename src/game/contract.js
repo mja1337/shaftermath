@@ -3,7 +3,7 @@
 //   id  the job    at  the thing itself, one of L.objs    k  how far along: 0 to 1 for a pump, tiles rolled for a cart    on  it has been started
 //   hold  why it is waiting ('far': nobody close enough, 'foe': something is attacking)    done    quiet  no guard has woken yet
 // In co-op the host's browser decides all of this, and the others are told.
-import { JOBS, PUMP, CART, BOX, finished, jobFloors } from '../data/contracts.js';
+import { jobText, PUMP, CART, BOX, finished, jobFloors } from '../data/contracts.js';
 import { GLOW, NOTICE } from '../data/senses.js';
 import { CROWD, MONSTERS } from '../data/monsters.js';
 import { flowField, hasLOS, isFree, nearestFree } from './path.js';
@@ -14,6 +14,8 @@ import { hear, calm } from './senses.js';
 import { nth } from '../data/depth.js';
 import { clockText } from '../data/daily.js';
 import { overLine } from './overtime.js';
+import { clockLine } from './office.js';
+import { motionLine } from './staff.js';
 import { alive } from './combat.js';
 import { burst, flash, ring, smoke } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -133,7 +135,7 @@ const waves = (G, T, at) => { if (T.wave < at.length && progress(T) >= at[T.wave
 
 const STEP = {
   pumps(G, T, o, dt) {
-    if (T.ask && !T.on) { T.on = o.on = true; sfx('pump_start', undefined, 1, o); G.shout('Pump Starting', 'Stay close and keep them off you', '#6fd8ff'); }
+    if (T.ask && !T.on) { T.on = o.on = true; sfx('pump_start', undefined, 1, o); G.shout(jobText(G.run.job).begin, 'Stay close and keep them off you', '#6fd8ff'); }
     if (!T.on) return;
     T.hold = G.crew.some((p) => dist(p, o) < PUMP.near) ? '' : 'far'; if (T.hold) return;
     T.k = Math.min(1, T.k + dt / PUMP.time); beat(G, T, dt, 1, 'pump', PUMP.noise); waves(G, T, PUMP.waves); T.done = T.k >= 1;
@@ -141,7 +143,7 @@ const STEP = {
   cart(G, T, o, dt) {
     const hands = G.crew.filter((p) => dist(p, o) < CART.near).length, end = T.track.length - 1;
     T.hold = !hands ? 'far' : G.level.mons.some((m) => alive(m) && !calm(m) && dist(m, o) < CART.clear) ? 'foe' : ''; if (T.hold) return;
-    if (!T.on) { T.on = true; G.shout('Cart Rolling', 'Stay beside it all the way to the lift', '#ffb347'); }
+    if (!T.on) { T.on = true; G.shout(jobText(G.run.job).begin, 'Stay beside it all the way to the lift', '#ffb347'); }
     T.k = Math.min(end, T.k + (CART.speed + CART.extra * (hands - 1)) * dt); roll(T); beat(G, T, dt, 0.8, 'cart_roll', CART.noise); waves(G, T, CART.waves); T.done = T.k >= end;
   },
   boxes(G, T) {
@@ -180,15 +182,15 @@ export function glideJob(L, dt) { const T = L.task; if (!T?.track || !T.at) retu
 
 /** Why nothing is happening, in a few words. */
 export const HOLD_TEXT = { pumps: { far: 'Stay close' }, cart: { far: 'Stand beside it', foe: 'Clear them off first' } };
-/** The line under the map: what to do next, with the time on a daily shift. Empty if there is nothing to say. */
+/** The line under the map: what to do next, with the time on a daily shift, and in Head Office how long until the lights change. Empty if there is nothing to say. */
 export function jobLine(G) {
   const { run, level: L } = G; if (L.arena) return ''; const daily = run.daily && (run.finish ? `Daily shift done in ${clockText(run.finish)}` : clockText(run.clock)), line = nth(L.floor) ? overLine(L) : run.finish ? '' : taskLine(G);
-  return [daily, line].filter(Boolean).join(' · ');
+  return [daily, motionLine(L) || clockLine(L), line].filter(Boolean).join(' · ');
 }
 function taskLine(G) {
   const job = G.run.job, T = G.level.task; if (!job) return '';
-  const J = JOBS[job.id], floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Dot in town has your pay';
-  if (T && !T.done) { const pct = `${Math.floor(progress(T) * 100)}%`, wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return `${n} · ${{ pumps: T.on ? `Pump ${pct}` : 'Find the pump and start it', cart: T.on ? `Cart ${pct}` : 'Find the cart and stand beside it', boxes: 'Find the black box' }[T.id]}${wait ? `. ${wait}` : ''}`; }
+  const J = jobText(job), floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Dot in town has your pay';
+  if (T && !T.done) { const pct = `${Math.floor(progress(T) * 100)}%`, wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return `${n} · ${T.on && T.id !== 'boxes' ? `${J.thing} ${pct}` : J.find}${wait ? `. ${wait}` : ''}`; }
   return `${J.short} ${n}. Next: floor ${floors.find((f) => !job.done.includes(f))}`;
 }
 

@@ -87,7 +87,7 @@ test('the Foreman’s death does not take it down with the rest', () => {
 });
 
 test('nonsense in a save or from a teammate is dropped, and older saves play on', () => {
-  const ok = hire(killer('miner'), at).star; for (const d of [undefined, null, 5, {}, { ...ok, id: 7 }, { ...ok, id: '' }, { ...ok, key: 'foreman' }, { ...ok, key: 'sac' }, { ...ok, key: 'constructor' }, { ...ok, floor: 0 }, { ...ok, floor: 9 }, { ...ok, floor: '2' + 'x' }]) assert.equal(cleanStar(d), null);
+  const ok = hire(killer('miner'), at).star; for (const d of [undefined, null, 5, {}, { ...ok, id: 7 }, { ...ok, id: '' }, { ...ok, key: 'foreman' }, { ...ok, key: 'sac' }, { ...ok, key: 'constructor' }, { ...ok, floor: 0 }, { ...ok, floor: FLOORS + 1 }, { ...ok, floor: '2' + 'x' }]) assert.equal(cleanStar(d), null);
   const s = cleanStar({ ...ok, name: `<b>\u0007${'x'.repeat(99)}`, mods: ['molten', 'molten', 'toString', 4, ...Object.keys(ELITE_MODS)], gain: 'nope', lost: -5, seed: 'x', extra: 1 }); assert.equal(s.mods.length, STAR.mods); assert.equal(new Set(s.mods).size, STAR.mods); assert.ok(s.name.length <= 32 && !s.name.includes('\u0007')); assert.deepEqual([s.gain, s.lost, s.seed, 'extra' in s], [null, 0, 0, false]);
   const old = createHero('Old', 'psion'); delete old.star; old.fired = '<img>'; const G = new Game(old, stub()); G.enter(1); assert.equal(G.hero.star, null); assert.equal(G.hero.fired, 0); G.enter(0); const b = G.level.objs.find((o) => o.type === 'board'); G.interact(b); assert.equal(G.ui.log.panel, 'board');
 });

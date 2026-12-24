@@ -1,5 +1,5 @@
 // What each skill does. Keys match data/classes.js. ctx: { l: level, S, p, x, y: aim point, dir, target }
-import { sd, machineSd, SKILLS, droneCount, turretCount, PYLON_SLOW, MINE_STUN } from '../data/classes.js';
+import { sd, machineSd, SKILLS, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
 import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
 import { nearestFree, moveBody, hasLOS, isFree, clearShot } from './path.js';
@@ -44,9 +44,16 @@ function summon(G, kind, c, o, max) {
   const at = nearestFree(G.level, c.x, c.y, 0.3) || { x: G.p.x, y: G.p.y };
   const same = G.pets.filter((t) => t.kind === kind && t.life > 0);
   while (same.length >= max) same.shift().life = 0;
+  if (kind !== 'mine') touchDown(G, at, c);
   const life = o.life || 1;
   G.pets.push({ kind, pid: ++G.ids.n, l: c.l, ...at, r: 0.3, face: G.p.face, cd: rng.range(0, 0.4), life, maxLife: life, t: 0, walk: 0, ...o });
   flash(G, at.x, at.y, 1, '#8df0ff', 0.3); ring(G, at.x, at.y, 0.7, '#8df0ff', 0.3); sfx('summon');
+}
+/** A machine arriving on top of a crowd hurts it and buys you a moment. Unlike a blast it leaves scenery alone, and wakes only what it lands on. */
+function touchDown(G, at, c) {
+  const hit = foesIn(G, at.x, at.y, LANDING.r).filter((m) => hasLOS(G.level, at.x, at.y, m.x, m.y)); if (!hit.length) return; const dmg = machineSd(LANDING.dmg, c.l) * c.S.minionMult;
+  for (const m of hit) { const a = Math.atan2(m.y - at.y, m.x - at.x); hurtMonster(G, m, el('phys', dmg), { src: 'pet', stun: LANDING.stun, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 } }); }
+  ring(G, at.x, at.y, LANDING.r, '#ffd9a0', 0.35, { thick: true }); smoke(G, at.x, at.y, 3); G.shake = Math.max(G.shake, 3); sfx('slam', 0.6, 1, at);
 }
 const petLife = (c, base) => machineSd(base, c.l) * c.S.minionLifeMult;
 

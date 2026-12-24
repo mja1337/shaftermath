@@ -53,7 +53,8 @@ export function manage(G) {
 export function restock(G) { const h = G.hero, p = 18 * (1 + (h.level - 1) * 0.09); while (h.stims < G.S.stimCap && h.credits > p) { h.stims++; h.credits -= p; } while (h.cells < G.S.stimCap && h.credits > p) { h.cells++; h.credits -= p; } }
 
 /** What a sensible player would press now, or null when the floor is clear. st remembers the route between calls. follow: a teammate to stay near. */
-export function think(G, st, dt, follow = null) {
+export function think(G, st, dt, follow = null) { const ctl = steer(G, st, dt, follow); if (ctl && !ctl.move && G.level.motion?.k === 'still' && G.level.motion.t > 0) { st.pace = (st.pace || 0) + dt; const a = st.pace * 2.4; if (isFree(G.level, G.p.x + Math.cos(a) * 0.4, G.p.y + Math.sin(a) * 0.4, 0.3)) ctl.move = { x: Math.cos(a), y: Math.sin(a) }; } return ctl; } // looks busy when the Board says so
+function steer(G, st, dt, follow) {
   // The water is about to go live: after a moment to notice, get out of it, and then stay out until it has gone off
   const L = G.level, p = G.p, live = L.mons.some((m) => m.state === 'surge' && alive(m) && dist(m, p) < 16); st.alarm = live ? (st.alarm || 0) + dt : 0; if (st.alarm < 0.45) { st.shore = null; return decide(G, st, dt, follow); }
   if (!wetAt(L, p.x, p.y)) { const ctl = decide(G, st, dt, follow); if (ctl) ctl.move = null; st.path = null; return ctl; }
@@ -71,7 +72,7 @@ function decide(G, st, dt, follow) {
   if (L.quota && st.dull > 40) { st.dull = 0; const m = live.filter((o) => o.state !== 'sleep').sort((a, b) => dist(a, p) - dist(b, p))[0]; if (m) (st.shun ||= new Set()).add(m); } // in Overtime it only needs most of them
   const foe = !leave && live.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
   const blocked = foe && G.S.weapon.ranged && !clearShot(L, p.x, p.y, foe.x, foe.y); // cover in the way: step round it
-  if (blocked && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it
+  if (blocked && foe.def.speed && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it. Something that cannot move has to be walked up to
     st.side = (st.sideT = (st.sideT || 0) - dt) > 0 ? st.side : (st.sideT = 0.7, sidestep(L, p, foe)); if (st.side) { st.path = null; ctl.move = { x: Math.cos(st.side.a), y: Math.sin(st.side.a) }; return ctl; }
   }
   if (foe && !blocked && !(follow?.dead && dist(foe, p) > 3.5)) {
@@ -87,6 +88,8 @@ function decide(G, st, dt, follow) {
   }
   if (call && (call.lost ? dist(call, p) < 1.6 : dist(call.front, p) < 0.8)) { st.path = null; if (call.lost) G.interact(call); else { ctl.aim = { x: call.x, y: call.y, target: null }; ctl.held[0] = true; } return ctl; } // breaking somebody out
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
+  if (st.gate && (st.gate.o.type !== 'shutter' || st.gate.o.open)) { st.gate = null; st.path = null; }
+  if (st.gate && dist(st.gate.front, p) < 0.6) { st.path = null; ctl.aim = { x: st.gate.o.x, y: st.gate.o.y, target: null }; ctl.held[0] = true; return ctl; }
   const loot = L.items.find((g) => dist(g, p) < 2 && g.t > 0.5 && g.kind === 'item'); if (loot && !G.pickUp(loot)) manage(G);
   const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open && !o.rich).sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (goal?.type === 'chest' && dist(goal, p) < 1.8) G.interact(goal);
@@ -94,13 +97,18 @@ function decide(G, st, dt, follow) {
   const work = job && !follow?.dead && (job.on || leave || !live.length || dist(job.at, p) < 14) ? job.at : null;
   if (work && !job.on && work.type !== 'haul' && dist(work, p) < 1.9) G.interact(work);
   if (work && dist(work, p) < (work.type === 'haul' ? 1.7 : job.on ? 3 : 1.6)) { st.path = null; return ctl; }
-  const to = follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
+  const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (job?.on && work === to && work.type === 'haul' && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
-  if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if (to.def && G.auth) to.life = 0; else L.items = L.items.filter((g) => g !== to); return ctl; } }
+  if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if ((st.gate = shutIn(L, p, to))) return ctl; if (to.def && G.auth) to.life = 0; else L.items = L.items.filter((g) => g !== to); return ctl; } }
   while (st.path.length && dist(st.path[0], p) < 0.25) st.path.shift();
   if (st.path.length) { const a = Math.atan2(st.path[0].y - p.y, st.path[0].x - p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.from = { x: p.x, y: p.y }; }
   return ctl;
+}
+/** The shutter to break when one has come down between the bot and where it is going, and the floor in front of it. */
+function shutIn(L, p, to) {
+  for (const o of L.objs.filter((q) => q.type === 'shutter' && !q.open).sort((a, b) => dist(a, p) + dist(a, to) - dist(b, p) - dist(b, to))) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const front = { x: o.x + x, y: o.y + y }; if (isFree(L, front.x, front.y, 0.3) && findPath(L, p.x, p.y, front.x, front.y)) return { o, front }; }
+  return null;
 }
 /** The wall somebody is knocking on, or the person once it is down. front: the open floor before it. */
 export function cry(L) {
@@ -119,7 +127,7 @@ export function playFloor(G, floor, log) {
   G.enter(floor); const dt = 1 / 30, L = G.level, p = G.p, h = G.hero, t0 = G.time, d0 = h.deaths, n0 = L.mons.length; let st = { ...newMind(), folk: log.folk }, boss = 0, job = 0; const star = L.mons.find((m) => m.star), duel = star && { key: star.key, mods: star.mods.join(' '), secs: 0, kills: 0 };
   while (G.time - t0 < 600) {
     if (nth(floor) && (p.dead || !L.quota)) break; // on to the next one as soon as the way down is open
-    if (p.dead) { if (duel && G.lastKiller === star.name) duel.kills++; log.killers[G.lastKiller] = (log.killers[G.lastKiller] || 0) + 1; const body = h.run.corpses.pop(); if (body) h.equip = { ...h.equip, ...body.items }; h.run.corpses = []; p.dead = false; G.refresh(); restock(G); p.life = G.S.maxLife; p.energy = G.S.maxEnergy; G.level = L; p.x = L.start.x; p.y = L.start.y; st = { ...newMind(), folk: log.folk }; if (h.deaths - d0 > 12) break; }
+    if (p.dead) { if (duel && G.lastKiller === star.name) duel.kills++; log.killers[G.lastKiller] = (log.killers[G.lastKiller] || 0) + 1; const body = h.run.corpses.pop(); if (body) h.equip = { ...h.equip, ...body.items }; h.run.corpses = []; p.dead = false; G.refresh(); restock(G); p.life = G.S.maxLife; p.energy = G.S.maxEnergy; G.level = L; p.x = L.start.x; p.y = L.start.y; p.safe = 1.2; st = { ...newMind(), folk: log.folk }; if (h.deaths - d0 > 12) break; }
     if (L.mons.some((m) => alive(m) && m.def.boss && m.state !== 'sleep')) boss += dt; if (L.task?.on && !L.task.done) job += dt; if (duel && alive(star) && star.life < star.maxLife) duel.secs += dt;
     const ctl = think(G, st, dt); if (!ctl) break; G.update(dt, ctl);
   }
@@ -141,7 +149,8 @@ function pick(G, foe, live) {
     const S = G.S, l = (id) => S.skill(id), burning = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.2), worth = [['ember', (sd(7.7, l('ember')) * (1 + 0.4 * (near - 1))) / SKILLS.ember.time], ['flare', (sd(30, l('flare')) * near * 0.7) / SKILLS.flare.time]]; // Skyfall lands late, so some of it misses
     if (!burning) worth.push(['immolate', (sd(6.5, l('immolate')) * 2 * near) / SKILLS.immolate.time]); tries.push(...worth.sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }
-  if (h.cls === 'engineer') { const l = G.S.skill('drone'); if (count('drone') < droneCount(l)) tries.push('drone'); if (!count('walker')) tries.push('walker'); for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k))) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
+  if (h.cls === 'engineer') { const l = G.S.skill('drone'); if (live.filter((m) => m.state !== 'sleep' && !(m.stun > 0) && dist(m, G.p) < 3.2).length > 1) tries.push('turret'); // hemmed in: drop one on them
+     if (count('drone') < droneCount(l)) tries.push('drone'); if (!count('walker')) tries.push('walker'); for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k))) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
     const S = G.S, gassed = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.4), worth = [['mine', count('mine') < 6 ? (sd(15, S.skill('mine')) * S.spellMult * near) / SKILLS.mine.time : 0], ['gas', gassed ? 0 : (sd(6, S.skill('gas')) * S.spellMult * 2.5 * near) / SKILLS.gas.time]];
     tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }

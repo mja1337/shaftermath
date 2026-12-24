@@ -82,11 +82,13 @@ test('the town talks about the latest thing you did, once each, then tells its s
   news(h, 'saved', 'Wick'); assert.ok(!speak(h, 'wick', 99, r).includes('Wick!')); assert.ok(speak(h, 'medic', 1, r).includes('Wick'));
 });
 
+/** Somebody who has seen the office, but not the Board. */
+const visitor = () => { const h = createHero('C', 'engineer'); h.run.lifts.push(9); return h; };
 test('every line can be filled in, in any state, and stays short enough to read', () => {
-  const kinds = ['died', 'hired', 'fired', 'boss', 'officer', 'cutter', 'angler', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
+  const kinds = ['died', 'hired', 'fired', 'boss', 'officer', 'board', 'cutter', 'angler', 'double', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
   for (const who in TALK) {
     const T = TALK[who], all = [...T.any, ...(T.story || []), ...(T.when || []).map((w) => w[1]), ...kinds.flatMap((k) => T[k] || [])]; for (const k in T) assert.ok(['any', 'story', 'when', ...kinds].includes(k), `${who}.${k}`); for (const s of all) { assert.ok(s.length < 190, s); assert.ok(s.startsWith('“'), s); }
-    for (const [ok, line] of T.when || []) for (const h of [createHero('A', 'psion'), { ...createHero('B', 'marine'), deaths: 30, level: 20, folk: ids, star: { name: 'Bitey' }, credits: 9000, tierUnlocked: 3 }]) { h.folk ||= []; if (!ok(h)) continue; const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(speak(h, who, 1, r)); for (const s of seen) assert.ok(!/[{}]|undefined|false/.test(s), `${who}: ${s}`); assert.ok(line); }
+    for (const [ok, line] of T.when || []) for (const h of [createHero('A', 'psion'), { ...createHero('B', 'marine'), deaths: 30, level: 20, folk: ids, star: { name: 'Bitey' }, credits: 9000, tierUnlocked: 3 }, visitor()]) { h.folk ||= []; if (!ok(h)) continue; const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(speak(h, who, 1, r)); for (const s of seen) assert.ok(!/[{}]|undefined|false/.test(s), `${who}: ${s}`); assert.ok(line); }
     for (const k of kinds) { const h = createHero('A', 'psion'); cleanFolk(h); news(h, k, 'Something', 2); for (let i = 0; i < 6; i++) { h.heard = {}; assert.ok(!/[{}]|undefined|false/.test(speak(h, who, 1, r))); } }
   }
   for (const k of ids) assert.ok(TALK[k].story.length === 3 && FOLK[k].hail && FOLK[k].opens);

@@ -42,11 +42,12 @@ class Mesh {
   }
 }
 
-/** Wall looks that are built rather than dug: 1 panels, 3 glazed tile, 4 brick. */
-const built = (l) => l === 1 || l === 3 || l === 4;
+/** Wall looks that are built rather than dug: 1 panels, 3 glazed tile, 4 brick, and in Head Office 5 plaster, 6 panelling. */
+const built = (l) => l === 1 || l > 2;
 
-/** deep: this is the waterworks, where each kind of floor stands for something else. */
-export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, seed, objs }) {
+/** zone: 1 is the waterworks and 2 Head Office, where each kind of floor stands for something else. */
+export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, seed, objs }) {
+  const deep = zone === 1, office = zone === 2, busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
   const at = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? tiles[y * w + x] : 0), K = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? kind[y * w + x] : 0), L = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? look[y * w + x] : 0), W = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? wall[y * w + x] : 0);
   const floorM = new Mesh(), wallM = new Mesh(), extras = [], lights = [];
   // Which solid tiles are bare rock or hive, how high they stand, and how fleshy they are
@@ -55,7 +56,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
     const i = g(x, y); if (at(x, y)) continue;
     let n = 5; for (let k = 1; k <= 4 && n === 5; k++) if (at(x - k, y - k) || at(x - k, y - k + 1) || at(x - k + 1, y - k)) n = k;
     H[i] = [0.3, 0.55, 1.05, 1.6, 2.05][n - 1] * (n > 2 ? 0.85 + 0.35 * hash(x, y, 3) : 1); if (town) H[i] *= n > 2 ? 1.15 : 0.9;
-    solid[i] = built(L(x, y)) || K(x, y) >= 10 ? 2 : 1;
+    solid[i] = built(L(x, y)) || (town && K(x, y) >= 10) ? 2 : 1;
     let hv = 0, cnt = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { if (at(x + a, y + b)) { near[i] = max(near[i], 3 - max(abs(a), abs(b))); cnt++; if (K(x + a, y + b) === (deep ? 9 : 3)) hv++; } } F[i] = cnt ? hv / cnt : 0;
   }
   const bil = (A, x, y) => { x -= 0.5; y -= 0.5; const X = clamp(floor(x), -P, w + P - 2), Y = clamp(floor(y), -P, h + P - 2), u = clamp(x - X, 0, 1), v = clamp(y - Y, 0, 1), i = g(X, Y); return mix(mix(A[i], A[i + 1], u), mix(A[i + gw], A[i + gw + 1], u), v); };
@@ -65,6 +66,8 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if ((a || b) && Boolean(at(X + a, Y + b)) !== Boolean(inside)) { const dx = max(X + a - x, 0, x - X - a - 1), dy = max(Y + b - y, 0, y - Y - b - 1); d = min(d, hypot(dx, dy)); } }
     return inside ? -d : d;
   };
+  /** Whether the wall nearest to a spot on the floor is a built one, which keeps the rock behind it from bulging through. */
+  const clad = (x, y) => { const X = floor(x), Y = floor(y), a = x - X < 0.5 ? -1 : 1, b = y - Y < 0.5 ? -1 : 1, s = (p, q) => solid[g(clamp(X + p, -P, w + P - 1), clamp(Y + q, -P, h + P - 1))]; return s(a, 0) === 2 || s(0, b) === 2 || (!s(a, 0) && !s(0, b) && s(a, b) === 2); };
   const bodyAt = (x, y, z, e, top, fl) => {
     const n1 = noise3(x * 0.9 + seed, y * 0.9, z * 0.7), n2 = noise3(x * 2.3, y * 2.3 + seed, z * 2.1 + 5), n3 = noise3(x * 5.1, y * 5.1, z * 4.7);
     const lay = abs(((z * 2.3 + n1 * 0.8 + 40) % 1) - 0.5) * 2, t = clamp(z / max(top, 0.3), 0, 1.2);
@@ -82,7 +85,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = cx + (i - 1) * C, y = cy + (j - 1) * C, X = clamp(floor(x), -P, w + P - 1), Y = clamp(floor(y), -P, h + P - 1), q = g(X, Y); if (!at(X, Y) && !near[q]) { for (let k = 0; k < NZ; k++) fld[(k * N + j) * N + i] = k >= NZ - 2 ? 0.3 : (k - 1) * C - min(2, bil(H, x, y)); continue; }
       const e = edge(x, y); if (e < -0.45) continue;
-      const top = bil(H, x, y) * (e > 0 ? 1 : 1) + (e < 0.5 && solid[q] === 1 ? 0 : 0), t2 = min(1.98, max(top, solid[q] ? H[q] * 0.7 : 0.2)), fl = bil(F, x, y), sunk = solid[q] === 2 ? 0.55 : 0; // rock sits behind panelled walls
+      const top = bil(H, x, y) * (e > 0 ? 1 : 1) + (e < 0.5 && solid[q] === 1 ? 0 : 0), t2 = min(1.98, max(top, solid[q] ? H[q] * 0.7 : 0.2)), fl = bil(F, x, y), sunk = solid[q] === 2 || (office && at(X, Y) && clad(x, y)) ? 0.55 : 0; // rock sits behind panelled walls
       for (let k = 0; k < NZ; k++) { const z = (k - 1) * C; let v; if (z > t2 + 0.5) v = 0.5; else if (e > 0.75 && z < t2 - 0.6) v = -0.5; else v = bodyAt(x, y, z, e - sunk, t2, fl); if (k >= NZ - 2) v = 0.3; fld[(k * N + j) * N + i] = v; }
     }
     const v = new Float32Array(8);
@@ -139,6 +142,37 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
     }
   };
 
+  // ---------- Head Office: painted plaster, or panelling for people who count ----------
+  const GILT = [0.72, 0.56, 0.28], FRAME = [0.36, 0.25, 0.17], SHEETS = [[0.9, 0.88, 0.8], [0.94, 0.86, 0.5], [0.74, 0.86, 0.9], [0.92, 0.7, 0.66]];
+  const officeWall = (x, y) => {
+    const low = W(x, y) === 2, wood = L(x, y) === 6, z = low ? 0.34 : 1.5, r = hash(x, y, seed), tone = 0.48 + r * 0.05, c = [tone, tone, tone], S = TEX.steel, P = TEX.paint, T = TEX.wood, cap = wood ? T : P, capC = wood ? FRAME : [0.37, 0.385, 0.36];
+    wallM.box(x + 0.02, y + 0.02, 0, x + 0.98, y + 0.98, z, wood ? TEX.panelling : TEX.plaster, c, { b: 0.012 }); wallM.box(x - 0.004, y - 0.004, z - 0.04, x + 1.004, y + 1.004, z + (low ? 0.03 : 0.07), cap, capC, { b: 0.014 }); if (low) return;
+    for (const d of [0, 1]) {
+      if (!(d ? at(x, y + 1) : at(x + 1, y))) continue;
+      const B = (a0, a1, z0, z1, dep, layer, col, o) => (d ? wallM.box(x + a0, y + 0.94, z0, x + a1, y + 1 + dep, z1, layer, col, o) : wallM.box(x + 0.94, y + 1 - a1, z0, x + 1 + dep, y + 1 - a0, z1, layer, col, o)), Q = (a, z0, dep) => (d ? [x + a, y + 1 + dep, z0] : [x + 1 + dep, y + 1 - a, z0]), q = hash(x + d * 31, y, seed + 9), n = (i) => hash(x * 7 + i, y * 3 + d, 61);
+      B(-0.005, 1.005, 0, 0.1, 0.03, cap, wood ? FRAME : [0.2, 0.24, 0.23], { b: 0.012 });
+      if (wood) { B(-0.005, 1.005, 0.735, 0.765, 0.026, S, GILT, { metal: 0.9, b: 0.008 }); B(-0.005, 1.005, 1.38, 1.47, 0.045, T, FRAME, { b: 0.018 }); if ((d ? x : y) & 1) B(-0.07, 0.07, 0, 1.47, 0.045, T, [0.42, 0.3, 0.2], { b: 0.014 }); } else B(-0.005, 1.005, 0.61, 0.66, 0.026, P, [0.68, 0.65, 0.56], { b: 0.01 });
+      if (busy.has(`${x},${y}`)) continue; // a strip light hangs here
+      if (wood) {
+        if (q < 0.34) { // a founder
+          B(0.24, 0.76, 0.84, 1.33, 0.045, S, GILT, { metal: 0.8, b: 0.016 }); B(0.29, 0.71, 0.89, 1.28, 0.05, P, [0.22, 0.17, 0.13], { b: 0.004 }); wallM.pipe(Q(0.5, 1.13, 0.045), Q(0.5, 1.13, 0.056), 0.075, P, [0.72, 0.56, 0.45], { n: 14, metal: 0 }); B(0.36, 0.64, 0.89, 1.03, 0.055, P, n(1) < 0.5 ? [0.16, 0.17, 0.22] : [0.32, 0.14, 0.13], { b: 0.004 }); B(0.485, 0.515, 0.93, 1.04, 0.06, P, [0.85, 0.82, 0.74], { b: 0.003 }); B(0.42, 0.58, 0.8, 0.825, 0.04, S, GILT, { metal: 1, b: 0.004 });
+        } else if (q < 0.58) { wallM.pipe(Q(0.5, 1.06, 0.02), Q(0.5, 1.06, 0.12), 0.02, S, GILT, { n: 8 }); wallM.pipe(Q(0.5, 1.05, 0.12), Q(0.5, 1.2, 0.12), 0.05, P, [1, 0.82, 0.55], { n: 12, r2: 0.075, glow: 0.3, metal: 0 }); lights.push({ p: Q(0.5, 1.2, 0.3), c: '#ffc98a', r: 2.3, i: 1.3 }); }
+      } else if (q < 0.15) { // notices, some of them about the notices
+        B(0.12, 0.88, 0.76, 1.3, 0.03, T, FRAME, { b: 0.01 }); B(0.16, 0.84, 0.8, 1.26, 0.036, TEX.cloth, [0.66, 0.5, 0.33], { b: 0.003 }); for (let i = 0; i < 6; i++) { const a = 0.18 + (i % 3) * 0.215 + n(i) * 0.05, b = 0.82 + (i > 2 ? 0.215 : 0) + n(i + 9) * 0.05; if (n(i + 20) < 0.85) B(a, a + 0.13 + n(i + 5) * 0.04, b, b + 0.16, 0.041 + i * 0.001, P, SHEETS[floor(n(i + 30) * 4)], { b: 0.002 }); }
+      } else if (q < 0.28) { // something to aspire to
+        const hue = [[0.3, 0.44, 0.6], [0.62, 0.4, 0.26], [0.24, 0.46, 0.4]][floor(n(2) * 3)]; B(0.22, 0.78, 0.74, 1.36, 0.032, P, [0.12, 0.13, 0.14], { b: 0.008 }); B(0.26, 0.74, 0.93, 1.32, 0.037, P, hue, { b: 0.003 }); B(0.26, 0.74, 0.93, 1.05, 0.04, P, hue.map((v) => v * 0.45), { b: 0.003 }); wallM.pipe(Q(0.36 + n(3) * 0.28, 1.21, 0.03), Q(0.36 + n(3) * 0.28, 1.21, 0.042), 0.05, P, [0.96, 0.86, 0.6], { n: 14, metal: 0 }); B(0.34, 0.66, 0.855, 0.885, 0.037, P, [0.9, 0.88, 0.8], { b: 0.002 }); B(0.3, 0.7, 0.8, 0.812, 0.037, P, [0.7, 0.69, 0.64], { b: 0.002 });
+      } else if (q < 0.4) { // a door. It is locked, and nobody has the key
+        B(0.13, 0.87, 0, 1.26, 0.032, P, [0.6, 0.58, 0.5], { b: 0.01 }); B(0.19, 0.81, 0.01, 1.2, 0.044, T, [0.5, 0.35, 0.22], { b: 0.008 }); B(0.29, 0.71, 0.66, 1.1, 0.05, P, [0.12, 0.13, 0.13], { b: 0.004 }); B(0.31, 0.69, 0.68, 1.08, 0.054, P, [0.62, 0.74, 0.72], { b: 0.003, glow: 0.012 }); B(0.38, 0.62, 0.86, 0.9, 0.058, P, [0.12, 0.13, 0.13], { b: 0.002 }); wallM.pipe(Q(0.74, 0.55, 0.03), Q(0.74, 0.55, 0.1), 0.026, S, GILT, { n: 10 }); B(0.24, 0.76, 0.04, 0.16, 0.05, S, GILT, { metal: 0.9, b: 0.004 });
+      } else if (q < 0.52) { for (let i = 0; i < 8; i++) B(0.14 + i * 0.092, 0.205 + i * 0.092, 0.12, 0.54, 0.1, P, [0.7, 0.68, 0.6], { b: 0.02 }); wallM.pipe(Q(0.08, 0.2, 0.05), Q(0.92, 0.2, 0.05), 0.022, P, [0.7, 0.68, 0.6], { metal: 0 }); wallM.pipe(Q(0.92, 0, 0.05), Q(0.92, 0.22, 0.05), 0.02, S, [0.56, 0.44, 0.3]); } else if (q < 0.6) { // it is always five to five
+        wallM.pipe(Q(0.5, 1.08, 0), Q(0.5, 1.08, 0.045), 0.165, P, [0.14, 0.15, 0.15], { n: 22, metal: 0 }); wallM.pipe(Q(0.5, 1.08, 0.03), Q(0.5, 1.08, 0.05), 0.142, P, [0.9, 0.89, 0.82], { n: 22, metal: 0 }); for (let i = 0; i < 12; i++) { const a = i * 0.5236; wallM.pipe(Q(0.5 + Math.sin(a) * 0.118, 1.08 + Math.cos(a) * 0.118, 0.045), Q(0.5 + Math.sin(a) * 0.118, 1.08 + Math.cos(a) * 0.118, 0.053), 0.008, P, [0.1, 0.1, 0.1], { n: 5, metal: 0 }); } for (const [a, l, w1] of [[2.58, 0.075, 0.011], [5.76, 0.108, 0.008]]) wallM.pipe(Q(0.5, 1.08, 0.056), Q(0.5 + Math.sin(a) * l, 1.08 + Math.cos(a) * l, 0.056), w1, P, [0.1, 0.1, 0.1], { n: 5, metal: 0 });
+      } else if (q < 0.71) { // a window, with a view of the rock
+        B(0.12, 0.88, 0.7, 1.32, 0.03, P, [0.66, 0.65, 0.58], { b: 0.01 }); B(0.17, 0.83, 0.75, 1.27, 0.034, TEX.cliff, [0.2, 0.2, 0.21], { b: 0.003 }); B(0.08, 0.92, 0.67, 0.71, 0.075, P, [0.66, 0.65, 0.58], { b: 0.01 }); const m = n(4) < 0.5 ? 9 : 5; for (let i = 0; i < m; i++) B(0.17, 0.83 - (i === 4 ? 0.06 : 0), 1.235 - i * 0.052, 1.252 - i * 0.052, 0.06, P, [0.78, 0.76, 0.66], { b: 0.004 }); B(0.16, 0.84, 1.25, 1.29, 0.066, P, [0.7, 0.68, 0.6], { b: 0.008 });
+      } else if (q < 0.745) { // the way out, supposedly. It has its own battery, so it stays on After Hours
+        B(0.22, 0.78, 1.12, 1.32, 0.06, P, [0.2, 0.22, 0.22], { b: 0.012 }); B(0.25, 0.75, 1.145, 1.295, 0.066, P, [0.1, 0.46, 0.25], { b: 0.004, glow: 0.1 }); for (const [a, b, z0, z1] of [[0.3, 0.33, 1.17, 1.27], [0.3, 0.38, 1.17, 1.19], [0.3, 0.37, 1.21, 1.23], [0.3, 0.38, 1.25, 1.27], [0.51, 0.54, 1.17, 1.27], [0.63, 0.66, 1.17, 1.27], [0.585, 0.705, 1.25, 1.27]]) B(a, b, z0, z1, 0.069, P, [0.9, 1, 0.92], { b: 0.002, glow: 0.35 }); for (const e of [-1, 1]) for (let i = 0; i < 5; i++) B(0.436 + e * (i - 2) * 0.012 - 0.01, 0.436 + e * (i - 2) * 0.012 + 0.01, 1.17 + i * 0.02, 1.19 + i * 0.02, 0.069, P, [0.9, 1, 0.92], { b: 0.002, glow: 0.35 }); lights.push({ p: Q(0.5, 1.08, 0.4), c: '#5fffa0', r: 2.2, i: 0.6 });
+      } else if (q < 0.8) { wallM.pipe(Q(0.5, 0.36, 0.09), Q(0.5, 0.72, 0.09), 0.066, P, [0.8, 0.17, 0.12], { n: 14, metal: 0 }); wallM.pipe(Q(0.5, 0.72, 0.09), Q(0.5, 0.79, 0.09), 0.066, P, [0.8, 0.17, 0.12], { n: 14, r2: 0.022, metal: 0 }); wallM.pipe(Q(0.5, 0.79, 0.09), Q(0.5, 0.83, 0.09), 0.024, S, DARK, { n: 8 }); wallM.pipe(Q(0.5, 0.82, 0.09), Q(0.6, 0.62, 0.13), 0.013, TEX.rib, [0.1, 0.1, 0.1], { n: 6, metal: 0 }); B(0.38, 0.62, 0.94, 1.18, 0.03, P, [0.78, 0.18, 0.14], { b: 0.003 }); B(0.42, 0.58, 1.04, 1.06, 0.033, P, [0.92, 0.9, 0.84], { b: 0.002 }); }
+    }
+  };
+
   // ---------- town buildings ----------
   const building = (x0, y0, x1, y1, style) => {
     const Z = [1.5, 1.42, 1.62][style], skin = [TEX.corrugated, TEX.panel, TEX.corrugated][style], col = [[0.62, 0.52, 0.36], [0.46, 0.54, 0.6], [0.66, 0.42, 0.3]][style], trim = [[0.36, 0.33, 0.28], [0.34, 0.38, 0.42], [0.36, 0.27, 0.23]][style], w0 = x1 - x0, d0 = y1 - y0, S = TEX.steel, m = wallM;
@@ -168,10 +202,10 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
   // ---------- floor ----------
   const fk = new Uint8Array(gw * gh); for (let y = -P; y < h + P; y++) for (let x = -P; x < w + P; x++) { let k = K(x, y); if (!at(x, y)) { k = town ? 4 : 0; let best = 9; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (at(x + a, y + b) && abs(a) + abs(b) < best) { best = abs(a) + abs(b); k = K(x + a, y + b); } if (k === 2) k = 0; } fk[g(x, y)] = k; }
   const wt = (x, y, out) => { // rock, plate, hive, dust, hazard, gravel
-    out.fill(0); const u = x - 0.5, v = y - 0.5, X = floor(u), Y = floor(v), e = deep ? 0.36 : 0.12, a = smooth(e, 1 - e, u - X), b = smooth(e, 1 - e, v - Y); // laid floors end in a cleaner line
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const q = (i ? a : 1 - a) * (j ? b : 1 - b), k = fk[g(clamp(X + i, -P, w + P - 1), clamp(Y + j, -P, h + P - 1))]; if (deep) { if (k === 7 || k === 5 || k === 1) out[1] += q; else if (k === 9) out[2] += q; else if (k === 6) out[3] += q; else out[0] += q; if (k === 5) out[4] += q; if (k === 7) out[5] += q; continue; } if (k === 1 || k === 5) out[1] += q; else if (k === 3) out[2] += q; else if (k === 4) out[3] += q; else out[0] += q; if (k === 5) out[4] += q; if (k === 2) out[5] += q; }
+    out.fill(0); const u = x - 0.5, v = y - 0.5, X = floor(u), Y = floor(v), e = deep || office ? 0.36 : 0.12, a = smooth(e, 1 - e, u - X), b = smooth(e, 1 - e, v - Y); // laid floors end in a cleaner line
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const q = (i ? a : 1 - a) * (j ? b : 1 - b), k = fk[g(clamp(X + i, -P, w + P - 1), clamp(Y + j, -P, h + P - 1))]; if (office) { if (k === 15) out[1] += q; else if (k === 13) out[2] += q; else if (k) out[3] += q; else out[0] += q; if (k === 5) out[4] += q; continue; } if (deep) { if (k === 7 || k === 5 || k === 1) out[1] += q; else if (k === 9) out[2] += q; else if (k === 6) out[3] += q; else out[0] += q; if (k === 5) out[4] += q; if (k === 7) out[5] += q; continue; } if (k === 1 || k === 5) out[1] += q; else if (k === 3) out[2] += q; else if (k === 4) out[3] += q; else out[0] += q; if (k === 5) out[4] += q; if (k === 2) out[5] += q; }
   };
-  const t6 = new Float32Array(6), hgt = (x, y, o) => (noise3(x * 1.3 + 9, y * 1.3, seed) * 0.035 + noise3(x * 3.7, y * 3.7, 2) * 0.012) * (1 - o[1]) * (1 - o[5] * 0.7) + o[1] * 0.012 - 0.012 + o[2] * 0.02 * noise3(x * 2.1, y * 2.1, 8);
+  const t6 = new Float32Array(6), hgt = (x, y, o) => office ? (noise3(x * 1.3 + 9, y * 1.3, seed) * 0.035 + noise3(x * 3.7, y * 3.7, 2) * 0.012 - 0.012) * o[0] : (noise3(x * 1.3 + 9, y * 1.3, seed) * 0.035 + noise3(x * 3.7, y * 3.7, 2) * 0.012) * (1 - o[1]) * (1 - o[5] * 0.7) + o[1] * 0.012 - 0.012 + o[2] * 0.02 * noise3(x * 2.1, y * 2.1, 8);
   const SUB = 4, buildFloor = (cx, cy) => {
     for (let y = cy; y < cy + CH; y++) for (let x = cx; x < cx + CH; x++) {
       if (x < -1 || y < -1 || x > w || y > h || (!at(x, y) && !(near[g(x, y)] >= 2))) continue; const s = floorM.n;
@@ -196,22 +230,22 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, deep, se
   for (let cy = -P; cy < h + P; cy += CH) for (let cx = -P; cx < w + P; cx += CH) {
     floorM.open(cx, cy); wallM.open(cx, cy); buildFloor(cx, cy); buildRock(cx, cy);
     for (let y = max(0, cy); y < min(h, cy + CH); y++) for (let x = max(0, cx); x < min(w, cx + CH); x++) {
-      const k = K(x, y); if (W(x, y) && built(look[y * w + x])) (look[y * w + x] === 1 ? panelWall : oldWall)(x, y);
-      if (k >= 10 && !done.has(g(x, y))) { let x1 = x, y1 = y; while (K(x1, y) === k) x1++; while (K(x, y1) === k) y1++; for (let b = y; b < y1; b++) for (let a = x; a < x1; a++) done.add(g(a, b)); building(x, y, x1, y1, k - 10); }
+      const k = K(x, y); if (W(x, y) && built(look[y * w + x])) (look[y * w + x] === 1 ? panelWall : look[y * w + x] > 4 ? officeWall : oldWall)(x, y);
+      if (town && k >= 10 && !done.has(g(x, y))) { let x1 = x, y1 = y; while (K(x1, y) === k) x1++; while (K(x, y1) === k) y1++; for (let b = y; b < y1; b++) for (let a = x; a < x1; a++) done.add(g(a, b)); building(x, y, x1, y1, k - 10); }
     }
     floorM.close(); wallM.close();
   }
   // Small debris: never in the way, mostly along the walls
-  const busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!at(x, y)) { // crystals growing out of the rock face
-      if (solid[g(x, y)] === 1 && W(x, y) === 1 && F[g(x, y)] < 0.3 && hash(x, y, 41) < (town ? 0.03 : 0.1)) { const d = at(x + 1, y) ? 0 : at(x, y + 1) ? 1 : -1; if (d >= 0) { const hue = (deep ? ['#5fffd8', '#6fd8ff', '#5fffd8', '#9dff9a'] : ['#6fd8ff', '#6fd8ff', '#c98bff', '#7dffb0'])[floor(hash(x, y, 42) * 4)], p = d ? [x + 0.5, y + 1.0, 0.5 + hash(x, y, 43) * 0.5] : [x + 1.0, y + 0.5, 0.5 + hash(x, y, 43) * 0.5]; extras.push({ m: deep ? 'polyp' : 'crystalS', p, pitch: 1.1, yaw: d ? 1.57 : 0, s: 0.7 + hash(x, y, 44) * 0.5, glow: hue, vis: d ? [x + 0.5, y + 1.3] : [x + 1.3, y + 0.5] }); lights.push({ p: d ? [p[0], p[1] + 0.45, p[2]] : [p[0] + 0.45, p[1], p[2]], c: hue, r: 2.2, i: 1.3 }); } }
+      if (solid[g(x, y)] === 1 && W(x, y) === 1 && F[g(x, y)] < 0.3 && hash(x, y, 41) < (town ? 0.03 : 0.1)) { const d = at(x + 1, y) ? 0 : at(x, y + 1) ? 1 : -1; if (d >= 0) { const hue = (deep ? ['#5fffd8', '#6fd8ff', '#5fffd8', '#9dff9a'] : office ? ['#ffd76a', '#ff9a6a', '#6fd8ff', '#ffd76a'] : ['#6fd8ff', '#6fd8ff', '#c98bff', '#7dffb0'])[floor(hash(x, y, 42) * 4)], p = d ? [x + 0.5, y + 1.0, 0.5 + hash(x, y, 43) * 0.5] : [x + 1.0, y + 0.5, 0.5 + hash(x, y, 43) * 0.5]; extras.push({ m: deep ? 'polyp' : 'crystalS', p, pitch: 1.1, yaw: d ? 1.57 : 0, s: 0.7 + hash(x, y, 44) * 0.5, glow: hue, vis: d ? [x + 0.5, y + 1.3] : [x + 1.3, y + 0.5] }); lights.push({ p: d ? [p[0], p[1] + 0.45, p[2]] : [p[0] + 0.45, p[1], p[2]], c: hue, r: 2.2, i: 1.3 }); } }
       continue;
     }
     if (busy.has(`${x},${y}`)) continue; const k = K(x, y); let side = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!at(x + a, y + b)) side++;
     const n = side ? 3 : 1; for (let i = 0; i < n; i++) {
       const q = hash(x * 5 + i, y, 51 + seed), a = hash(x, y * 5 + i, 52), b = hash(x + i * 17, y, 53), s = 0.7 + hash(x, y + i * 13, 54) * 0.7; if (q > (side ? 0.55 : 0.16)) continue;
-      const type = deep ? { 9: ['kelp', 'kelp', 'polyp', 'pebbles', 'kelp'], 6: ['shards', 'shards', 'pebbles', 'bolts', 'shards'], 7: ['scrap', 'bolts', 'cable', 'bolts', 'scrap'], 5: ['scrap', 'bolts', 'cable', 'bolts', 'scrap'] }[k]?.[floor(b * 5)] || ['pebbles', 'shards', 'bones', 'kelp', 'pebbles'][floor(b * 5)] : k === 3 ? ['egg', 'tendril', 'bones', 'egg', 'pebbles'][floor(b * 5)] : k === 1 || k === 5 ? ['scrap', 'bolts', 'scrap', 'cable'][floor(b * 4)] : town ? ['pebbles', 'pebbles', 'scrap', 'tuft'][floor(b * 4)] : ['pebbles', 'pebbles', 'pebbles', 'scrap', 'bones', 'pebbles', 'tuft'][floor(b * 7)];
+      if (office && k > 12 && q > (side ? 0.3 : 0.07)) continue; // somebody does sweep
+      const type = office && k > 12 ? (k === 15 ? ['memos', 'binder', 'memos', 'memos', 'cups'] : ['memos', 'memos', 'cups', 'binder', 'memos'])[floor(b * 5)] : deep ? { 9: ['kelp', 'kelp', 'polyp', 'pebbles', 'kelp'], 6: ['shards', 'shards', 'pebbles', 'bolts', 'shards'], 7: ['scrap', 'bolts', 'cable', 'bolts', 'scrap'], 5: ['scrap', 'bolts', 'cable', 'bolts', 'scrap'] }[k]?.[floor(b * 5)] || ['pebbles', 'shards', 'bones', 'kelp', 'pebbles'][floor(b * 5)] : k === 3 ? ['egg', 'tendril', 'bones', 'egg', 'pebbles'][floor(b * 5)] : k === 1 || k === 5 ? ['scrap', 'bolts', 'scrap', 'cable'][floor(b * 4)] : town ? ['pebbles', 'pebbles', 'scrap', 'tuft'][floor(b * 4)] : ['pebbles', 'pebbles', 'pebbles', 'scrap', 'bones', 'pebbles', 'tuft'][floor(b * 7)];
       extras.push({ m: type, p: [x + 0.15 + a * 0.7, y + 0.15 + hash(x + i, y, 55) * 0.7, 0], yaw: a * 6.28, s, glow: deep ? '#5fffd8' : k === 3 ? '#ff8a5c' : '#7dffb0' });
     }
   }

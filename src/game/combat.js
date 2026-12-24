@@ -7,9 +7,12 @@ import { hasLOS, moveBody, isRock } from './path.js';
 import { SCENERY } from '../data/scenery.js';
 import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
 import { DUEL } from './duel.js';
-import { calm } from './senses.js';
+import { calm, inDark } from './senses.js';
 import { AMBUSH, blastNoise } from '../data/senses.js';
+import { POWERS } from '../data/office.js';
+import { team } from './staff.js';
 import { wetAt, CONDUCT } from './water.js';
+import { SHARE, shareOf } from '../data/classes.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
@@ -48,6 +51,7 @@ function conduct(G, m, v, o) {
 export function hurtMonster(G, m, dmg, o = {}) {
   if (!alive(m) || m.hidden) return 0;
   if (m.rival !== undefined) return clash(G, m, dmg, o);
+  if (m.def.delegates && !o.passed) { const to = team(G, m); if (to.length) { delegate(G, m, to, dmg, o); return 0; } }
   const S = G.S;
   let total = 0, top = 'phys', topV = 0;
   for (const e in dmg) {
@@ -55,7 +59,8 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
-  if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
+  if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
+  if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100;
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH;
   }
@@ -81,6 +86,12 @@ export function hurtMonster(G, m, dmg, o = {}) {
   if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : CHITIN.includes(m.def.look) ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
   return total;
+}
+/** A Middle Manager does not take damage. It sees that the right people do, in equal shares. */
+function delegate(G, m, to, dmg, o) {
+  m.flash = 0.1; if (!o.dot || rng.chance(0.25)) { float(G, m.x, m.y, 'Delegated', '#ffd0e0', 12); for (const q of to) beam(G, m.x, m.y, q.x, q.y, '#ffd0e0', 0.25, { w: 1.6, jag: 0 }); }
+  if (calm(m)) { if (G.auth) m.wake = true; else G.party.hurt(m, 0, {}); }
+  const d = {}; for (const e in dmg) d[e] = dmg[e] / to.length; for (const q of to) hurtMonster(G, q, d, { src: o.src, dot: o.dot, proc: true, conducted: true, passed: true });
 }
 /** A hit on another player in a duel. Their computer takes off armour and resistance, so the number shown is before those. */
 function clash(G, m, dmg, o) {
@@ -189,7 +200,8 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
   let total = 0; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
   for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
-  if (!o.dot) total = Math.max(1, total - (S.dr || 0)); if (o.cap) total = Math.min(total, S.maxLife * o.cap);
+  if (!o.dot) total = Math.max(1, total - (S.dr || 0)); { const cap = o.cap || m?.def?.cap; if (cap) total = Math.min(total, S.maxLife * cap); }
+  total = shielded(G, total, o);
   if (p.barrier > 0) {
     const soak = Math.min(p.barrier, total);
     p.barrier -= soak; total -= soak;
@@ -207,6 +219,13 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   }
   if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); }
   if (p.life <= 0) G.playerDied(m);
+}
+/** With Repair Swarm, the drone or Siege Walker near you with the most life left takes a share of every hit, and loses as much of its life as you would have lost of yours. Returns what is left for you. */
+function shielded(G, total, o) {
+  const k = shareOf(G.S.skill('repair')); if (!k || G.level.arena || !(total > 0)) return total;
+  let best = null; for (const t of G.pets) if (t.life > 0 && !t.fixed && dist(t, G.p) < SHARE.reach && (!best || t.life / t.maxLife > best.life / best.maxLife)) best = t; if (!best) return total;
+  best.life -= (best.maxLife * total * k) / G.S.maxLife; best.flash = 0.1; if (!o.dot) beam(G, G.p.x, G.p.y, best.x, best.y, '#7dffd8', 0.15, { w: 1.5, jag: 0 });
+  return total * (1 - k);
 }
 export function hurtPet(G, t, dmg) {
   t.life -= TOTAL(dmg) * LURE.hurt; t.flash = 0.1;

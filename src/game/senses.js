@@ -3,22 +3,31 @@
 import { NOTICE, GLOW, MUFFLE, WEAPON_NOISE, SKILL_NOISE } from '../data/senses.js';
 import { SKILLS } from '../data/classes.js';
 import { hasLOS, findPath, nearestFree } from './path.js';
+import { lit as underStrip, working, late } from './office.js';
+import { STRIP, TORCH, STAMP, NIGHT } from '../data/office.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** True while its legs are moving. */
-export const walking = (m) => (m.state === 'chase' || (m.state === 'search' && m.going)) && !(m.frozen > 0) && !(m.stun > 0);
+export const walking = (m) => (m.state === 'chase' || m.state === 'flee' || (m.state === 'search' && m.going)) && !(m.frozen > 0) && !(m.stun > 0);
 /** True until a monster knows where you are. */
 export const calm = (m) => m.state === 'sleep' || m.state === 'search';
 
 /** How far off this player can be noticed, going by their own lamp and by what they stand next to. @param p lit: how far their lamp shines, 0 if it is out */
 export function exposure(L, p) {
+  if (p.stamped > 0) return Math.max(STAMP.reach, underStrip(L, p) ? STRIP.seen : 0);
+  if (underStrip(L, p)) return Math.max(STRIP.seen, NOTICE.lamp + NOTICE.perLight * (p.lit || 0));
   const own = p.lit > 0 ? NOTICE.lamp + NOTICE.perLight * p.lit : NOTICE.dark; if (own >= NOTICE.glow) return own;
   const lit = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) < r && hasLOS(L, o.x, o.y, p.x, p.y);
   return L.objs.some((o) => GLOW[o.type] && lit(o, GLOW[o.type])) || L.traps.some((o) => o.kind === 'fire' && lit(o, o.r + 1.5)) ? NOTICE.glow : own;
 }
+/** True After Hours, and wherever you stand with your lamp out and nothing else lighting you up. */
+export const inDark = (G) => late(G.level) || (!G.p.lamp && G.p.shown <= NOTICE.dark);
 /** True if a monster that is asleep or searching can see someone. */
 export function spots(G, m) {
   if (m.hidden) return G.crew.some((p) => dist(m, p) < NOTICE.lure); // it waits until you reach for it
+  if (m.def.staff && G.crew.some((p) => p.stamped > 0 && dist(m, p) < STAMP.reach && (!m.vault || hasLOS(G.level, m.x, m.y, p.x, p.y)))) return true; // it has your name, and where you are
+  if (m.def.round) return G.crew.some((p) => { const d = dist(m, p); return (d < TORCH.feel || (d < TORCH.reach && Math.abs(angleDiff(m.face, Math.atan2(p.y - m.y, p.x - m.x))) < TORCH.half)) && hasLOS(G.level, m.x, m.y, p.x, p.y); });
+  if (m.def.staff && m.state === 'sleep' && working(G.level)) return G.crew.some((p) => dist(m, p) < Math.min(NOTICE.desk, p.shown) && hasLOS(G.level, m.x, m.y, p.x, p.y));
   const k = (m.def.boss ? NOTICE.boss : 1) * (m.state === 'search' ? NOTICE.searching : 1);
   return G.crew.some((p) => dist(m, p) < p.shown * k && hasLOS(G.level, m.x, m.y, p.x, p.y));
 }
@@ -57,6 +66,20 @@ export function search(G, m, dt, go) {
   if (!h.path) { const L = G.level, r = Math.min(m.r, 0.42), to = nearestFree(L, h.x + rng.range(-1.2, 1.2), h.y + rng.range(-1.2, 1.2), r, 3); h.path = (to && findPath(L, m.x, m.y, to.x, to.y, r)) || []; }
   while (h.path.length && Math.hypot(h.path[0].x - m.x, h.path[0].y - m.y) < 0.3) h.path.shift();
   if (h.path.length) { m.going = true; h.stuck = go(G, m, h.path[0].x, h.path[0].y, dt, pace) < pace * dt * 0.2 ? (h.stuck || 0) + dt : 0; if (h.stuck > 0.8) h.path = []; return; }
-  h.look = (h.look ?? rng.range(2.5, 4.5)) - dt; m.face += Math.sin(m.t * 1.9 + m.id) * dt * 1.6;
+  h.look = (h.look ?? (m.def.round ? rng.range(0.8, 2) : rng.range(2.5, 4.5))) - dt; m.face += Math.sin(m.t * 1.9 + m.id) * dt * 1.6;
+  if (h.look <= 0 && (m.def.round || (m.def.staff && late(G.level) && G.crew.some((p) => dist(m, p) < NIGHT.near)))) { m.heard = beatOf(G, m); return; } // nobody sits down After Hours, and Security never does
   if (h.look <= 0) Object.assign(m, { state: 'sleep', heard: null, wake: false, caught: undefined, rest: 1 }); // rest: teammates are told for a second that it has settled
+}
+
+/** Where it goes next when nothing in particular has been heard: another room for Security on its round, somewhere close by for the rest. */
+function beatOf(G, m) {
+  const L = G.level; if (m.def.round && L.rooms.length) { const near = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss').sort((a, b) => Math.hypot(a.cx - m.x, a.cy - m.y) - Math.hypot(b.cx - m.x, b.cy - m.y)), o = near[1 + rng.int(0, Math.min(2, Math.max(0, near.length - 2)))] || near[0]; if (o) return { x: o.cx + 0.5, y: o.cy + 0.5, at: G.time, wait: 0.4, path: null }; }
+  return { x: m.x + rng.range(-5, 5), y: m.y + rng.range(-5, 5), at: G.time, wait: rng.range(0.3, 1.5), path: null };
+}
+/** After Hours: staff get up. Those near someone come to where they are, more or less, and the others stretch their legs. Contract guards and whatever is walled in stay put. */
+export function knockOff(G) {
+  for (const m of G.level.mons) {
+    if (m.state !== 'sleep' || !m.def.staff || !listens(m) || m.vault || m.post) continue; const p = G.crew.reduce((b, q) => (!b || dist(m, q) < dist(m, b) ? q : b), null), d = p ? dist(m, p) : 99; if (d > NIGHT.near) continue;
+    m.state = 'search'; m.t = 0; m.heard = d < NIGHT.reach ? { x: p.x + rng.range(-3, 3), y: p.y + rng.range(-3, 3), at: G.time, wait: rng.range(0.5, 5), path: null } : beatOf(G, m);
+  }
 }

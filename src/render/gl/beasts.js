@@ -5,13 +5,14 @@ import { handMat, stride } from './rig.js';
 import { calm } from '../../game/senses.js';
 import { angleDiff } from '../../core/util.js';
 import { TIDE_POSE, TIDE_WALK, TIDE_FALL } from './tidebeasts.js';
+import { OFFICE_POSE, OFFICE_WALK, OFFICE_FALL } from './officebeasts.js';
 
 const { sin, cos, PI, abs, max, min, hypot, exp } = Math, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, m3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const stretch = (M, x, y, z) => mul(M, [x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0]), WHITE = [1, 1, 1];
 const mirror = (M) => { M[1] *= -1; M[5] *= -1; M[9] *= -1; return M; };
 
 // ---------- the state behind each pose ----------
-const souls = new WeakMap(), WALK = { bug: 1.1, spitter: 1.1, husk: 0.92, bloater: 0.62, loader: 0.86, stalker: 1.3, sac: 1, cutter: 1.18, foreman: 0.98, ...TIDE_WALK };
+const souls = new WeakMap(), WALK = { bug: 1.1, spitter: 1.1, husk: 0.92, bloater: 0.62, loader: 0.86, stalker: 1.3, sac: 1, cutter: 1.18, foreman: 0.98, ...TIDE_WALK, ...OFFICE_WALK };
 function soul(m, time, foe, size) {
   let s = souls.get(m); if (!s) { const r = Math.random; souls.set(m, s = { t: time, x: m.x, y: m.y, pf: m.face, clock: r() * 20, ph: r() * TAU, vf: 0, vs: 0, mv: 0, turn: 0, tilt: 0, tiltV: 0, roll: 0, rollV: 0, look: 0, since: 9, w: 0, was: false, flash: 0, feet: [], seed: r() * 9, big: 0.96 + r() * 0.09, tone: [0.9 + r() * 0.24, 0.9 + r() * 0.2, 0.88 + r() * 0.24] }); }
   const dt = clamp(time - s.t, 0, 0.05); s.t = time; s.dt = m.frozen > 0 ? 0 : dt * (m.slow > 0 ? 0.65 : 1); s.still = m.stun > 0;
@@ -128,7 +129,7 @@ const POSE = {
   },
 };
 
-Object.assign(POSE, TIDE_POSE({ blow, plant, chain, biped, arm, stretch, mix, sm, m3, WHITE }));
+Object.assign(POSE, TIDE_POSE({ blow, plant, chain, biped, arm, stretch, mix, sm, m3, WHITE }), OFFICE_POSE({ blow, biped, arm, stretch, mix, sm, m3, WHITE }));
 
 const ELITE = [[1, 1, 1], [0.72, 0.92, 1.5], [1.45, 1.05, 0.6]];
 /** Draws one living creature. foe is who it watches. */
@@ -136,12 +137,12 @@ export function monster(R, m, time, mv, foe) {
   const d = m.def, base = d.size * (m.elite === 2 ? 1.18 : m.elite ? 1.06 : 1), s = soul(m, time, foe, base), k = d.unique ? base : base * s.big, e = ELITE[m.elite || 0], cold = m.frozen > 0 ? 1 : m.slow > 0 ? 0.4 : 0, hop = (m.hop || 0) / 39.2, calm = m.state === 'sleep' ? 0.75 : 1;
   // It lies where it fell in the water, then gets up. The Angler comes up out of the floor
   const lie = m.state === 'rise' ? min(sm(m.t / 0.3), 1 - sm((m.t - 0.75) / 0.9)) : 0, rise = d.lurks ? (1 - sm(s.up ?? 1)) * 1.15 : 0;
-  R.start(m.x, m.y, hop - rise, m.face, k, { flash: m.flash > 0 ? min(1, m.flash * 7) * 0.3 : 0, rim: m.elite === 2 || d.unique ? [0.42, 0.22, 0.05] : m.elite ? [0.12, 0.26, 0.85] : m.stun > 0 ? [0.8, 0.65, 0.15] : null, frost: cold, tint: d.unique ? WHITE : s.tone.map((v, i) => v * e[i]), glow: lin(d.glow), gk: m.frozen > 0 ? 0.25 : calm * (1 + s.w * 1.3) });
+  R.start(m.x, m.y, hop - rise, m.face, k, { flash: m.flash > 0 ? min(1, m.flash * 7) * 0.3 : 0, rim: m.elite === 2 || d.unique ? [0.42, 0.22, 0.05] : m.elite ? [0.12, 0.26, 0.85] : m.stun > 0 ? [0.8, 0.65, 0.15] : m.copy ? [0.16, 0.3, 0.22] : null, frost: cold, tint: d.unique ? WHITE : s.tone.map((v, i) => v * e[i] * (m.copy ? 1.5 : 1)), glow: lin(d.glow), gk: m.frozen > 0 ? 0.25 : calm * (1 + s.w * 1.3) });
   if (lie > 0) R.root = mul(R.root, place(0, 0, sin(lie * PI / 2) * 0.12, -(PI / 2 - 0.05) * lie));
   POSE[d.look](R, m, { x: m.x, y: m.y, face: m.face, size: k, time: s.clock, die: lie * 0.9, twitch: 0, air: m.state === 'leap' ? min(1, hop * 1.6) : 0 }, s);
 }
 
-const FALL = { bug: 'flip', spitter: 'flip', stalker: 'flip', sac: 'sink', loader: 'sink', ...TIDE_FALL };
+const FALL = { bug: 'flip', spitter: 'flip', stalker: 'flip', sac: 'sink', loader: 'sink', ...TIDE_FALL, ...OFFICE_FALL };
 /** Draws one that has just died: it topples, twitches, lies still, then sinks away. Returns false when nothing is left. */
 export function fallen(R, c, dt) {
   const { m } = c, d = m.def, s = souls.get(m); if (!s) return false; c.t += dt; const t = c.t, stay = d.unique ? 60 : 16; if (t > stay + 2.5) return false;

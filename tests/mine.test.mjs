@@ -47,7 +47,7 @@ test('spikes give a warning, stab once per cycle, and hurt monsters too. Fire ke
 });
 
 test('scenery broken by more than it had left can still be drawn: this once froze the game', () => {
-  for (const type of Object.keys(SCENERY)) for (const k of [0.4, 1, 2.5, 3]) { const G = field(), o = put(G, type, 2); G.breach = () => {}; for (let i = 0; i < 40 && o.type !== 'rubble'; i++) { G.dent(o, k); assert.ok(wear(o) > 0 && wear(o) <= 1, `${type} ${k}`); } assert.equal(o.type, 'rubble'); assert.equal(o.hp, undefined); }
+  for (const type of Object.keys(SCENERY)) for (const k of [0.4, 1, 2.5, 3]) { const G = field(), o = put(G, type, 2); G.breach = () => {}; for (let i = 0; i < 40 && o.type !== 'rubble' && !o.gone; i++) { G.dent(o, k); assert.ok(wear(o) > 0 && wear(o) <= 1, `${type} ${k}`); } if (type === 'strip') { assert.ok(o.gone, 'a strip light leaves nothing on the wall'); continue; } assert.equal(o.type, 'rubble'); assert.equal(o.hp, undefined); }
   // in co-op a friend hears that it was chipped, and then only that it broke
   assert.equal(wear({ type: 'rubble', was: 'rock', hp: 3 }), 1); assert.equal(wear({ type: 'rubble', was: 'rock', hp: -0.5 }), 1); assert.equal(wear({ type: 'chest', hp: 2 }), 1); assert.ok(wear({ type: 'rock', hp: 2 }) < 1);
 });
@@ -60,7 +60,7 @@ test('a two-handed weapon fills the off-hand slot too, and only then', () => {
 const chaser = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, life: 1e6 }, more); G.level.mons.push(m); return m; };
 test('whatever is lured across ground that hurts you is hurt by it: every kind of hazard, every monster that walks, bosses too', () => {
   for (const kind of Object.keys(HAZARDS)) for (const key of Object.keys(MONSTERS).filter((k) => MONSTERS[k].speed)) {
-    const G = field(); G.p.safe = 1e9; const m = chaser(G, key, 3); G.level.traps = [{ kind, x: m.x, y: m.y, r: 1.2, beat: 0 }]; if (kind === 'live') G.level.water.fill(1);
+    const G = field(); G.p.safe = 1e9; const m = chaser(G, key, 3); G.level.traps = [{ kind, x: m.x, y: m.y, r: 1.2, beat: 0 }]; if (kind === 'live') G.level.water.fill(1); if (kind === 'shredder') G.level.clock = 1;
     let hurt = false; for (let t = 0; t < 5 && !hurt; t += 1 / 30) { if (m.state === 'leap') m.state = 'chase'; m.x = G.level.traps[0].x; m.y = G.level.traps[0].y; G.update(1 / 30, idle(G)); hurt = m.life < 1e6; } assert.ok(hurt, `${kind} ${key}`);
   }
 });

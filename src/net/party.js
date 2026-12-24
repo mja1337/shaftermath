@@ -6,6 +6,9 @@ import { sumOn } from '../data/overtime.js';
 import { owing } from '../game/overtime.js';
 import * as FX from '../game/fx.js';
 import { shoot, lob, blastPlayers, surge, hurtPlayer, hurtPet, wound } from '../game/combat.js';
+import { setClock } from '../game/office.js';
+import { stamped, pass } from '../game/staff.js';
+import { CYCLE, MOTIONS, VOTE } from '../data/office.js';
 import { swarm, showMonsters, heedMonster } from '../game/monsters.js';
 import { hear } from '../game/senses.js';
 import { tickJob, heedJob, wanted } from '../game/contract.js';
@@ -80,6 +83,9 @@ class Party {
         case 'blast': blastPlayers(G, K.num(a[0]), K.num(a[1]), K.num(a[2], 0, 6), K.cleanDmg(a[3]), this.monster(a[4])); break;
         case 'surge': surge(G, K.cleanDmg(a[0]), this.monster(a[1]), true); break;
         case 'tide': if (!G.auth) { L.tide = K.int(a[0], 0, 2); L.mapDirty = true; } break;
+        case 'clock': if (!G.auth && L.clock >= 0) setClock(G, K.num(a[0], 0, CYCLE - 0.001), a[1] === true); break;
+        case 'stamp': if (a[0] === this.me) stamped(G); break;
+        case 'motion': if (!G.auth && Object.hasOwn(MOTIONS, a[0]) && a[1]) pass(G, a[0], K.num(a[1], 0, VOTE.last)); break;
         case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
         case 'alert': { const m = this.monster(a[0]); if (m) m.alertT = G.time; break; }
         case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;
@@ -192,6 +198,7 @@ export class Host extends Party {
   // Called by the rules
   strike(t, dmg, m, o = {}) { const a = this.team.get(t.seat); if (a) this.say(a, 'hit', K.neat(dmg), m?.id || 0, t.pid || 0, o.dot ? 2 : o.area ? 1 : 0); }
   slain(L, m, by) { this.on(L.floor, ['dead', m.id, by, ...K.neat([m.x, m.y]), Boolean(m.noLoot)]); }
+  gone(L, m) { this.on(L.floor, ['gone', m.id]); }
   born(L, mons) { this.on(L.floor, ['born', mons.map(K.packMonster)]); }
   newRun() { this.views.clear(); for (const a of this.team.values()) { a.sub = 0; a.floor = -1; this.say(a, 'run', K.packRun(this.G.run)); } }
   leaving() { if (this.stream.length) { this.on(this.G.level.floor, ['fx', this.stream]); this.stream = []; } }
@@ -282,6 +289,7 @@ export class Guest extends Party {
       case 'fx': if (!this.going) this.play(d[0]); break;
       case 'hit': { const dmg = K.cleanDmg(d[0]), m = this.monster(d[1]), t = d[2] && G.pets.find((q) => q.pid === d[2]); G.live(true); if (t) hurtPet(G, t, dmg); else if (!d[2]) hurtPlayer(G, dmg, m, { area: d[3] === 1, dot: d[3] === 2 }); G.live(false); break; }
       case 'dead': { const m = this.monster(d[0]); if (!m) break; Object.assign(m, { life: 0, x: K.num(d[2], 0, 200), y: K.num(d[3], 0, 200), noLoot: Boolean(d[4]) }); L.mons = L.mons.filter((o) => o !== m); G.live(true); G.reward(m, d[1] === this.me); G.live(false); break; }
+      case 'gone': { const m = this.monster(d[0]); if (!m) break; m.life = 0; L.mons = L.mons.filter((o) => o !== m); G.went(m); break; }
       case 'born': if (!this.going) L.mons.push(...K.cleanMonsters(d[0])); break;
       case 'floor': {
         const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } next.rules = sumOn(this.run, f); G.levels[f] = next; G.arrive(f, go.via); } else if (go || L.floor) break;

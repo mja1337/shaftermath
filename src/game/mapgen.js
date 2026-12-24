@@ -3,13 +3,14 @@ import { RNG } from '../core/util.js';
 import { flowField } from './path.js';
 import { PLAIN } from '../data/rules.js';
 import { FLOORS, ZONES, ARENA, FIRST, FLOOR_NAMES, nth, likeness, floorName, zoneOf, bossOf } from '../data/depth.js';
+import { HOURS } from '../data/office.js';
 
 export { FLOORS, ARENA, FLOOR_NAMES };
-/** Floor looks: 0 dirt, 1 metal plate, 2 rails, 3 hive creep, 4 town ground, 5 hazard stripe, and in the waterworks 6 glazed tile, 7 iron grating, 8 wet brick, 9 weed. */
+/** Floor looks: 0 dirt, 1 metal plate, 2 rails, 3 hive creep, 4 town ground, 5 hazard stripe, in the waterworks 6 glazed tile, 7 iron grating, 8 wet brick, 9 weed, and in Head Office 13 carpet, 14 lino, 15 parquet. In town 10 to 12 are buildings. */
 
 export function blank(id, w, h) {
   const n = w * h;
-  return { id, w, h, rules: PLAIN, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), water: new Uint8Array(n), tide: 0, swell: 0, rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], bits: [], vaults: [], decals: [], mapDirty: true };
+  return { id, w, h, rules: PLAIN, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), water: new Uint8Array(n), tide: 0, swell: 0, clock: -1, glow: 0, zone: 0, rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], bits: [], vaults: [], decals: [], mapDirty: true };
 }
 const addObj = (L, type, x, y, o = {}) => {
   const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o };
@@ -22,7 +23,7 @@ const addObj = (L, type, x, y, o = {}) => {
 export function generateFloor(floor, seed, rules = PLAIN) {
   for (let attempt = 0; ; attempt++) {
     const L = tryFloor(floor, new RNG((seed ^ Math.imul(floor, 0x9e3779b1)) + attempt * 7919), rules);
-    if (L) { L.floor = floor; L.like = likeness(floor); L.name = floorName(floor); return L; }
+    if (L) { L.floor = floor; L.like = likeness(floor); L.zone = zoneOf(floor); L.name = floorName(floor); return L; }
   }
 }
 
@@ -30,10 +31,11 @@ export function generateFloor(floor, seed, rules = PLAIN) {
 const STYLES = [
   (n) => [{ s: 'cave', w: 4 + n }, { s: 'plate', w: 6 - n }, { s: 'store', w: 3 }, { s: 'hive', w: n * 1.2 }],
   (n) => [{ s: 'cistern', w: 2 + n }, { s: 'tiled', w: 7 - n }, { s: 'works', w: n === 2 ? 7 : 3 }, { s: 'bloom', w: n * 1.2 }],
+  (n) => [{ s: 'cubes', w: [0, 4, 9, 3, 4][n] }, { s: 'files', w: [0, 2, 2, 9, 3][n] }, { s: 'lounge', w: [0, 6, 2, 2, 3][n] }, { s: 'seep', w: n }],
 ];
-const GROUND = { cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6 };
+const GROUND = { cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6, cubes: 13, files: 14, lounge: 14, seep: 0, board: 15 };
 /** Rooms with uneven, rounded walls. */
-const ROUND = ['cave', 'hive', 'cistern', 'bloom'];
+const ROUND = ['cave', 'hive', 'cistern', 'bloom', 'seep'];
 const FILL = {
   cave: [{ t: 'rock', w: 6 }, { t: 'crate', w: 2 }, { t: 'cart', w: 1 }], plate: [{ t: 'crate', w: 5 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }],
   store: [{ t: 'crate', w: 9 }, { t: 'barrel', w: 3 }], hive: [{ t: 'spine', w: 4 }, { t: 'rock', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'rock', w: 1 }],
@@ -43,16 +45,16 @@ const FILL = {
 
 /** depth: the real floor number. floor: which one it is shaped like, which only differs in Overtime. n: how far down its zone that is. */
 function tryFloor(depth, r, rules) {
-  const floor = likeness(depth), zone = zoneOf(depth), deep = zone === 1, n = floor - ZONES[zone].from + 1, over = nth(depth) > 0, boss = Boolean(bossOf(depth)), W = 60, H = 60, L = blank(depth, W, H);
+  const floor = likeness(depth), zone = zoneOf(depth), deep = zone === 1, office = zone === 2, n = floor - ZONES[zone].from + 1, over = nth(depth) > 0, boss = Boolean(bossOf(depth)), W = 60, H = 60, L = blank(depth, W, H);
   const at = (x, y) => y * W + x;
   const carve = (x, y, k) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { L.tiles[at(x, y)] = 1; L.kind[at(x, y)] = k; } };
 
   // Rooms
-  const rooms = [], target = boss ? 9 : 13;
+  const rooms = [], target = boss ? 9 : office && n === 2 ? 11 : 13, [least, most] = office && n === 2 ? [8, 13] : [6, 12]; // the Open Plan is just that
   const fits = (q) => q.x > 1 && q.y > 1 && q.x + q.w < W - 2 && q.y + q.h < H - 2 && rooms.every((o) => q.x > o.x + o.w + 1 || o.x > q.x + q.w + 1 || q.y > o.y + o.h + 1 || o.y > q.y + q.h + 1);
-  if (boss) rooms.push(deep ? { x: 20, y: 20, w: 19, h: 19, style: 'tank' } : { x: 21, y: 21, w: 17, h: 17, style: 'arena' });
+  if (boss) rooms.push(office ? { x: 19, y: 21, w: 21, h: 17, style: 'board' } : deep ? { x: 20, y: 20, w: 19, h: 19, style: 'tank' } : { x: 21, y: 21, w: 17, h: 17, style: 'arena' });
   for (let i = 0; i < 400 && rooms.length < target; i++) {
-    const w = r.int(6, 12), h = r.int(6, 12), q = { x: r.int(2, W - w - 3), y: r.int(2, H - h - 3), w, h };
+    const w = r.int(least, most), h = r.int(least, most), q = { x: r.int(2, W - w - 3), y: r.int(2, H - h - 3), w, h };
     q.style = r.weighted(STYLES[zone](n)).s;
     if (fits(q)) rooms.push(q);
   }
@@ -60,9 +62,9 @@ function tryFloor(depth, r, rules) {
   for (const o of rooms) { o.cx = o.x + (o.w >> 1); o.cy = o.y + (o.h >> 1); }
 
   // Corridors: shortest links first so everything connects, then a few loops. Some in the waterworks are flooded, and some of those have a dry walkway down the middle
-  const under = deep ? 8 : 0;
+  const under = office ? 14 : deep ? 8 : 0;
   const link = (a, b) => {
-    const wide = r.chance(0.35) ? 2 : 1, horiz = r.chance(0.5), rail = r.chance(0.5) ? (deep ? 7 : 2) : under, flood = deep && r.chance(0.5) ? 1 : 0;
+    const wide = r.chance(0.35) ? 2 : 1, horiz = r.chance(0.5), rail = r.chance(0.5) ? (office ? 13 : deep ? 7 : 2) : under, flood = deep && r.chance(0.5) ? 1 : 0;
     const dig = (x, y) => { for (let i = 0; i <= wide; i++) for (let j = 0; j <= wide; j++) if (!L.tiles[at(x + i, y + j)]) { carve(x + i, y + j, under); L.water[at(x + i, y + j)] = flood; } if (L.tiles[at(x, y)] && L.kind[at(x, y)] === under) L.kind[at(x, y)] = rail; if (L.kind[at(x, y)] === 7) L.water[at(x, y)] = 0; };
     let x = a.cx, y = a.cy;
     const goX = () => { while (x !== b.cx) { dig(x, y); x += Math.sign(b.cx - x); } };
@@ -90,7 +92,7 @@ function tryFloor(depth, r, rules) {
         if (Math.hypot(dx, dy) > lim) continue;
       }
       const edge = x === o.x || y === o.y || x === o.x + o.w - 1 || y === o.y + o.h - 1;
-      carve(x, y, o.style === 'arena' ? (edge ? 5 : 1) : k); L.water[at(x, y)] = 0;
+      carve(x, y, o.style === 'arena' ? (edge ? 5 : 1) : o.style === 'board' && edge ? 13 : k); L.water[at(x, y)] = 0;
     }
   }
   L.rooms = rooms; if (deep) for (const o of rooms) POOLS[o.style](L, r, o);
@@ -125,7 +127,7 @@ function tryFloor(depth, r, rules) {
   reserve(exit.cx, exit.cy, 2);
   const drain = (x, y) => { for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) L.water[at(i, j)] = 0; }; // nobody arrives with wet feet
   if (deep) { drain(start.cx, start.cy); if (boss) for (const [x, y] of ISLANDS) reserve(exit.cx + x, exit.cy + y, 1); else drain(exit.cx, exit.cy); }
-  if (boss) { L.bossAt = { x: exit.cx + 0.5, y: exit.cy + 0.5 }; addObj(L, 'sealed', exit.cx, exit.y + 1, { solid: true, r: 0.8 }); reserve(exit.cx, exit.y + 1, 2); }
+  if (boss) { L.bossAt = { x: exit.cx + 0.5, y: exit.cy + (office ? -1.5 : 0.5) }; addObj(L, 'sealed', exit.cx, exit.y + 1, { solid: true, r: 0.8 }); reserve(exit.cx, exit.y + 1, 2); }
   else { const o = addObj(L, over ? 'sealed' : 'down', exit.cx, exit.cy, { solid: true, r: 0.8 }); if (!over) L.exit = { x: o.x, y: o.y + 1 }; }
 
   const middle = rooms.filter((o) => !o.role);
@@ -136,11 +138,12 @@ function tryFloor(depth, r, rules) {
   if (n === 2) { // somebody with a name lives here
     const o = middle.filter((m) => !m.role).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     if (!o) return null;
-    o.role = 'den'; L.den = { key: deep ? 'angler' : 'cutter', x: o.cx + 0.5, y: o.cy + 0.5 }; if (deep) reserve(o.cx, o.cy, 1);
-    for (let i = 0; i < (deep ? 6 : 16); i++) L.decals.push({ x: r.range(o.x + 1, o.x + o.w - 1), y: r.range(o.y + 1, o.y + o.h - 1), s: r.range(0.5, 1.3), c: '#5e1414', a: r.next() * 6 });
+    o.role = 'den'; L.den = { key: office ? 'double' : deep ? 'angler' : 'cutter', x: o.cx + 0.5, y: o.cy + 0.5 }; if (deep) reserve(o.cx, o.cy, 1);
+    for (let i = 0; i < (deep || office ? 6 : 16); i++) L.decals.push({ x: r.range(o.x + 1, o.x + o.w - 1), y: r.range(o.y + 1, o.y + o.h - 1), s: r.range(0.5, 1.3), c: office ? '#3a2a1c' : '#5e1414', a: r.next() * 6 });
   }
 
-  for (const o of rooms) {
+  if (office) { hazards(L, r, rooms, n, reserved, at, rules.hazards, deep, office); for (const t of L.traps) reserve(t.x | 0, t.y | 0, 2); }
+  if (office) for (const o of rooms) furnish(L, r, o, { at, reserved, reserve, spot }); else for (const o of rooms) {
     const area = o.w * o.h, many = Math.round(area / 16), pit = o.style === 'arena' || o.style === 'tank';
     const lamps = ['plate', 'store', 'tiled', 'works'].includes(o.style) ? 2 : pit ? 4 : 1;
     for (let i = 0; i < lamps; i++) { const s = spot(o); if (s) addObj(L, o.style === 'hive' ? 'glowsac' : o.style === 'bloom' || (o.style === 'cistern' && r.chance(0.7)) ? 'bulb' : o.style === 'cave' && r.chance(0.55) ? 'crystal' : 'lamp', ...s, { solid: true, seed: r.next(), hue: r.pick(['#6fd8ff', '#c98bff', '#7dffb0']) }); }
@@ -153,9 +156,78 @@ function tryFloor(depth, r, rules) {
   }
   const chestRooms = r.shuffle(rooms.filter((o) => o.role !== 'start' && o.role !== 'boss')).slice(0, r.int(2, 4) + rules.chests);
   for (const o of chestRooms) { const s = spot(o); if (s) addObj(L, 'chest', ...s, { solid: true, seed: r.next() }); }
-  hazards(L, r, rooms, n, reserved, at, rules.hazards, deep);
-  vaults(L, r, rooms, reserved, at, deep);
+  if (!office) hazards(L, r, rooms, n, reserved, at, rules.hazards, deep, office);
+  vaults(L, r, rooms, reserved, at, deep, office);
+  if (office) { shutters(L, r, rooms, reserved, at); strips(L, r, at); L.clock = HOURS.first; L.glow = 1; }
   return L;
+}
+
+// ---------- the office ----------
+
+const run = (k, type, dir, x = 0, y = 0) => Array.from({ length: k }, (_, i) => (dir ? [x, y + i, type, 1] : [x + i, y, type, 0]));
+/** Desks and the partitions round them, as [x, y, what, which way it runs]. There is always a way in to sit down. */
+const CUBES = [
+  [...run(3, 'partition', 0), [0, 1, 'desk', 0], [2, 1, 'desk', 0]], [...run(3, 'partition', 1), [1, 0, 'desk', 1], [1, 2, 'desk', 1]],
+  [...run(2, 'partition', 0), [0, 1, 'desk', 0]], [...run(2, 'partition', 1), [1, 0, 'desk', 1]], [[0, 0, 'desk', 0], [1, 0, 'desk', 0]], [[0, 0, 'desk', 1], [0, 1, 'desk', 1]],
+];
+const COMFORTS = [{ t: 'sofa', w: 5 }, { t: 'plant', w: 4 }, { t: 'cooler', w: 3 }, { t: 'vending', w: 3 }, { t: 'crate', w: 2 }];
+/** Puts the furniture in a room. A group of things needs clear floor all the way round it, so nothing is ever walled in. */
+function furnish(L, r, o, { at, reserved, reserve, spot }) {
+  const area = o.w * o.h, add = (type, x, y, dir = 0) => addObj(L, type, x, y, { solid: true, breakable: type === 'crate' || type === 'barrel', seed: r.next(), dir });
+  const group = (cells) => {
+    const w = Math.max(...cells.map((c) => c[0])), h = Math.max(...cells.map((c) => c[1]));
+    for (let i = 0; i < 30; i++) {
+      const x = r.int(o.x + 1, o.x + o.w - 2 - w), y = r.int(o.y + 1, o.y + o.h - 2 - h); let ok = true;
+      for (let b = y - 1; b <= y + h + 1 && ok; b++) for (let a = x - 1; a <= x + w + 1 && ok; a++) ok = Boolean(L.tiles[at(a, b)]) && !L.block[at(a, b)] && !(a >= x && a <= x + w && b >= y && b <= y + h && reserved.has(at(a, b)));
+      if (ok) { for (const [a, b, type, dir] of cells) add(type, x + a, y + b, dir); return true; }
+    }
+    return false;
+  };
+  const some = (n, list) => { for (let i = 0; i < n; i++) { const s = spot(o); if (s) add(r.weighted(list).t, ...s, r.int(0, 1)); } };
+  if (o.style === 'board') { // the long table, with the Board behind it
+    for (let x = -4; x <= 4; x++) add('table', o.cx + x, o.cy, 0); reserve(o.cx, o.cy - 2, 2); reserve(o.cx - 3, o.cy - 2, 2); reserve(o.cx + 3, o.cy - 2, 2);
+    for (const [x, y] of [[2, 2], [o.w - 3, 2], [2, o.h - 3], [o.w - 3, o.h - 3]]) add('plant', o.x + x, o.y + y); some(3, [{ t: 'cabinet', w: 1 }]); return;
+  }
+  if (o.style === 'cubes') { for (let i = Math.round(area / 13); i > 0; i--) group(r.pick(CUBES)); some(Math.round(area / 45), [{ t: 'plant', w: 2 }, { t: 'cabinet', w: 2 }, { t: 'crate', w: 3 }, { t: 'cooler', w: 1 }]); }
+  if (o.style === 'files') { const dir = r.int(0, 1); for (let i = Math.round(area / 9); i > 0; i--) group(run(r.int(2, 4), 'cabinet', dir)); some(Math.round(area / 40), [{ t: 'crate', w: 4 }, { t: 'desk', w: 1 }]); }
+  if (o.style === 'lounge') some(Math.round(area / 12), COMFORTS);
+  if (o.style === 'seep') { some(1, [{ t: 'crystal', w: 1 }]); some(Math.round(area / 15), [{ t: 'rock', w: 6 }, { t: 'desk', w: 2 }, { t: 'cabinet', w: 2 }, { t: 'spine', w: 2 }, { t: 'barrel', w: 1 }]); for (const q of L.objs) if (q.type === 'crystal' && !q.hue) q.hue = r.pick(['#ffd76a', '#ff9a6a']); }
+}
+
+/** Lowers a shutter in a doorway. It counts as wall while it is down, see isRock in path.js. dir: 1 if you walk through it along x. */
+const hang = (L, x, y, dir) => { addObj(L, 'shutter', x, y, { solid: true, r: 0.7, dir }); L.block[y * L.w + x] = 2; L.kind[y * L.w + x] = 5; };
+/**
+ * Short cuts between rooms that are a long walk apart, and store rooms, all behind shutters that only go up After Hours.
+ * The floor is already joined up without them, so nobody ever has to wait for one.
+ */
+function shutters(L, r, rooms, reserved, at) {
+  const { w: W, h: H } = L, taken = (x, y) => L.block[at(x, y)] || reserved.has(at(x, y)) || L.traps.some((t) => Math.hypot(t.x - x - 0.5, t.y - y - 0.5) < t.r + 1) || L.vaults.some((v) => Math.hypot(v.door.x - x, v.door.y - y) < 3);
+  const rock = (x0, y0, x1, y1) => { if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) return false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L.tiles[at(x, y)]) return false; return true; };
+  const far = (x, y) => L.objs.every((o) => o.type !== 'shutter' || Math.hypot(o.x - x - 0.5, o.y - y - 0.5) > 6), carve = (x, y, k) => { L.tiles[at(x, y)] = 1; L.kind[at(x, y)] = k; };
+  const want = r.int(2, 3); let cuts = 0;
+  for (let i = 0; i < 900 && cuts < want; i++) {
+    const o = r.pick(rooms); if (o.role === 'boss') continue; const [dx, dy] = r.pick([[1, 0], [0, 1]]), x0 = r.int(o.x, o.x + o.w - 1), y0 = r.int(o.y, o.y + o.h - 1); let x = x0, y = y0; if (!L.tiles[at(x, y)]) continue;
+    while (L.tiles[at(x, y)]) { x += dx; y += dy; } const a = [x - dx, y - dy]; if (taken(...a)) continue; let n = 0; while (n < 11 && x > 1 && y > 1 && x < W - 2 && y < H - 2 && !L.tiles[at(x, y)]) { x += dx; y += dy; n++; }
+    if (n < 3 || n > 10 || !L.tiles[at(x, y)] || taken(x, y)) continue; const mid = [a[0] + dx * ((n >> 1) + 1), a[1] + dy * ((n >> 1) + 1)];
+    if (!rock(a[0] + dx - dy, a[1] + dy - dx, x - dx + dy, y - dy + dx) || !far(...mid) || rooms.some((q) => q.role === 'boss' && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h)) continue;
+    if (flowField(L, a[0] + 0.5, a[1] + 0.5, null, 400)[at(x, y)] < n + 14) continue; // not much of a short cut
+    for (let k = 1; k <= n; k++) carve(a[0] + dx * k, a[1] + dy * k, 14); hang(L, ...mid, dx); cuts++;
+  }
+  const stores = r.int(1, 2); L.closets = [];
+  for (let i = 0; i < 600 && L.closets.length < stores; i++) {
+    const o = r.pick(rooms); if (o.role === 'start' || o.role === 'boss') continue; const [dx, dy] = r.pick(i < 400 ? [[0, -1], [-1, 0]] : [[0, 1], [1, 0]]), w = r.int(4, 5), h = r.int(4, 5); let x = r.int(o.x + 1, o.x + o.w - 2), y = r.int(o.y + 1, o.y + o.h - 2); if (!L.tiles[at(x, y)]) continue;
+    while (L.tiles[at(x, y)]) { x += dx; y += dy; } if (taken(x - dx, y - dy) || !far(x, y)) continue;
+    const v = { w, h, x: dx ? (dx > 0 ? x + 1 : x - w) : x - (w >> 1), y: dy ? (dy > 0 ? y + 1 : y - h) : y - (h >> 1) }; if (!rock(x - Math.abs(dy), y - Math.abs(dx), x + Math.abs(dy), y + Math.abs(dx)) || !rock(v.x - 1, v.y - 1, v.x + w, v.y + h)) continue;
+    for (let b = v.y; b < v.y + h; b++) for (let a = v.x; a < v.x + w; a++) carve(a, b, 14); L.tiles[at(x, y)] = 1; hang(L, x, y, Math.abs(dx));
+    Object.assign(v, { cx: v.x + (w >> 1), cy: v.y + (h >> 1) }); L.closets.push(v); const back = dx ? [[dx > 0 ? v.x + w - 1 : v.x, v.y], [dx > 0 ? v.x + w - 1 : v.x, v.y + h - 1]] : [[v.x, dy > 0 ? v.y + h - 1 : v.y], [v.x + w - 1, dy > 0 ? v.y + h - 1 : v.y]];
+    addObj(L, 'chest', ...back[0], { solid: true, seed: r.next() }); addObj(L, r.chance(0.5) ? 'crate' : 'cabinet', ...back[1], { solid: true, seed: r.next() }); const last = L.objs.at(-1); last.breakable = last.type === 'crate';
+  }
+}
+/** Strip lights, on the walls that face you, until no lit part of the floor is far from one. dir: 1 if the wall runs along y. */
+function strips(L, r, at) {
+  const spots = []; for (let y = 1; y < L.h - 1; y++) for (let x = 1; x < L.w - 1; x++) if (!L.tiles[at(x, y)] && !L.block[at(x, y)]) { const south = L.tiles[at(x, y + 1)] && !L.block[at(x, y + 1)], east = L.tiles[at(x + 1, y)] && !L.block[at(x + 1, y)]; if (south !== east) spots.push([x, y, east ? 1 : 0]); }
+  const hid = (x, y) => L.vaults.some((v) => x >= v.x - 1 && x <= v.x + v.w && y >= v.y - 1 && y <= v.y + v.h) || L.vaults.some((v) => Math.hypot(v.door.x - x, v.door.y - y) < 1.6), all = [];
+  for (const [x, y, dir] of r.shuffle(spots)) if (!hid(x, y) && all.every(([a, b]) => Math.hypot(a - x, b - y) > 5.2)) { all.push([x, y]); addObj(L, 'strip', x, y, { solid: true, r: 0.4, dir, seed: r.next() }); }
 }
 
 // ---------- water ----------
@@ -196,7 +268,7 @@ const POOLS = {
  * Hidden rooms. Each is cut into solid rock and joined to a room by a short passage, whose mouth is a cracked piece of wall.
  * The cracked tile counts as rock until someone breaks it, so nothing sees, walks or shoots through before then.
  */
-function vaults(L, r, rooms, reserved, at, deep) {
+function vaults(L, r, rooms, reserved, at, deep, office) {
   const { w: W, h: H } = L, want = Math.max(1, (r.chance(0.85) ? 1 : 0) + (r.chance(0.35) ? 1 : 0)); // always one, in case somebody has to be found in it
   const solid = (x0, y0, x1, y1) => { if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) return false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L.tiles[at(x, y)]) return false; return true; };
   for (let i = 0; i < 600 && L.vaults.length < want; i++) {
@@ -210,9 +282,9 @@ function vaults(L, r, rooms, reserved, at, deep) {
     if (!solid(Math.min(x, px) - Math.abs(dy), Math.min(y, py) - Math.abs(dx), Math.max(x, px) + Math.abs(dy), Math.max(y, py) + Math.abs(dx))) continue;
     const slide = r.int(-1, 1), v = { w, h, x: dx ? (dx > 0 ? px + 1 : px - w) : px - (w >> 1) + slide, y: dy ? (dy > 0 ? py + 1 : py - h) : py - (h >> 1) + slide };
     if (!solid(v.x - (dx > 0 ? 1 : 2), v.y - (dy > 0 ? 1 : 2), v.x + w - 1 + (dx < 0 ? 1 : 2), v.y + h - 1 + (dy < 0 ? 1 : 2))) continue;
-    const kind = r.pick(deep ? [8, 6, 9] : [0, 1, 3]), carve = (a, b, k) => { L.tiles[at(a, b)] = 1; L.kind[at(a, b)] = k; };
+    const kind = r.pick(office ? [0, 13, 0] : deep ? [8, 6, 9] : [0, 1, 3]), carve = (a, b, k) => { L.tiles[at(a, b)] = 1; L.kind[at(a, b)] = k; };
     for (let b = v.y; b < v.y + h; b++) for (let a = v.x; a < v.x + w; a++) carve(a, b, kind);
-    carve(px, py, deep ? 8 : 0); L.kind[at(x, y)] = deep ? 8 : 0;
+    carve(px, py, office ? 14 : deep ? 8 : 0); L.kind[at(x, y)] = office ? 14 : deep ? 8 : 0;
     Object.assign(v, { cx: v.x + (w >> 1), cy: v.y + (h >> 1), door: { x, y } }); L.vaults.push(v);
     addObj(L, 'crack', x, y, { solid: true, r: 0.7, seed: r.next(), dir: dx ? 1 : 0 });
     // The far wall holds the prize, with a light in two corners
@@ -226,11 +298,12 @@ const HAZARD_MIX = {
   cave: [{ k: 'fire', w: 5 }, { k: 'ice', w: 4 }, { k: 'spikes', w: 1 }], plate: [{ k: 'spikes', w: 6 }, { k: 'ice', w: 3 }, { k: 'fire', w: 2 }],
   store: [{ k: 'spikes', w: 5 }, { k: 'ice', w: 4 }], hive: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }], arena: [{ k: 'spikes', w: 1 }],
   cistern: [{ k: 'live', w: 6 }, { k: 'ice', w: 2 }], tiled: [{ k: 'live', w: 4 }, { k: 'steam', w: 5 }], works: [{ k: 'steam', w: 6 }, { k: 'spikes', w: 2 }, { k: 'live', w: 2 }], bloom: [{ k: 'live', w: 4 }, { k: 'ice', w: 2 }],
+  cubes: [{ k: 'shredder', w: 1 }], files: [{ k: 'shredder', w: 1 }], lounge: [{ k: 'shredder', w: 5 }, { k: 'ice', w: 2 }], seep: [{ k: 'fire', w: 4 }, { k: 'shredder', w: 3 }],
 };
 /** How wide each hazard is. Live cables only do harm in water, so they are never put anywhere else. */
-const SIZE = { spikes: () => 0.95, steam: () => 1.05, live: (r) => r.range(1.4, 1.8) };
+const SIZE = { shredder: () => 1, spikes: () => 0.95, steam: () => 1.05, live: (r) => r.range(1.4, 1.8) };
 /** Ground that hurts. It is placed last, so a mine dug before hazards existed keeps its exact shape. */
-function hazards(L, r, rooms, low, reserved, at, more, deep) {
+function hazards(L, r, rooms, low, reserved, at, more, deep, office) {
   const fits = (x, y, rad) => {
     if (Math.hypot(x - L.start.x, y - L.start.y) < 7 || L.traps.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + rad + 0.5)) return false;
     for (let j = Math.floor(y - rad); j <= Math.floor(y + rad); j++) for (let i = Math.floor(x - rad); i <= Math.floor(x + rad); i++) { const k = at(i, j); if (!L.tiles[k] || L.block[k] || reserved.has(k)) return false; }
@@ -238,12 +311,14 @@ function hazards(L, r, rooms, low, reserved, at, more, deep) {
   };
   const wet = (x, y, rad) => { let n = 0; for (let i = 0; i < 8; i++) if (L.water[at(Math.floor(x + Math.cos(i * 0.785) * rad * 0.8), Math.floor(y + Math.sin(i * 0.785) * rad * 0.8))]) n++; return n > 4 && L.water[at(Math.floor(x), Math.floor(y))] > 0; };
   const loose = (x, y, rad) => Math.hypot(x - L.start.x, y - L.start.y) > 7 && L.traps.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + rad + 0.5) && !L.block[at(x | 0, y | 0)] && !reserved.has(at(x | 0, y | 0)); // a cable can lie among the pipes
-  const put = (kind, x, y, rad) => { if (kind === 'live' ? !loose(x, y, rad) || !wet(x, y, rad) : !fits(x, y, rad)) return false; L.traps.push({ kind, x, y, r: rad, beat: r.next() }); return true; };
+  const put = (kind, x, y, rad) => { if (kind === 'live' ? !loose(x, y, rad) || !wet(x, y, rad) : !fits(x, y, kind === 'shredder' ? rad + 0.9 : rad)) return false; // a shredder runs for most of a minute, so there has to be room to walk round it
+    L.traps.push({ kind, x, y, r: rad, beat: r.next() }); return true; };
   for (const o of rooms) {
     if (o.role || !r.chance((0.42 + low * 0.06) * more)) continue;
     const kind = r.weighted(HAZARD_MIX[o.style]).k, most = Math.round(r.int(1, o.w * o.h > 90 ? 3 : 2) * more);
     for (let i = 0, n = 0; i < 24 && n < most; i++) if (put(kind, r.int(o.x + 1, o.x + o.w - 2) + 0.5, r.int(o.y + 1, o.y + o.h - 2) + 0.5, SIZE[kind] ? SIZE[kind](r) : r.range(1, 1.45))) n++;
   }
+  if (office) return;
   // Spikes in the tunnels, or steam in the waterworks, where the way past is to time it
   const inRoom = (x, y) => rooms.some((o) => x >= o.x - 1 && y >= o.y - 1 && x <= o.x + o.w && y <= o.y + o.h);
   for (let i = 0, n = 0, most = Math.round(r.int(1, 1 + Math.min(2, low)) * more); i < 400 && n < most; i++) { const x = r.int(2, L.w - 3), y = r.int(2, L.h - 3); if (L.tiles[at(x, y)] && !inRoom(x, y) && put(deep ? 'steam' : 'spikes', x, y, 0.95)) n++; }

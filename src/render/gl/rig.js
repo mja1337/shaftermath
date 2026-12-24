@@ -30,7 +30,7 @@ function person(R, p, o) {
   const hit = act === null ? 0 : sin(min(1, act * 1.25) * PI), twist = o.twist || 0, T = place(sway * 0.12, sway * 0.12, H, lean, twist - sway * 1.4, sway * 0.3), S = 0.325;
   R.add(p.torso, T);
   if (p.flap) for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + 0.45, back = 0.5 - 0.5 * cos(a), sw = 0.13 + mv * (0.16 * back + abs(sin(w)) * 0.1) + sin(o.time * 2.2 + i * 1.7 + w * 0.8) * (0.025 + 0.05 * mv); R.add(p.flap, mul(place(sway * 0.12, 0, H + 0.02), mul(place(cos(a) * 0.066, sin(a) * 0.08, 0, 0, a), place(0, 0, 0, -sw, 0)))); }
-  const look = o.look || 0; R.add(p.head, mul(T, place(0.012, 0, S + 0.055, -lean * 0.8 + (o.nod || 0), look - twist * 0.6 + sin(o.time * 0.7 + o.id) * (mv ? 0 : 0.12))));
+  const look = o.look || 0; o.T = T; o.headM = mul(T, place(0.012, 0, S + 0.055, -lean * 0.8 + (o.nod || 0), look - twist * 0.6 + sin(o.time * 0.7 + o.id) * (mv ? 0 : 0.12))); R.add(p.head, o.headM);
   // Hands, then whatever they hold
   const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer', sh = [-1, 1].map((s) => apply(T, [0, s * 0.175 * b, S - 0.03]));
   let hand, off, dir = [1, 0, 0], upv = [0, 0, 1]; const rec = act !== null && !melee ? max(0, 1 - act * 4.5) : 0, cast = o.cast ? hit : 0, zz = H + S;

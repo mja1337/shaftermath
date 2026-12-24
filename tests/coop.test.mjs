@@ -99,8 +99,8 @@ test('chests and crates open for everyone, and each player gets their own drops'
 });
 
 test('the last boss pays everyone, and each gets their own Threat Level unlock', () => {
-  const H = hosting(), G = join(H); H.run.lifts.push(5); G.run.lifts.push(5); H.enter(8); G.enter(8); run([H, G], 0.4); safe(H, G); const m = G.level.mons.find((q) => q.def.boss), sp = G.hero.skillPoints; G.hero.level = H.hero.level = 40;
-  hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); run([H, G], 3); for (const X of [H, G]) { assert.equal(X.hero.tierUnlocked, 2); assert.equal(X.level.mons.length, 0); assert.ok(X.level.items.filter((g) => g.kind === 'item').length >= 6); } assert.equal(G.hero.skillPoints, sp + 2);
+  const H = hosting(), G = join(H); H.run.lifts.push(9); G.run.lifts.push(9); H.enter(12); G.enter(12); run([H, G], 0.4); safe(H, G); const sp = G.hero.skillPoints; G.hero.level = H.hero.level = 45;
+  for (const m of G.level.mons.filter((q) => q.def.boss)) hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); run([H, G], 3); for (const X of [H, G]) { assert.equal(X.hero.tierUnlocked, 2); assert.equal(X.level.mons.length, 0); assert.ok(X.level.items.filter((g) => g.kind === 'item').length >= 6); } assert.equal(G.hero.skillPoints, sp + 2);
 });
 
 test('every item survives the trip to another player', () => {

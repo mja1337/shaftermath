@@ -53,14 +53,14 @@ export const beaten = (hero, zone, tier) => Boolean(hero.quests[ZONES[zone].boss
 /** Where the lift goes as a shift starts: the top, and the top of every zone whose way in you have already won. */
 export const openLifts = (hero, tier) => ZONES.filter((z, i) => !i || beaten(hero, i - 1, tier)).map((z) => z.from);
 /**
- * Characters from before the waterworks. The Foreman was the last boss, and Overtime began right under him on floor 5.
- * Nothing they had won is taken away: Threat Levels stay open, and so does Overtime for those who had reached it.
+ * Characters from before the latest zones. The boss of the last zone they knew was the last one there was, and Overtime began right under it.
+ * Nothing they had won is taken away: Threat Levels stay open, and so does Overtime for those who had reached it, on the shift they are on too.
  */
 export function modernise(hero) {
-  if (hero.zones >= ZONES.length) return; const { run } = hero, over = (f) => (f > 4 ? f + FIRST - 5 : f); hero.zones = ZONES.length;
-  if (hero.quests.foreman3 || hero.deep > 0 || run.over) hero.quests.over = true;
-  const up = (run.corpses || []).filter((c) => c.floor > 4); for (const c of up) Object.assign(c, { floor: 0, x: 13.5 + run.corpses.indexOf(c), y: 19.5 }); // those tunnels have changed, so bodies come up to town
-  run.lifts = (run.lifts || [1]).map(over); run.met = over(run.met || 0); run.cleared = run.cleared?.boss ? { foreman: true } : {};
+  if (hero.zones >= ZONES.length) return; const { run } = hero, end = ZONES[(hero.zones || 1) - 1], over = (f) => (f > end.to ? f + FIRST - end.to - 1 : f), below = !run.over && [run.met || 0, ...(run.lifts || [])].some((f) => f > end.to); hero.zones = ZONES.length;
+  if (hero.quests[`${end.boss}3`] || hero.deep > 0 || run.over) hero.quests.over = true;
+  const up = (run.corpses || []).filter((c) => c.floor > end.to); for (const c of up) Object.assign(c, { floor: 0, x: 13.5 + run.corpses.indexOf(c), y: 19.5 }); // those tunnels have changed, so bodies come up to town
+  run.lifts = (run.lifts || [1]).map(over); run.met = over(run.met || 0); run.cleared = below || run.over ? Object.fromEntries(ZONES.map((z) => [z.boss, true])) : run.cleared?.boss ? { foreman: true } : cleanDead(run.cleared);
   if (!run.over && !run.daily) run.lifts = [...new Set([...run.lifts, ...openLifts(hero, run.tier)])];
 }
 /** Brings a shift from a save up to date, without losing the object others hold on to. */

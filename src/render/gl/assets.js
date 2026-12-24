@@ -20,7 +20,7 @@ export class Assets {
   /** Resolves when every model is ready to draw. */
   load(onStep) {
     const names = Object.keys(MODELS).sort((a, b) => MODELS[a][0] - MODELS[b][0]);
-    const world = Promise.all(names.map(async (n) => { const [hi, lo] = await Promise.all([this.pool.run({ model: n }), this.pool.run({ model: n, k: 2.1 })]); this.m[n] = { hi: this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: hi.lo, hi3: hi.hi }; this.done++; onStep?.(this.done / this.total); }));
+    const world = Promise.all(names.map(async (n) => { const [hi, lo] = await Promise.all([this.pool.run({ model: n }), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); this.m[n] = { hi: this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: hi.lo, hi3: hi.hi }; this.done++; onStep?.(this.done / this.total); }));
     this.ui = Promise.all(Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })); this.ui.catch(() => {});
     return world;
   }

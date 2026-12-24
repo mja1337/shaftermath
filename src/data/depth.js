@@ -1,23 +1,27 @@
-// How deep the mine goes. Floors 1 to 4 are the mine itself, and 5 to 8 the flooded waterworks under it. Each of those zones ends in a pit with a boss.
+// How deep the mine goes. Floors 1 to 4 are the mine itself, 5 to 8 the flooded waterworks under it, and 9 to 12 Head Office. Each zone ends in a room with a boss.
 // Below the last boss is Overtime: floors without end, each harder than the last.
-export const FLOORS = 8;
-/** The zones from the top down. boss: who waits on the last floor, see data/monsters.js. */
+export const FLOORS = 12;
+/**
+ * The zones from the top down. boss: who waits on the last floor, and the name that goes by in saves. who: the same for people.
+ * done: the banner when it is dead. news: what the town calls that, see talk.js. below: what its death opens.
+ */
 export const ZONES = [
-  { name: 'The Mine', from: 1, to: 4, boss: 'foreman' },
-  { name: 'The Waterworks', from: 5, to: 8, boss: 'officer' },
+  { name: 'The Mine', from: 1, to: 4, boss: 'foreman', who: 'The Foreman', done: 'Shift Over', news: 'boss', below: 'The shaft is open. Below it is the Waterworks, and it is flooded' },
+  { name: 'The Waterworks', from: 5, to: 8, boss: 'officer', who: 'The Safety Officer', done: 'Accident Reported', news: 'officer', below: 'The shaft is open. There is an office at the bottom of it, and the lights are on' },
+  { name: 'Head Office', from: 9, to: 12, boss: 'board', who: 'The Board', done: 'Meeting Adjourned', news: 'board', below: 'The deep shaft is open. Overtime starts at the bottom of it' },
 ];
 /** The first floor of Overtime, and as far down as the numbers go. */
 export const FIRST = FLOORS + 1, DEEPEST = 900;
 /** The dueling arena's floor number. It is not part of the mine. */
 export const ARENA = 999;
-export const FLOOR_NAMES = { 0: 'Cinder Point', 1: 'Upper Works', 2: 'Sorting Level', 3: 'Collapsed Drifts', 4: "The Foreman's Pit", 5: 'The Waterline', 6: 'Pump Station Nine', 7: 'The Drowned Quarter', 8: 'The Settling Tank' };
+export const FLOOR_NAMES = { 0: 'Cinder Point', 1: 'Upper Works', 2: 'Sorting Level', 3: 'Collapsed Drifts', 4: "The Foreman's Pit", 5: 'The Waterline', 6: 'Pump Station Nine', 7: 'The Drowned Quarter', 8: 'The Settling Tank', 9: 'Reception', 10: 'The Open Plan', 11: 'Records', 12: 'The Boardroom' };
 
 /** Which floor of Overtime this is, counting from 1. 0 for anywhere else. */
 export const nth = (floor) => (floor > FLOORS && floor <= DEEPEST ? floor - FLOORS : 0);
-/** Overtime borrows the shape of the eight floors above. Every fifth one is another pit, and the two bosses' stand-ins take turns in it. */
-const SHAPES = [8, 3, 6, 2, 7, 4, 5, 1, 7, 3];
+/** Overtime borrows the shape of the floors above. Every fifth one ends in a boss room, and the stand-ins of the three bosses take turns in it. */
+const SHAPES = [12, 3, 6, 10, 2, 4, 7, 9, 1, 11, 8, 5, 10, 3, 11];
 export const likeness = (floor) => (nth(floor) ? SHAPES[nth(floor) % SHAPES.length] : floor);
-/** Which zone a floor belongs to or borrows its shape from: 0 for the first, 1 for the second. -1 for town and the arena. */
+/** Which zone a floor belongs to or borrows its shape from, counting from 0. -1 for town and the arena. */
 export const zoneOf = (floor) => ZONES.findIndex((z) => likeness(floor) >= z.from && likeness(floor) <= z.to);
 /** The boss of a floor, or null if it has none. */
 export const bossOf = (floor) => ZONES.find((z) => z.to === likeness(floor))?.boss || null;

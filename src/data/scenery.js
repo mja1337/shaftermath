@@ -6,8 +6,10 @@ export const SCENERY = {
   console: [5, 'metal', '#5cc8ff'], cart: [7, 'metal', '#b08a5a'],
   valve: [6, 'metal', '#c9a24a'], pipe: [5, 'metal', '#b87a4a'], locker: [4, 'metal', '#8fb8b0'], coral: [3, 'bone', '#7fd8c8'], bulb: [2, 'flesh', '#7dffe0'],
   lamp: [1, 'metal', '#ffd0a0'], // one shot puts it out
+  strip: [1, 'glass', '#eaf6ff'], shutter: [9, 'metal', '#9aa3aa'], // a shutter can be broken in, which everyone hears
+  desk: [4, 'wood', '#a8834f'], partition: [3, 'wood', '#6f8296'], cabinet: [5, 'metal', '#8f9a90'], plant: [2, 'wood', '#5f8a4c'], cooler: [2, 'glass', '#9fd8ff'], vending: [7, 'metal', '#d0553a'], sofa: [4, 'wood', '#7a5a4c'], table: [9, 'wood', '#6b3f28'],
 };
 /** How whole a piece of scenery still is, from 1 down to 0. Anything that cannot wear down, rubble included, counts as whole. */
 export const wear = (o) => { const tough = SCENERY[o.type]?.[0]; return tough && o.hp > 0 ? Math.min(1, o.hp / tough) : 1; };
 /** The last flash of the ones that gave light. */
-export const LAST_LIGHT = { bulb: '#7dffe0', lamp: '#ffd0a0', crystal: '#bfe8ff', glowsac: '#ff7a4a', console: '#5cc8ff' };
+export const LAST_LIGHT = { bulb: '#7dffe0', lamp: '#ffd0a0', crystal: '#bfe8ff', glowsac: '#ff7a4a', console: '#5cc8ff', strip: '#eaf6ff', vending: '#ff9a6a' };

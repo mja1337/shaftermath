@@ -79,18 +79,24 @@ export const droneCount = (l) => Math.min(5, 1 + Math.floor(l / 4));
 export const turretCount = (l) => 2 + Math.floor(l / 6);
 /** The Engineer's way of stopping a crowd, in seconds. Every other class has one, and without it the swarm simply closes in. */
 export const PYLON_SLOW = 1.2, MINE_STUN = 0.8;
+/** Every machine but a mine comes down hard. dmg: base damage, r: radius in tiles, stun: seconds. It gives a full energy tank a use once every machine is out. */
+export const LANDING = { dmg: 5, r: 1.8, stun: 0.35 };
+const landText = (l, s) => `Lands for ${dmgText(LANDING.dmg, l, s, '', true).trim()}, stuns ${LANDING.stun} seconds`;
+/** Repair Swarm: how much of a hit on you a drone or the Siege Walker takes. base and per level, most: the limit, reach: how close it has to be, in tiles. */
+export const SHARE = { base: 0.08, per: 0.008, most: 0.3, reach: 5 };
+export const shareOf = (l) => (l > 0 ? Math.min(SHARE.most, SHARE.base + SHARE.per * l) : 0);
 skill('engineer', 0, 0, 'drone', 'Combat Drone', { aim: 'point', range: 6, cost: () => 10, icon: 'drone', el: 'phys', time: 0.5, desc: 'A hovering gun with opinions. Follows you until destroyed.',
-  info: (l, s) => [`Up to ${droneCount(l)} drone${droneCount(l) > 1 ? 's' : ''}`, `${dmgText(2.8, l, s, 'damage per shot', true)}`, `${Math.round(machineSd(20, l) * s.minionLifeMult)} life`] });
-skill('engineer', 0, 1, 'repair', 'Repair Swarm', { req: 'drone', type: 'passive', icon: 'repair', desc: 'Nanites patch you and your machines. Always active.',
-  passive: (l) => ({ minionLife: 10 + 8 * l, lifeRegen: Math.ceil(l * 0.3), minionRegen: 1 + l * 0.5 }), info: (l) => [`+${10 + 8 * l}% machine life`, `Machines regenerate ${r1(1 + l * 0.5)}% life per second`, `You regenerate ${Math.ceil(l * 0.3)} life per second`] });
+  info: (l, s) => [`Up to ${droneCount(l)} drone${droneCount(l) > 1 ? 's' : ''}`, `${dmgText(2.8, l, s, 'damage per shot', true)}`, `${Math.round(machineSd(20, l) * s.minionLifeMult)} life`, landText(l, s)] });
+skill('engineer', 0, 1, 'repair', 'Repair Swarm', { req: 'drone', type: 'passive', icon: 'repair', desc: 'Nanites patch you and your machines, and a machine close by steps in front of you. Always active.',
+  passive: (l) => ({ minionLife: 10 + 8 * l, lifeRegen: Math.ceil(l * 0.3), minionRegen: 1 + l * 0.5 }), info: (l) => [`+${10 + 8 * l}% machine life`, `Machines regenerate ${r1(1 + l * 0.5)}% life per second`, `You regenerate ${Math.ceil(l * 0.3)} life per second`, `${Math.round(shareOf(l) * 100)}% of hits on you go to a drone or Walker`, `It has to be within ${SHARE.reach} tiles. Not in duels`] });
 skill('engineer', 0, 2, 'walker', 'Siege Walker', { req: 'repair', aim: 'point', range: 6, cost: () => 26, icon: 'walker', el: 'heat', time: 0.8, desc: 'One very large friend. Draws whatever comes close to it, and lobs shells.',
-  info: (l, s) => [`${dmgText(12, l, s, 'heat damage per shell', true)}`, `${Math.round(machineSd(70, l) * s.minionLifeMult)} life`] });
+  info: (l, s) => [`${dmgText(12, l, s, 'heat damage per shell', true)}`, `${Math.round(machineSd(70, l) * s.minionLifeMult)} life`, landText(l, s)] });
 skill('engineer', 1, 0, 'turret', 'Sentry Turret', { aim: 'point', range: 6, cost: (l) => 8 + 0.4 * l, icon: 'turret', el: 'phys', time: 0.45, desc: 'Drop it, forget it, listen to it work.',
-  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(2.6, l, s, 'damage per shot', true)}`, 'Runs for 25 seconds'] });
+  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(2.6, l, s, 'damage per shot', true)}`, landText(l, s), 'Runs for 25 seconds'] });
 skill('engineer', 1, 1, 'flamer', 'Flame Turret', { req: 'turret', aim: 'point', range: 6, cost: (l) => 10 + 0.5 * l, icon: 'flamer', el: 'heat', time: 0.45, desc: 'Short range. Strong views on personal space.',
-  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(7.5, l, s, 'heat damage per second', true)}`, 'Runs for 25 seconds'] });
+  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(7.5, l, s, 'heat damage per second', true)}`, landText(l, s), 'Runs for 25 seconds'] });
 skill('engineer', 1, 2, 'pylon', 'Tesla Pylon', { req: 'flamer', aim: 'point', range: 6, cost: (l) => 14 + 0.7 * l, icon: 'pylon', el: 'volt', time: 0.5, desc: 'Zaps up to four targets every second.',
-  info: (l, s) => [`Up to ${turretCount(l)} pylons`, `${dmgText(9, l, s, 'volt damage per pulse', true)}`, 'Slows what it hits by 40%', 'Runs for 25 seconds'] });
+  info: (l, s) => [`Up to ${turretCount(l)} pylons`, `${dmgText(9, l, s, 'volt damage per pulse', true)}`, 'Slows what it hits by 40%', landText(l, s), 'Runs for 25 seconds'] });
 skill('engineer', 2, 0, 'mine', 'Proximity Mine', { aim: 'point', range: 6, cost: (l) => 5 + 0.4 * l, icon: 'mine', el: 'phys', time: 0.35, desc: 'Leave a surprise. Up to six at once.',
   info: (l, s) => [`${dmgText(15, l, s, 'damage')}`, 'Radius 1.8', `Stuns for ${MINE_STUN} seconds`] });
 skill('engineer', 2, 1, 'gas', 'Toxic Canister', { req: 'mine', aim: 'point', range: 8, cost: (l) => 8 + 0.6 * l, icon: 'gas', el: 'toxin', time: 0.45, desc: 'The good coolant, used badly.',
@@ -103,5 +109,5 @@ S.attack = { id: 'attack', name: 'Attack', cls: null, aim: 'weapon', cost: () =>
 
 export const SKILLS = S;
 export const classSkills = (cls) => Object.values(S).filter((s) => s.cls === cls);
-export const MAX_LEVEL = 40;
+export const MAX_LEVEL = 45;
 export const RESPEC_COST = (lvl) => 100 * lvl;

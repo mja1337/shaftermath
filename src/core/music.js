@@ -14,8 +14,15 @@ const FLOORS = {
   6: { root: 37, scale: AEOLIAN, move: [0, -4, 0, -2], bpm: 92 },
   7: { root: 34, scale: LOCRIAN, move: [0, 0, 6, 1], bpm: 76 },
   8: { root: 32, scale: HARSH, move: [0, 1, 0, 6], bpm: 95 },
-  9: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
+  9: { root: 36, scale: DORIAN, move: [0, 0, 5, 3], bpm: 92 }, // Head Office, under the lift music
+  10: { root: 38, scale: AEOLIAN, move: [0, -2, 0, 3], bpm: 98 },
+  11: { root: 33, scale: PHRYGIAN, move: [0, 1, 0, -2], bpm: 86 },
+  12: { root: 31, scale: HARSH, move: [0, 1, 0, 5], bpm: 100 },
+  13: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
 };
+// The music they play in the lift: a chord a bar over the root, a rhythm to play it to, and a few tunes. It carries on After Hours, though nobody is looking after the tape.
+const EASY = [[0, 16, 19, 23, 26], [-3, 16, 19, 22, 25], [2, 17, 21, 24, 28], [-5, 17, 21, 23, 28], [0, 16, 19, 23, 26], [5, 16, 21, 24, 28], [2, 17, 21, 24, 26], [-5, 17, 20, 23, 27]];
+const COMP = [[0, 3, 6, 10, 13], [0, 4, 7, 10, 14], [2, 5, 8, 12]], TUNES = [[[0, 31], [3, 28], [6, 31], [10, 33]], [[2, 36], [6, 35], [8, 31]], [[4, 28], [6, 31], [8, 33], [12, 31]], [[0, 38], [6, 36], [12, 33]], [], []];
 // Town: a chord a bar as steps up from D, and ways to pick it. Rests are nulls.
 const CHORDS = [[0, 7, 12, 15, 19], [0, 7, 12, 14, 17], [-4, 3, 8, 12, 15], [-2, 5, 10, 14, 17], [-7, 0, 5, 9, 12], [0, 7, 12, 15, 22], [-4, 3, 8, 15, 17], [-5, 2, 7, 10, 14]];
 const PICKING = [[0, null, 2, 3, 1, null, 4, 3], [0, 2, 1, 3, null, 4, 2, null], [0, null, 1, 2, 3, 2, 4, null], [0, 1, 2, null, 4, null, 3, 1], [0, null, null, 2, null, 3, null, null]];
@@ -27,7 +34,7 @@ export class Score {
   constructor(ctx, B) {
     this.ctx = ctx; this.B = B; this.step = 0; this.bar = 0; this.next = 0; this.heat = 0; this.strings = {}; this.s = {}; this.voices = 0;
     const layer = (send) => { const g = B.gain(0, B.music); g.connect(B.gain(send, B.musicSend)); return g; };
-    this.L = { drone: layer(0.4), bells: layer(1.6), bass: layer(0.15), drums: layer(0.45), brass: layer(0.9), town: layer(0.55) };
+    this.L = { drone: layer(0.4), bells: layer(1.6), bass: layer(0.15), drums: layer(0.45), brass: layer(0.9), town: layer(0.55), lift: layer(0.7) };
     this.bed();
   }
 
@@ -56,7 +63,7 @@ export class Score {
 
   /**
    * Call every frame.
-   * @param s { place: 'town' | 'mine' | null, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
+   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
    */
   set(s, dt) {
     const t = this.ctx.currentTime;
@@ -65,6 +72,7 @@ export class Score {
     this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 0.9 : 5.5)));
     const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
     fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? 0.42 + h * 0.2 : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
+    fade(L.lift, mine && s.office ? (s.office === 2 ? 0.75 : 1) * (1 - up(0.3, 0.75)) * (s.boss ? 0 : 1) : 0, 0.8);
     fade(L.bass, mine ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine ? up(0.2, 0.62) : 0); fade(L.brass, mine ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
     fade(this.rumble, mine ? 0.42 + Math.min(deep, 5) * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
     const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
@@ -89,11 +97,12 @@ export class Score {
   // ---------- the mine ----------
   mine(t, len) {
     const { step, bar, s, heat: h, L } = this, F = FLOORS[s.floor] || FLOORS[1], move = F.move[(bar >> 2) % 4], root = F.root + move, deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    if (s.office && !s.boss && h < 0.75) this.easy(t, len);
     if (step === 0) {
       if (bar % 4 === 0) { this.pad(L.drone, [root, root + 7, root + 12, ...(odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
       this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
     }
-    if (h < 0.6 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
+    if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {
       const hard = h > 0.72 || s.boss, kick = hard ? [0, 3, 6, 8, 11, 14] : h > 0.45 ? [0, 6, 10] : [0, 8];
@@ -105,7 +114,20 @@ export class Score {
     if ((h > 0.62 || s.boss) && (step === 0 || (step === 10 && bar % 2) || (s.boss > 1 && step === 6))) { const n = root + 12 + deg([0, 1, 0, 4][bar % 4]); for (const q of [n, n + 7, n + (s.boss ? 13 : 12)]) this.note(L.brass, hz(q) * rnd(0.996, 1.004), t, len * (step ? 1.6 : 5), 0.26, 'sawtooth', 1500, 0.8, 0.03); }
   }
 
+  /** Lift music. After Hours the tape runs slow, wanders off the note, and sometimes plays the wrong one. */
+  easy(t, len) {
+    const { step, bar, s, L } = this, off = s.office === 2, F = FLOORS[s.floor] || FLOORS[9], chord = EASY[bar % 8], bend = off ? -0.55 + Math.sin(t * 0.7) * 0.35 : 0, slip = () => (off && odds(0.16) ? pick([-1, 1]) : 0);
+    if (step === 0) { this.comp = pick(COMP); this.air = bar % 2 ? this.air : pick(TUNES); }
+    if (step % 8 === 0) this.note(L.lift, hz(F.root + 12 + chord[0] + (step ? 7 : 0) + bend), t, len * 5, 0.2, 'triangle', 700, 0.7, 0.02);
+    if (this.comp.includes(step)) for (const n of chord.slice(1)) this.vibe(t + rnd(0, 0.012), F.root + 12 + n + bend + slip(), step ? 0.045 : 0.06, 0.9);
+    for (const [at, n] of this.air || []) if (at === step) this.vibe(t, F.root + 24 + n - 12 + bend + slip(), 0.1, 1.5);
+    if (!off && step % 2 === 0) this.brush(t, step % 8 === 4 ? 0.05 : 0.022);
+  }
+
   // ---------- instruments ----------
+  /** A soft struck bar with a slow shake to it. */
+  vibe(t, n, v, d) { const { ctx, B } = this, f = hz(n), g = B.gain(0, this.L.lift), a = ctx.createOscillator(), b = ctx.createOscillator(), bg = B.gain(0.16, g); a.frequency.value = f; b.frequency.value = f * 3.98; a.connect(g); b.connect(bg); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(v * 0.45, t + d * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + d); this.play(a, t, t + d + 0.05); this.play(b, t, t + d * 0.5); }
+  brush(t, v) { const s = this.ctx.createBufferSource(), g = this.B.gain(0, this.L.lift), c = this.B.filter('highpass', 6200, 0.6, g); s.buffer = this.B.noise; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); s.connect(c); this.play(s, t, t + 0.12, Math.random()); }
   play(n, t, end, off) { n.start(t, off); n.stop(end); }
   note(to, f, t, d, v, type, cut, q = 1, a = 0.006) {
     const o = this.ctx.createOscillator(), g = this.B.gain(0, to), c = this.B.filter('lowpass', cut, q, g), p = g.gain; o.type = type; o.frequency.value = f; o.connect(c);

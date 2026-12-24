@@ -7,7 +7,7 @@ import { placeJob, payDrops, jobLine, progress, roll, tickJob } from '../src/gam
 import { makeMonster, spawnFloor } from '../src/game/monsters.js';
 import { hear, calm } from '../src/game/senses.js';
 import { flowField } from '../src/game/path.js';
-import { JOBS, PAY, PUMP, CART, BOX, knownJob, finished, offers, remember } from '../src/data/contracts.js';
+import { JOBS, jobText, jobDesc, jobFloors, PAY, PUMP, CART, BOX, knownJob, finished, offers, remember } from '../src/data/contracts.js';
 import { RULES, ruleSum } from '../src/data/rules.js';
 import { CHIP } from '../src/data/named.js';
 import { Host, Guest } from '../src/net/party.js';
@@ -70,6 +70,12 @@ for (const id of ids) test(`${id}: can be finished, pays once, and says where yo
   assert.ok(finished(G.run.job)); assert.equal(G.hero.owed.length, 1); assert.equal(G.hero.jobs, 1); assert.match(jobLine(G), /Dot in town has your pay/); run(G, 1); assert.equal(G.hero.owed.length, 1);
   G.enter(0); assert.match(jobLine(G), /done/i); const n = G.level.items.length; G.collect(); assert.ok(G.level.items.length > n); assert.equal(G.hero.owed.length, 0); const m = G.level.items.length; G.collect(); assert.equal(G.level.items.length, m, 'only once');
   G.newShift(1); assert.equal(G.run.job, null); assert.equal(jobLine(G), '');
+});
+for (const id of ids) test(`${id}: Head Office has its own words for it, and it can be finished there`, () => {
+  const G = new Game(Object.assign(createHero('Test', 'marine'), { level: 25 }), ui()), mine = jobText({ id }), up = jobText({ id, zone: 2 }); G.newShift(1, [], { id, zone: 2, pay: 'cash', big: false }); G.run.lifts.push(9);
+  for (const k of ['short', 'desc', 'find', 'thing']) { assert.ok(up[k], k); assert.notEqual(up[k], mine[k], k); } assert.ok(!/pump|ore\b|cart|black box|mine/i.test(JSON.stringify([up.name, up.short, up.desc, up.find, up.thing, up.begin]))); assert.match(jobDesc(G.run.job), /floors (9|10) (to|and) 11/);
+  assert.match(jobLine(G), new RegExp(`${up.short} 0/`)); jobFloors(G.run.job).forEach((f, i) => { G.enter(f); assert.ok(jobLine(G).includes(up.find), jobLine(G)); const T = doFloor(G, f); assert.ok(T.done, `floor ${f} stopped at ${progress(T)}`); assert.equal(G.run.job.done.length, i + 1); });
+  assert.ok(finished(G.run.job)); assert.equal(G.hero.news.at(-1).name, up.name); if (up.begin) assert.ok(G.ui.said.includes(up.begin)); assert.match(G.terms, new RegExp(up.name));
 });
 test('a pump only gets going while someone is near, wakes the floor and brings more of them up', () => {
   const G = shift('pumps'); G.enter(1); const L = G.level, T = L.task; L.mons = [Object.assign(makeMonster('miner', 1, T.at.x, T.at.y), { id: 1, state: 'sleep' })]; beside(G); run(G, 1); assert.equal(T.k, 0, 'nothing until it is started');

@@ -43,7 +43,7 @@ test('every floor the lift offers is one it can really go to', () => {
 });
 
 test('a worked out mine sends you to Dot, and so does pay', () => {
-  const G = start(); assert.equal(worked(G.run), false); G.run.cleared.foreman = true; assert.equal(worked(G.run), false); G.run.cleared.officer = true; assert.equal(worked(G.run), true); assert.match(liftPanel(ui(), G), /worked out/);
+  const G = start(); assert.equal(worked(G.run), false); G.run.cleared.foreman = true; assert.equal(worked(G.run), false); G.run.cleared.officer = true; assert.equal(worked(G.run), false); G.run.cleared.board = true; assert.equal(worked(G.run), true); assert.match(liftPanel(ui(), G), /worked out/);
   G.run.tier = 3; assert.equal(worked(G.run), false, 'Overtime is under it'); G.hero.owed = [{ pay: 'cash', big: true, lvl: 5 }]; assert.equal(acts(liftPanel(ui(), G), 'desk')[0].text, 'Dot has your pay');
   const desk = acts(clean(deskPanel(ui(), G)), 'collect'); assert.equal(desk.length, 1); const n = G.level.items.length, at = G.level.objs.find((o) => o.npc === 'clerk'); G.collect(); assert.equal(G.hero.owed.length, 0); assert.ok(G.level.items.length > n); assert.ok(G.level.items.slice(n).every((i) => Math.hypot(i.x - at.x, i.y - at.y) < 5));
 });
@@ -51,7 +51,7 @@ test('a worked out mine sends you to Dot, and so does pay', () => {
 test('Dot shows one kind of shift at a time, and Threat Levels only once there is a choice', () => {
   const G = start(); let html = clean(deskPanel(ui(), G)); assert.deepEqual(acts(html, 'tab').map((b) => b.d.k), ['job', 'daily']); assert.equal(acts(html, 'tier').length, 0); assert.equal(acts(html, 'offer').length, 3); assert.deepEqual(acts(html).slice(-2).map((b) => b.act), ['newshift', 'plainshift']); assert.ok(!/warn/.test(html), 'nothing to lose yet');
   html = clean(deskPanel(ui({ desk: 'daily' }), G)); assert.equal(acts(html, 'offer').length, 0); assert.equal(acts(html, 'plainshift').length, 0); assert.equal(acts(html, 'newshift')[0].text, 'Start the daily shift');
-  G.hero.tierUnlocked = 2; const tiers = acts(clean(deskPanel(ui({ tier: 2 }), G)), 'tier'); assert.deepEqual(tiers.map((b) => [b.text, b.off, b.cls.includes('sel')]), [['1', false, false], ['2', false, true], ['Midnight Beat the Safety Officer', true, false]]);
+  G.hero.tierUnlocked = 2; const tiers = acts(clean(deskPanel(ui({ tier: 2 }), G)), 'tier'); assert.deepEqual(tiers.map((b) => [b.text, b.off, b.cls.includes('sel')]), [['1', false, false], ['2', false, true], ['Midnight Beat the Board', true, false]]);
   G.hero.tierUnlocked = 3; G.hero.quests.over = true; assert.deepEqual(deskTabs(G), ['job', 'daily', 'over']); html = clean(deskPanel(ui({ desk: 'over' }), G)); assert.equal(acts(html, 'tier').length, 0, 'it is always Midnight down there'); assert.equal(acts(html, 'newshift')[0].text, 'Start Overtime');
 });
 
