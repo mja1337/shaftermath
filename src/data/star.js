@@ -5,13 +5,14 @@ import { FLOORS } from './depth.js';
 
 export const TITLE = 'Employee of the Month', GOLD = '#ffe45c';
 /** life, dmg: on top of what a pack leader gets. mods: the most powers it can have. named: by floor, the chance that its bonus is a set or unique item and not a rare. */
-export const STAR = { life: 1.4, dmg: 1.1, mods: 5, named: [0, 0.4, 0.6, 0.8, 1] };
+export const STAR = { life: 1.4, dmg: 1.1, mods: 5, named: [0, 0.4, 0.6, 0.8, 1, 1, 1, 1, 1] };
 /** What it says when it sees you. */
 export const GREETING = ['You again.', 'I got a mug for killing you.', 'Remember me? Reception does.', 'I have your old desk now.', 'They gave me a parking space for that.', 'Good. I need this month’s numbers.'];
 /** Why it got the award, by kind. */
 export const WHY = {
   skitter: 'A real team player. Mostly teeth.', miner: 'Has not taken a break since the infestation.', spitter: 'Excellent reach. Please do not shake its hand.',
   bloater: 'Brings a lot to every meeting. Stand well back.', loader: 'Never late, never stops. Has been asked to stop.', stalker: 'Works very well unsupervised.',
+  nipper: 'Small. Keen. Has bitten everybody in Accounts.', drowned: 'Came back to work the same afternoon. Twice.', jolter: 'Lights up any room. Then the room above it.', gulper: 'Took a big bite out of the backlog, and out of Trevor.', shellback: 'Takes criticism very well, as long as it comes from the front.',
 };
 /** Who can hold the job: anything that can lead a pack. The Foreman and the Cutter are back every shift anyway. */
 export const canHold = (key) => Object.hasOwn(MONSTERS, key) && MONSTERS[key].w > 0 && MONSTERS[key].speed > 0;

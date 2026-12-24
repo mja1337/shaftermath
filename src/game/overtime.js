@@ -1,8 +1,8 @@
 // How a floor of Overtime works: its quota, the way down, and the pay. The numbers are in data/overtime.js.
-// L.quota is there until it is met: n, how many monsters count towards it, need, how many of them have to go, and boss, if it is only the foreman.
+// L.quota is there until it is met: n, how many monsters count towards it, need, how many of them have to go, and boss, if it is only the one who runs the pit.
 // Monsters that count are marked `quota`, so everyone in the game can work out what is left from the monsters they can see.
-import { OVER, TOP_ITEM } from '../data/overtime.js';
-import { nth } from '../data/depth.js';
+import { OVER, TOP_ITEM, STAND_IN } from '../data/overtime.js';
+import { nth, bossOf } from '../data/depth.js';
 import { rollItem } from './items.js';
 import { goodChip } from './contract.js';
 import { rng } from '../core/util.js';
@@ -26,5 +26,5 @@ export function overPay(n, lvl, r = rng) {
 /** The line under the map. */
 export function overLine(L) {
   const n = nth(L.floor), left = owing(L);
-  return `Overtime ${n} · ${!L.quota ? 'The shaft is open' : L.quota.boss ? 'Kill the Acting Foreman' : `Quota: ${left} to go`}`;
+  return `Overtime ${n} · ${!L.quota ? 'The shaft is open' : L.quota.boss ? `Kill ${STAND_IN[bossOf(L.floor)]?.replace('The', 'the') || 'the boss'}` : `Quota: ${left} to go`}`;
 }

@@ -18,7 +18,9 @@ Four people are still alive down there, walled into hidden rooms. Listen for the
 
 The lift also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
 
-Beat the Foreman on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
+Eight floors down, two bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
+
+Beat the Safety Officer on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 
 Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 

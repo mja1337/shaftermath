@@ -4,9 +4,10 @@ export const SCENERY = {
   rock: [5, 'stone', '#8d7f6e'], spine: [4, 'bone', '#c9705c'], crystal: [3, 'glass', '#bfe8ff'], glowsac: [2, 'flesh', '#ff7a4a'],
   crack: [6, 'stone', '#8d7f6e'], // a weak piece of wall, with a hidden room behind it
   console: [5, 'metal', '#5cc8ff'], cart: [7, 'metal', '#b08a5a'],
+  valve: [6, 'metal', '#c9a24a'], pipe: [5, 'metal', '#b87a4a'], locker: [4, 'metal', '#8fb8b0'], coral: [3, 'bone', '#7fd8c8'], bulb: [2, 'flesh', '#7dffe0'],
   lamp: [1, 'metal', '#ffd0a0'], // one shot puts it out
 };
 /** How whole a piece of scenery still is, from 1 down to 0. Anything that cannot wear down, rubble included, counts as whole. */
 export const wear = (o) => { const tough = SCENERY[o.type]?.[0]; return tough && o.hp > 0 ? Math.min(1, o.hp / tough) : 1; };
 /** The last flash of the ones that gave light. */
-export const LAST_LIGHT = { lamp: '#ffd0a0', crystal: '#bfe8ff', glowsac: '#ff7a4a', console: '#5cc8ff' };
+export const LAST_LIGHT = { bulb: '#7dffe0', lamp: '#ffd0a0', crystal: '#bfe8ff', glowsac: '#ff7a4a', console: '#5cc8ff' };

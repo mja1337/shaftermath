@@ -15,7 +15,7 @@ export const DROP_TABLES = {
   crate: { chance: 0.07, credits: 0.2, stim: 0.05, cell: 0.05, chip: 0.006, misc: 0.02, boost: 1, ilvl: 0 },
 };
 
-export const tableFor = (m) => (m.def.boss ? 'boss' : m.key === 'cutter' ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
+export const tableFor = (m) => (m.def.boss ? 'boss' : m.def.unique ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
 
 export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, r = rng } = {}) {
   const t = DROP_TABLES[table], out = [], ilvl = Math.min(TOP_ITEM, lvl + t.ilvl);

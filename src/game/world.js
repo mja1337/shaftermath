@@ -6,13 +6,13 @@
 //   allies teammates on this floor
 import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, nearestFree, coverAt } from './path.js';
-import { computeStats, gainXp, newRun, cleanShift, spareEmpty, swapSets, stripAll, wearAgain } from './hero.js';
-import { floorLevel, TIER_NAMES, CROWD } from '../data/monsters.js';
+import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain } from './hero.js';
+import { floorLevel, MONSTERS, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
-import { FIRST, nth, floorLabel } from '../data/depth.js';
-import { rulesOn, sumOn, digSeed } from '../data/overtime.js';
+import { FIRST, ZONES, nth, floorLabel, zoneOf, bossOf } from '../data/depth.js';
+import { rulesOn, sumOn, digSeed, STAND_IN } from '../data/overtime.js';
 import { dayKey, dayName, dailyShift, cleanDaily, beats, clockText } from '../data/daily.js';
-import { JOBS, finished, offers, remember } from '../data/contracts.js';
+import { JOBS, jobFloors, finished, offers, remember } from '../data/contracts.js';
 import { setQuota, owing, openShaft, overPay } from './overtime.js';
 import { placeJob, tickJob, glideJob, payDrops } from './contract.js';
 import { cleanStar, GOLD } from '../data/star.js';
@@ -27,7 +27,8 @@ import { autoPlace, findSpot } from './grid.js';
 import { rollDrops, tableFor } from './loot.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { updatePets } from './skills.js';
-import { spawnFloor, bend, swarm, glideMonsters, deathEffects } from './monsters.js';
+import { spawnFloor, bend, swarm, glideMonsters, deathEffects, risesAgain } from './monsters.js';
+import { setTide, swell } from './water.js';
 import { hurtMonster, hurtPlayer, hurtPet, explode, foesIn, alive, blastPlayers, runProcs } from './combat.js';
 import { updateFx, burst, flash, ring, float, smoke, chips } from './fx.js';
 import { trapsOnUs } from './traps.js';
@@ -42,7 +43,7 @@ const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5]];
 /** Bodies brought up to town, laid out in a row. */
 const broughtUp = (list) => list.map((c, i) => ({ ...c, floor: 0, x: 13.5 + i, y: 19.5 }));
 /** Sounds teammates hear. The rest (menus, loot, your own hits) stay private. */
-export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block)/;
+export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block|slosh|sluice|chain|zap|shell)/;
 /** Seconds a teammate has to stand by you to get you up. */
 export const REVIVE = 2.5;
 
@@ -51,7 +52,7 @@ export class Game {
   constructor(hero, ui, join = null) {
     Object.assign(this, { hero, ui, p: makePlayer(), pets: [], fx: [], floats: [], timers: [], levels: {}, time: 0, shake: 0, flow: null, flowAt: '', lastHit: null, portals: {}, warned: {}, sinceSave: 0, loud: 0 });
     Object.assign(this, { party: null, me: 0, auth: true, here: true, allies: [], crew: [], ids: { n: 0 }, wire: null, spot: this.p, down: null, duel: null, dare: null, wait: null, wins: {}, pit: 1 });
-    const lost = broughtUp(hero.away || []); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.fired = Math.max(0, Math.round(hero.fired) || 0); cleanFolk(hero); // lost: left behind in someone else's mine
+    const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.fired = Math.max(0, Math.round(hero.fired) || 0); cleanFolk(hero); // lost: left behind in someone else's mine
     if (join) { this.party = join(this); this.bodies = lost; } else { hero.run.corpses.push(...lost); hero.away = []; }
     this.refresh();
     this.p.life = this.S.maxLife; this.p.energy = this.S.maxEnergy;
@@ -99,14 +100,19 @@ export class Game {
       if (floor && run.daily) seeded(dug ^ Math.imul(floor + 3, 0x2545f491), () => spawnFloor(L, L.mlvl)); else if (floor) spawnFloor(L, L.mlvl);
       if (floor) { for (const s of this.stars(floor)) seat(L, L.mlvl, s); for (const id of this.missing(floor)) settle(L, id); }
       for (const m of L.mons) { m.id = ++this.ids.n; bend(m, rules); }
-      if (nth(floor)) setQuota(L, run.met); else if (floor === FLOORS && this.below) openShaft(L);
+      if (nth(floor)) setQuota(L, run.met); else if (bossOf(floor) && this.opened(floor)) openShaft(L);
     }
     return L;
   }
-  /** True once the shaft under the Foreman is open: he has been beaten this shift, on Threat Level Midnight. */
-  get below() { return this.run.over || (this.run.tier === 3 && Boolean(this.run.cleared.boss)); }
-  /** Whether a floor can be reached on this shift. */
-  reachable(floor) { const n = nth(floor); return n ? this.below && floor <= Math.max(FIRST, this.run.met + 1) : !floor || !this.run.over; }
+  /** True once the shaft at the bottom of a pit is open: its boss is dead. The daily shift ends with the Foreman, and the last shaft of all only opens on Threat Level Midnight. */
+  opened(floor) { const { run } = this; return Boolean(run.cleared[bossOf(floor)]) && !run.daily && (floor < FLOORS || run.tier === 3); }
+  /** Whether Overtime is open. */
+  get below() { return this.run.over || this.opened(FLOORS); }
+  /** Whether a floor can be reached on this shift: down the shaft of the zone above it, or by a lift that is already running. */
+  reachable(floor) {
+    const { run } = this; if (nth(floor)) return this.below && floor <= Math.max(FIRST, run.met + 1); if (!floor) return true;
+    const z = ZONES[zoneOf(floor)], i = ZONES.indexOf(z); return !run.over && (!i || this.opened(ZONES[i - 1].to) || run.lifts.some((f) => f >= z.from && f <= z.to));
+  }
   /** A daily shift is the same for everyone, so nobody in it is there because of you. A shift that starts in Overtime has nowhere for them. */
   get bare() { return Boolean(this.run.daily || this.run.over); }
   /** Every player's Employee of the Month who is due on this floor. The job starts in the mine after the one where it was won. */
@@ -121,7 +127,7 @@ export class Game {
     const lift = L.objs.find((o) => o.type === 'lift');
     const at = via.x ? via : via === 'exit' && L.exit ? L.exit : via === 'lift' && lift ? { x: lift.x, y: lift.y + 1.3 } : L.start, [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]][this.me];
     const to = nearestFree(L, at.x + ox, at.y + oy, 0.32) || L.start;
-    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, safe: 1.2, chill: 0 });
+    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: 1.2, chill: 0 });
     this.pets = this.pets.filter((t) => !t.fixed);
     this.pets.forEach((t, i) => Object.assign(t, nearestFree(L, to.x + Math.cos(i) * 0.8, to.y + Math.sin(i) * 0.8, 0.3) || to));
     this.flowAt = ''; L.mapDirty = true; this.sightT = 0; this.lastHit = null;
@@ -161,12 +167,12 @@ export class Game {
   }
   setPortal(seat, q) { if (q) this.portals[seat] = q; else delete this.portals[seat]; if (this.level) this.gates(); if (seat === this.me) this.party?.tell('beacon', q || null); }
   /** The three contracts on the town board. They stay up until you start a shift. */
-  offers(tier) { return offers(this.hero.board ||= newSeed(), tier, this.hero.past); }
-  /** A fresh mine. Any bodies are carried up to town first. @param rules ids from data/rules.js @param job a contract, { id, pay, big } @param more what else to set on the run, see hero.js */
+  offers(tier) { return offers(this.hero.board ||= newSeed(), tier, this.hero.past, beaten(this.hero, 0, tier)); }
+  /** A fresh mine. Any bodies are carried up to town first. @param rules ids from data/rules.js @param job a contract, { id, zone, pay, big } @param more what else to set on the run, see hero.js */
   newShift(tier = this.run.tier, rules = [], job = null, more = {}) {
     if (this.guest) return this.warn('Only the host can start a new shift'); if (this.party?.ref.bout) return this.warn('Wait until the duel is over');
     const old = this.hero.run;
-    this.hero.run = newRun(tier, rules, job, more); this.hero.board = newSeed(); if (this.run.job && !more.daily) this.hero.past = remember(this.hero.past, job.id, rules);
+    this.hero.run = newRun(tier, rules, job, { ...(more.daily ? {} : { lifts: openLifts(this.hero, tier) }), ...more }); this.hero.board = newSeed(); if (this.run.job && !more.daily) this.hero.past = remember(this.hero.past, job.id, rules);
     this.hero.run.corpses = broughtUp(old.corpses);
     this.levels = { 0: this.levels[0] }; this.portals = {};
     this.party?.newRun();
@@ -176,19 +182,19 @@ export class Game {
   }
   /** The same shift that everyone gets that day. */
   dailyShift(tier = this.run.tier, day = dayKey()) { const d = dailyShift(day); return this.newShift(tier, d.rules, d.job, { seed: d.seed, daily: day }); }
-  /** Straight to Overtime, for those who have already beaten the Foreman on Threat Level Midnight. */
-  overShift() { return this.newShift(3, [], null, { over: true, lifts: [FIRST], cleared: { boss: true } }); }
+  /** Straight to Overtime, for those who have already won their way there. */
+  overShift() { return this.newShift(3, [], null, { over: true, lifts: [FIRST], cleared: Object.fromEntries(ZONES.map((z) => [z.boss, true])) }); }
   /** This shift in a few words. */
   get terms() { const { tier, rules, job, daily, over } = this.run; return [daily && `Daily shift for ${dayName(daily)}`, over && 'Overtime', TIER_NAMES[tier], ...ruleNames(rules), job && JOBS[job.id].name].filter(Boolean).join(', '); }
   /** A floor's part of the contract is done. Everyone hears of it, wherever they are, and each player is owed their own pay. */
   jobDone(floor) {
-    const { job, tier } = this.run, h = this.hero; if (!job || job.done.includes(floor) || !JOBS[job.id].floors.includes(floor)) return;
+    const { job, tier } = this.run, h = this.hero; if (!job || job.done.includes(floor) || !jobFloors(job).includes(floor)) return;
     job.done.push(floor); if (this.auth) this.party?.tell('job', floor);
     if (finished(job)) {
       const today = this.today(); // the extra is paid once a day
-      (h.owed ||= []).push({ pay: job.pay, big: job.big && !today?.paid, lvl: floorLevel(FLOORS, tier) }); h.jobs = (h.jobs || 0) + 1; news(h, 'job', JOBS[job.id].name); if (today) today.paid = true;
+      (h.owed ||= []).push({ pay: job.pay, big: job.big && !today?.paid, lvl: floorLevel(ZONES[job.zone].to, tier) }); h.jobs = (h.jobs || 0) + 1; news(h, 'job', JOBS[job.id].name); if (today) today.paid = true;
       sfx('job_done'); this.banner('Contract Done', 'Collect your pay at the town lift', '#7dffb0');
-    } else this.message(`${JOBS[job.id].name}: floor ${floor} is done, ${JOBS[job.id].floors.length - job.done.length} to go`, '#7dffb0');
+    } else this.message(`${JOBS[job.id].name}: floor ${floor} is done, ${jobFloors(job).length - job.done.length} to go`, '#7dffb0');
     this.save();
   }
   /** Your record for the daily shift you are on. Null on any other shift, or if you have already played a later day. */
@@ -198,7 +204,7 @@ export class Game {
     if (this.cheer && (this.cheer.t -= dt) <= 0) { sfx('job_done'); this.banner('Daily Shift Done', this.cheer.say, '#ffe45c'); this.cheer = null; }
     const { run } = this; if (!run.daily || run.finish) return;
     if (run.clock || this.inMine) run.clock += dt;
-    if (this.auth && run.cleared.boss && finished(run.job)) this.dailyDone(Math.max(1, Math.round(run.clock)), run.deaths, this.party?.size || 1);
+    if (this.auth && run.cleared.foreman && finished(run.job)) this.dailyDone(Math.max(1, Math.round(run.clock)), run.deaths, this.party?.size || 1);
   }
   get inMine() { const deep = (f) => f > 0 && f !== ARENA; return deep(this.level.floor) || [...(this.party?.team?.values() || [])].some((a) => deep(a.floor)); }
   dailyDone(secs, deaths, crew) {
@@ -272,10 +278,16 @@ export class Game {
     } else if (o.type === 'chest' && !o.open) { this.party?.wire('opened', o.i); this.openChest(o); }
     else if (o.type === 'corpse') this.recover(o);
     else if (o.type === 'pump' || o.type === 'box') { if (!this.auth) this.party.tell('job', o.i); else if (this.level.task) this.level.task.ask = true; } // the next tick starts it
-    else if (o.type === 'sealed') this.message(this.level.quota ? (this.level.quota.boss ? 'Locked. The Acting Foreman has the key.' : `Locked until you meet the quota. ${owing(this.level)} more to go.`) : this.run.cleared.boss ? 'The deep shaft stays shut. It only opens on Threat Level Midnight.' : 'The deep shaft is locked. The Foreman has the key.', '#ffcf8a');
+    else if (o.type === 'sealed') this.message(this.shutText(this.level), '#ffcf8a');
     this.ui.changed?.();
   }
 
+  /** Why a shaft is still sealed. */
+  shutText(L) {
+    const { run } = this, boss = bossOf(L.floor), name = MONSTERS[boss]?.name;
+    if (L.quota) return L.quota.boss ? `Locked. ${STAND_IN[boss]} has the key.` : `Locked until you meet the quota. ${owing(L)} more to go.`;
+    return !run.cleared[boss] ? `The deep shaft is locked. ${name} has the key.` : run.daily ? 'The deep shaft stays shut. The daily shift ends here.' : 'The deep shaft stays shut. It only opens on Threat Level Midnight.';
+  }
   /** You reached somebody who was walled in. Everyone in the game gets the credit. */
   rescue(o) { this.party?.tell('saved', o.npc); this.message(`${o.name}: ${FOLK[o.npc].hail}`, '#ffe9b0'); this.saved(o.npc); }
   saved(id) {
@@ -340,10 +352,12 @@ export class Game {
   // ---------- death and rewards ----------
   /** Only where the monsters are decided. by: the seat of whoever landed the blow. */
   killMonster(m, o = {}, by = this.me) {
+    if (risesAgain(this, m)) return;
     m.life = 0;
     deathEffects(this, m);
+    if (m.def.boss) setTide(this, 0); // the tank drains
     if (m.def.boss) for (const q of this.level.mons) if (alive(q) && !q.star) { q.noLoot = true; this.after(rng.range(0.2, 1.2), () => alive(q) && hurtMonster(this, q, { phys: q.maxLife * 9 }, { src: 'env' })); }
-    if (m.def.boss && !nth(this.level.floor)) { this.run.cleared.boss = true; if (this.below) openShaft(this.level); } // here too, because the host may be on another floor
+    if (m.def.boss && !nth(this.level.floor)) { this.run.cleared[m.key] = true; if (this.opened(this.level.floor)) openShaft(this.level); } // here too, because the host may be on another floor
     this.party?.slain(this.level, m, o.self ? -1 : by);
     if (this.here) this.reward(m, !this.party || (by === this.me && !o.self));
   }
@@ -362,8 +376,8 @@ export class Game {
       this.scatter(rollDrops(tableFor(m), m.lvl, { ...this.luck(), mult: m.loot }), m.x, m.y);
     }
     if (m.star) this.starDown(m);
-    if (m.key === 'cutter' && !hero.quests.cutter) { hero.quests.cutter = true; hero.skillPoints++; news(hero, 'cutter'); this.message('The Cutter is dead. +1 skill point.', '#ffe45c'); }
-    if (m.def.boss && !nth(this.level.floor)) this.bossDown();
+    if (m.def.unique && !hero.quests[m.key]) { hero.quests[m.key] = true; hero.skillPoints++; news(hero, m.key); this.message(`${m.def.name} is dead. +1 skill point.`, '#ffe45c'); }
+    if (m.def.boss && !nth(this.level.floor)) this.bossDown(m.key);
     this.ui.changed?.();
   }
   /** An Employee of the Month is dead. Everyone on the floor gets the bonus, and whoever it had killed gets their credits back. */
@@ -373,13 +387,15 @@ export class Game {
     if (own) { hero.star = null; hero.credits += s.lost; hero.fired = (hero.fired || 0) + 1; news(hero, 'fired', m.name); }
     this.banner('Position Vacant', `${m.name} no longer works here.${own && s.lost ? ` You got ${s.lost.toLocaleString()} credits back.` : ''}`, GOLD); this.save();
   }
-  bossDown() {
-    const { hero } = this, tier = this.run.tier, key = `foreman${tier}`;
-    this.run.cleared.boss = true; if (this.below) { openShaft(this.level); this.message('The deep shaft is open. Overtime starts at the bottom of it', '#ffcf8a'); }
-    this.shake = 16; sfx('level'); news(hero, 'boss');
+  /** @param boss whose pit this was: 'foreman' or 'officer' */
+  bossDown(boss) {
+    const { hero, run } = this, tier = run.tier, key = boss + tier, z = ZONES.findIndex((q) => q.boss === boss), last = z === ZONES.length - 1;
+    run.cleared[boss] = true; if (this.opened(ZONES[z].to)) { openShaft(this.level); this.message(last ? 'The deep shaft is open. Overtime starts at the bottom of it' : `The shaft is open. Below it is ${ZONES[z + 1].name.replace('The', 'the')}, and it is flooded`, '#ffcf8a'); }
+    this.shake = 16; sfx('level'); news(hero, last ? 'officer' : 'boss');
     if (!hero.quests[key]) { hero.quests[key] = true; hero.skillPoints += 2; this.message('First kill at this Threat Level: +2 skill points', '#ffe45c'); }
-    if (tier < 3 && hero.tierUnlocked === tier) { hero.tierUnlocked = tier + 1; this.message(`${TIER_NAMES[tier + 1]} unlocked at the town lift`, '#ff9a6a'); }
-    this.banner('Shift Over', 'The Foreman is dead', '#ffd27a'); if (!hero.jobs && !this.guest) this.message('There are contracts on the board at the town lift', '#ffcf8a');
+    if (last && tier === 3) hero.quests.over = true;
+    if (last && tier < 3 && hero.tierUnlocked === tier) { hero.tierUnlocked = tier + 1; this.message(`${TIER_NAMES[tier + 1]} unlocked at the town lift`, '#ff9a6a'); }
+    this.banner(last ? 'Accident Reported' : 'Shift Over', `${MONSTERS[boss].name} is dead`, '#ffd27a'); if (!hero.jobs && !this.guest) this.message('There are contracts on the board at the town lift', '#ffcf8a');
     this.save();
   }
   levelUp() {
@@ -507,7 +523,7 @@ export class Game {
     if (this.level !== L) { this.live(false); return; } // walked through a door
     const on = p.lamp || L.town || L.arena; p.glow = clamp(p.glow + (on ? dt : -dt) * 4, 0, 1); p.lit = on ? this.lamplight : 0; if (!L.town) p.shown = exposure(L, p); // everyone is lit in town and in the arena
     if ((this.sightT -= dt) <= 0) { this.sightT = 0.12; updateSight(L, p.x, p.y, this.sight(L)); }
-    updatePets(this, dt); let step = false;
+    if (L.swell !== L.tide) swell(L, dt); updatePets(this, dt); let step = false;
     if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { glideMonsters(L, dt); glideJob(L, dt); }
     this.spot = p; trapsOnUs(this, dt);
     this.updateProjectiles(dt);
@@ -545,9 +561,9 @@ export class Game {
         if (isRock(L, b.x, b.y)) { b.life = 0; if (b.team === 'p') this.scar(b.x - b.vx * 0.014, b.y - b.vy * 0.014); burst(this, b.x - b.vx * 0.01, b.y - b.vy * 0.01, b.color, 3, { glow: true, speed: 1.6 }); b.onHit?.(b.x - b.vx * 0.02, b.y - b.vy * 0.02, null); break; }
         if (b.team === 'x') { // a teammate's shot: they work out the damage, this is only the picture
           if (L.arena && !p.dead && b.life > 0 && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r && b.pierce-- <= 0) b.life = 0;
-          const m = L.mons.find((q) => alive(q) && !b.hits.has(q) && Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r); if (m) { b.hits.add(m); if (b.pierce-- <= 0) b.life = 0; }
+          const m = L.mons.find((q) => alive(q) && !q.hidden && !b.hits.has(q) && Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r); if (m) { b.hits.add(m); if (b.pierce-- <= 0) b.life = 0; }
         } else if (b.team === 'p') {
-          const m = L.mons.find((o) => alive(o) && !b.hits.has(o) && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r);
+          const m = L.mons.find((o) => alive(o) && !o.hidden && !b.hits.has(o) && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r);
           if (m) {
             b.hits.add(m);
             const n = Math.hypot(b.vx, b.vy);
@@ -556,7 +572,7 @@ export class Game {
             if (b.pierce-- <= 0) b.life = 0;
           }
         } else {
-          if (!p.dead && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r) { hurtPlayer(this, b.dmg, b.src); b.life = 0; } else {
+          if (!p.dead && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r) { const was = p.life; hurtPlayer(this, b.dmg, b.src); b.life = 0; if (b.look === 'anchor' && p.life < was && !p.dead) { p.reel = { x: b.x0, y: b.y0, t: 0.7 }; sfx('chain'); } } else {
             const t = this.pets.find((o) => o.life > 0 && !o.untargetable && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r);
             if (t) { hurtPet(this, t, b.dmg); b.life = 0; } else if (this.allies.some((a) => !a.p.dead && Math.hypot(a.p.x - b.x, a.p.y - b.y) < a.p.r + b.r)) b.life = 0;
           }

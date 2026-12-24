@@ -17,7 +17,8 @@ import { hire } from '../src/game/star.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { MONSTERS, floorLevel } from '../src/data/monsters.js';
 import { canHold } from '../src/data/star.js';
-import { FIRST, nth } from '../src/data/depth.js';
+import { FIRST, FLOORS, nth } from '../src/data/depth.js';
+import { wetAt } from '../src/game/water.js';
 
 // skills: one point in each, in this order. main: where the rest go, and in what proportion. bar: the five on the action bar, since more than five can be learned
 export const PLAN = {
@@ -53,6 +54,13 @@ export function restock(G) { const h = G.hero, p = 18 * (1 + (h.level - 1) * 0.0
 
 /** What a sensible player would press now, or null when the floor is clear. st remembers the route between calls. follow: a teammate to stay near. */
 export function think(G, st, dt, follow = null) {
+  // The water is about to go live: after a moment to notice, get out of it, and then stay out until it has gone off
+  const L = G.level, p = G.p, live = L.mons.some((m) => m.state === 'surge' && alive(m) && dist(m, p) < 16); st.alarm = live ? (st.alarm || 0) + dt : 0; if (st.alarm < 0.45) { st.shore = null; return decide(G, st, dt, follow); }
+  if (!wetAt(L, p.x, p.y)) { const ctl = decide(G, st, dt, follow); if (ctl) ctl.move = null; st.path = null; return ctl; }
+  if (!st.shore) { let best = null, d = 1e9; for (let y = (p.y | 0) - 9; y <= (p.y | 0) + 9; y++) for (let x = (p.x | 0) - 9; x <= (p.x | 0) + 9; x++) if (x > 0 && y > 0 && x < L.w && y < L.h && L.tiles[y * L.w + x] && !wetAt(L, x, y) && Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < d && isFree(L, x + 0.5, y + 0.5, 0.3)) { d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y); best = { x: x + 0.5, y: y + 0.5 }; } st.shore = (best && findPath(L, p.x, p.y, best.x, best.y)) || []; }
+  while (st.shore.length && dist(st.shore[0], p) < 0.25) st.shore.shift(); const q = st.shore[0]; st.path = null; const a = q ? Math.atan2(q.y - p.y, q.x - p.x) : 0; return { move: q ? { x: Math.cos(a), y: Math.sin(a) } : null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } };
+}
+function decide(G, st, dt, follow) {
   const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep') && !st.shun?.has(m)), job = L.task && !L.task.done ? L.task : null, call = st.folk && !live.length && !job ? cry(L) : null; if (!live.length && !job && !call) return null;
   if (st.from) { st.stuck += Math.hypot(p.x - st.from.x, p.y - st.from.y) < 0.02 ? 0.2 : 0; st.from = null; }
   if (p.life < G.S.maxLife * 0.45) G.useStim('stim');
@@ -150,9 +158,9 @@ function oneRun(cls, from, tiers, opts = '') {
   const sc = G.scatter.bind(G); G.scatter = (d, x, y) => { for (const i of d) if (i.kind === 'item' && !i.it.chip) { found.total++; if (found[i.it.rarity] !== undefined) found[i.it.rarity]++; } sc(d, x, y); };
   manage(G);
   for (let t = from; t < from + tiers; t++) {
-    if (opts.includes('star')) { const floor = 1 + Math.floor(Math.random() * 4), only = opts.match(/star:(\w+)/)?.[1], key = only || any(locals.filter((k) => MONSTERS[k].floors[0] <= floor)); hero.star = hire(makeMonster(key, floorLevel(floor, t), 0, 0), { floor, seed: 0, lost: 0 }).star; }
+    if (opts.includes('star')) { const floor = 1 + Math.floor(Math.random() * FLOORS), only = opts.match(/star:(\w+)/)?.[1], key = only || any(locals.filter((k) => MONSTERS[k].floors[0] <= floor)); hero.star = hire(makeMonster(key, floorLevel(floor, t), 0, 0), { floor, seed: 0, lost: 0 }).star; }
     if (t > 1 || opts) { hero.tierUnlocked = t; const o = jobs ? G.offers(t)[Math.floor(Math.random() * 3)] : null; G.enter(0); G.newShift(t, o?.rules, o); }
-    for (let f = 1; f <= 4; f++) playFloor(G, f, log);
+    for (let f = 1; f <= FLOORS; f++) playFloor(G, f, log);
     if (jobs) { G.enter(0); while (hero.owed?.length) { G.collect(); for (const g of [...G.level.items]) G.pickUp(g); manage(G); } }
   }
   if (opts.includes('over')) {

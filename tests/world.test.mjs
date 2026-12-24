@@ -5,6 +5,7 @@ import { createHero } from '../src/game/hero.js';
 import { SLOTS } from '../src/data/bases.js';
 import { floorLevel } from '../src/data/monsters.js';
 import { generateFloor, buildTown, FLOORS } from '../src/game/mapgen.js';
+import { bossOf } from '../src/data/depth.js';
 import { findPath, hasLOS, isRock, isFree, nearestFree } from '../src/game/path.js';
 import { hurtPlayer, hurtMonster } from '../src/game/combat.js';
 import { makeMonster, spawnFloor } from '../src/game/monsters.js';
@@ -19,7 +20,7 @@ const kill = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test',
 const worn = (h) => SLOTS.filter((s) => h.equip[s]).map((s) => h.equip[s].uid).sort();
 const find = (G, type) => G.level.objs.find((o) => o.type === type);
 
-test('300 random mines: every lift, exit, chest, hidden room and monster can be reached', () => {
+test('600 random mines: every lift, exit, chest, hidden room and monster can be reached', () => {
   let hidden = 0;
   for (let seed = 1; seed <= 75; seed++) for (let f = 1; f <= FLOORS; f++) {
     const L = generateFloor(f, seed * 7919);
@@ -28,7 +29,7 @@ test('300 random mines: every lift, exit, chest, hidden room and monster can be 
     for (const o of L.objs.filter((x) => x.type === 'crack')) { const i = (o.y | 0) * L.w + (o.x | 0); assert.equal(L.tiles[i], 0); L.tiles[i] = 1; L.block[i] = 0; }
     for (const o of L.objs.filter((x) => ['lift', 'down', 'up', 'chest', 'sealed'].includes(x.type))) { const q = nearestFree(L, o.x, o.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${o.type} is cut off`); }
     L.born = []; spawnFloor(L, 5); assert.ok(L.mons.length > 15); for (const m of L.mons) { const q = nearestFree(L, m.x, m.y, 0.3); assert.ok(q && findPath(L, L.start.x, L.start.y, q.x, q.y), `seed ${seed} floor ${f}: ${m.key} is cut off`); }
-    assert.ok(L.objs.some((o) => o.type === 'lift')); assert.equal(L.objs.some((o) => o.type === 'down'), f < FLOORS);
+    assert.ok(L.objs.some((o) => o.type === 'lift')); assert.equal(L.objs.some((o) => o.type === 'down'), !bossOf(f)); assert.equal(L.objs.some((o) => o.type === 'sealed'), Boolean(bossOf(f)));
   }
   assert.ok(hidden > 200);
   const T = buildTown(); for (const o of T.objs.filter((x) => ['npc', 'lift', 'stash', 'fabricator'].includes(x.type))) { const q = nearestFree(T, o.x, o.y, 0.3); assert.ok(findPath(T, T.start.x, T.start.y, q.x, q.y), o.name); }
@@ -81,14 +82,20 @@ test('a recall beacon goes to town and back to the same spot once', () => {
   G.enter(0); G.openBeacon(); assert.equal(G.hero.beacons, n - 1, 'no beacon spent in town');
 });
 
-test('killing the Foreman pays out once per Threat Level and opens the next', () => {
-  const { G } = start(), sp = G.hero.skillPoints; G.enter(4, 'start'); let boss = G.level.mons.find((m) => m.def.boss && m.key !== 'cutter'); assert.ok(boss, 'boss is on floor 4');
-  G.hero.level = 40; hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 2); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6);
-  G.newShift(1); G.enter(4, 'start'); boss = G.level.mons.find((m) => m.def.boss && m.key !== 'cutter'); hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.equal(G.hero.skillPoints, sp + 2, 'reward is not repeatable');
+test('killing the last boss pays out once per Threat Level and opens the next, and the Foreman opens the way down to them', () => {
+  const { G } = start(), sp = G.hero.skillPoints, fell = (f) => { G.enter(f, 'start'); const boss = G.level.mons.find((m) => m.def.boss); assert.equal(boss?.key, bossOf(f)); G.p.safe = 1e9; hurtMonster(G, boss, { phys: 1e7 }, {}); run(G, 3); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6); };
+  G.hero.level = 40; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 5); assert.ok(find(G, 'lift')); fell(8); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 4); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
+  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5], 'the lift to the waterworks stays open'); assert.equal(G.reachable(5), true); fell(4); fell(8); assert.equal(G.hero.skillPoints, sp + 4, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
 });
 
-test('floors get steadily harder, and each Threat Level starts above the last', () => {
-  let last = 0; for (let t = 1; t <= 3; t++) for (let f = 1; f <= FLOORS; f++) { assert.ok(floorLevel(f, t) > last); last = floorLevel(f, t); }
+test('a boss that calls for help gets it, also when you are alone', () => {
+  for (const f of [4, 8]) { const { G } = start(); G.run.lifts.push(5); G.enter(f); const L = G.level, m = L.mons.find((q) => q.def.boss); L.mons = [m]; m.state = 'chase'; G.p.safe = 1e9; Object.assign(G.p, { x: m.x + 4, y: m.y }); m.life = m.maxLife * 0.6; run(G, 2); assert.ok(L.mons.length >= 5, `floor ${f}: ${L.mons.length}`); }
+});
+
+test('floors get steadily harder, and each Threat Level is harder than the last', () => {
+  for (let t = 1; t <= 3; t++) for (let f = 1; f <= FLOORS; f++) { if (f > 1) assert.ok(floorLevel(f, t) > floorLevel(f - 1, t)); if (t > 1) assert.ok(floorLevel(f, t) >= floorLevel(f, t - 1) + 10); }
+  for (const t of [2, 3]) { const gap = floorLevel(FLOORS, t - 1) - floorLevel(1, t); assert.ok(gap >= 0 && gap <= 4, 'the top of the next Threat Level is a short rest, not a holiday'); }
   const a = makeMonster('miner', 1, 0, 0), b = makeMonster('miner', 10, 0, 0); assert.ok(b.maxLife > a.maxLife * 3);
 });
 

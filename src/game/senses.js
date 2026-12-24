@@ -18,6 +18,7 @@ export function exposure(L, p) {
 }
 /** True if a monster that is asleep or searching can see someone. */
 export function spots(G, m) {
+  if (m.hidden) return G.crew.some((p) => dist(m, p) < NOTICE.lure); // it waits until you reach for it
   const k = (m.def.boss ? NOTICE.boss : 1) * (m.state === 'search' ? NOTICE.searching : 1);
   return G.crew.some((p) => dist(m, p) < p.shown * k && hasLOS(G.level, m.x, m.y, p.x, p.y));
 }

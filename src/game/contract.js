@@ -3,11 +3,11 @@
 //   id  the job    at  the thing itself, one of L.objs    k  how far along: 0 to 1 for a pump, tiles rolled for a cart    on  it has been started
 //   hold  why it is waiting ('far': nobody close enough, 'foe': something is attacking)    done    quiet  no guard has woken yet
 // In co-op the host's browser decides all of this, and the others are told.
-import { JOBS, PUMP, CART, BOX, finished } from '../data/contracts.js';
+import { JOBS, PUMP, CART, BOX, finished, jobFloors } from '../data/contracts.js';
 import { GLOW, NOTICE } from '../data/senses.js';
 import { CROWD, MONSTERS } from '../data/monsters.js';
 import { flowField, hasLOS, isFree, nearestFree } from './path.js';
-import { makeMonster, locals } from './monsters.js';
+import { makeMonster, locals, movers } from './monsters.js';
 import { rollItem, makeChip } from './items.js';
 import { CHIPS } from '../data/named.js';
 import { hear, calm } from './senses.js';
@@ -25,7 +25,7 @@ export const HOLDS = ['', 'far', 'foe'];
 
 /** Puts the job's things on a freshly dug floor. It has its own dice, so a mine has the same shape with or without a contract. */
 export function placeJob(L, run) {
-  const job = run.job; if (!job || !JOBS[job.id].floors.includes(L.floor)) return;
+  const job = run.job; if (!job || !jobFloors(job).includes(L.floor)) return;
   const r = new RNG((run.seed ^ Math.imul(L.floor + 7, 0x85ebca6b)) >>> 0), T = L.task = { id: job.id, at: null, k: 0, on: false, hold: '', done: job.done.includes(L.floor), quiet: true, wave: 0, beat: 0 };
   PLACE[job.id](L, r, T);
 }
@@ -51,7 +51,7 @@ const PLACE = {
     for (const o of rooms(L, r)) { const s = middle(L, o, r); if (s) { T.at = add(L, 'pump', ...s, { solid: true, r: 0.7, seed: r.next(), on: T.done }); break; } }
     if (T.done) T.k = 1;
   },
-  /** The cart waits in a far room. Its track is worked out from the lift backwards, keeping straight, off hazards and out of the Cutter's den. */
+  /** The cart waits in a far room. Its track is worked out from the lift backwards, keeping straight, off hazards and out of anyone's den. */
   cart(L, r, T) {
     const lift = L.objs.find((o) => o.type === 'lift'), track = tracks(L, lift), good = [], short = [], long = [];
     for (const o of rooms(L, r)) { const s = middle(L, o, r), t = s && track(...s); if (t) (t.length <= 16 ? short : t.length > CART.longest ? long : good).push(t); }
@@ -90,7 +90,7 @@ function wayIn(L) {
 /** Works out the best track from anywhere to the lift. Returns (x, y) => [[x, y], ...] ending beside the lift, or null. */
 function tracks(L, lift) {
   const W = L.w, N = W * L.h, free = (x, y) => L.tiles[y * W + x] && !L.block[y * W + x], lx = lift.x | 0, ly = lift.y | 0, cost = new Int32Array(N * 4).fill(1e9), from = new Int32Array(N * 4).fill(-1), STEP = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  const den = L.rooms.find((o) => o.role === 'cutter'), dear = new Uint8Array(N);
+  const den = L.rooms.find((o) => o.role === 'den'), dear = new Uint8Array(N);
   for (const t of L.traps) for (let y = Math.floor(t.y - t.r); y <= t.y + t.r; y++) for (let x = Math.floor(t.x - t.r); x <= t.x + t.r; x++) dear[y * W + x] = 12;
   if (den) for (let y = den.y - 1; y <= den.y + den.h; y++) for (let x = den.x - 1; x <= den.x + den.w; x++) dear[y * W + x] = 10;
   const line = [], put = (c, i, d, p) => { const s = i * 4 + d; if (c >= cost[s]) return; cost[s] = c; from[s] = p; (line[c] ||= []).push(s); };
@@ -151,7 +151,7 @@ const STEP = {
 };
 /** A few of them dig their way up around the job. They have already noticed you. */
 function ambush(G, at) {
-  const L = G.level, key = rng.weighted(locals(L.floor).filter((t) => t.key !== 'sac')).key, n = rng.int(...MONSTERS[key].pack) + Math.round((G.crew.length - 1) * CROWD.adds * 0.5); let up = 0;
+  const L = G.level, key = rng.weighted(movers(locals(L.floor))).key, n = rng.int(...MONSTERS[key].pack) + Math.round((G.crew.length - 1) * CROWD.adds * 0.5); let up = 0;
   for (let i = 0; i < 60 && up < n; i++) {
     const a = rng.range(0, 6.28), d = rng.range(3.4, 6.5), s = nearestFree(L, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, 0.42, 1);
     if (!s || !hasLOS(L, s.x, s.y, at.x, at.y) || G.crew.some((p) => dist(p, s) < 2.4)) continue;
@@ -187,9 +187,9 @@ export function jobLine(G) {
 }
 function taskLine(G) {
   const job = G.run.job, T = G.level.task; if (!job) return '';
-  const J = JOBS[job.id], n = `${job.done.length}/${J.floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.boss ? 'Contract done. Now the Foreman' : 'Contract done. Your pay is at the town lift';
+  const J = JOBS[job.id], floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Your pay is at the town lift';
   if (T && !T.done) { const pct = `${Math.floor(progress(T) * 100)}%`, wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return `${n} · ${{ pumps: T.on ? `Pump ${pct}` : 'Find the pump and start it', cart: T.on ? `Cart ${pct}` : 'Find the cart and stand beside it', boxes: 'Find the black box' }[T.id]}${wait ? `. ${wait}` : ''}`; }
-  return `${J.short} ${n}. Next: floor ${J.floors.find((f) => !job.done.includes(f))}`;
+  return `${J.short} ${n}. Next: floor ${floors.find((f) => !job.done.includes(f))}`;
 }
 
 /** One of the five best kinds of chip that turn up at this level. */

@@ -46,7 +46,7 @@ export function hasLOS(L, x0, y0, x1, y1) {
   return false;
 }
 /** Solid things and how wide each one is to a shot, as a radius. What is not listed is too low to stop one. */
-export const COVER = { rock: 0.42, crate: 0.42, barrel: 0.32, cart: 0.44, console: 0.4, spine: 0.34, crystal: 0.32, glowsac: 0.36, lamp: 0.15, chest: 0.4, crack: 0.75, lift: 0.48, up: 0.4, sealed: 0.5, pump: 0.48 };
+export const COVER = { rock: 0.42, crate: 0.42, barrel: 0.32, cart: 0.44, console: 0.4, spine: 0.34, crystal: 0.32, glowsac: 0.36, bulb: 0.32, coral: 0.36, pipe: 0.42, valve: 0.44, locker: 0.4, lamp: 0.15, chest: 0.4, crack: 0.75, lift: 0.48, up: 0.4, sealed: 0.5, pump: 0.48 };
 /** The solid thing a shot at this point would hit, or null. */
 export function coverAt(L, x, y) {
   const tx = x | 0, ty = y | 0; if (x < 0 || y < 0 || tx >= L.w || ty >= L.h || !L.block[ty * L.w + tx]) return null;

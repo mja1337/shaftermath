@@ -1,5 +1,5 @@
 // What the slot machine really pays: node tools/odds.mjs [rare tech %] [full clears]
-// Counts drops from whole mines (4 floors, every monster, chest and crate), not single rolls.
+// Counts drops from whole mines (every floor, every monster, chest and crate), not single rolls.
 import { generateFloor, FLOORS } from '../src/game/mapgen.js';
 import { spawnFloor } from '../src/game/monsters.js';
 import { floorLevel, TIER_NAMES } from '../src/data/monsters.js';

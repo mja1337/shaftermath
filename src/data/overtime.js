@@ -6,8 +6,8 @@ import { nth } from './depth.js';
 
 /** quota: the share of a floor's monsters that has to go before the way down opens. find: % more Rare Tech for each floor down, and the most it adds. */
 export const OVER = { quota: 0.6, find: 8, most: 160 };
-/** Who runs the pit on every fifth floor. */
-export const STAND_IN = 'The Acting Foreman';
+/** Who runs the pit on every fifth floor, by whose job it was. */
+export const STAND_IN = { foreman: 'The Acting Foreman', officer: 'The Acting Safety Officer' };
 /** Items stop getting better past this level, and only cost more. */
 export const TOP_ITEM = 40;
 

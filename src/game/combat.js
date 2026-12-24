@@ -9,9 +9,11 @@ import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
 import { DUEL } from './duel.js';
 import { calm } from './senses.js';
 import { AMBUSH, blastNoise } from '../data/senses.js';
+import { wetAt, CONDUCT } from './water.js';
 import { sfx } from '../core/audio.js';
-import { rng, dist } from '../core/util.js';
+import { rng, dist, angleDiff } from '../core/util.js';
 
+const CHITIN = ['bug', 'nipper', 'shellback'];
 const TOTAL = (d) => (d.phys || 0) + (d.heat || 0) + (d.cryo || 0) + (d.volt || 0) + (d.toxin || 0);
 export const vary = (v) => v * rng.range(0.8, 1.2);
 export const el = (kind, v) => ({ [kind]: vary(v) });
@@ -34,7 +36,15 @@ export const canSee = (G, a, b) => hasLOS(G.level, a.x, a.y, b.x, b.y);
 /** True while a Warding monster stands close enough to protect this one. */
 export const warded = (G, m) => G.level.mons.some((o) => o !== m && o.mods.includes('warding') && alive(o) && dist(o, m) < ELITE_MODS.warding.aura);
 
-/** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d} */
+/** Whether a hit lands on the front of something with a shell. A blast counts from where it went off, anything else from where you stand. Stunned or frozen, it cannot cover itself. */
+const shelled = (G, m, o) => { if (!m.def?.guard || o.dot || o.src === 'env' || calm(m) || m.stun > 0 || m.frozen > 0) return false; const x = o.knock ? m.x - o.knock.x : G.p.x, y = o.knock ? m.y - o.knock.y : G.p.y; return Math.abs(angleDiff(m.face, Math.atan2(y - m.y, x - m.x))) < 1.15; };
+/** Volts run through water into whatever else is standing in it. */
+function conduct(G, m, v, o) {
+  const L = G.level; if (!wetAt(L, m.x, m.y)) return; let n = 0; ring(G, m.x, m.y, CONDUCT.reach * 0.7, '#9fd8ff', 0.3);
+  for (const q of foesIn(G, m.x, m.y, CONDUCT.reach)) if (q !== m && wetAt(L, q.x, q.y) && n++ < CONDUCT.most) { beam(G, m.x, m.y, q.x, q.y, '#9fd8ff', 0.18, { w: 1.6, z: 3, z1: 3 }); hurtMonster(G, q, { volt: v * CONDUCT.share }, { src: o.src, proc: true, conducted: true }); }
+}
+
+/** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d}, conducted: it came through water, so it goes no further */
 export function hurtMonster(G, m, dmg, o = {}) {
   if (!alive(m) || m.hidden) return 0;
   if (m.rival !== undefined) return clash(G, m, dmg, o);
@@ -45,7 +55,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
-  if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard;
+  if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH;
   }
@@ -60,13 +70,15 @@ export function hurtMonster(G, m, dmg, o = {}) {
   }
   const blow = { stun: o.stun, freeze: o.freeze, slow: o.slow || (dmg.cryo ? 1 : 0), knock: o.knock };
   if (G.auth) afflict(G, m, blow); else G.party.hurt(m, total, blow);
+  if (dmg.volt && !o.dot && !o.conducted) conduct(G, m, dmg.volt, o);
+  if (shell) { if (!(G.time - m.rang < 0.5)) { m.rang = G.time; float(G, m.x, m.y - 0.6, 'Shell', '#d8c8a8', 12); sfx('shell', undefined, 1, m); } burst(G, m.x + Math.cos(m.face) * 0.5, m.y + Math.sin(m.face) * 0.5, '#ffe2a0', 3, { glow: true, z: 14 }); }
   if (o.weapon) {
     if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100);
     if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100);
   }
   if (o.src === 'player' && !o.proc && !o.dot) runProcs(G, 'hit', m);
   if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
-  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : m.def.look === 'bug' ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
+  if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : CHITIN.includes(m.def.look) ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
   return total;
 }
@@ -140,7 +152,7 @@ export function chainArc(G, x, y, jumps, dmg, o = {}) {
     if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0];
     if (!next) break;
     beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5 });
-    hit.add(next); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, ...o, first: undefined });
+    hit.add(next); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined });
     from = next; next = null;
   }
   if (hit.size) sfx('volt');
@@ -158,7 +170,7 @@ export function area(G, a) {
 export function shoot(G, o) {
   const a = o.dir, sp = o.speed || 14;
   G.wire?.('shoot', { x: o.x, y: o.y, dir: a, speed: sp, range: o.range || 10, r: o.r, z: o.z, pierce: o.pierce, look: o.look, color: o.color, erratic: o.erratic, dmg: o.team === 'm' ? o.dmg : undefined, id: o.src?.id });
-  G.level.projs.push({ r: 0.16, life: (o.range || 10) / sp, pierce: 0, hits: new Set(), look: 'bullet', color: '#ffe2a0', z: 17, ...o, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, a });
+  G.level.projs.push({ x0: o.x, y0: o.y, r: 0.16, life: (o.range || 10) / sp, pierce: 0, hits: new Set(), look: 'bullet', color: '#ffe2a0', z: 17, ...o, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, a });
 }
 export function lob(G, o) {
   const d = Math.hypot(o.x1 - o.x, o.y1 - o.y);
@@ -175,7 +187,7 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   const p = G.p, S = G.S;
   if (p.dead || G.level.town || p.safe > 0) return;
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
-  let total = 0;
+  let total = 0; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
   for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
   if (!o.dot) total = Math.max(1, total - (S.dr || 0)); if (o.cap) total = Math.min(total, S.maxLife * o.cap);
   if (p.barrier > 0) {
@@ -203,6 +215,14 @@ export function hurtPet(G, t, dmg) {
 /** seat marks a teammate or one of their machines: their own browser works out what the hit does. */
 export const hurtTarget = (G, t, dmg, m, o) => (t.seat !== undefined ? G.party.strike(t, dmg, m, o) : t === G.p ? hurtPlayer(G, dmg, m, o) : hurtPet(G, t, dmg));
 
+/** Everything standing in water takes a charge, whichever side it is on. Only the one who sent it is used to that. told: this came from the host. */
+export function surge(G, dmg, m, told = false) {
+  const L = G.level, wet = (o) => wetAt(L, o.x, o.y); L.zap = G.time;
+  if (!told) { G.wire?.('surge', dmg, m.id); flash(G, m.x, m.y, 9, '#9fd8ff', 0.35); sfx('volt', 1, 1, m); }
+  if (!G.p.dead && wet(G.p)) { hurtPlayer(G, dmg, m, { area: true }); ring(G, G.p.x, G.p.y, 0.8, '#cfeaff', 0.3); }
+  for (const t of G.pets) if (t.life > 0 && !t.untargetable && t.kind !== 'drone' && wet(t)) hurtPet(G, t, dmg);
+  if (G.auth) for (const q of [...L.mons]) if (q !== m && alive(q) && !q.def.floats && wet(q)) hurtMonster(G, q, { volt: q.maxLife * 0.35 }, { src: 'env', conducted: true });
+}
 /** Damage from a monster effect to everyone on the player's side inside a circle. */
 export function blastPlayers(G, x, y, r, dmg, m) {
   G.wire?.('blast', x, y, r, dmg, m?.id);

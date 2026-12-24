@@ -90,7 +90,7 @@ test('most of the swarm goes for the Engineer rather than the turret beside it, 
 
 // ---------- nobody gets stuck ----------
 test('monsters start where they fit, the Cutter too when a crate stands on its spot', () => {
-  let crates = 0; for (let s = 1; s <= 40; s++) { const h = createHero('T', 'marine'); h.run.seed = s * 7919 + 13; const G = new Game(h, ui()); G.enter(2); const L = G.level; if (!isFree(L, L.cutterAt.x, L.cutterAt.y, 0.42)) crates++; for (const m of L.mons) if (m.def.speed) assert.ok(isFree(L, m.x, m.y, Math.min(m.r, 0.42)), `${m.key}, seed ${h.run.seed}`); }
+  let crates = 0; for (let s = 1; s <= 40; s++) { const h = createHero('T', 'marine'); h.run.seed = s * 7919 + 13; const G = new Game(h, ui()); G.enter(2); const L = G.level; if (!isFree(L, L.den.x, L.den.y, 0.42)) crates++; for (const m of L.mons) if (m.def.speed) assert.ok(isFree(L, m.x, m.y, Math.min(m.r, 0.42)), `${m.key}, seed ${h.run.seed}`); }
   assert.ok(crates > 0, 'some of these mines do have something on its spot');
 });
 test('a monster that lands inside something walks out again', () => {

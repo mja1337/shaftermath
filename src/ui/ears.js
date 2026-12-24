@@ -4,10 +4,12 @@ import { ear, mood, setRoom, setMuffle, sfx, heard, loops } from '../core/audio.
 import { hasLOS } from '../game/path.js';
 import { FIRST, nth } from '../data/depth.js';
 import { clamp, lerp } from '../core/util.js';
-import { spikes } from '../game/traps.js';
+import { pulse, HAZARDS } from '../game/traps.js';
+import { BUGS } from '../game/monsters.js';
+import { wetAt } from '../game/water.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
-const FLOOR = { 1: 'metal', 2: 'metal', 3: 'flesh', 5: 'metal' };
+const FLOOR = { 1: 'metal', 2: 'metal', 3: 'flesh', 5: 'metal', 6: 'tile', 7: 'metal', 9: 'flesh' };
 /** What goes on in the distance, floor by floor. Listed twice means twice as often. */
 const DISTANT = {
   0: ['far_gust', 'far_gust', 'far_radio', 'far_tannoy', 'far_clang'],
@@ -15,9 +17,14 @@ const DISTANT = {
   2: ['far_clang', 'far_steam', 'far_buzz', 'far_creak', 'far_skitter', 'far_drip'],
   3: ['far_drip', 'far_rocks', 'far_rocks', 'far_creak', 'far_skitter', 'far_howl', 'far_gust'],
   4: ['far_heave', 'far_heave', 'far_rocks', 'far_howl', 'far_creak'],
+  5: ['far_drip', 'far_drip', 'far_drip', 'far_slosh', 'far_steam', 'far_creak'],
+  6: ['far_pump', 'far_pump', 'far_steam', 'far_drip', 'far_clang', 'far_slosh'],
+  7: ['far_bubbles', 'far_slosh', 'far_moan', 'far_drip', 'far_creak'],
+  8: ['far_moan', 'far_moan', 'far_slosh', 'far_pump', 'far_bubbles'],
 };
-const HEAVY = { loader: 0.8, cutter: 0.7, foreman: 1 };
-const kin = (m) => (m.def.machine ? 'machine' : m.def.look === 'bug' || m.def.look === 'stalker' ? 'bug' : 'flesh');
+const HEAVY = { loader: 0.8, cutter: 0.7, foreman: 1, shellback: 0.7, angler: 0.6, officer: 1 };
+const LOOPS = ['portal', 'fire', 'gas', 'sac', 'machine', 'water', 'boss'];
+const kin = (m) => (m.def.machine ? 'machine' : BUGS.includes(m.def.look) || m.def.look === 'stalker' ? 'bug' : m.def.floats ? 'jelly' : m.def.floors[0] > 4 ? 'wet' : 'flesh');
 const REACH = 13;
 
 /** How much life is worth worrying about: 0 from 40% up, 1 at 8%. */
@@ -34,7 +41,7 @@ export class Ears {
     ear.x = p.x; ear.y = p.y; ear.wall = this.blocked ||= (x, y) => !hasLOS(this.G.level, this.G.p.x, this.G.p.y, x, y); this.G = G;
     if (L !== this.level) this.arrive(G, L);
     const t = this.threat(G);
-    mood({ place: L.town ? 'town' : 'mine', floor: nth(L.floor) ? 5 : L.like, tier: G.run.tier, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
+    mood({ place: L.town ? 'town' : 'mine', floor: nth(L.floor) ? 9 : L.like, tier: G.run.tier, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
     setMuffle(p.dead ? 0.8 : low * 0.42);
     if (still) return;
     if (low > 0) { if ((this.beat -= dt) <= 0) { this.beat = lerp(1.05, 0.52, low); this.pulse = 1; sfx('heart', low, 0.35 + low * 0.65); } } else this.beat = 0;
@@ -48,7 +55,7 @@ export class Ears {
     // At Threat Level Midnight the clock strikes as you go down: all twelve on the first floor, once on the others. The same again when Overtime starts
     this.tolls = !L.town && !L.arena && G.run.tier === 3 ? (L.floor === 1 || L.floor === FIRST ? 12 : 1) : 0; this.toll = 1.6;
   }
-  quiet() { for (const k of ['portal', 'fire', 'gas', 'sac', 'machine', 'boss']) loops(k, 0); }
+  quiet() { for (const k of LOOPS) loops(k, 0); }
 
   /** How much trouble is close, from 0 to 1, and the boss's phase if one is up. */
   threat(G) {
@@ -66,15 +73,15 @@ export class Ears {
     const d = Math.hypot(o.x - f.x, o.y - f.y); f.x = o.x; f.y = o.y; if (d > 1.5) return false; f.d += d; if (f.d < stride) return false; f.d -= stride; return true;
   }
   steps(G) {
-    const L = G.level, on = (o) => `step_${FLOOR[L.kind[(o.y | 0) * L.w + (o.x | 0)]] || 'rock'}`;
-    const tread = (p, cls, k) => { if (p.dead || p.dash || !this.walked(p, 0.95)) return; const v = cls === 'marine' ? 0.75 : cls === 'psion' ? 0.4 : 0.55; sfx(on(p), v, k, p); if (cls === 'marine') sfx('servo', v, k, p); };
+    const L = G.level, wet = (o) => wetAt(L, o.x, o.y), on = (o) => `step_${FLOOR[L.kind[(o.y | 0) * L.w + (o.x | 0)]] || 'rock'}`;
+    const tread = (p, cls, k) => { if (p.dead || p.dash || !this.walked(p, 0.95)) return; const v = cls === 'marine' ? 0.75 : cls === 'psion' ? 0.4 : 0.55; if (!wet(p)) sfx(on(p), v, k, p); if (cls === 'marine') sfx('servo', v, k, p); };
     tread(G.p, G.hero.cls, 1); for (const a of G.allies) tread(a.p, a.hero.cls, 0.7);
   }
-  /** Spikes click as a warning, then come up with a clang. */
+  /** Whatever comes and goes gives a warning first: spikes click, cables spit, vents rattle. */
   traps(G) {
     for (const o of G.level.traps) {
-      if (o.kind !== 'spikes' || Math.hypot(o.x - G.p.x, o.y - G.p.y) > 9) continue; const s = spikes(o, G.time), now = s.out ? 2 : s.warn ? 1 : 0, was = this.was.get(o); this.was.set(o, now);
-      if (was !== undefined && now > was) sfx(now === 2 ? 'spikes' : 'spikes_warn', undefined, 0.7, o);
+      if (!HAZARDS[o.kind].beat || Math.hypot(o.x - G.p.x, o.y - G.p.y) > 9) continue; const s = pulse(o, G.time), now = s.out ? 2 : s.warn ? 1 : 0, was = this.was.get(o); this.was.set(o, now);
+      if (was !== undefined && now > was) sfx(now === 2 ? o.kind : `${o.kind}_warn`, undefined, 0.7, o);
     }
   }
   /** They notice you, mutter, bite and stomp. */
@@ -88,15 +95,16 @@ export class Ears {
       if (was === 'wind' && m.state !== 'wind' && d < 9 && !m.def.ranged && !HEAVY[m.def.look]) sfx(`bite_${kin(m) === 'bug' ? 'bug' : 'flesh'}`, undefined, 0.8, m);
       const w = HEAVY[m.def.look]; if (w && this.walked(m, 0.95 * Math.max(1, m.def.size * 0.7))) sfx('stomp', w, 1, m);
     }
-    if (about.length && (this.vocal -= dt) <= 0) { this.vocal = rnd(0.5, 1.7) / (0.6 + danger); const m = pick(about); if (m.def.look !== 'sac') sfx(`voice_${kin(m)}`, undefined, 0.8, m); }
+    if (about.length && (this.vocal -= dt) <= 0) { this.vocal = rnd(0.5, 1.7) / (0.6 + danger); const m = pick(about); if (!m.def.spawns) sfx(`voice_${kin(m)}`, undefined, 0.8, m); }
   }
   /** Loops for things that keep making a noise. Only the nearest of each kind is heard. */
   nearby(G) {
     const { level: L, p } = G, best = {}, add = (k, o, reach, loud) => { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < reach && d < (best[k]?.d ?? Infinity)) best[k] = { o, d, k: loud * (1 - d / reach) ** 1.4 }; };
     for (const o of L.objs) if (o.type === 'portal') add('portal', o, 9, 0.2); else if (o.type === 'lift' && !L.town) add('machine', o, 6, 0.1);
-    for (const o of L.traps) if (o.kind !== 'spikes') add(o.kind === 'fire' ? 'fire' : 'gas', o, 9, o.kind === 'fire' ? 0.45 : 0.1);
+    for (const o of L.traps) if (!HAZARDS[o.kind].beat) add(o.kind === 'fire' ? 'fire' : 'gas', o, 9, o.kind === 'fire' ? 0.45 : 0.1);
     for (const a of L.areas) if (a.dps || a.harm) add(a.el === 'heat' ? 'fire' : 'gas', a, 12, a.el === 'heat' ? 0.55 : 0.2);
-    for (const m of L.mons) if (m.life > 0) { if (m.def.boss) add('boss', m, 15, 0.6); else if (m.def.look === 'sac') add('sac', m, 7, 0.5); else if (m.def.machine && m.rival === undefined && m.state !== 'sleep') add('machine', m, 9, 0.2); }
-    for (const k of ['portal', 'fire', 'gas', 'sac', 'machine', 'boss']) { const b = best[k]; loops(k, b ? b.k : 0, b ? heard(b.o).pan : 0); }
+    for (const m of L.mons) if (m.life > 0) { if (m.def.boss) add('boss', m, 15, 0.6); else if (m.def.spawns) add('sac', m, 7, 0.5); else if (m.def.machine && m.rival === undefined && m.state !== 'sleep') add('machine', m, 9, 0.2); }
+    if (L.like > 4) for (let y = (p.y | 0) - 5; y <= (p.y | 0) + 5; y++) for (let x = (p.x | 0) - 5; x <= (p.x | 0) + 5; x++) if (x > 0 && y > 0 && x < L.w && y < L.h && wetAt(L, x, y)) add('water', { x: x + 0.5, y: y + 0.5 }, 6, 0.24);
+    for (const k of LOOPS) { const b = best[k]; loops(k, b ? b.k : 0, b ? heard(b.o).pan : 0); }
   }
 }

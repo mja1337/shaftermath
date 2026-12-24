@@ -6,11 +6,12 @@ export const NOTICE = {
   dark: 3, // lamp off, and nothing else lighting you up
   glow: 6.5, // lamp off, but standing in the light of something else
   boss: 1.12, searching: 1.3, // these look harder
+  lure: 2.1, // something that lies in wait lets you come this close, lamp or no lamp
 };
 /** What your lamp still shows when it is out: enough to find your feet. */
 export const DIM = 2.2;
 /** Things in the mine that light you up, and how close you have to stand. */
-export const GLOW = { lamp: 3, crystal: 2.2, glowsac: 2.2, console: 1.6 };
+export const GLOW = { lamp: 3, crystal: 2.2, glowsac: 2.2, bulb: 2.2, console: 1.6 };
 /** Extra damage for the first hit on something that has not noticed you. */
 export const AMBUSH = 1.5;
 
@@ -28,6 +29,6 @@ export const SKILL_NOISE = {
 };
 export const MACHINE_NOISE = { drone: 4.5, turret: 5.5, flamer: 4.5, pylon: 4.5 };
 /** Scenery coming apart. A fuel barrel is as loud as its blast. */
-export const BREAK_NOISE = { crack: 13, crate: 3.5, lamp: 3.5, crystal: 5, console: 6, cart: 7, rock: 6, spine: 5, glowsac: 3 };
+export const BREAK_NOISE = { crack: 13, crate: 3.5, lamp: 3.5, crystal: 5, console: 6, cart: 7, rock: 6, spine: 5, glowsac: 3, bulb: 3, coral: 5, pipe: 7, valve: 7, locker: 6 };
 /** A blast of this radius. */
 export const blastNoise = (r) => Math.min(LOUDEST, 7 + r * 1.6);

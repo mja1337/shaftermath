@@ -1,6 +1,7 @@
 // Smoke, fire, sparks and plasma as sorted 3D Gaussians, plus the lights and ground shapes that go with them.
 // Reads the game's effect list and never changes anything the rules depend on.
 import { lin, rgb } from './core.js';
+import { pulse } from '../../game/traps.js';
 
 const { sin, cos, max, min, abs, random: R, PI } = Math, PX = 1 / 39.2, hyp = Math.hypot, rr = (a, b) => a + R() * (b - a);
 const HOT = (c) => { const v = lin(c); return v[0] > v[2] * 2.2 && v[0] > v[1] * 1.1; }, TOX = (c) => { const v = lin(c); return v[1] > v[2] * 2.5 && v[1] >= v[0] * 0.8; };
@@ -29,7 +30,7 @@ export class Effects {
 
   /** Things that burn, drip or smoke all the time. */
   ambient(G, dt, near) {
-    const L = G.level, t = G.time;
+    const L = G.level, t = G.time, deep = L.like > 4;
     for (const o of L.objs) {
       if (!near(o, 13)) continue; const key = o;
       if (o.type === 'fabricator') { this.every(key, 9, dt, () => this.part({ x: o.x + rr(-0.05, 0.12), y: o.y + rr(-0.05, 0.12), z: 0.68, vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.5, 1.2), r0: 0.011, life: rr(0.6, 1.4), c: [1, 0.42, 0.1], a: 2.4, wob: 1 })); this.every(o.x + 900, 2.5, dt, () => this.part({ x: o.x - 0.2, y: o.y + 0.24, z: 1.1, vx: 0.1, vy: -0.05, vz: 0.5, r0: 0.07, r1: 0.3, life: 2.4, c: [0.09, 0.085, 0.08], a: 0.35, lit: 1, noise: 0.6 })); } else if (o.type === 'lamp') this.every(key, 1.6, dt, () => this.part({ x: o.x + rr(-0.9, 0.9), y: o.y + rr(-0.9, 0.9), z: rr(0.3, 1.6), vx: rr(-0.08, 0.08), vy: rr(-0.08, 0.08), vz: rr(-0.06, 0.05), r0: 0.0085, life: rr(2, 4), c: [1, 0.8, 0.5], a: 0.42, fade: 1, wob: 0.4 }));
@@ -38,13 +39,17 @@ export class Effects {
       else if (o.type === 'glowsac' || o.type === 'spine') this.every(key, o.type === 'spine' ? 0.8 : 2.4, dt, () => this.part({ x: o.x + rr(-0.4, 0.4), y: o.y + rr(-0.4, 0.4), z: rr(0.1, 0.5), vz: rr(0.1, 0.3), r0: 0.012, life: rr(1.6, 3), c: [1, 0.35, 0.16], a: 1.1, fade: 1, wob: 0.8 }));
       else if (o.type === 'crack') this.every(key, 1.6, dt, () => this.part({ x: o.x + rr(-0.4, 0.4), y: o.y + rr(-0.4, 0.4), z: 0.6, vz: -0.1, g: 1.2, r0: 0.012, life: rr(0.7, 1.1), c: [0.5, 0.43, 0.35], a: 0.9, lit: 1 })); // dust trickles out of the cracks
       else if (o.type === 'down') this.every(key, 3, dt, () => this.part({ x: o.x + rr(-0.45, 0.45), y: o.y + rr(-0.45, 0.45), z: 0.02, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.1, 0.3), r0: 0.16, r1: 0.36, life: 2.4, c: [0.11, 0.09, 0.07], a: 0.3, lit: 1, noise: 0.55, fade: 1 }));
+      else if (o.type === 'bulb' || o.type === 'coral') this.every(key, o.type === 'bulb' ? 2.6 : 1.1, dt, () => this.part({ x: o.x + rr(-0.45, 0.45), y: o.y + rr(-0.45, 0.45), z: rr(0.2, 0.9), vz: rr(0.06, 0.22), r0: 0.011, life: rr(1.8, 3.4), c: [0.3, 1, 0.8], a: 1.2, fade: 1, wob: 0.9 }));
+      else if (o.type === 'valve' || o.type === 'pipe') this.every(key, 1.3, dt, () => this.drip(o.x + rr(-0.15, 0.2), o.y + rr(-0.15, 0.2), o.type === 'valve' ? 0.42 : 0.5));
       else if (o.type === 'portal') this.portal(o, t, dt, key);
       else if (o.type === 'corpse') this.every(key, 4, dt, () => this.part({ x: o.x + rr(-0.35, 0.35), y: o.y + rr(-0.35, 0.35), z: 0.1, vz: rr(0.35, 0.8), r0: 0.013, life: rr(1, 2), c: [0.45, 0.68, 1], a: 1.6, fade: 1 }));
     }
     // Dust drifting through the light
-    if (!L.town) this.every('dust', 5, dt, () => this.part({ x: G.p.x + rr(-6, 6), y: G.p.y + rr(-6, 6), z: rr(0.2, 1.7), vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(-0.05, 0.03), r0: 0.0085, life: rr(3, 6), c: [0.75, 0.7, 0.6], a: 0.5, fade: 1, wob: 0.3, lit: 1 }));
-    this.every('haze', L.town ? 1.4 : 2.2, dt, () => this.part({ x: G.p.x + rr(-9, 9), y: G.p.y + rr(-9, 9), z: rr(0.05, 0.3), vx: rr(0.05, 0.22), vy: rr(-0.1, 0.05), r0: 0.7, r1: 1.5, flat: 1, life: rr(5, 8), c: L.town ? [0.1, 0.085, 0.09] : [0.075, 0.07, 0.068], a: L.town ? 0.12 : 0.17, fade: 1, lit: 1, noise: 0.42, soft: 0.6 }));
+    if (!L.town) this.every('dust', 5, dt, () => this.part({ x: G.p.x + rr(-6, 6), y: G.p.y + rr(-6, 6), z: rr(0.2, 1.7), vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(-0.05, 0.03), r0: 0.0085, life: rr(3, 6), c: deep ? [0.5, 0.75, 0.68] : [0.75, 0.7, 0.6], a: 0.5, fade: 1, wob: 0.3, lit: 1 }));
+    this.every('haze', L.town ? 1.4 : 2.2, dt, () => this.part({ x: G.p.x + rr(-9, 9), y: G.p.y + rr(-9, 9), z: rr(0.05, 0.3), vx: rr(0.05, 0.22), vy: rr(-0.1, 0.05), r0: 0.7, r1: 1.5, flat: 1, life: rr(5, 8), c: L.town ? [0.1, 0.085, 0.09] : deep ? [0.06, 0.085, 0.082] : [0.075, 0.07, 0.068], a: L.town ? 0.12 : deep ? 0.24 : 0.17, fade: 1, lit: 1, noise: 0.42, soft: 0.6 }));
   }
+  /** One drop of water, falling. */
+  drip(x, y, z) { this.part({ x, y, z, vz: 0, g: 8, r0: 0.014, life: 0.32 + z * 0.25, c: [0.42, 0.7, 0.68], a: 0.9, streak: 0.03 }); }
   portal(o, t, dt, key) {
     const c = [0.18, 0.55, 1], n = 26; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + t * 1.8, w = 0.34 + sin(a * 3 + t * 5) * 0.025, X = cos(a) * w, z = 0.76 + sin(a) * 0.66, a2 = a + 0.2, X2 = cos(a2) * w, z2 = 0.76 + sin(a2) * 0.66, d = 0.7071; this.splat(o.x + X * d, o.y - X * d, z, 0.04, i % 5 ? c : [0.8, 0.95, 1], 1.5, { ax: (X2 - X) * d, ay: -(X2 - X) * d, az: z2 - z }); }
     for (let i = 0; i < 7; i++) { const a = t * (1.1 + i * 0.13) + i * 0.9, q = 0.05 + (i / 7) * 0.2; this.splat(o.x + cos(a) * q * 0.7, o.y - cos(a) * q * 0.7, 0.76 + sin(a) * q * 2, 0.15, [0.05, 0.22, 0.6], 0.5, { noise: 0.5, seed: i / 7 }); } this.splat(o.x, o.y, 0.76, 0.36, [0.04, 0.15, 0.4], 0.55, { az: 0.5 });
@@ -82,6 +87,7 @@ export class Effects {
 
   proj(b, t, dt) {
     const z = (b.z + (b.h || 0)) * PX + 0.1, c = lin(b.color), v = hyp(b.vx || 0, b.vy || 0) || 1, ux = (b.vx || 0) / v, uy = (b.vy || 0) / v; b._s ??= R();
+    if (b.look === 'anchor') { this.light(b.x, b.y, z + 0.2, 1.8, [1, 0.85, 0.55], 2, 0.3); this.every(b, 30, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.5, 0.5), vy: rr(-0.5, 0.5), vz: rr(0, 1), g: 6, r0: 0.014, life: 0.45, c: [0.4, 0.66, 0.64], a: 0.9 })); return; }
     if (b.lob) { this.every(b, 40, dt, () => this.part({ x: b.x, y: b.y, z, r0: 0.03, r1: 0.1, life: 0.5, vz: 0.1, c: [0.16, 0.15, 0.14], a: 0.4, lit: 1, noise: 0.4 })); this.light(b.x, b.y, z, 1.4, [1, 0.4, 0.15], 2, 0.5); return; }
     const tail = (n, len, w, col, a, noise = 0) => { for (let i = 0; i < n; i++) { const q = i / n; this.splat(b.x - ux * len * q, b.y - uy * len * q, z, w * (1 - q * 0.7), col, a * (1 - q) ** 1.5, { ax: ux * len * 0.5 / n, ay: uy * len * 0.5 / n, noise, seed: (b._s + q * 0.7 + t * 1.5) % 1 }); } };
     if (b.look === 'fire') { for (let i = 0; i < 6; i++) { const q = i / 6; this.splat(b.x - ux * q * 0.5 + sin(t * 31 + i * 9) * 0.03, b.y - uy * q * 0.5, z + sin(t * 23 + i * 7) * 0.035 + q * 0.06, 0.17 * (1 - q * 0.6), i < 2 ? [1, 0.55, 0.18] : [1, 0.2, 0.03], 1.7 * (1 - q), { noise: 0.5, seed: (t * 2 + q + b._s) % 1, ax: ux * 0.06, ay: uy * 0.06 }); } this.splat(b.x, b.y, z, 0.07, [1, 0.85, 0.5], 3); this.every(b, 55, dt, () => this.part({ x: b.x - ux * 0.2, y: b.y - uy * 0.2, z, vx: rr(-0.4, 0.4), vy: rr(-0.4, 0.4), vz: rr(0.1, 0.9), r0: 0.02, r1: 0.05, life: rr(0.25, 0.6), c: [1, 0.35, 0.06], a: 1.8, noise: 0.3 })); this.light(b.x, b.y, z + 0.25, 4.2, [1, 0.42, 0.12], 17, 1.1); } else if (b.look === 'ice') { tail(5, 0.6, 0.055, c, 1.6); this.splat(b.x, b.y, z, 0.035, [0.85, 0.97, 1], 4, { ax: ux * 0.16, ay: uy * 0.16 }); this.every(b, 40, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: rr(-0.2, 0.2), r0: 0.03, r1: 0.1, life: 0.5, c: [0.4, 0.6, 0.75], a: 0.35, noise: 0.4, lit: 1 })); this.light(b.x, b.y, z + 0.2, 2.8, c, 9); } else if (b.look === 'spark') { for (let i = 0; i < 3; i++) { const a = R() * 6.28; this.bolt(b.x, b.y, z, b.x + cos(a) * 0.24, b.y + sin(a) * 0.24, z + rr(-0.15, 0.2), c, 0.0095, R() * 99, 0.05, 1.2); } this.splat(b.x, b.y, z, 0.075, [0.9, 0.8, 1], 2.4); this.light(b.x, b.y, z + 0.2, 2.8, c, 10); } else if (b.look === 'acid') { for (let i = 0; i < 4; i++) { const q = i / 4; this.splat(b.x - ux * q * 0.3, b.y - uy * q * 0.3, z + sin(t * 17 + i * 3) * 0.03, 0.105 * (1 - q * 0.6), c, 1.1 * (1 - q), { noise: 0.25, seed: (b._s + q) % 1 }); } this.splat(b.x, b.y, z, 0.045, [0.9, 1, 0.55], 2); this.every(b, 26, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: 0, g: 6, r0: 0.018, life: 0.5, c, a: 1.4 })); this.light(b.x, b.y, z + 0.2, 2.5, c, 7); } else { const e = b.look === 'bolt'; tail(e ? 5 : 4, e ? 0.5 : 0.75, e ? 0.042 : 0.02, c, e ? 1.9 : 2.2); this.splat(b.x, b.y, z, e ? 0.028 : 0.0125, [1, 0.96, 0.85], 5, { ax: ux * 0.13, ay: uy * 0.13 }); this.light(b.x, b.y, z + 0.15, 1.9, c, e ? 6 : 3.4, 0.4); }
@@ -89,11 +95,25 @@ export class Effects {
   /** Ground that always hurts. Spikes are models, so there is only dust to add when they come up. */
   hazard(o, t, dt) {
     if (o.kind === 'fire') { this.area(o._a ||= { x: o.x, y: o.y, r: o.r, t: 1e6, life: 2e6, el: 'heat' }, t, dt); return; }
+    if (o.kind === 'live') { this.live(o, t, dt); return; } if (o.kind === 'steam') { this.steam(o, t, dt); return; }
     if (o.kind !== 'ice') return;
     const at = () => { const g = R() * 6.28, q = Math.sqrt(R()) * o.r * 0.95; return [o.x + cos(g) * q, o.y + sin(g) * q]; };
     this.shape(9, o.x, o.y, 0.035, o.r * 1.04, [1, 1, 1], 0.8, 1); this.light(o.x + 0.1, o.y + 0.1, 0.5, o.r * 2 + 0.8, [0.3, 0.68, 1], 4 + sin(t * 1.3 + o.x) * 0.6, 0.8);
     this.every(o, 5 * o.r, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.05, vx: rr(-0.12, 0.12), vy: rr(-0.12, 0.12), vz: rr(0.03, 0.14), r0: 0.16, r1: 0.42, life: rr(1.6, 2.8), c: [0.32, 0.48, 0.6], a: 0.24, lit: 1, noise: 0.5, fade: 1 }); });
     this.every(o.x + o.y * 91, 9 * o.r, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.02, 0.5), vz: rr(-0.05, 0.12), r0: 0.0105, life: rr(0.7, 1.6), c: [0.55, 0.85, 1], a: 1.8, fade: 1, wob: 0.6 }); });
+  }
+  /** A cable in the water. It spits, hums louder, then everything around it is live. */
+  live(o, t, dt) {
+    const k = pulse(o, t), a = o.beat * 6, c = cos(a), n = sin(a), x = o.x + 0.4 * c - 0.15 * n, y = o.y + 0.4 * n + 0.15 * c, z = 0.27, hot = k.out ? 1 : k.warn ? 0.15 + 0.5 * k.rise : 0, B = [0.45, 0.75, 1];
+    this.every(o, 3 + hot * 34, dt, () => this.part({ x, y, z, vx: rr(-1.3, 1.3), vy: rr(-1.3, 1.3), vz: rr(0.4, 2.2), g: 8, r0: 0.0105, life: rr(0.25, 0.6), c: [0.7, 0.88, 1], a: 2.6, streak: 0.04, bounce: 1 })); if (R() < 0.05 + hot * 0.5) { const g = R() * 6.28, d = rr(0.12, 0.3); this.bolt(x, y, z, x + cos(g) * d, y + sin(g) * d, rr(0.02, 0.4), B, 0.008, R() * 99, 0.05, 1.1); }
+    if (k.warn) { this.shape(5, o.x, o.y, 0.045, o.r, [0.3, 0.72, 1], 0.5 + k.rise * 0.5); this.shape(12, o.x, o.y, 0.04, o.r, B, 0.7 * k.rise, 0.5); } if (k.out) { this.shape(12, o.x, o.y, 0.045, o.r * 1.03, B, 1.5, 1); for (let i = 0; i < 3; i++) { const g = R() * 6.28, d = o.r * rr(0.5, 0.98); this.bolt(x, y, z, o.x + cos(g) * d, o.y + sin(g) * d, 0.04, B, 0.012, R() * 99, 0.11, 1.2); } }
+    this.light(x, y, 0.55, 1.6 + hot * 2.6, B, 1.2 + hot * (10 + R() * 5), 0.8);
+  }
+  /** A vent that breathes: wisps, a hiss, then a column of steam. */
+  steam(o, t, dt) {
+    const k = pulse(o, t), S = [0.3, 0.35, 0.345], puff = (r, v, q, life, a) => this.part({ x: o.x + rr(-0.26, 0.26), y: o.y + rr(-0.26, 0.26), z: 0.06, vx: rr(-q, q), vy: rr(-q, q), vz: v * rr(0.75, 1.15), drag: 1.5, r0: r, r1: r * 4, life: life * rr(0.8, 1.2), c: S, a, lit: 1, noise: 0.52 });
+    this.every(o, k.out ? 46 : k.warn ? 14 : 2, dt, () => (k.out ? puff(0.12, 4, o.r * 0.8, 0.85, 0.2) : k.warn ? puff(0.05, 1.8, 0.12, 0.55, 0.18) : puff(0.06, 0.45, 0.06, 1.7, 0.1)));
+    if (k.warn) this.shape(5, o.x, o.y, 0.045, o.r, [1, 0.72, 0.42], 0.5 + k.rise * 0.5); if (k.out) { this.shape(5, o.x, o.y, 0.045, o.r, [1, 0.8, 0.6], 0.5); this.every(o.x + o.y * 53, 20, dt, () => this.part({ x: o.x + rr(-0.3, 0.3), y: o.y + rr(-0.3, 0.3), z: 0.1, vx: rr(-1, 1), vy: rr(-1, 1), vz: rr(1.5, 3.5), g: 7, r0: 0.013, life: 0.6, c: [0.6, 0.72, 0.7], a: 1, streak: 0.03 })); } this.light(o.x + 0.1, o.y + 0.1, 0.5, 2.2, [1, 0.8, 0.62], k.out ? 3.5 : k.warn ? 2 : 0.6, 0.6);
   }
   area(a, t, dt) {
     if (a.marker) {

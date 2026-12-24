@@ -2,6 +2,7 @@
 import { knownRules } from '../data/rules.js';
 import { knownJob } from '../data/contracts.js';
 import { knownDay } from '../data/daily.js';
+import { ZONES, FIRST } from '../data/depth.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
 import { SET } from '../data/named.js';
@@ -24,7 +25,7 @@ function plainItem(baseId) {
 export function createHero(name, cls, hardcore = false) {
   const c = CLASSES[cls];
   const hero = {
-    v: 1, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
+    v: 1, zones: ZONES.length, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
     level: 1, xp: 0, attrPoints: 0, skillPoints: 1, attrs: { ...c.base }, skills: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
@@ -39,16 +40,33 @@ export function createHero(name, cls, hardcore = false) {
 }
 
 /**
- * What a shift keeps apart from the basics. over: it started in Overtime, so it has no floors 1 to 4. dig: how often Overtime has been dug again.
+ * What a shift keeps apart from the basics. over: it started in Overtime, so it has nothing above that. dig: how often Overtime has been dug again.
  * met: the deepest floor of Overtime whose quota is met. daily: the day, if it is a daily shift. clock, deaths, finish: how that is going, in seconds.
  */
 const EXTRA = { over: false, dig: 0, met: 0, daily: null, clock: 0, deaths: 0, finish: 0 };
-/** One shift in the mine: its layout seed, difficulty, special rules (see data/rules.js), contract, lifts found and bodies left behind. */
+/** One shift in the mine: its layout seed, difficulty, special rules (see data/rules.js), contract, lifts found, bodies left behind, and which bosses are dead, { foreman: true }. */
 export const newRun = (tier, rules = [], job = null, more = {}) => ({ seed: newSeed(), tier, rules: knownRules(rules), job: knownJob(job), lifts: [1], corpses: [], cleared: {}, ...EXTRA, ...more });
+/** The bosses that are dead on a shift, without anything made up. */
+export const cleanDead = (d) => Object.fromEntries(ZONES.filter((z) => d?.[z.boss] === true).map((z) => [z.boss, true]));
+/** Whether a character has beaten a zone's boss on a Threat Level. */
+export const beaten = (hero, zone, tier) => Boolean(hero.quests[ZONES[zone].boss + tier]);
+/** Where the lift goes as a shift starts: the top, and the top of every zone whose way in you have already won. */
+export const openLifts = (hero, tier) => ZONES.filter((z, i) => !i || beaten(hero, i - 1, tier)).map((z) => z.from);
+/**
+ * Characters from before the waterworks. The Foreman was the last boss, and Overtime began right under him on floor 5.
+ * Nothing they had won is taken away: Threat Levels stay open, and so does Overtime for those who had reached it.
+ */
+export function modernise(hero) {
+  if (hero.zones >= ZONES.length) return; const { run } = hero, over = (f) => (f > 4 ? f + FIRST - 5 : f); hero.zones = ZONES.length;
+  if (hero.quests.foreman3 || hero.deep > 0 || run.over) hero.quests.over = true;
+  const up = (run.corpses || []).filter((c) => c.floor > 4); for (const c of up) Object.assign(c, { floor: 0, x: 13.5 + run.corpses.indexOf(c), y: 19.5 }); // those tunnels have changed, so bodies come up to town
+  run.lifts = (run.lifts || [1]).map(over); run.met = over(run.met || 0); run.cleared = run.cleared?.boss ? { foreman: true } : {};
+  if (!run.over && !run.daily) run.lifts = [...new Set([...run.lifts, ...openLifts(hero, run.tier)])];
+}
 /** Brings a shift from a save up to date, without losing the object others hold on to. */
 export function cleanShift(run) {
   const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
-  return Object.assign(run, { job: knownJob(run.job), over: run.over === true, dig: Math.round(n(run.dig)), met: Math.round(n(run.met)), daily: knownDay(run.daily), clock: n(run.clock), deaths: Math.round(n(run.deaths)), finish: Math.round(n(run.finish)) });
+  return Object.assign(run, { cleared: cleanDead(run.cleared), job: knownJob(run.job), over: run.over === true, dig: Math.round(n(run.dig)), met: Math.round(n(run.met)), daily: knownDay(run.daily), clock: n(run.clock), deaths: Math.round(n(run.deaths)), finish: Math.round(n(run.finish)) });
 }
 
 // ---------- levelling ----------

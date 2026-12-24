@@ -54,7 +54,8 @@ test('a kill by anyone pays everyone on the floor in full, with their own loot',
 
 test('the host can stay in town while a teammate fights below', () => {
   const H = hosting(), G = join(H); G.enter(2); run([H, G], 0.4); assert.equal(H.level.floor, 0); assert.equal(H.party.team.get(1).floor, 2);
-  const L = H.levels[2], m = L.mons.find((q) => q.key === 'miner') || L.mons.find((q) => q.def.speed && !q.def.ranged); L.mons = [m]; Object.assign(m, { x: G.p.x + 1.2, y: G.p.y, state: 'chase' }); G.level.mons = G.level.mons.filter((q) => q.id === m.id); G.p.safe = 0;
+  // an ordinary one: a Brooding elite would burst into more
+  const L = H.levels[2], m = L.mons.find((q) => q.key === 'miner' && !q.elite) || L.mons.find((q) => q.def.speed && !q.def.ranged && !q.elite); L.mons = [m]; Object.assign(m, { x: G.p.x + 1.2, y: G.p.y, state: 'chase' }); G.level.mons = G.level.mons.filter((q) => q.id === m.id); G.p.safe = 0;
   const life = G.p.life; run([H, G], 6); assert.ok(G.p.life < life || G.p.dead, 'it can hurt them'); assert.equal(H.p.life, H.S.maxLife, 'and not the host');
   const q = G.level.mons[0]; hurtMonster(G, q, { phys: 1e6 }, { src: 'player' }); run([H, G], 0.3); assert.equal(L.mons.length, 0); assert.equal(G.hero.kills, 1); assert.equal(H.hero.kills, 0);
 });
@@ -97,8 +98,8 @@ test('chests and crates open for everyone, and each player gets their own drops'
   const b = G.level.objs.find((o) => o.breakable); G.live(true); G.breakProp(b); G.live(false); run([H, G], 0.3); assert.ok(!H.level.objs.some((o) => o.i === b.i)); assert.equal(H.level.block[(b.y | 0) * H.level.w + (b.x | 0)], 0);
 });
 
-test('the Foreman pays everyone, and each gets their own Threat Level unlock', () => {
-  const H = hosting(), G = join(H); H.enter(4); G.enter(4); run([H, G], 0.4); safe(H, G); const m = G.level.mons.find((q) => q.def.boss), sp = G.hero.skillPoints; G.hero.level = H.hero.level = 40;
+test('the last boss pays everyone, and each gets their own Threat Level unlock', () => {
+  const H = hosting(), G = join(H); H.run.lifts.push(5); G.run.lifts.push(5); H.enter(8); G.enter(8); run([H, G], 0.4); safe(H, G); const m = G.level.mons.find((q) => q.def.boss), sp = G.hero.skillPoints; G.hero.level = H.hero.level = 40;
   hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); run([H, G], 3); for (const X of [H, G]) { assert.equal(X.hero.tierUnlocked, 2); assert.equal(X.level.mons.length, 0); assert.ok(X.level.items.filter((g) => g.kind === 'item').length >= 6); } assert.equal(G.hero.skillPoints, sp + 2);
 });
 

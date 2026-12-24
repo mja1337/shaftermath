@@ -83,7 +83,7 @@ test('the town talks about the latest thing you did, once each, then tells its s
 });
 
 test('every line can be filled in, in any state, and stays short enough to read', () => {
-  const kinds = ['died', 'hired', 'fired', 'boss', 'cutter', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
+  const kinds = ['died', 'hired', 'fired', 'boss', 'officer', 'cutter', 'angler', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
   for (const who in TALK) {
     const T = TALK[who], all = [...T.any, ...(T.story || []), ...(T.when || []).map((w) => w[1]), ...kinds.flatMap((k) => T[k] || [])]; for (const k in T) assert.ok(['any', 'story', 'when', ...kinds].includes(k), `${who}.${k}`); for (const s of all) { assert.ok(s.length < 190, s); assert.ok(s.startsWith('“'), s); }
     for (const [ok, line] of T.when || []) for (const h of [createHero('A', 'psion'), { ...createHero('B', 'marine'), deaths: 30, level: 20, folk: ids, star: { name: 'Bitey' }, credits: 9000, tierUnlocked: 3 }]) { h.folk ||= []; if (!ok(h)) continue; const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(speak(h, who, 1, r)); for (const s of seen) assert.ok(!/[{}]|undefined|false/.test(s), `${who}: ${s}`); assert.ok(line); }
@@ -94,7 +94,7 @@ test('every line can be filled in, in any state, and stays short enough to read'
 
 test('what you do reaches the town', () => {
   const G = start(), kinds = () => G.hero.news.map((e) => e.k); G.enter(1); G.p.safe = 0; hurtPlayer(G, { phys: 1e7 }, makeMonster('miner', 3, 5, 5)); assert.deepEqual(kinds(), ['hired']); G.respawn(); G.enter(1); G.p.safe = 0; hurtPlayer(G, { phys: 1e7 }, null); assert.deepEqual(kinds(), ['hired', 'died']); G.respawn();
-  G.enter(4); G.bossDown(); assert.equal(kinds().at(-1), 'boss'); G.saved('wick'); assert.equal(kinds().at(-1), 'saved'); for (let i = 0; i < 20; i++) news(G.hero, 'job', 'x'.repeat(200)); assert.equal(G.hero.news.length, 8); assert.equal(G.hero.news.at(-1).name.length, 60);
+  G.enter(4); G.bossDown('foreman'); assert.equal(kinds().at(-1), 'boss'); G.saved('wick'); assert.equal(kinds().at(-1), 'saved'); for (let i = 0; i < 20; i++) news(G.hero, 'job', 'x'.repeat(200)); assert.equal(G.hero.news.length, 8); assert.equal(G.hero.news.at(-1).name.length, 60);
 });
 
 test('older characters and doctored saves are put right', () => {

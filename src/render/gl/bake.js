@@ -1,4 +1,4 @@
-// Paints 20 tileable surface materials on the graphics card at startup: colour, height, normal, roughness and wear.
+// Paints 25 tileable surface materials on the graphics card at startup: colour, height, normal, roughness and wear.
 const TRI = `out vec2 uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
 const NOISE = `
 uvec2 pcg(uvec2 v){ v=v*1664525u+1013904223u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; return v; }
@@ -75,6 +75,24 @@ void main(){
     vec2 w=u+fbm(u,4.,3)*.03; float gr=fbm(vec2(w.x*1.,w.y*9.),7.,4),cr=1.-ss(0.,.035,abs(ridge(w*vec2(1.,3.),5.,3)-.58)),st=ss(.45,.75,fbm(u+.3,5.,5)); h=.55+(gr-.5)*.3-cr*.25; c=vec3(.52,.5,.47)*(.75+.4*gr); c=mix(c,vec3(.3,.21,.13),st*.55); c*=1.-.6*cr; rough=.42+.2*st; ao=1.-.5*cr;
   }else if(uMat==19){ // hide: pores, creases and blotches
     vec2 w=u+vec2(fbm(u,7.,3),fbm(u+.5,7.,3))*.05; float cr=1.-ss(0.,.09,abs(ridge(w,11.,3)-.6)); vec3 v=vor(w,52.,1.); float po=1.-ss(.0,.26,v.x); float bl=fbm(u+.2,5.,5); h=.55-.2*cr-.16*po+.12*g; c=vec3(.52,.5,.49)*(.74+.4*g); c=mix(c,vec3(.6,.34,.32),ss(.52,.75,bl)*.45); c=mix(c,vec3(.34,.36,.3),ss(.5,.25,bl)*.35); c*=1.-.3*cr; rough=.46+.2*fine; ao=1.-.35*cr-.2*po;
+  }else if(uMat==20){ // glazed floor tiles, light and dark by turns: some cracked, some gone
+    vec2 q=u*6.,id=floor(q),p=fract(q)-.5; float k=h1(id+11.,6.),k2=h1(id+31.,6.),gr=ss(-.03,.02,boxd(p,vec2(.462))),ck=mod(id.x+id.y,2.),gone=step(k,.05),crk=step(.05,k)*step(k,.2); vec2 dr=normalize(vec2(k2-.5,fract(k2*13.)-.5)+1e-3); float ln=abs(dot(p-(vec2(k2,fract(k2*7.))-.5)*.4,dr)+(fine-.5)*.09),cr=crk*(1.-ss(.0,.02,ln))*(1.-gr),mort=max(gr,gone);
+    float dirt=ss(.47,.74,fbm(u+.3,5.,5)+gr*.12); c=mix(vec3(.205,.24,.208),vec3(.034,.09,.082),ck)*(.84+.3*k2)*(.92+.16*fine); c=mix(c,vec3(.06,.062,.052)*(.6+.8*fine),mort); c=mix(c,vec3(.045,.052,.034),dirt*.62*(1.-mort*.5)); c*=1.-.6*cr;
+    h=.62+(k2-.5)*.06-gr*.3-gone*(.3-.14*fine)-cr*.16+(big-.5)*.1; rough=mix(.2+.14*fine,.9,max(mort,dirt*.7)); ao=1.-.45*gr-.25*gone;
+  }else if(uMat==21){ // wet brick paving
+    vec2 q=u*vec2(4.,8.); q.x+=.5*mod(floor(q.y),2.); vec2 id=floor(q),p=fract(q)-.5; id.x=mod(id.x,4.); float k=h1(id+17.,8.),k2=fract(k*7.3),e=boxd(vec2(p.x*2.,p.y),vec2(.86,.36))-.08+(fine-.5)*.07,gr=ss(-.05,.03,e); float slime=ss(.5,.74,fbm(u+.6,4.,5)+gr*.16);
+    c=mix(vec3(.075,.06,.054),vec3(.155,.108,.086),k)*(.66+.62*g)*(.85+.3*fine); c=mix(c,vec3(.036,.066,.04)*(.7+.6*fine),slime*.72); c=mix(c,vec3(.026,.03,.027),gr*.82);
+    h=.56+(k-.5)*.16+(k2-.5)*p.x*.14+(fine-.5)*.14-gr*.34; rough=.6+.2*fine-.24*slime; ao=1.-.5*gr;
+  }else if(uMat==22){ // a mat of weed
+    vec2 w=u+vec2(fbm(u,5.,4),fbm(u+.5,5.,4))*.2; vec3 v=vor(w,14.,1.),s=vor(w+.3,30.,1.); float fr=ss(.3,.85,ridge(w,8.,4)),mud=ss(.55,.7,fbm(u+.2,3.,5)); h=.24+.3*(1.-v.x)+.28*fr*(1.-mud)+.1*(1.-s.x);
+    c=mix(vec3(.014,.04,.03),vec3(.06,.15,.085),sat(h*1.35-.32)); c=mix(c,vec3(.17,.23,.1),ss(.72,.92,h)*.5); c=mix(c,vec3(.085,.072,.054)*(.6+.8*fine),mud*.6); c+=vec3(.02,.15,.12)*step(.86,s.z)*(1.-ss(.0,.3,s.x)); rough=.5-.18*fr+.2*mud; ao=.35+.65*sat(h*1.2);
+  }else if(uMat==23){ // glazed wall tiles: dark up to the knee, a stripe, then pale
+    vec2 q=u*vec2(8.,20.); q.x+=.5*mod(floor(q.y),2.); vec2 id=floor(q),p=fract(q)-.5; id.x=mod(id.x,8.); float k=h1(id+5.,20.),e=boxd(vec2(p.x*2.5,p.y),vec2(1.16,.42)),gr=ss(-.04,.03,e),gone=step(k,.025),dome=1.-ss(-.36,-.02,e),row=id.y;
+    c=row<4.?vec3(.028,.092,.082):row<5.?vec3(.3,.2,.07):vec3(.22,.255,.22); c*=.82+.34*fract(k*5.7); float run=fbm(vec2(u.x,u.y*.1),26.,4),st=ss(.56,.8,run*.75+fbm(u+.4,6.,4)*.4+gr*.08); c=mix(c,vec3(.05,.052,.04),max(gr*.85,gone)); c=mix(c,vec3(.09,.062,.03)*(.7+.6*fine),st*.6);
+    h=.5+.12*dome-gr*.24-gone*.26; rough=mix(.17+.1*fine,.88,max(max(gr,gone),st*.75)); ao=1.-.4*gr-.3*gone;
+  }else if(uMat==24){ // brick wall
+    vec2 q=u*vec2(6.,24.); q.x+=.5*mod(floor(q.y),2.); vec2 id=floor(q),p=fract(q)-.5; id.x=mod(id.x,6.); float k=h1(id+23.,24.),e=boxd(vec2(p.x*3.,p.y),vec2(1.34,.34))-.06+(fine-.5)*.12,gr=ss(-.05,.04,e),slime=ss(.54,.78,fbm(vec2(u.x,u.y*.3)+.6,9.,5)+gr*.1),lime=ss(.66,.8,fbm(vec2(u.x*2.,u.y*.25)+.1,11.,4));
+    c=mix(vec3(.082,.058,.05),vec3(.19,.118,.09),k)*(.66+.6*g)*(.8+.4*fine); c=mix(c,vec3(.1,.097,.086)*(.7+.6*fine),gr*.75); c=mix(c,vec3(.034,.068,.046),slime*.65); c=mix(c,vec3(.27,.275,.25),lime*.4); h=.54+(k-.5)*.2+(fine-.5)*.16-gr*.3; rough=.74-.28*slime; ao=1.-.45*gr;
   }else { // planks
     float n=4.,pl=floor(u.y*n),sm=ss(.47,.495,abs(fract(u.y*n)-.5)); float gr=fbm(vec2(u.x+h1(vec2(pl),4.),u.y*7.),6.,5); h=.55+(gr-.5)*.25-sm*.4; c=vec3(.5)*(.68+.55*gr)*(.85+.3*h1(vec2(pl,3.),4.))*(1.-sm*.6); rough=.85; ao=1.-sm*.6; }
   oAlb=vec4(sqrt(max(c,0.)),sat(h)); oSurf=vec4(sat(h),sat(rough),sat(metal),sat(ao));
@@ -84,10 +102,10 @@ void main(){ float l=texture(uSurf,uv-vec2(uStep,0)).x,r=texture(uSurf,uv+vec2(u
   vec3 n=normalize(vec3((l-r)*uBump,(d-t)*uBump,1.)); o=vec4(n.xy*.5+.5,s.y,s.z); }`;
 
 export function bakeSurfaces(x, size = 512) {
-  const { gl } = x, N = 20, alb = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true }), nrm = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true });
+  const { gl } = x, N = 25, alb = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true }), nrm = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true });
   const paint = x.program(TRI, PAINT), fin = x.program(TRI, FINISH), tmpA = x.texture(size, size, 'rgba8'), tmpS = x.texture(size, size, 'rgba16f', { repeat: true }), work = x.target(size, size, [tmpA, tmpS]), out = gl.createFramebuffer();
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-  const BUMP = [7, 6, 5, 6, 6, 3.5, 8, 5, 6, 5, 2, 2.4, 4, 3, 1.3, 3, 4.5, 5, 3, 2.6];
+  const BUMP = [7, 6, 5, 6, 6, 3.5, 8, 5, 6, 5, 2, 2.4, 4, 3, 1.3, 3, 4.5, 5, 3, 2.6, 4, 6, 5.5, 3, 6];
   for (let i = 0; i < N; i++) {
     x.bind(work); x.use(paint, { uMat: i, uSeed: 3 + i }); x.full();
     // Colour goes straight across; height becomes a normal map

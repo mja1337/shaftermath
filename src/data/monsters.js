@@ -1,12 +1,12 @@
-import { FLOORS, nth } from './depth.js';
+import { FLOORS, nth, likeness } from './depth.js';
 
 // The swarm. Numbers are for level 1 and grow with monster level (see scale()).
 export const scale = (l) => ({ life: 1.15 + 0.46 * (l - 1) + 0.052 * (l - 1) ** 2, dmg: 1 + 0.23 * (l - 1) + 0.004 * (l - 1) ** 2, xp: l ** 1.1 });
 /** Monster level by floor for each Threat Level. */
-export const floorLevel = (floor, tier) => [0, 1, 3, 5, 7][Math.min(floor, FLOORS)] + [0, 0, 10, 21][tier] + DEEPER * nth(floor);
+export const floorLevel = (floor, tier) => [0, 1, 3, 5, 7, 9, 11, 13, 15][Math.min(floor, FLOORS)] + [0, 0, 10, 21][tier] + DEEPER * nth(floor);
 /** How many levels each floor of Overtime adds. */
 const DEEPER = 2;
-/** Past this level, the last one in the mine itself, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
+/** Past this level, about half way down on the highest Threat Level, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
 export const FIT = 29;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
@@ -22,6 +22,11 @@ export const CROWD = { max: 4, life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.2
 export const LURE = { walker: 2.1, machine: 2, hunters: 0.85, hurt: 1.1 };
 export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Level Midnight'];
 
+/**
+ * Fields that need explaining. swims: how fast it is in water and out of it, as a share of its speed. leap: jumps at you. spawns: what keeps coming out of it.
+ * rises: killed in water, it gets up again once. guard: the share of a hit that its shell lets through from the front. turn: how fast it turns round, next to the others.
+ * chills: every hit slows you. lurks: until you come close it looks like something else. floats: hangs over the ground.
+ */
 export const MONSTERS = {
   skitter: { name: 'Skitter', look: 'bug', life: 7, dmg: [1, 3], speed: 3.3, r: 0.28, xp: 6, range: 0.75, wind: 0.22, cd: 0.9, pack: [4, 7], w: 10, floors: [1, 4], res: { heat: -20 }, size: 0.72, color: '#7a4b3a', glow: '#ffb054', blood: '#9bbf3a' },
   miner: { name: 'Infested Miner', look: 'husk', life: 18, dmg: [3, 6], speed: 1.55, r: 0.34, xp: 10, range: 0.95, wind: 0.5, cd: 1.3, pack: [3, 5], w: 10, floors: [1, 4], res: { toxin: 30 }, size: 1, color: '#6b6a55', glow: '#ff5c4a', blood: '#7c2b2b' },
@@ -32,7 +37,18 @@ export const MONSTERS = {
   sac: { name: 'Brood Sac', look: 'sac', life: 32, dmg: [0, 0], speed: 0, r: 0.45, xp: 15, range: 0, wind: 0, cd: 5, spawns: 'skitter', pack: [1, 1], w: 3, floors: [2, 4], res: { heat: -40, phys: 10 }, size: 1.1, color: '#8a4a4a', glow: '#ff8a5c', blood: '#9bbf3a' },
   cutter: { name: 'The Cutter', look: 'cutter', life: 150, dmg: [8, 14], speed: 2.9, r: 0.46, xp: 160, range: 1.35, wind: 0.42, cd: 1, w: 0, floors: [2, 2], res: { phys: 15 }, size: 1.5, color: '#8c3b32', glow: '#ffdd55', blood: '#7c2b2b', unique: true, title: 'Night Shift Butcher', shout: 'Ahh. New stock.' },
   foreman: { name: 'The Foreman', look: 'foreman', life: 250, dmg: [9, 15], speed: 2.1, r: 0.62, xp: 500, range: 1.9, wind: 0.6, cd: 1.5, w: 0, floors: [4, 4], res: { phys: 20, toxin: 40, volt: -10 }, size: 1.95, color: '#6e5a2a', glow: '#ff4a2a', blood: '#7c2b2b', boss: true, title: 'Still On Schedule', shout: 'BACK TO WORK.' },
+  // The waterworks
+  nipper: { name: 'Nipper', look: 'nipper', life: 8, dmg: [2, 4], speed: 3.2, swims: [1.15, 1], r: 0.28, xp: 7, range: 0.75, wind: 0.22, cd: 0.95, pack: [4, 7], w: 10, floors: [5, 8], res: { volt: -20, cryo: 20 }, size: 0.74, color: '#2f7d86', glow: '#7dfff0', blood: '#3fb8b0' },
+  drowned: { name: 'Drowned Hand', look: 'drowned', life: 23, dmg: [4, 7], speed: 1.5, swims: [1.1, 1], r: 0.34, xp: 13, range: 0.95, wind: 0.52, cd: 1.35, chills: true, rises: true, pack: [3, 5], w: 9, floors: [5, 8], res: { cryo: 50, volt: -10 }, size: 1.02, color: '#5c7a72', glow: '#9fffe0', blood: '#2f6a62' },
+  jolter: { name: 'Jolter', look: 'jelly', life: 16, dmg: [3, 6], el: 'volt', speed: 1.8, swims: [1, 1], floats: true, r: 0.36, xp: 14, range: 6.5, ranged: true, wind: 0.55, cd: 2.1, pack: [2, 3], w: 6, floors: [5, 8], res: { volt: 75, cryo: -20 }, size: 1, color: '#7a8fd0', glow: '#8fd8ff', blood: '#8fb0ff' },
+  gulper: { name: 'Gulper', look: 'gulper', life: 27, dmg: [5, 9], speed: 2.5, swims: [1.35, 0.8], r: 0.38, xp: 20, range: 1.05, wind: 0.3, cd: 1.25, leap: true, pack: [1, 3], w: 6, floors: [5, 8], res: { cryo: 30, heat: -20 }, size: 1.1, color: '#34506a', glow: '#ffd76a', blood: '#3a6a8a' },
+  shellback: { name: 'Shellback', look: 'shellback', life: 56, dmg: [7, 12], speed: 1.3, swims: [1, 1], r: 0.48, xp: 30, range: 1.3, wind: 0.7, cd: 1.8, guard: 0.35, turn: 0.28, pack: [1, 2], w: 4, floors: [5, 8], res: { phys: 10, volt: -25 }, size: 1.35, color: '#7a5a3c', glow: '#ff9a5c', blood: '#3fb8b0' },
+  clutch: { name: 'Clutch', look: 'clutch', life: 36, dmg: [0, 0], speed: 0, r: 0.45, xp: 16, range: 0, wind: 0, cd: 5, spawns: 'nipper', pack: [1, 1], w: 3, floors: [6, 8], res: { heat: -30, volt: -30, phys: 10 }, size: 1.1, color: '#3f8a86', glow: '#7dffe0', blood: '#3fb8b0' },
+  angler: { name: 'The Angler', look: 'angler', life: 175, dmg: [9, 15], speed: 2.7, swims: [1.2, 1], r: 0.5, xp: 220, range: 1.4, wind: 0.42, cd: 1.05, leap: true, lurks: true, w: 0, floors: [6, 6], res: { cryo: 30, phys: 10 }, size: 1.55, color: '#3a4f5c', glow: '#ffb45a', blood: '#3a6a8a', unique: true, title: 'Lost and Found', shout: 'Ooh. Shiny.' },
+  officer: { name: 'The Safety Officer', look: 'officer', life: 391, dmg: [10, 16], speed: 1.9, swims: [1, 1], r: 0.62, xp: 700, range: 2, wind: 0.62, cd: 1.5, w: 0, floors: [8, 8], res: { phys: 20, volt: 60, cryo: 40, heat: -10 }, size: 2, color: '#a87a2c', glow: '#ffd76a', blood: '#2f6a62', boss: true, title: 'Zero Days Since Last Incident', shout: 'MIND. THE. WET. FLOOR.' },
 };
+/** The small biting things of a floor, for whatever calls or breeds them. */
+export const small = (floor) => (likeness(floor) > 4 ? 'nipper' : 'skitter');
 
 /**
  * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
@@ -59,8 +75,8 @@ export const ELITE_MODS = {
   chilling: { name: 'Chilling', desc: 'Slows you when you stand close', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
   /** Leaves burning ground behind it. */
   scorching: { name: 'Scorching', desc: 'Leaves burning ground behind it', color: '#ff6a2c', res: { heat: 75 } },
-  /** Bursts into skitters when it dies. */
-  brooding: { name: 'Brooding', desc: 'Bursts into skitters when it dies', color: '#9bdf3a' },
+  /** Bursts into skitters or nippers when it dies. */
+  brooding: { name: 'Brooding', desc: 'Bursts into small biting things when it dies', color: '#9bdf3a' },
 };
 /** Whether a kind of monster can have an affix. */
 export const suits = (id, d) => !(ELITE_MODS[id].near && (d.ranged || d.bursts)) && !(ELITE_MODS[id].plate && d.res.phys > 0);

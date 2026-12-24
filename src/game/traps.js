@@ -1,24 +1,31 @@
-// Ground that hurts: burning vents, spikes and coolant leaks. They hurt anyone, so a pack can be led through them.
+// Ground that hurts: burning vents, spikes and coolant leaks, and in the waterworks live cables and steam. They hurt anyone, so a pack can be led through them.
 // In co-op each player's own browser decides what a hazard does to them and their machines. The host's decides for monsters.
 import { hurtPlayer, hurtPet, hurtMonster, alive } from './combat.js';
 import { scale } from '../data/monsters.js';
+import { wetAt } from './water.js';
 
-/** hit: to you, foe: to a monster, both at level 1. every: seconds between hits while you stand in it. */
+/**
+ * hit: to you, foe: to a monster, both at level 1. every: seconds between hits while you stand in it.
+ * beat: for those that come and go. They are quiet, give a warning, then strike, and one without `every` hurts once each time. Times in seconds.
+ */
 export const HAZARDS = {
   fire: { name: 'Burning Vent', el: 'heat', color: '#ff7a2c', hit: 1.9, foe: 1.7, every: 0.4 },
-  spikes: { name: 'Drill Spikes', el: 'phys', color: '#ffc24a', hit: 8, foe: 9 },
+  spikes: { name: 'Drill Spikes', el: 'phys', color: '#ffc24a', hit: 8, foe: 9, beat: { cycle: 3.1, warn: 1.7, out: 2.25 } },
   ice: { name: 'Coolant Leak', el: 'cryo', color: '#7fd8ff', hit: 0.5, foe: 0.4, every: 0.4 },
+  live: { name: 'Live Cable', el: 'volt', color: '#9fd8ff', hit: 7, foe: 11, beat: { cycle: 3.4, warn: 1.9, out: 2.9 } },
+  steam: { name: 'Steam Vent', el: 'heat', color: '#dfeef0', hit: 2.1, foe: 2.4, every: 0.25, beat: { cycle: 4, warn: 1.7, out: 2.4 } },
 };
 /** What the trail of a Scorching leader does each second to a level-1 monster that is not in its pack. */
 export const TRAIL = 3;
 export const KINDS = Object.keys(HAZARDS);
-/** Spikes sit below the floor, show their tips as a warning, then shoot up. Times in seconds. */
-export const SPIKES = { cycle: 3.1, warn: 1.7, out: 2.25 };
-/** Where a set of spikes is in its cycle. n counts the stabs, so each one hurts only once. */
-export function spikes(o, time) {
-  const t = time + o.beat * SPIKES.cycle, n = Math.floor(t / SPIKES.cycle), k = t - n * SPIKES.cycle;
-  return { n, warn: k >= SPIKES.warn && k < SPIKES.out, out: k >= SPIKES.out, k };
+/** Spikes sit below the floor, show their tips as a warning, then shoot up. */
+export const SPIKES = HAZARDS.spikes.beat;
+/** Where one that comes and goes is in its cycle. n counts the strikes, so each one hurts only once. rise: 0 to 1 through the warning. */
+export function pulse(o, time) {
+  const { cycle, warn, out } = (HAZARDS[o.kind] || HAZARDS.spikes).beat, t = time + o.beat * cycle, n = Math.floor(t / cycle), k = t - n * cycle;
+  return { n, warn: k >= warn && k < out, out: k >= out, k, rise: Math.min(1, Math.max(0, (k - warn) / (out - warn))) };
 }
+export const spikes = pulse;
 
 /** Everything one body is standing in. hurt(amount per level-1 hit, hazard, its kind) does the damage. */
 function tread(G, b, dt, hurt) {
@@ -26,13 +33,14 @@ function tread(G, b, dt, hurt) {
   for (const o of G.level.traps) {
     if (Math.hypot(o.x - b.x, o.y - b.y) > o.r + b.r * 0.4) continue;
     const h = HAZARDS[o.kind];
-    if (o.kind === 'spikes') { const s = spikes(o, G.time), id = `${o.x},${o.y},${s.n}`; if (s.out && b.stab !== id) { b.stab = id; hurt(h, o); } } else if (b.trod <= 0) { b.trod = h.every; hurt(h, o); }
+    const s = h.beat && pulse(o, G.time); if ((s && !s.out) || (o.kind === 'live' && !wetAt(G.level, b.x, b.y))) continue;
+    if (!h.every) { const id = `${o.x},${o.y},${s.n}`; if (b.stab !== id) { b.stab = id; hurt(h, o); } } else if (b.trod <= 0) { b.trod = h.every; hurt(h, o); }
   }
 }
 /** You and your machines. */
 export function trapsOnUs(G, dt) {
   const L = G.level; if (!L.traps.length) return; const k = scale(L.mlvl).dmg, { p } = G;
-  if (!p.dead && !p.dash) tread(G, p, dt, (h, o) => hurtPlayer(G, { [h.el]: h.hit * k }, { name: h.name, lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: o.kind !== 'spikes', area: true }));
+  if (!p.dead && !p.dash) tread(G, p, dt, (h, o) => hurtPlayer(G, { [h.el]: h.hit * k }, { name: h.name, lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: Boolean(h.every), area: true }));
   for (const t of G.pets) if (t.life > 0 && t.kind !== 'drone' && !t.untargetable) tread(G, t, dt, (h) => hurtPet(G, t, { [h.el]: h.hit * k }));
 }
 /** Every awake monster on the floor, bosses too: what hurts you hurts them. Only a Scorching leader and its own pack are used to the fire it leaves. */
@@ -40,7 +48,7 @@ export function trapsOnThem(G, dt) {
   const L = G.level, k = scale(L.mlvl).life, trails = L.areas.filter((a) => a.foe); if (!L.traps.length && !trails.length) return;
   for (const m of L.mons) {
     if (!alive(m) || m.state === 'sleep' || m.state === 'leap' || !m.def.speed) continue;
-    G.spot = m; tread(G, m, dt, (h, o) => hurtMonster(G, m, { [h.el]: h.foe * k }, { src: 'env', dot: o.kind !== 'spikes', slow: o.kind === 'ice' ? 1.2 : 0 }));
+    G.spot = m; tread(G, m, dt, (h, o) => hurtMonster(G, m, { [h.el]: h.foe * k }, { src: 'env', dot: Boolean(h.every), conducted: true, slow: o.kind === 'ice' ? 1.2 : 0 }));
     m.seared = Math.max(0, (m.seared || 0) - dt); if (m.seared > 0 || !alive(m)) continue;
     const a = trails.find((q) => q.src !== m && !(q.src.pack !== undefined && q.src.pack === m.pack) && Math.hypot(q.x - m.x, q.y - m.y) < q.r + m.r * 0.4);
     if (a) { m.seared = 0.25; hurtMonster(G, m, { [a.el]: a.foe * 0.25 }, { src: 'env', dot: true }); }

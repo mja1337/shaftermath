@@ -4,6 +4,7 @@ import { EFFECT } from './skills.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
 import { loudness } from './senses.js';
+import { wetAt, splash, WADE } from './water.js';
 import { burst, smoke } from './fx.js';
 import { clamp, dist, angleDiff, lerp } from '../core/util.js';
 
@@ -62,8 +63,8 @@ const standNear = (L, p, o) => {
   return best || nearestFree(L, o.x, o.y, 0.3, 3);
 };
 
-/** Walking speed right now. Cold takes a third off it. */
-const pace = (G) => G.S.moveSpeed * (G.p.chill > 0 ? 0.65 : 1);
+/** Walking speed right now. Cold takes a third off it, and water a quarter. */
+export const pace = (G) => G.S.moveSpeed * (G.p.chill > 0 ? 0.65 : 1) * (!G.S.wade && wetAt(G.level, G.p.x, G.p.y) ? WADE.slow : 1);
 
 function follow(G, dt, gx, gy, repath) {
   const p = G.p;
@@ -84,7 +85,7 @@ function walk(G, dt, dx, dy, step) {
   const p = G.p;
   p.face += angleDiff(p.face, Math.atan2(dy, dx)) * Math.min(1, dt * 14);
   const moved = moveBody(G.level, p, dx * step, dy * step);
-  p.walk += moved * 3.4; p.gait = 0; p.moving = true;
+  p.walk += moved * 3.4; p.gait = 0; p.moving = true; splash(G, moved);
   p.block = moved < step * 0.1 ? (p.block || 0) + dt : 0;
   if (p.block > 0.4) { p.block = 0; p.path = null; return false; }
   return true;
@@ -98,7 +99,7 @@ function shuffle(G, move, dt) {
   const a = Math.atan2(move.y, move.x), rel = angleDiff(p.face, a), back = Math.abs(rel) > 1.8, gait = back ? rel - Math.sign(rel) * Math.PI : rel;
   const step = pace(G) * BRACED[p.act.look] * dt * clamp(m * 1.15, 0.35, 1), moved = moveBody(G.level, p, Math.cos(a) * step, Math.sin(a) * step);
   p.gait = back === p.back ? lerp(p.gait, gait, Math.min(1, dt * 14)) : gait; p.back = back;
-  p.walk += moved * 3.4 * (back ? -1 : 1); p.moving = moved > step * 0.1; p.path = null;
+  splash(G, moved); p.walk += moved * 3.4 * (back ? -1 : 1); p.moving = moved > step * 0.1; p.path = null;
 }
 
 /** @param ctl { move: {x, y} | null, order, held: bool[6], aim: {x, y, target} } */
@@ -116,6 +117,10 @@ export function updatePlayer(G, ctl, dt) {
   for (const b of p.buffs) if ((b.t -= dt) <= 0) expired = true;
   if (expired) { p.buffs = p.buffs.filter((b) => b.t > 0); G.refresh(); }
 
+  if (p.reel) { // on the end of the Safety Officer's chain
+    const q = p.reel, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), step = Math.min(d, 12 * dt); q.t -= dt; Object.assign(p, { act: null, dash: null, path: null, intent: null });
+    if (d < 1.5 || q.t <= 0 || moveBody(G.level, p, (dx / d) * step, (dy / d) * step) < step * 0.3) p.reel = null; return;
+  }
   if (p.dash) {
     const d = p.dash; d.t -= dt;
     const want = Math.hypot(d.vx, d.vy) * dt, moved = moveBody(G.level, p, d.vx * dt, d.vy * dt);

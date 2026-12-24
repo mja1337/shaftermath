@@ -56,7 +56,7 @@ test('there is a place for it on every floor, never where you arrive or where a 
   for (let i = 1; i <= 60; i++) for (let f = 1; f <= FLOORS; f++) {
     const seed = (i * 2654435761) >>> 0, L = generateFloor(f, seed); placeJob(L, { seed, tier: 1, job: knownJob({ id: ['pumps', 'cart', 'boxes'][i % 3], pay: 'cash' }) });
     const m = seat(L, floorLevel(f, 1), hire(killer(staff[i % staff.length]), { ...at, floor: f }).star); assert.ok(m, `seed ${seed} floor ${f}`); assert.ok(Math.hypot(m.x - L.start.x, m.y - L.start.y) > 7);
-    const o = L.rooms.find((q) => m.x >= q.x && m.x < q.x + q.w && m.y >= q.y && m.y < q.y + q.h && (q.quiet || ['start', 'boss', 'cutter'].includes(q.role))); if (o) assert.ok(L.rooms.some((q) => q !== o && m.x >= q.x - 4 && m.x < q.x + q.w + 4 && m.y >= q.y - 4 && m.y < q.y + q.h + 4), `seed ${seed} floor ${f}: in the ${o.role || 'job'} room`);
+    const o = L.rooms.find((q) => m.x >= q.x && m.x < q.x + q.w && m.y >= q.y && m.y < q.y + q.h && (q.quiet || ['start', 'boss', 'den'].includes(q.role))); if (o) assert.ok(L.rooms.some((q) => q !== o && m.x >= q.x - 4 && m.x < q.x + q.w + 4 && m.y >= q.y - 4 && m.y < q.y + q.h + 4), `seed ${seed} floor ${f}: in the ${o.role || 'job'} room`);
   }
 });
 

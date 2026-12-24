@@ -1,4 +1,4 @@
-// Overtime, the endless floors under the Foreman, and the daily shift that is the same for everyone.
+// Overtime, the endless floors under the last boss, and the daily shift that is the same for everyone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
@@ -9,7 +9,7 @@ import { generateFloor, FLOORS, ARENA } from '../src/game/mapgen.js';
 import { owing, setQuota, overPay } from '../src/game/overtime.js';
 import { jobLine } from '../src/game/contract.js';
 import { findPath, nearestFree } from '../src/game/path.js';
-import { FIRST, DEEPEST, nth, likeness, floorName } from '../src/data/depth.js';
+import { FIRST, DEEPEST, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
 import { OVER, STAND_IN, TOP_ITEM, overRules, rulesOn, sumOn, digSeed } from '../src/data/overtime.js';
 import { dayKey, knownDay, dayName, dailyShift, cleanDaily, beats, clockText, howDone, boast } from '../src/data/daily.js';
 import { floorLevel, MONSTERS, FIT } from '../src/data/monsters.js';
@@ -22,6 +22,7 @@ import { pair } from '../src/net/link.js';
 import * as K from '../src/net/pack.js';
 
 const stub = () => { const log = { said: [] }; return { log, banner: (a, b) => log.said.push(`${a}: ${b}`), message: (t) => log.said.push(t), rumble() {}, changed() {}, openPanel() {}, save(h) { log.hero = JSON.parse(JSON.stringify(h)); }, died: (d) => { log.died = d; }, revived() {}, hostGone() {} }; };
+const PIT = 4; // a daily shift ends with the Foreman
 const idle = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } });
 const run = (all, s) => { for (let t = 0; t < s; t += 1 / 30) for (const G of all) G.update(1 / 30, idle(G)); };
 const start = (more = {}, name = 'T') => new Game(Object.assign(createHero(name, 'marine'), { level: 30, tierUnlocked: 3 }, more), stub());
@@ -37,7 +38,7 @@ const shape = (L) => ({ tiles: [...L.tiles].join(''), objs: L.objs.map((o) => [o
 
 test('floors go on for ever, get harder every time, and have a way in, a way out and monsters to match', () => {
   assert.ok(ARENA > DEEPEST); let last = floorLevel(FLOORS, 3); const names = new Set();
-  for (let f = FIRST; f < FIRST + 60; f++) { const l = floorLevel(f, 3); assert.ok(l > last, `floor ${f}`); last = l; names.add(floorName(f)); assert.equal(likeness(f) === FLOORS, nth(f) % 5 === 0); assert.ok(locals(f).length >= 5); }
+  for (let f = FIRST; f < FIRST + 60; f++) { const l = floorLevel(f, 3); assert.ok(l > last, `floor ${f}`); last = l; names.add(floorName(f)); assert.equal(Boolean(bossOf(f)), nth(f) % 5 === 0); assert.equal(bossOf(f), nth(f) % 5 ? null : nth(f) % 10 ? 'foreman' : 'officer'); assert.ok(locals(f).length >= 5); }
   assert.equal(names.size, 60); assert.equal(nth(FLOORS), 0); assert.equal(nth(ARENA), 0); assert.ok(Number.isFinite(floorLevel(DEEPEST, 3)));
   for (let i = 0; i < 40; i++) {
     const f = FIRST + (i % 12) + (i > 35 ? 700 : 0), L = generateFloor(f, i * 7919 + 5, ruleSum(overRules(i, 0, nth(f)))); assert.equal(L.floor, f); assert.equal(L.like, likeness(f)); assert.equal(shaft(L, 'sealed').length, 1); assert.equal(shaft(L, 'down').length, 0);
@@ -63,10 +64,10 @@ test('each floor of Overtime has its own rules, more of them deeper down, and be
   for (const n of [1, 2, 5, 40, 800]) for (let i = 0; i < 20; i++) { const pay = overPay(n, floorLevel(FLOORS + n, 3)), items = pay.filter((d) => d.kind === 'item'); assert.equal(items.length, n % 2 ? 1 : 2); for (const d of items) assert.ok(d.it.ilvl <= TOP_ITEM); assert.ok(pay.filter((d) => d.kind === 'credits').every((d) => d.n > 0 && Number.isInteger(d.n))); }
 });
 
-test('the shaft opens when the Foreman dies on Threat Level Midnight, and on no other', () => {
+test('the last shaft opens when the Safety Officer dies on Threat Level Midnight, and on no other', () => {
   for (const tier of [1, 2, 3]) {
-    const G = start(); G.newShift(tier); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /Foreman has the key/)); assert.equal(G.reachable(FIRST), false);
-    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.boss, true); assert.equal(door.type, tier === 3 ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === 3); assert.equal(Boolean(G.hero.quests.foreman3), tier === 3);
+    const G = start(); G.newShift(tier); G.run.lifts.push(5); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /Safety Officer has the key/)); assert.equal(G.reachable(FIRST), false);
+    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.officer, true); assert.equal(door.type, tier === 3 ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === 3); assert.equal(Boolean(G.hero.quests.over), tier === 3);
     if (tier < 3) { G.interact(door); assert.ok(said(G, /only opens on Threat Level Midnight/)); assert.equal(G.level.floor, FLOORS); continue; }
     G.interact(door); assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, 'Overtime 1'); assert.ok(G.level.mons.length > 20); assert.ok(G.level.mons.every((m) => m.lvl >= floorLevel(FIRST, 3)));
     G.levels = { 0: G.levels[0] }; G.enter(FLOORS); assert.equal(shaft(G.level, 'down').length, 1, 'still open after a reload');
@@ -83,10 +84,10 @@ test('meeting the quota opens the way down once, pays once, and sets the record'
   G.levels = { 0: G.levels[0] }; G.enter(FIRST); assert.equal(G.level.quota, undefined); assert.equal(shaft(G.level, 'down').length, 1, 'a floor that is done stays done'); assert.equal(owing(G.level), 0);
 });
 
-test('every fifth floor is run by the Acting Foreman, who is the whole quota and is not the Foreman', () => {
-  const G = start(); G.overShift(); G.run.met = FIRST + 3; G.enter(FIRST + 4); safe(G); const L = G.level, boss = L.mons.find((m) => m.def.boss); assert.equal(boss.name, STAND_IN); assert.deepEqual(L.quota, { n: 1, need: 1, boss: true }); assert.match(jobLine(G), /Kill the Acting Foreman/);
+for (const [at, key, name] of [[4, 'foreman', 'Acting Foreman'], [9, 'officer', 'Acting Safety Officer']]) test(`every fifth floor has a stand-in for a boss, who is the whole quota and is not the real one: ${name}`, () => {
+  const G = start(); G.overShift(); G.run.met = FIRST + at - 1; G.enter(FIRST + at); safe(G); const L = G.level, boss = L.mons.find((m) => m.def.boss); assert.equal(boss.key, key); assert.equal(boss.name, STAND_IN[key]); assert.deepEqual(L.quota, { n: 1, need: 1, boss: true }); assert.match(jobLine(G), new RegExp(`Kill the ${name}`));
   kill(G, L.mons.filter((m) => !m.def.boss)); G.update(1 / 30, idle(G)); assert.equal(shaft(L, 'down').length, 0); const { quests, tierUnlocked, news } = JSON.parse(JSON.stringify(G.hero)); kill(G, [boss]); G.update(1 / 30, idle(G));
-  assert.equal(shaft(L, 'down').length, 1); assert.equal(G.hero.deep, 5); assert.deepEqual(G.hero.quests, quests); assert.equal(G.hero.tierUnlocked, tierUnlocked); assert.deepEqual(G.hero.news, news); assert.ok(!said(G, /Shift Over/));
+  assert.equal(shaft(L, 'down').length, 1); assert.equal(G.hero.deep, at + 1); assert.deepEqual(G.hero.quests, quests); assert.equal(G.hero.tierUnlocked, tierUnlocked); assert.deepEqual(G.hero.news, news); assert.ok(!said(G, /Shift Over|Accident Reported/));
 });
 
 test('dying ends Overtime: fresh floors, back to the top, and your body and record come home', () => {
@@ -126,12 +127,12 @@ test('two computers get the same daily mine: the same rock, props, monsters and 
 test('the daily clock starts at the first step down and stops when the contract and the Foreman are both done', () => {
   const G = start(); G.dailyShift(3, '2026-12-23'); run([G], 1); assert.equal(G.run.clock, 0); G.enter(1); safe(G); run([G], 1); assert.ok(Math.abs(G.run.clock - 1) < 0.1); G.enter(0); run([G], 1); assert.ok(G.run.clock > 1.9, 'it keeps going in town'); assert.match(jobLine(G), /^0:0\d · /);
   for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); run([G], 0.2); assert.equal(G.run.finish, 0); assert.match(jobLine(G), /Now the Foreman/); assert.equal(G.hero.owed.at(-1).big, true); assert.equal(G.hero.daily.paid, true);
-  G.enter(FLOORS); G.run.deaths = 1; kill(G, G.level.mons.filter((m) => m.def.boss)); run([G], 0.2); const d = G.hero.daily; assert.ok(G.run.finish > 0); assert.equal(d.best.secs, G.run.finish); assert.equal(d.best.tier, 3); assert.equal(d.best.deaths, 1); assert.equal(d.best.crew, 1); const at = G.run.clock; assert.ok(!said(G, /Daily Shift Done/)); run([G], 3); assert.equal(G.run.clock, at);
+  G.enter(PIT); G.run.deaths = 1; kill(G, G.level.mons.filter((m) => m.def.boss)); run([G], 0.2); const d = G.hero.daily; assert.ok(G.run.finish > 0); assert.equal(d.best.secs, G.run.finish); assert.equal(d.best.tier, 3); assert.equal(d.best.deaths, 1); assert.equal(d.best.crew, 1); const at = G.run.clock; assert.ok(!said(G, /Daily Shift Done/)); run([G], 3); assert.equal(G.run.clock, at);
   assert.match(jobLine(G), /Daily shift done in 0:0\d/); assert.ok(said(G, /Daily Shift Done/)); assert.equal(new Game(G.ui.log.hero, stub()).hero.daily.best.secs, d.best.secs, 'saved');
   // Again the same day: a slower time does not count, and the extra is not paid twice
-  G.dailyShift(3, '2026-12-23'); G.enter(1); G.run.clock = 500; for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); G.run.cleared.boss = true; run([G], 0.2); assert.equal(G.run.finish, 500); assert.equal(d.best.secs < 500, true); assert.equal(G.hero.daily.best.secs, d.best.secs); assert.equal(G.hero.owed.at(-1).big, false);
+  G.dailyShift(3, '2026-12-23'); G.enter(1); G.run.clock = 500; for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); G.run.cleared.foreman = true; run([G], 0.2); assert.equal(G.run.finish, 500); assert.equal(d.best.secs < 500, true); assert.equal(G.hero.daily.best.secs, d.best.secs); assert.equal(G.hero.owed.at(-1).big, false);
   // Going back to an earlier day leaves today's record alone
-  G.dailyShift(3, '2026-12-20'); G.enter(1); for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); G.run.cleared.boss = true; run([G], 0.2); assert.ok(G.run.finish); assert.equal(G.hero.daily.day, '2026-12-23');
+  G.dailyShift(3, '2026-12-20'); G.enter(1); for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); G.run.cleared.foreman = true; run([G], 0.2); assert.ok(G.run.finish); assert.equal(G.hero.daily.day, '2026-12-23');
 });
 
 test('records are compared fairly and read well', () => {
@@ -148,11 +149,11 @@ test('co-op: everyone goes down together, the quota is shared, and each is paid 
   const five = G.level.mons.filter((m) => m.quota).slice(0, 5), left = owing(H.level), burst = H.level.mons.find((m) => m.id === five[0].id); burst.mods = ['brooding']; burst.noLoot = false; kill(G, five); run(all, 0.3);
   assert.ok(G.level.mons.some((m) => m.key === 'skitter' && !m.quota && m.state !== 'sleep')); assert.ok(owing(H.level) <= left - 5); assert.equal(owing(G.level), owing(H.level)); meet(H); run(all, 0.3); for (const X of all) { assert.equal(X.hero.deep, 1); assert.equal(shaft(X.level, 'down').length, 1); assert.equal(X.run.met, FIRST); assert.ok(X.level.items.some((g) => g.kind === 'item')); }
   G.interact(shaft(G.level, 'down')[0]); run(all, 0.3); assert.equal(G.level.floor, FIRST + 1); // with the host still one floor up
-  safe(G); const V = H.party.view(FIRST + 1).level; for (const m of V.mons) m.state = 'sleep'; meet(G); run(all, 0.4); assert.equal(H.run.met, FIRST + 1); assert.equal(G.hero.deep, 2); assert.equal(H.hero.deep, 1, 'only for those who were there'); assert.equal(shaft(G.level, 'down').length, 1);
+  safe(G); const V = H.party.view(FIRST + 1).level; for (const l of [V.mons, G.level.mons]) for (const m of l) { m.state = 'sleep'; m.risen = true; } meet(G); // nobody gets up again run(all, 0.4); assert.equal(H.run.met, FIRST + 1); assert.equal(G.hero.deep, 2); assert.equal(H.hero.deep, 1, 'only for those who were there'); assert.equal(shaft(G.level, 'down').length, 1);
 });
 
 test('co-op: Overtime lasts while somebody is still down there, and nobody can skip ahead', () => {
-  const H = hosting(), G = joinTo(H), all = [H, G]; H.overShift(); run(all, 0.3); G.enter(FIRST + 3); run(all, 0.4); assert.equal(G.level.floor, 0); assert.ok(!H.levels[FIRST + 3]); assert.equal(G.party.going, null); G.enter(2); run(all, 0.4); assert.equal(G.level.floor, 0, 'there are no floors 1 to 4 on this shift');
+  const H = hosting(), G = joinTo(H), all = [H, G]; H.overShift(); run(all, 0.3); G.enter(FIRST + 3); run(all, 0.4); assert.equal(G.level.floor, 0); assert.ok(!H.levels[FIRST + 3]); assert.equal(G.party.going, null); G.enter(2); run(all, 0.4); assert.equal(G.level.floor, 0, 'there is no mine above it on this shift');
   for (const X of all) X.enter(FIRST); run(all, 0.4); for (const X of all) for (const m of X.level.mons) m.state = 'sleep'; H.p.safe = 1e9; assert.equal(G.level.floor, FIRST);
   die(G); run(all, 0.3); assert.ok(G.down); G.respawn(); run(all, 0.4); assert.equal(H.run.dig, 0, 'the host is still going'); assert.equal(G.level.floor, 0); assert.equal(G.bodies[0].floor, FIRST);
   die(H); run(all, 0.2); H.respawn(); run(all, 0.4); for (const X of all) { assert.equal(X.run.dig, 1); assert.equal(X.run.met, 0); assert.equal(X.bodies.length, 1); assert.equal(X.bodies[0].floor, 0); assert.ok(X.level.objs.some((o) => o.type === 'corpse')); }
@@ -163,9 +164,9 @@ test('co-op: Overtime lasts while somebody is still down there, and nobody can s
 test('co-op: a daily shift is timed and recorded for everyone', () => {
   const H = hosting({ level: 9 }), G = joinTo(H), all = [H, G]; H.dailyShift(3, '2026-12-23'); run(all, 0.4); assert.equal(G.run.daily, '2026-12-23'); G.enter(1); run(all, 1.2); assert.ok(H.run.clock > 0.7, 'it starts when anyone goes down'); assert.ok(Math.abs(G.run.clock - H.run.clock) < 0.3);
   G.p.safe = 0; for (const m of G.level.mons) m.state = 'sleep'; die(G); run(all, 0.3); assert.equal(H.run.deaths, 1); run(all, 0.3); assert.equal(H.run.deaths, 1); G.respawn(); run(all, 0.3);
-  for (const f of JOBS[H.run.job.id].floors) H.jobDone(f); G.enter(FLOORS); run(all, 0.4); safe(G); kill(G, G.level.mons.filter((m) => m.def.boss)); run(all, 0.6);
+  for (const f of JOBS[H.run.job.id].floors) H.jobDone(f); G.enter(PIT); run(all, 0.4); safe(G); kill(G, G.level.mons.filter((m) => m.def.boss)); run(all, 0.6);
   for (const X of all) { assert.ok(X.run.finish > 0); assert.equal(X.hero.daily.best.secs, H.run.finish); assert.equal(X.hero.daily.best.crew, 2); assert.equal(X.hero.daily.best.deaths, 1); assert.equal(X.hero.owed.length, 1); }
-  assert.equal(shaft(G.level, 'down').length, 1, 'and the way to Overtime is open'); G.interact(shaft(G.level, 'down')[0]); run(all, 0.4); assert.equal(G.level.floor, FIRST);
+  assert.equal(shaft(G.level, 'down').length, 0, 'a daily shift goes no further'); G.interact(shaft(G.level, 'sealed')[0]); assert.ok(said(G, /daily shift ends here/)); G.enter(5); run(all, 0.4); assert.equal(G.level.floor, PIT);
 });
 
 test('a run from another computer is checked', () => {

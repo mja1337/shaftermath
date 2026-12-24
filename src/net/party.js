@@ -5,7 +5,7 @@ import { nth, DEEPEST, floorLabel, FIRST } from '../data/depth.js';
 import { sumOn } from '../data/overtime.js';
 import { owing } from '../game/overtime.js';
 import * as FX from '../game/fx.js';
-import { shoot, lob, blastPlayers, hurtPlayer, hurtPet, wound } from '../game/combat.js';
+import { shoot, lob, blastPlayers, surge, hurtPlayer, hurtPet, wound } from '../game/combat.js';
 import { swarm, showMonsters, heedMonster } from '../game/monsters.js';
 import { hear } from '../game/senses.js';
 import { tickJob, heedJob, wanted } from '../game/contract.js';
@@ -78,6 +78,8 @@ class Party {
         case 'lob': lob(G, { ...K.cleanLob(a[0]), land() {} }); break;
         case 'area': L.areas.push(K.cleanArea(a[0])); break;
         case 'blast': blastPlayers(G, K.num(a[0]), K.num(a[1]), K.num(a[2], 0, 6), K.cleanDmg(a[3]), this.monster(a[4])); break;
+        case 'surge': surge(G, K.cleanDmg(a[0]), this.monster(a[1]), true); break;
+        case 'tide': if (!G.auth) { L.tide = K.int(a[0], 0, 2); L.mapDirty = true; } break;
         case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
         case 'alert': { const m = this.monster(a[0]); if (m) m.alertT = G.time; break; }
         case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;

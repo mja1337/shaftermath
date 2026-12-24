@@ -1,7 +1,7 @@
 // How the Employee of the Month is chosen, where it waits, and what beating it pays. The numbers and lines are in data/star.js.
 import { STAR, TITLE, canHold, powersFor } from '../data/star.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
-import { locals, marks, leaderName, put } from './monsters.js';
+import { locals, movers, marks, leaderName, put } from './monsters.js';
 import { rollItem } from './items.js';
 import { goodChip } from './contract.js';
 import { FLOORS } from '../data/depth.js';
@@ -13,7 +13,7 @@ import { rng, uid } from '../core/util.js';
  * @returns the new record and what to tell the player, or null if nothing that can hold a job did it (a trap, a barrel)
  */
 export function hire(m, { floor: at, seed, lost }, old = null, r = rng) {
-  const floor = Math.min(at, FLOORS); // from Overtime it moves up to the pit, where you are sure to pass
+  const floor = Math.min(at, FLOORS); // from Overtime it moves up to the last floor above it
   if (!m?.def || !Object.hasOwn(MONSTERS, m.key)) return null;
   const where = `It will be waiting on floor ${floor} next shift.`;
   // It has done this before. It keeps the job and your credits, but it gets no stronger.
@@ -27,7 +27,7 @@ export function hire(m, { floor: at, seed, lost }, old = null, r = rng) {
 
 /** Puts it to sleep in an ordinary room of a new floor, with a few colleagues. */
 export function seat(L, mlvl, s, r = rng) {
-  const d = MONSTERS[s.key], rooms = r.shuffle(L.rooms.filter((o) => !['start', 'boss', 'cutter'].includes(o.role) && !o.quiet)), pack = {};
+  const d = MONSTERS[s.key], rooms = r.shuffle(L.rooms.filter((o) => !['start', 'boss', 'den'].includes(o.role) && !o.quiet)), pack = {};
   for (const o of [...rooms, ...rooms, ...rooms]) {
     const x = r.range(o.x + 1, o.x + o.w - 1), y = r.range(o.y + 1, o.y + o.h - 1), m = put(L, s.key, mlvl, x, y, { elite: 2, mods: s.mods, name: s.name, star: s.id }); if (!m) continue;
     m.pack = pack; const kin = { kin: true, mods: s.mods.filter((k) => ELITE_MODS[k].share).slice(0, 1) };

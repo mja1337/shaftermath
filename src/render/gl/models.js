@@ -2,6 +2,7 @@
 // Each entry: [size of the finest detail, sculpting function]. Limbs hang down from their joint.
 import { M } from './sculpt.js';
 import { swarm } from './swarm.js';
+import { tideBeasts, tideProps } from './tide.js';
 
 const steel = M('#a2a7ac', 0.4, 1), mid = M('#70767c', 0.45, 1), dark = M('#3c4147', 0.5, 1), gun = M('#24272b', 0.42, 1), rubber = M('#16181a', 0.75), brass = M('#b98a3e', 0.35, 1), copper = M('#a8623a', 0.4, 1), rusty = M('#8a5a3c', 0.85, 0.3, { tex: 'rust' });
 const T = M('#f2f2f2', 0.42, 0.25, { tint: 1 }), TM = M('#e8e8e8', 0.36, 1, { tint: 1 }), TD = M('#9a9a9a', 0.5, 0.2, { tint: 1 }), TC = M('#d8d8d8', 0.95, 0, { tint: 1, tex: 'cloth' }), TCD = M('#8c8c8c', 0.95, 0, { tint: 1, tex: 'cloth' }), G = M('#ffffff', 0.3, 0, { glow: 0.9, tint: 1 }), Gs = M('#ffffff', 0.3, 0, { glow: 0.45, tint: 1 }), Gd = M('#ffffff', 0.35, 0, { glow: 0.2, tint: 1, tex: 'skin' });
@@ -223,6 +224,6 @@ const ui = {
   uiBar: [0.0125, (C) => { C.box([0, 0, 0], [0.04, 1.2, 0.12], iron, { r: 0.025 }).box([0.05, 0, 0], [0.05, 1.05, 0.065], well, { cut: 1, r: 0.012 }); for (const s of [-1, 1]) C.box([0.02, s * 1.14, 0], [0.05, 0.075, 0.155], gold, { r: 0.022 }).box([0.03, s * 1.14, 0], [0.055, 0.035, 0.1], iron, { r: 0.02 }).box([0.06, s * 1.14, 0], [0.035, 0.014, 0.06], hot, { r: 0.008 }).rod([0, s * 1.2, 0], [0, s * 1.36, 0], 0.05, dark, { r2: 0.008 }); C.box([0, 0, 0], [0.2, 1.045, 0.06], null, { cut: 1, r: 0.01 }).within([-0.06, -1.5, -0.2], [0.12, 1.5, 0.2]); }],
 };
 
-export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...machines, ...props };
+export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...machines, ...props, ...tideProps };
 /** Pictures for the interface. The game does not wait for these. */
 export const UI_MODELS = ui;

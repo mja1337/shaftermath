@@ -50,6 +50,14 @@ export const SOUNDS = {
   screech: [140, (k) => { k.growl(1050, 520, 0.34, 0.2, 90, [1900, 3400], 0, 0.02); k.noise(3400, 1300, 0.26, 0.16, 'bandpass', 5); }, { vary: 0.14, wet: 1.8 }],
   spit: [80, (k) => { k.noise(700, 2600, 0.06, 0.2, 'bandpass', 3); k.noise(1700, 420, 0.18, 0.3, 'bandpass', 2.4, 0.05); k.growl(300, 130, 0.14, 0.14, 60, [700, 1500]); }, { vary: 0.16 }],
   boss: [600, (k) => { k.growl(66, 40, 1.7, 0.75, 17, [260, 640], 0, 0.1); k.growl(99, 58, 1.5, 0.5, 23, [420, 1200], 0.04, 0.1); k.tone(49, 30, 1.8, 0.55, 'sawtooth'); k.noise(420, 80, 1.5, 0.5); k.metal(110, 1.41, 2.4, 2.2, 0.24); }, { duck: 0.65, hold: 1.1, wet: 2.4, vary: 0.02 }],
+  alert_wet: [300, (k) => { k.growl(120, 88, 0.6, 0.3, 13, [330, 820], 0, 0.1); for (let i = 0; i < 5; i++) k.tone(k.rnd(220, 420), k.rnd(500, 760), 0.05, 0.12, 'sine', i * k.rnd(0.06, 0.1)); }, { vary: 0.16, wet: 1.8 }],
+  voice_wet: [200, (k) => { k.growl(k.rnd(80, 115), 70, k.rnd(0.4, 0.8), 0.18, k.rnd(9, 15), [300, 760], 0, 0.1); for (let i = 0; i < 3; i++) k.tone(k.rnd(180, 360), k.rnd(420, 640), 0.05, 0.09, 'sine', k.rnd(0, 0.5)); }, { vary: 0.2 }],
+  alert_jelly: [300, (k) => { k.metal(620, 1.01, 0.6, 0.7, 0.12, 0, 930, 0.1); for (let i = 0; i < 4; i++) k.noise(k.rnd(3000, 6000), 1800, 0.02, 0.14, 'bandpass', 3, 0.1 + i * 0.07); }, { vary: 0.12, wet: 2.2 }],
+  voice_jelly: [200, (k) => { k.metal(k.rnd(380, 560), 1.005, 0.5, 0.8, 0.09, 0, k.rnd(500, 760), 0.2); if (k.rnd(0, 1) < 0.4) k.noise(5200, 2200, 0.02, 0.1, 'bandpass', 3, 0.3); }, { vary: 0.16, wet: 2.4 }],
+  shell: [90, (k) => { k.metal(410, 1.53, 1.6, 0.12, 0.2); k.noise(2300, 800, 0.05, 0.26, 'bandpass', 3); k.tone(170, 90, 0.07, 0.2, 'triangle'); }, { vary: 0.14, wet: 1.4 }],
+  zap: [70, (k) => { for (let i = 0; i < 3; i++) k.noise(k.rnd(3200, 6500), 1500, 0.025, 0.2, 'bandpass', 2.6, i * 0.022); k.metal(900, 1.5, 2, 0.16, 0.1, 0, 420); }, { vary: 0.14, wet: 1.4 }],
+  chain: [160, (k, v = 1) => { for (let i = 0; i < 3 + v * 7; i++) k.metal(k.rnd(900, 1500), 1.61, 1.6, 0.05, 0.1, i * 0.042); k.noise(600, 1800, 0.3 * v + 0.1, 0.16, 'bandpass', 2, 0, 0.04); k.metal(230, 1.67, 2, 0.2, 0.16 * v, 0.02); }, { vary: 0.08, wet: 1.6 }],
+  charge_up: [600, (k) => { k.tone(58, 240, 1.7, 0.2, 'sawtooth', 0, 0.5); k.metal(220, 1.01, 1.5, 1.8, 0.14, 0, 1500, 0.6); for (let i = 0; i < 12; i++) k.noise(k.rnd(2800, 6800), 1500, 0.02, 0.05 + i * 0.012, 'bandpass', 3, 0.2 + i * 0.13); }, { duck: 0.35, hold: 1.6, wet: 1.8 }],
 
   // ---------- skills and big moments ----------
   explode: [45, (k, v = 0.8) => { k.noise(5200, 700, 0.06, 0.5 * v, 'highpass'); k.noise(1900, 50, 0.7, 0.9 * v); k.tone(130, 24, 0.6, 0.85 * v); k.noise(300, 60, 1.1, 0.35 * v, 'lowpass', 1, 0.05, 0.05); for (let i = 0; i < 4 * v; i++) k.noise(k.rnd(900, 2600), 400, 0.05, 0.12 * v, 'bandpass', 2, 0.2 + k.rnd(0, 0.45)); }, { duck: 0.5, wet: 1.8, vary: 0.1 }],
@@ -70,6 +78,12 @@ export const SOUNDS = {
   bell: [300, (k) => { for (const t of [0, 0.24]) { k.metal(1180, 1.505, 1.3, 1.4, 0.24, t); k.metal(590, 2.41, 0.8, 1.7, 0.12, t); k.noise(5200, 2200, 0.03, 0.2, 'bandpass', 2, t); } }, { vary: 0, wet: 1.6 }],
   knock: [600, (k) => { for (const t of [0, 0.2, 0.4]) { k.tone(170, 74, 0.1, 0.6, 'sine', t); k.noise(1100, 300, 0.045, 0.4, 'lowpass', 1, t); k.noise(2600, 900, 0.02, 0.12, 'bandpass', 2, t); } }, { vary: 0.05, wet: 2.6 }],
   spikes: [70, (k) => { k.noise(2600, 700, 0.05, 0.4, 'bandpass', 2); k.metal(520, 1.51, 2.2, 0.35, 0.2); k.metal(1330, 1.41, 1, 0.5, 0.09, 0.01); k.tone(120, 46, 0.1, 0.4); }, { vary: 0.08, wet: 1.8 }],
+  slosh: [110, (k) => { k.noise(520, 1500, 0.12, 0.2, 'bandpass', 1.4, 0, 0.02); k.noise(1500, 420, 0.2, 0.18, 'bandpass', 1.2, 0.07, 0.03); k.tone(k.rnd(230, 330), k.rnd(420, 560), 0.06, 0.06, 'sine', 0.09); }, { vary: 0.2, wet: 1.6 }],
+  sluice: [900, (k) => { k.metal(120, 1.67, 3, 0.9, 0.3); k.metal(96, 1.41, 2, 1.4, 0.2, 0.2); k.noise(200, 900, 2.6, 0.6, 'lowpass', 1, 0.15, 0.7); k.noise(900, 2600, 2.2, 0.22, 'bandpass', 0.8, 0.3, 0.8); k.tone(46, 32, 2.2, 0.4, 'sine', 0.1, 0.4); }, { duck: 0.5, hold: 1.4, wet: 2.2 }],
+  live: [90, (k) => { for (let i = 0; i < 5; i++) k.noise(k.rnd(2400, 6500), 1300, 0.03, 0.26, 'bandpass', 2.4, i * 0.03); k.tone(100, 92, 0.34, 0.2, 'sawtooth'); k.tone(100, 100, 0.12, 0.14, 'square', 0.2); }, { vary: 0.1, wet: 1.6 }],
+  live_warn: [90, (k) => { for (let i = 0; i < 4; i++) k.noise(k.rnd(3600, 6800), 2600, 0.014, 0.16, 'bandpass', 4, i * k.rnd(0.08, 0.2)); k.tone(100, 104, 0.5, 0.05, 'sawtooth', 0, 0.2); }, { vary: 0.1, wet: 1.4 }],
+  steam: [120, (k) => { k.noise(5200, 3000, 1.3, 0.4, 'bandpass', 0.7, 0, 0.03); k.noise(1400, 800, 1.1, 0.18, 'bandpass', 2, 0, 0.05); k.tone(1900, 1500, 0.5, 0.03, 'triangle'); }, { vary: 0.08, wet: 1.5 }],
+  steam_warn: [120, (k) => { k.metal(300, 1.67, 2, 0.08, 0.12); k.metal(330, 1.67, 2, 0.08, 0.1, 0.14); k.noise(2600, 3800, 0.4, 0.1, 'bandpass', 3, 0.1, 0.2); }, { vary: 0.08, wet: 1.4 }],
   spikes_warn: [70, (k) => { k.noise(1300, 2100, 0.04, 0.22, 'bandpass', 5); k.metal(880, 1.6, 1.2, 0.05, 0.09, 0.03); k.noise(1700, 1200, 0.05, 0.16, 'bandpass', 5, 0.09); }, { vary: 0.06, wet: 1.4 }],
   burn: [260, (k) => { k.noise(5200, 2200, 0.3, 0.3, 'bandpass', 0.9, 0, 0.03); k.noise(900, 300, 0.2, 0.16); for (let i = 0; i < 3; i++) k.noise(k.rnd(2200, 5200), 1500, 0.02, 0.14, 'bandpass', 4, k.rnd(0.02, 0.24)); }, { vary: 0.12 }],
   chill: [500, (k) => { [2100, 2790, 3560, 4420].forEach((f, i) => k.metal(f * k.rnd(0.97, 1.03), 1.41, 0.4, 0.5, 0.05, i * 0.035)); k.noise(6800, 3600, 0.4, 0.12, 'highpass', 0.7, 0, 0.1); }, { vary: 0.08, wet: 1.8 }],
@@ -110,6 +124,7 @@ export const SOUNDS = {
   step_rock: [90, (k, v = 0.5) => { k.noise(900, 240, 0.055, 0.17 * v); k.tone(105, 55, 0.05, 0.16 * v); k.noise(k.rnd(2600, 4200), 1500, 0.03, 0.05 * v, 'bandpass', 2, 0.03); }, { vary: 0.16 }],
   step_metal: [90, (k, v = 0.5) => { k.metal(k.rnd(250, 330), 1.71, 1.8, 0.1, 0.09 * v); k.noise(1700, 500, 0.04, 0.13 * v); k.tone(120, 60, 0.05, 0.15 * v); }, { vary: 0.12, wet: 1.6 }],
   step_flesh: [90, (k, v = 0.5) => { k.noise(380, 1200, 0.07, 0.2 * v, 'bandpass', 3); k.tone(95, 48, 0.07, 0.16 * v); }, { vary: 0.2 }],
+  step_tile: [90, (k, v = 0.5) => { k.noise(3200, 900, 0.03, 0.14 * v, 'bandpass', 1.4); k.metal(k.rnd(700, 820), 1.5, 0.8, 0.03, 0.05 * v); k.tone(140, 70, 0.045, 0.15 * v); }, { vary: 0.12, wet: 2.2 }],
   servo: [200, (k, v = 0.5) => k.tone(k.rnd(300, 340), 420, 0.07, 0.022 * v, 'sawtooth', 0, 0.02), { vary: 0.1 }],
 
   // ---------- things you hear going on in the dark ----------
@@ -122,6 +137,10 @@ export const SOUNDS = {
   far_steam: [400, (k) => k.noise(4200, 2600, k.rnd(0.5, 1.2), 0.16, 'bandpass', 0.9, 0, 0.08), FAR],
   far_buzz: [400, (k) => { for (let i = 0; i < 5; i++) { const t = k.rnd(0, 0.5); k.tone(100, 100, 0.05, 0.08, 'sawtooth', t); k.noise(5200, 3000, 0.03, 0.07, 'bandpass', 2, t); } }, FAR],
   far_heave: [400, (k) => { k.tone(44, 34, 1.3, 0.4, 'sine', 0, 0.4); k.noise(240, 420, 1.1, 0.24, 'bandpass', 3, 0, 0.4); }, FAR],
+  far_slosh: [400, (k) => { k.noise(260, 620, 1.1, 0.24, 'bandpass', 1.4, 0, 0.4); k.noise(900, 380, 0.9, 0.12, 'bandpass', 1.2, 0.5, 0.3); }, FAR],
+  far_pump: [400, (k) => { for (let i = 0; i < 4; i++) { k.tone(62, 40, 0.3, 0.26, 'sine', i * 0.62); k.noise(420, 180, 0.24, 0.12, 'lowpass', 1, i * 0.62); k.metal(210, 1.67, 2, 0.12, 0.05, i * 0.62 + 0.3); } }, FAR],
+  far_moan: [400, (k) => { const f = k.rnd(95, 150); k.tone(f, f * 1.5, 1.4, 0.2, 'sine', 0, 0.5); k.tone(f * 1.5, f * 0.8, 1.6, 0.18, 'sine', 1.3, 0.3); k.tone(f * 2.02, f * 2.9, 1.4, 0.04, 'triangle', 0.1, 0.6); }, { ...FAR, wet: 4 }],
+  far_bubbles: [400, (k) => { const n = 6 + Math.floor(k.rnd(0, 8)); for (let i = 0; i < n; i++) { const f = k.rnd(240, 720); k.tone(f, f * 1.8, 0.05, 0.1, 'sine', i * k.rnd(0.05, 0.12)); } }, FAR],
   far_gust: [400, (k) => k.noise(300, 700, k.rnd(1.4, 2.6), 0.24, 'bandpass', 1.6, 0, 1), { ...FAR, wet: 1 }],
   far_radio: [400, (k) => { k.noise(1900, 1700, 0.5, 0.05, 'bandpass', 5, 0, 0.02); for (let i = 0; i < 6; i++) k.growl(k.rnd(120, 190), 130, k.rnd(0.05, 0.11), 0.045, 60, [k.rnd(500, 900), k.rnd(1500, 2300)], i * 0.085, 0.01); }, { ...FAR, wet: 1 }],
   far_tannoy: [400, (k) => k.chime([659, 523], 0.7, 0.05, 'triangle', 0.32), FAR],
@@ -129,5 +148,6 @@ export const SOUNDS = {
 };
 
 /** Set by measuring each one, so hiss and metal, long and short, end up as loud as they should be next to each other. */
-const LEVEL = { spikes_warn: 2.6, shot_shotgun: 0.75, shot_fist: 1.32, shot_drone: 1.62, swing: 3.94, swing_blade: 2.51, swing_hammer: 1.27, draw_gun: 2.07, draw_melee: 1.53, draw_psi: 1.04, draw_fist: 4.42, alert_bug: 1.66, voice_bug: 4.32, voice_flesh: 0.77, voice_machine: 0.46, bite_bug: 4.12, bite_flesh: 1.51, spit: 1.91, throw: 2.72, flame: 2.24, rock_chip: 1.82, credits: 1.6, pickup: 1.88, equip: 1.35, ui: 2.48, open: 2.09, close: 2.19, error: 1.16, reel: 2.04, drop_normal: 1.76, drop_magic: 2.14, drop_rare: 1.26, drop_chip: 1.43, drop_set: 1.19, revive_tick: 2.26, servo: 2.21, far_drip: 1.53, far_creak: 1.35, far_rocks: 2.19, far_howl: 0.93, far_skitter: 4.9, far_buzz: 1.76, far_heave: 0.53, far_gust: 2.51, far_radio: 3.2, far_tannoy: 1.22, far_bell: 0.68, gas: 0.62, lift: 0.76, portal: 0.65, slam: 0.84, pump: 0.7, cart_roll: 2.3, job_step: 1.2, job_done: 1.65 };
+const LEVEL = { spikes_warn: 2.6, shot_shotgun: 0.75, shot_fist: 1.32, shot_drone: 1.62, swing: 3.94, swing_blade: 2.51, swing_hammer: 1.27, draw_gun: 2.07, draw_melee: 1.53, draw_psi: 1.04, draw_fist: 4.42, alert_bug: 1.66, voice_bug: 4.32, voice_flesh: 0.77, voice_machine: 0.46, bite_bug: 4.12, bite_flesh: 1.51, spit: 1.91, throw: 2.72, flame: 2.24, rock_chip: 1.82, credits: 1.6, pickup: 1.88, equip: 1.35, ui: 2.48, open: 2.09, close: 2.19, error: 1.16, reel: 2.04, drop_normal: 1.76, drop_magic: 2.14, drop_rare: 1.26, drop_chip: 1.43, drop_set: 1.19, revive_tick: 2.26, servo: 2.21, far_drip: 1.53, far_creak: 1.35, far_rocks: 2.19, far_howl: 0.93, far_skitter: 4.9, far_buzz: 1.76, far_heave: 0.53, far_gust: 2.51, far_radio: 3.2, far_tannoy: 1.22, far_bell: 0.68, gas: 0.62, lift: 0.76, portal: 0.65, slam: 0.84, pump: 0.7, cart_roll: 2.3, job_step: 1.2, job_done: 1.65,
+  alert_jelly: 0.6, alert_wet: 0.66, voice_jelly: 0.4, voice_wet: 0.59, chain: 1.68, charge_up: 1.2, live: 1.7, live_warn: 1.95, steam: 0.72, steam_warn: 1.57, shell: 1.29, zap: 1.78, slosh: 1.8, sluice: 0.8, far_bubbles: 1.6, far_moan: 0.37, far_pump: 0.5, far_slosh: 2.66 };
 for (const k in LEVEL) SOUNDS[k][2] = { ...SOUNDS[k][2], vol: LEVEL[k] };

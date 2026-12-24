@@ -11,6 +11,7 @@ import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
 import { VERSION, packLook } from '../src/net/pack.js';
 import { CROWD, floorLevel } from '../src/data/monsters.js';
+import { FLOORS } from '../src/data/depth.js';
 import { hire } from '../src/game/star.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { dist } from '../src/core/util.js';
@@ -25,17 +26,18 @@ function crew(n, first) {
 }
 function play(n, first, tiers) {
   const all = crew(n, first), H = all[0], rows = [], step = (ctl) => all.forEach((G, i) => G.update(DT, ctl[i])), rest = (s) => { for (let t = 0; t < s; t += DT) step(all.map(still)); };
-  for (let k = 0; k < tiers * 4; k++) {
-    const f = (k % 4) + 1, tier = 1 + Math.floor(k / 4); if (f === 1 && STAR) { all.forEach((G, i) => { const floor = 1 + ((i + first + tier) % 4); G.hero.star = hire(makeMonster(['skitter', 'miner', 'spitter', 'bloater', 'loader'][(first + i + tier) % 5], floorLevel(floor, tier), 0, 0), { floor, seed: 0, lost: 100 }).star; }); rest(0.8); }
+  for (let k = 0; k < tiers * FLOORS; k++) {
+    const f = (k % FLOORS) + 1, tier = 1 + Math.floor(k / FLOORS); if (f === 1 && STAR) { all.forEach((G, i) => { const floor = 1 + ((i + first + tier) % FLOORS); G.hero.star = hire(makeMonster(['skitter', 'miner', 'spitter', 'bloater', 'loader'][(first + i + tier) % 5], floorLevel(floor, tier), 0, 0), { floor, seed: 0, lost: 100 }).star; }); rest(0.8); }
     if (f === 1 && (tier > 1 || JOBS || STAR)) { H.enter(0); H.hero.tierUnlocked = tier; const o = JOBS ? H.offers(tier)[(first + tier) % 3] : null; H.newShift(tier, o?.rules, o); rest(0.3); }
-    all.forEach((G) => G.enter(f)); rest(0.3); const minds = all.map(newMind), downT = all.map(() => 0), before = all.map((G) => G.hero.deaths); let t = 0, up = 0, gaveUp = 0, boss = 0, hurt = 0, stars = H.levels[f].mons.filter((m) => m.star), fired = all.map((G) => G.hero.fired || 0), was = all.map((G) => G.p.life);
+    all.forEach((G) => G.enter(f)); rest(0.3); const minds = all.map(newMind), downT = all.map(() => 0), kit = all.map((G) => ({ ...G.hero.equip })), before = all.map((G) => G.hero.deaths); let t = 0, up = 0, gaveUp = 0, boss = 0, hurt = 0, stars = H.levels[f].mons.filter((m) => m.star), fired = all.map((G) => G.hero.fired || 0), was = all.map((G) => G.p.life);
     for (; t < 900 && gaveUp < 12 * n && (H.levels[f].mons.some((m) => alive(m) && (!m.vault || m.state !== 'sleep')) || (H.levels[f].task && !H.levels[f].task.done)); t += DT) { // gives up on a floor as bot.mjs does
       if (H.levels[f].mons.some((m) => m.def.boss && m.state !== 'sleep' && alive(m))) boss += DT;
       step(all.map((G, i) => {
         if (G.p.dead) {
           downT[i] += DT; if (downT[i] < 15 && all.some((o) => !o.p.dead)) return still(G);
-          gaveUp++; downT[i] = 0; const keep = { ...G.hero.equip }; if (G.down) G.down = null; G.hero.equip = keep; G.p.dead = false; G.pets = []; G.refresh(); restock(G); G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy; Object.assign(G.p, { x: G.level.start.x, y: G.level.start.y, safe: 1.2 }); if (!G.guest) G.bodies = []; minds[i] = newMind(); return still(G);
+          gaveUp++; downT[i] = 0; const keep = kit[i]; if (G.down) G.down = null; G.hero.equip = keep; G.p.dead = false; G.pets = []; G.refresh(); restock(G); G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy; Object.assign(G.p, { x: G.level.start.x, y: G.level.start.y, safe: 1.2 }); if (!G.guest) G.bodies = []; minds[i] = newMind(); return still(G);
         }
+        kit[i] = { ...G.hero.equip }; // someone who dies alone drops it all, and gets it back here as if they had fetched it
         if (downT[i]) { up++; downT[i] = 0; minds[i] = newMind(); }
         const fallen = all.filter((o) => o.p.dead && o !== G).sort((a, b) => dist(a.p, G.p) - dist(b.p, G.p))[0], lead = all.find((o) => !o.p.dead); return think(G, minds[i], DT, fallen?.p || (lead !== G ? lead?.p : null)) || still(G);
       }));
@@ -53,6 +55,6 @@ if (scale) Object.assign(CROWD, JSON.parse(scale)); // to try other numbers
 if (a === '--one') console.log(JSON.stringify(play(+b, +c, +d))); else {
   const runs = +a || 6, tiers = +b || 2, exec = promisify(execFile), jobs = [4, 3, 2, 1].flatMap((n) => Array.from({ length: runs }, (_, i) => ({ n, i }))), queue = [...jobs], out = {};
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, async () => { for (let j; (j = queue.shift());) j.out = JSON.parse((await exec(process.execPath, [file, '--one', j.n, j.i, tiers, ...(JOBS ? ['jobs'] : []), ...(STAR ? ['star'] : [])], { maxBuffer: 1e8 })).stdout); }));
-  for (let f = 0; f < tiers * 4; f++) for (const n of [1, 2, 3, 4]) { const mine = jobs.filter((j) => j.n === n).map((j) => j.out[f]); out[`T${mine[0].tier} F${mine[0].floor}, ${n} player${n > 1 ? 's' : ''}`] = Object.fromEntries(['mins', 'boss', 'hurt', 'downs', 'helped', 'gaveUp', 'lvl', 'left'].map((k) => [k, +(mine.reduce((s, r) => s + r[k], 0) / mine.length).toFixed(1)])); }
+  for (let f = 0; f < tiers * FLOORS; f++) for (const n of [1, 2, 3, 4]) { const mine = jobs.filter((j) => j.n === n).map((j) => j.out[f]); out[`T${mine[0].tier} F${mine[0].floor}, ${n} player${n > 1 ? 's' : ''}`] = Object.fromEntries(['mins', 'boss', 'hurt', 'downs', 'helped', 'gaveUp', 'lvl', 'left'].map((k) => [k, +(mine.reduce((s, r) => s + r[k], 0) / mine.length).toFixed(1)])); }
   console.table(out);
 }

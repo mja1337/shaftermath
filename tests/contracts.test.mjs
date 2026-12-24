@@ -101,7 +101,7 @@ test('a finished floor stays finished when the mine is dug again from a save', (
 test('older saves have no contract and still play, and unknown contracts are dropped', () => {
   const h = createHero('Old', 'marine'); delete h.run.job; delete h.run.rules; const G = new Game(JSON.parse(JSON.stringify(h)), ui()); assert.equal(jobLine(G), ''); G.enter(1); assert.equal(G.level.task, undefined); run(G, 0.2); G.enter(0); assert.equal(G.offers(1).length, 3); G.collect();
   const odd = createHero('New', 'marine'); odd.run.job = { id: 'later', pay: 'cash', done: [] }; const O = new Game(odd, ui()); O.enter(1); assert.equal(O.run.job, null);
-  assert.equal(knownJob(null), null); assert.equal(knownJob({ id: 'toString', pay: 'cash' }), null); assert.equal(knownJob({ id: 'pumps', pay: 'constructor' }), null); assert.deepEqual(knownJob({ id: 'cart', pay: 'cash', done: [1, 2, 2, 'x', 9] }), { id: 'cart', pay: 'cash', big: false, done: [2] });
+  assert.equal(knownJob(null), null); assert.equal(knownJob({ id: 'toString', pay: 'cash' }), null); assert.equal(knownJob({ id: 'pumps', pay: 'constructor' }), null); assert.deepEqual(knownJob({ id: 'cart', pay: 'cash', done: [1, 2, 2, 'x', 9] }), { id: 'cart', zone: 0, pay: 'cash', big: false, done: [2] });
 });
 
 // ---------- the pay ----------

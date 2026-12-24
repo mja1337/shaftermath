@@ -6,7 +6,7 @@ import { createHero, swapSets, computeStats, filledBy } from '../src/game/hero.j
 import { hurtMonster, shoot, pierces, warded, explode } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { coverAt, clearShot } from '../src/game/path.js';
-import { spikes, SPIKES, trapsOnThem } from '../src/game/traps.js';
+import { spikes, SPIKES, trapsOnThem, HAZARDS } from '../src/game/traps.js';
 import { rollItem } from '../src/game/items.js';
 import { SCENERY, wear } from '../src/data/scenery.js';
 import { ELITE_MODS, MONSTERS } from '../src/data/monsters.js';
@@ -59,9 +59,9 @@ test('a two-handed weapon fills the off-hand slot too, and only then', () => {
 /** A monster of any kind that is awake and after you, and does not die of what is being measured. */
 const chaser = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, life: 1e6 }, more); G.level.mons.push(m); return m; };
 test('whatever is lured across ground that hurts you is hurt by it: every kind of hazard, every monster that walks, bosses too', () => {
-  for (const kind of ['fire', 'spikes', 'ice']) for (const key of Object.keys(MONSTERS).filter((k) => MONSTERS[k].speed)) {
-    const G = field(); G.p.safe = 1e9; const m = chaser(G, key, 3); G.level.traps = [{ kind, x: m.x, y: m.y, r: 1.2, beat: 0 }];
-    let hurt = false; for (let t = 0; t < 4 && !hurt; t += 1 / 30) { if (m.state === 'leap') m.state = 'chase'; m.x = G.level.traps[0].x; m.y = G.level.traps[0].y; G.update(1 / 30, idle(G)); hurt = m.life < 1e6; } assert.ok(hurt, `${kind} ${key}`);
+  for (const kind of Object.keys(HAZARDS)) for (const key of Object.keys(MONSTERS).filter((k) => MONSTERS[k].speed)) {
+    const G = field(); G.p.safe = 1e9; const m = chaser(G, key, 3); G.level.traps = [{ kind, x: m.x, y: m.y, r: 1.2, beat: 0 }]; if (kind === 'live') G.level.water.fill(1);
+    let hurt = false; for (let t = 0; t < 5 && !hurt; t += 1 / 30) { if (m.state === 'leap') m.state = 'chase'; m.x = G.level.traps[0].x; m.y = G.level.traps[0].y; G.update(1 / 30, idle(G)); hurt = m.life < 1e6; } assert.ok(hurt, `${kind} ${key}`);
   }
 });
 test('a monster walks straight through a hazard to get at you, so it can be led over one', () => {

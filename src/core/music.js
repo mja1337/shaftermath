@@ -10,7 +10,11 @@ const FLOORS = {
   2: { root: 36, scale: PHRYGIAN, move: [0, 1, 0, -2], bpm: 88 },
   3: { root: 35, scale: LOCRIAN, move: [0, 0, 1, 6], bpm: 82 },
   4: { root: 33, scale: HARSH, move: [0, 1, 0, 1], bpm: 92 },
-  5: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
+  5: { root: 40, scale: DORIAN, move: [0, 0, -2, 3], bpm: 80 }, // the waterworks: slower and more open, until they are not
+  6: { root: 37, scale: AEOLIAN, move: [0, -4, 0, -2], bpm: 92 },
+  7: { root: 34, scale: LOCRIAN, move: [0, 0, 6, 1], bpm: 76 },
+  8: { root: 32, scale: HARSH, move: [0, 1, 0, 6], bpm: 95 },
+  9: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
 };
 // Town: a chord a bar as steps up from D, and ways to pick it. Rests are nulls.
 const CHORDS = [[0, 7, 12, 15, 19], [0, 7, 12, 14, 17], [-4, 3, 8, 12, 15], [-2, 5, 10, 14, 17], [-7, 0, 5, 9, 12], [0, 7, 12, 15, 22], [-4, 3, 8, 15, 17], [-5, 2, 7, 10, 14]];
@@ -43,6 +47,7 @@ export class Score {
       gas: near((g) => { const f = B.filter('highpass', 3400, 0.7, g); loop().connect(f); wander(f.frequency, 0.9, 900); }),
       sac: near((g) => { const a = B.gain(0.25, g), f = B.filter('lowpass', 210, 3, a); loop().connect(f); osc('sine', 52, a); wander(a.gain, 1.15, 0.5); }),
       machine: near((g) => { const f = B.filter('lowpass', 420, 2, g); osc('sawtooth', 58, f); osc('square', 87.4, f); wander(f.frequency, 5.2, 130); }),
+      water: near((g) => { const a = B.gain(0.5, g), f = B.filter('bandpass', 520, 0.9, a); loop().connect(f); wander(f.frequency, 0.31, 230); wander(f.frequency, 0.83, 120); wander(a.gain, 0.47, 0.3); }),
       boss: near((g) => { const a = B.gain(0.35, g), f = B.filter('bandpass', 190, 2.2, a); loop().connect(f); osc('sawtooth', 37, f); wander(a.gain, 0.42, 0.6); }),
     };
   }
@@ -61,7 +66,7 @@ export class Score {
     const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
     fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? 0.42 + h * 0.2 : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
     fade(L.bass, mine ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine ? up(0.2, 0.62) : 0); fade(L.brass, mine ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
-    fade(this.rumble, mine ? 0.42 + deep * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
+    fade(this.rumble, mine ? 0.42 + Math.min(deep, 5) * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
     const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
     if (!s.place) return;
     if (this.next < t - 0.5) this.next = t + 0.05; // the page was away: carry on from now
