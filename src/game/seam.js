@@ -50,7 +50,7 @@ function landing(G, f) {
   }
   return rng.shuffle(out).slice(0, PILE.most);
 }
-const KEEP = ['up', 'down', 'lift', 'sealed', 'portal', 'chest', 'corpse', 'pump', 'box', 'haul', 'npc', 'crack'];
+const KEEP = ['up', 'down', 'lift', 'sealed', 'portal', 'chest', 'shrine', 'corpse', 'pump', 'box', 'haul', 'npc', 'crack'];
 /** What everyone sees and feels of it. @param at the tiles the stones land on, by number */
 export function land(G, f, at) {
   const L = G.level, { p } = G, dmg = { phys: ROOF.hit * scale(L.mlvl).dmg }, got = !p.dead && beneath(L, f, p, p.r * 0.5), pets = G.pets.filter((t) => t.life > 0 && t.kind !== 'drone' && beneath(L, f, t, t.r * 0.5)); L.falls = L.falls.filter((q) => Math.hypot(q.x - f.x, q.y - f.y) > 0.3);

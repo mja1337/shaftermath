@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), src = join(root, 'src'), page = join(root, 'index.html'), LIST = /FILES = '([^']*)'/;
 /** Every file the game needs to start, in the order they are asked for, as "ui/title". */
 export function needed(start = join(src, 'main.js')) {
-  const all = [start]; for (const f of all) for (const [, to] of fs.readFileSync(f, 'utf8').matchAll(/^\s*(?:import|export)\b[^;]*?['"](\.[^'"]+)['"]/gm)) { const g = join(dirname(f), to); if (!all.includes(g)) all.push(g); }
+  const all = [start]; for (const f of all) for (const [, to] of fs.readFileSync(f, 'utf8').matchAll(/^\s*(?:import|export)\b[^;'"`]*?['"](\.{1,2}\/[^'"]+)['"]/gm)) { const g = join(dirname(f), to); if (!all.includes(g)) all.push(g); }
   return all.map((f) => relative(src, f).split(sep).join('/').replace(/\.js$/, ''));
 }
 export const listed = () => LIST.exec(fs.readFileSync(page, 'utf8'))[1].split(' ');

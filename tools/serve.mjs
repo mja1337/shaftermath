@@ -10,7 +10,7 @@ import { Lan } from './lan.mjs';
 
 const root = normalize(join(fileURLToPath(import.meta.url), '..', '..'));
 const port = Number(process.env.PORT || 5173), url = `http://localhost:${port}`, wantOpen = process.argv.includes('--open');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
 async function serve(req, res, path) {
   const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));

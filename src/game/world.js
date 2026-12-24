@@ -16,13 +16,16 @@ import { jobText, jobFloors, finished, offers, remember } from '../data/contract
 import { setQuota, owing, openShaft, overPay } from './overtime.js';
 import { placeJob, tickJob, glideJob, payDrops } from './contract.js';
 import { cleanStar, GOLD } from '../data/star.js';
+import { onKill, onStim, onCredits, bounce, tickKnacks } from './knacks.js';
+import { GRADES, FLAT, WAIT, cleanGrades, gradeAt, gradeName, gradeText } from '../data/supplies.js';
+import { placeShrine, bless } from './shrines.js';
 import { hire, seat, starDrops } from './star.js';
 import { FOLK } from '../data/folk.js';
 import { cleanFolk, sought, mealStats, settle, knocking, leave, farewell, moveIn, news } from './folk.js';
 import { DIM, BREAK_NOISE } from '../data/senses.js';
 import { exposure, hear } from './senses.js';
 import { SCENERY, LAST_LIGHT } from '../data/scenery.js';
-import { itemColor, itemName } from './items.js';
+import { itemColor, itemName, isCorker, CORKER_COLOR } from './items.js';
 import { autoPlace, findSpot } from './grid.js';
 import { rollDrops, tableFor } from './loot.js';
 import { makePlayer, updatePlayer } from './player.js';
@@ -57,7 +60,7 @@ export class Game {
   constructor(hero, ui, join = null) {
     Object.assign(this, { hero, ui, p: makePlayer(), pets: [], fx: [], floats: [], timers: [], levels: {}, time: 0, shake: 0, flow: null, flowAt: '', lastHit: null, portals: {}, warned: {}, sinceSave: 0, loud: 0 });
     Object.assign(this, { party: null, me: 0, auth: true, here: true, allies: [], crew: [], ids: { n: 0 }, wire: null, spot: this.p, down: null, duel: null, dare: null, wait: null, wins: {}, pit: 1, fines: {} });
-    const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.fired = Math.max(0, Math.round(hero.fired) || 0); cleanFolk(hero); // lost: left behind in someone else's mine
+    const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.fired = Math.max(0, Math.round(hero.fired) || 0); cleanFolk(hero); cleanGrades(hero); // lost: left behind in someone else's mine
     if (join) { this.party = join(this); this.bodies = lost; } else { hero.run.corpses.push(...lost); hero.away = []; }
     this.refresh();
     this.p.life = this.S.maxLife; this.p.energy = this.S.maxEnergy;
@@ -98,7 +101,7 @@ export class Game {
     let L = this.levels[floor];
     if (!L && floor === ARENA) { L = this.levels[floor] = buildArena(this.pit); L.born = []; L.objs.forEach((o, i) => { o.i = i; }); L.mlvl = this.hero.level; L.rules = PLAIN; }
     if (!L) {
-      const { run } = this, dug = digSeed(run, floor), rules = floor ? sumOn(run, floor) : PLAIN; L = this.levels[floor] = floor ? generateFloor(floor, dug, rules) : buildTown(); L.rules = rules; if (floor) placeJob(L, run);
+      const { run } = this, dug = digSeed(run, floor), rules = floor ? sumOn(run, floor) : PLAIN; L = this.levels[floor] = floor ? generateFloor(floor, dug, rules) : buildTown(); L.rules = rules; if (floor) { placeJob(L, run); placeShrine(L, run); }
       L.born = []; L.objs.forEach((o, i) => { o.i = i; });
       L.mlvl = floor ? floorLevel(floor, run.tier) : 0;
       // On a daily shift the monsters come from the date as well
@@ -291,6 +294,7 @@ export class Game {
       sfx('portal');
       if (this.level.town) { this.enter(q.floor, { x: q.x, y: q.y + 0.7 }); if (own) this.setPortal(this.me, null); } else this.enter(0, { x: GATES[o.seat][0], y: GATES[o.seat][1] + 0.7 });
     } else if (o.type === 'chest' && !o.open) { this.party?.wire('opened', o.i); this.openChest(o); }
+    else if (o.type === 'shrine' && !o.open) { this.party?.wire('shrine', o.i); bless(this, o); }
     else if (o.type === 'corpse') this.recover(o);
     else if (o.type === 'pump' || o.type === 'box') { if (!this.auth) this.party.tell('job', o.i); else if (this.level.task) this.level.task.ask = true; } // the next tick starts it
     else if (o.type === 'sealed') this.message(this.shutText(this.level), '#ffcf8a');
@@ -314,7 +318,7 @@ export class Game {
   // ---------- loot ----------
   // In co-op everyone rolls their own loot and sees only that, so nobody has to race for it. Things dropped from a bag are for anyone.
   luck() { const { find, cash } = this.level.rules; return { mf: (this.S.mf || 0) + CROWD.mf * this.allies.length + find, cf: (this.S.cf || 0) + cash }; }
-  openChest(o) { o.open = true; sfx('chest'); burst(this, o.x, o.y, '#ffd27a', 14, { glow: true }); this.scatter(rollDrops(o.rich ? 'vault' : 'chest', this.level.mlvl, this.luck()), o.x, o.y + 0.3); }
+  openChest(o) { o.open = true; sfx('chest'); burst(this, o.x, o.y, '#ffd27a', 14, { glow: true }); this.scatter(rollDrops(o.rich ? 'vault' : 'chest', this.level.mlvl, { ...this.luck(), more: this.S.knack?.luck }), o.x, o.y + 0.3); }
   /** @param more extra fields for each: sid marks something from a teammate's bag */
   scatter(drops, x, y, more = {}) {
     drops.forEach((d, i) => {
@@ -324,8 +328,8 @@ export class Game {
         g.color = itemColor(g.it); g.label = itemName(g.it);
         const q = g.it.rarity;
         g.beam = q === 'unique' || q === 'set' || (g.it.chip && ['IRO', 'PYR', 'OMN'].includes(g.it.chip));
-        g.sound = g.it.chip ? (g.beam ? 'drop_unique' : 'drop_chip') : RARE_SOUND[q];
-      } else { g.label = { credits: `${d.n} Credits`, stim: 'Stim', cell: 'Energy Cell', scan: 'Scan Charge', beacon: 'Recall Beacon' }[g.kind]; g.color = { credits: '#ffd76a', stim: '#ff7a7a', cell: '#7ab8ff', scan: '#b8ffe0', beacon: '#7fd8ff' }[g.kind]; }
+        g.sound = g.it.chip ? (g.beam ? 'drop_unique' : 'drop_chip') : isCorker(g.it) ? 'drop_corker' : RARE_SOUND[q]; g.corker = isCorker(g.it);
+      } else { if (GRADES[g.kind]) g.grade = Math.max(this.hero.grades[g.kind], gradeAt(this.level.floor)); g.label = GRADES[g.kind] ? gradeName(g.kind, g.grade) : { credits: `${d.n} Credits`, scan: 'Scan Charge', beacon: 'Recall Beacon' }[g.kind]; g.color = { credits: '#ffd76a', stim: '#ff7a7a', cell: '#7ab8ff', scan: '#b8ffe0', beacon: '#7fd8ff' }[g.kind]; }
       this.level.items.push(g);
     });
   }
@@ -351,25 +355,29 @@ export class Game {
     this.message(`${['weapon', 'offhand'].includes(slot) ? 'Now using' : 'Now wearing'}: ${itemName(it)}`, itemColor(it)); sfx('equip'); return true;
   }
   bagFull() { this.full = true; return this.warn('No room in your bag'); }
-  /** Whether you already carry all you can of a supply. */
-  fullOf(kind) { const h = this.hero, k = KEPT[kind]; return Boolean(k) && h[k] >= ({ scan: 20, beacon: 10 }[kind] || this.S.stimCap); }
+  /** Whether something on the ground is no use to you, because you already carry all you can. A better grade always is. */
+  fullOf({ kind, grade }) { const h = this.hero, k = KEPT[kind]; return Boolean(k) && h[k] >= ({ scan: 20, beacon: 10 }[kind] || this.S.stimCap) && !(grade > h.grades[kind]); }
+  /** The grade of the stims or cells you are using. Everyone gets the plain ones in a duel. */
+  grade(kind) { return this.duel ? 1 : this.hero.grades[kind]; }
+  /** Makes all of your stims or cells this grade, if it is better than what you have. */
+  upgrade(kind, n) { const h = this.hero; if (!(n > h.grades[kind])) return; h.grades[kind] = n; this.message(`${gradeName(kind, n)}: ${gradeText(kind, n).replace('Restores', 'all of yours now restore')}`, kind === 'stim' ? '#ff9a8a' : '#9fc8ff'); }
   takeSupply(g) {
     const h = this.hero, key = KEPT[g.kind];
-    if (g.kind === 'credits') { h.credits += g.n; float(this, this.p.x, this.p.y, `+${g.n}`, '#ffd76a', 12); sfx('credits'); return true; }
-    if (this.fullOf(g.kind)) return false;
-    h[key]++; sfx('pickup'); return true;
+    if (g.kind === 'credits') { h.credits += g.n; float(this, this.p.x, this.p.y, `+${g.n}`, '#ffd76a', 12); sfx('credits'); onCredits(this); return true; }
+    if (this.fullOf(g)) return false;
+    if (g.grade && !this.duel) this.upgrade(g.kind, g.grade); if (!this.fullOf(g)) h[key]++; sfx('pickup'); return true;
   }
   useStim(kind) {
     const { p, S, hero } = this;
     if (p.dead) return;
     if (kind === 'stim') {
       if (!hero.stims) return this.warn('No stims left');
-      if (p.stimT > 0.6 || p.life >= S.maxLife) return;
-      hero.stims--; p.stimT = 2.2; p.stimRate = (30 + S.maxLife * 0.42) / 2.2; p.life = Math.min(S.maxLife, p.life + S.maxLife * 0.08);
+      const { pct, now, secs } = GRADES.stim[this.grade(kind) - 1]; if (this.time - (p.stimAt ?? -9) < WAIT.stim || p.life >= S.maxLife) return;
+      hero.stims--; p.stimAt = this.time; p.stimT = secs; p.stimRate = (FLAT.stim + (S.maxLife * (pct - now)) / 100) / secs; p.life = Math.min(S.maxLife, p.life + (S.maxLife * now) / 100); this.live(true); onStim(this); this.live(false);
     } else {
       if (!hero.cells) return this.warn('No energy cells left');
-      if (p.cellT > 0.6 || p.energy >= S.maxEnergy) return;
-      hero.cells--; p.cellT = 1.6; p.cellRate = (20 + S.maxEnergy * 0.5) / 1.6;
+      const { pct, secs } = GRADES.cell[this.grade(kind) - 1]; if (this.time - (p.cellAt ?? -9) < WAIT.cell || p.energy >= S.maxEnergy) return;
+      hero.cells--; p.cellAt = this.time; p.cellT = secs; p.cellRate = (FLAT.cell + (S.maxEnergy * pct) / 100) / secs;
     }
     flash(this, p.x, p.y, 1.1, kind === 'stim' ? '#ff7a7a' : '#7ab8ff'); sfx('stim'); this.ui.changed?.();
   }
@@ -403,7 +411,7 @@ export class Game {
     if (mine && !this.p.dead) {
       if (S.lifeOnKill) this.p.life = Math.min(S.maxLife, this.p.life + S.lifeOnKill);
       if (S.energyOnKill) this.p.energy = Math.min(S.maxEnergy, this.p.energy + S.energyOnKill);
-      runProcs(this, 'kill', m);
+      runProcs(this, 'kill', m); onKill(this, m);
     }
     if (!m.noLoot) {
       this.scatter(rollDrops(m.def.boss && !this.lastBoss(m) ? 'leader' : tableFor(m), m.lvl, { ...this.luck(), mult: m.loot }), m.x, m.y);
@@ -552,9 +560,10 @@ export class Game {
     for (const t of this.timers) if ((t.t -= dt) <= 0 && t.level === this.level) t.fn();
     this.timers = this.timers.filter((t) => t.t > 0);
 
-    updatePlayer(this, ctl, dt);
+    const { x: x0, y: y0 } = p; updatePlayer(this, ctl, dt);
     if (this.level !== L) { this.live(false); return; } // walked through a door
-    const on = p.lamp || L.town || L.arena; p.glow = clamp(p.glow + (on ? dt : -dt) * 4, 0, 1); p.lit = on ? this.lamplight : 0; if (!L.town) p.shown = exposure(L, p); // everyone is lit in town and in the arena
+    tickKnacks(this, dt, x0, y0);
+    const on = p.lamp || L.town || L.arena; p.glow = clamp(p.glow + (on ? dt : -dt) * 4, 0, 1); p.lit = on ? this.lamplight : 0; p.mole = this.S.knack?.mole || 0; if (!L.town) p.shown = exposure(L, p); // everyone is lit in town and in the arena
     if ((this.sightT -= dt) <= 0) { this.sightT = 0.12; updateSight(L, p.x, p.y, this.sight(L)); }
     if (L.swell !== L.tide) swell(L, dt); updatePets(this, dt); let step = false;
     if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { tickClock(this, dt); tickRoof(this, dt); glideMonsters(L, dt); glideJob(L, dt); }
@@ -603,7 +612,7 @@ export class Game {
             const n = Math.hypot(b.vx, b.vy);
             hurtMonster(this, m, b.dmg(), { src: b.src || 'player', weapon: b.weapon, slow: b.slow, knock: b.weapon ? { x: b.vx / n, y: b.vy / n, d: 0.06 } : undefined });
             b.onHit?.(b.x, b.y, m);
-            if (b.pierce-- <= 0) b.life = 0;
+            if (b.pierce-- <= 0) { b.life = 0; bounce(this, b, m); }
           }
         } else {
           if (!p.dead && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r) { const was = p.life; hurtPlayer(this, b.dmg, b.src); b.life = 0; if (b.look === 'anchor' && p.life < was && !p.dead) { p.reel = { x: b.x0, y: b.y0, t: 0.7 }; sfx('chain'); } if (b.src?.def?.fines && p.life < was && !p.dead) fined(this, b.src); } else {
@@ -639,12 +648,12 @@ export class Game {
     const L = this.level, p = this.p;
     for (const g of L.items) {
       const was = g.t; g.t += dt;
-      if (was < 0.4 && g.t >= 0.4) { if (g.sound) sfx(g.sound, undefined, 1, g); if (g.beam) { flash(this, g.x, g.y, 3, g.color, 0.7); ring(this, g.x, g.y, 1.6, g.color, 0.6, { thick: true }); this.rumble(0.3, 0.8, 260); } }
+      if (was < 0.4 && g.t >= 0.4) { if (g.sound) sfx(g.sound, undefined, 1, g); if (g.beam) { flash(this, g.x, g.y, 3, g.color, 0.7); ring(this, g.x, g.y, 1.6, g.color, 0.6, { thick: true }); this.rumble(0.3, 0.8, 260); } if (g.corker && !g.sid && !g.told) { g.told = true; this.rumble(1, 1, 700); this.message('Something one of a kind has dropped', CORKER_COLOR); } }
       if (g.kind !== 'item' && g.t > 0.45 && !p.dead && !g.sink && dist(p, g) < 1.15) this.pickUp(g);
       // A supply you have no room for waits a few seconds, in case you use one, then dissolves into the floor
       if (g.gone || g.kind === 'item' || g.t < 0.45) continue; if (g.sink) { g.sink += dt / 0.9; g.gone = g.sink >= 1; continue; }
-      if (!g.told && this.fullOf(g.kind) && !p.dead && dist(p, g) < 1.15) { g.told = true; float(this, g.x, g.y, `${MANY[g.kind]} full`, g.color, 12); }
-      g.spare = this.fullOf(g.kind) ? (g.spare || 0) + (dist(p, g) < 9 ? dt : 0) : 0; if (g.spare > 4) { g.sink = 0.001; sfx('dissolve', undefined, 1, g); }
+      if (!g.told && this.fullOf(g) && !p.dead && dist(p, g) < 1.15) { g.told = true; float(this, g.x, g.y, `${MANY[g.kind]} full`, g.color, 12); }
+      g.spare = this.fullOf(g) ? (g.spare || 0) + (dist(p, g) < 9 ? dt : 0) : 0; if (g.spare > 4) { g.sink = 0.001; sfx('dissolve', undefined, 1, g); }
     }
     if (L.items.some((g) => g.gone)) L.items = L.items.filter((g) => !g.gone);
   }

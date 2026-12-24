@@ -11,7 +11,7 @@ export const STATS = {
   heat: plus('Heat Damage'), cryo: plus('Cryo Damage'), volt: plus('Volt Damage'), toxin: plus('Toxin Damage'),
   ias: pct('Attack Speed'), fcr: pct('Cast Speed'), move: pct('Movement Speed'),
   crit: pct('Critical Chance'), critDmg: pct('Critical Damage'),
-  spell: pct('Skill Damage'), minionDmg: pct('Drone and Turret Damage'), minionLife: pct('Drone and Turret Life'),
+  spell: pct('Skill Damage'), minionDmg: pct('Drone and Turret Damage'), minionLife: pct('Drone and Turret Life'), minionRegen: (v) => `Machines Repair ${v}% of their Life per Second`,
   lifeSteal: (v) => `${v}% Life Stolen per Hit`, energySteal: (v) => `${v}% Energy Stolen per Hit`,
   lifeRegen: (v) => `Regenerate ${v} Life per Second`, energyRegen: pct('Energy Regeneration'),
   lifeOnKill: plus('Life after each Kill'), energyOnKill: plus('Energy after each Kill'),
@@ -24,11 +24,12 @@ export const STATS = {
 };
 
 export const PROC_TEXT = {
-  frostNova: 'release a Frost Nova', arc: 'chain Lightning', blast: 'cause an Explosion', cloud: 'vent a Toxic Cloud', heal: 'heal 15% of your Life', rage: 'enter a Combat High',
+  frostNova: 'release a Frost Nova', arc: 'chain Lightning', blast: 'cause an Explosion', cloud: 'vent a Toxic Cloud', heal: 'heal 15% of your Life', rage: 'enter a Combat High', shards: 'throw out Broken Glass', hold: 'hold it still for a second', daze: 'knock out everything near you', pocket: 'shake Credits loose',
 };
 
 export const fmtStat = (k, v) => (STATS[k] ? STATS[k](v) : `${k} ${v}`);
-export const fmtProc = (p) => `${p.chance}% chance on ${p.on} to ${PROC_TEXT[p.fx]}`;
+const PROC_ON = { hit: 'on hit', kill: 'on kill', struck: 'when hit', crit: 'on a critical hit' };
+export const fmtProc = (p) => `${p.chance}% chance ${PROC_ON[p.on]} to ${PROC_TEXT[p.fx]}`;
 export const ELEMENTS = ['phys', 'heat', 'cryo', 'volt', 'toxin'];
 export const ELEMENT_COLOR = { phys: '#e8e2d0', heat: '#ff8a3c', cryo: '#7fd8ff', volt: '#c9a2ff', toxin: '#9be564' };
 

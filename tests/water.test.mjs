@@ -12,7 +12,7 @@ import { pace } from '../src/game/player.js';
 import { makeUnique, makeSetPiece } from '../src/game/items.js';
 import { BASES } from '../src/data/bases.js';
 import { trapsOnThem, HAZARDS } from '../src/game/traps.js';
-import { floorLevel, MONSTERS } from '../src/data/monsters.js';
+import { floorLevel, MONSTERS, pace as strength } from '../src/data/monsters.js';
 import { FIRST, zoneOf, bossOf } from '../src/data/depth.js';
 import { JOBS, jobFloors, offers, knownJob } from '../src/data/contracts.js';
 import { angleDiff } from '../src/core/util.js';
@@ -29,7 +29,7 @@ const pool = (cls = 'marine', dry = false) => {
   const G = start(cls); G.enter(5); const L = G.level; Object.assign(L, { mons: [], traps: [], objs: [], born: [], areas: [] }); L.block.fill(0); L.water.fill(0);
   for (let y = 8; y < 32; y++) for (let x = 8; x < 32; x++) { L.tiles[y * L.w + x] = 1; L.water[y * L.w + x] = dry ? 0 : 1; } Object.assign(G.p, { x: 20.5, y: 20.5, safe: 1e9 }); G.flowAt = null; return G;
 };
-const put = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, stun: 0, cd: 1e9 }, more); G.level.mons.push(m); return m; };
+const put = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, stun: 0, cd: 1e9, pace: strength(G.hero.level, G.level.mlvl, G.run.tier) }, more); G.level.mons.push(m); return m; };
 const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion'), { level: 20 }), [a, b] = pair(); H.party = new Host(H); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, idle(H)); const w = b.drain().find((m) => m[0] === 'welcome'), G = new Game(hero, stub(), (g) => new Guest(g, b, w[1])); run([H, G], 0.3); return G; };
 
 // ---------- the floors ----------

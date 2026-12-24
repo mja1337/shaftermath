@@ -7,7 +7,7 @@ import { hurtMonster, hurtPlayer, alive } from '../src/game/combat.js';
 import { makeMonster, locals } from '../src/game/monsters.js';
 import { generateFloor, FLOORS, ARENA } from '../src/game/mapgen.js';
 import { owing, setQuota, overPay } from '../src/game/overtime.js';
-import { jobLine } from '../src/game/contract.js';
+import { goalLine } from '../src/game/goals.js';
 import { findPath, nearestFree } from '../src/game/path.js';
 import { FIRST, DEEPEST, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
 import { OVER, STAND_IN, TOP_ITEM, overRules, rulesOn, sumOn, digSeed } from '../src/data/overtime.js';
@@ -76,16 +76,16 @@ test('the last shaft opens when the Contractor is dead on Threat Level Midnight,
 
 test('meeting the quota opens the way down once, pays once, and sets the record', () => {
   const G = start(); G.overShift(); G.enter(FIRST); safe(G); const L = G.level, door = shaft(L, 'sealed')[0], q = { ...L.quota };
-  assert.equal(q.need, Math.ceil(q.n * OVER.quota)); assert.equal(owing(L), q.need); assert.ok(L.mons.every((m) => Boolean(m.quota) !== Boolean(m.vault))); G.interact(door); assert.ok(said(G, new RegExp(`${q.need} more to go`))); assert.match(jobLine(G), /Overtime 1 · Quota: \d+ to go/);
+  assert.equal(q.need, Math.ceil(q.n * OVER.quota)); assert.equal(owing(L), q.need); assert.ok(L.mons.every((m) => Boolean(m.quota) !== Boolean(m.vault))); G.interact(door); assert.ok(said(G, new RegExp(`${q.need} more to go`))); assert.match(goalLine(G), /Overtime 1: Quota: \d+ to go/);
   kill(G, L.mons.filter((m) => m.quota).slice(0, q.need - 1)); G.update(1 / 30, idle(G)); assert.equal(owing(L), 1); assert.equal(door.type, 'sealed'); assert.equal(G.hero.deep, 0);
-  meet(G); L.items = []; G.update(1 / 30, idle(G)); assert.equal(door.type, 'down'); assert.equal(G.hero.deep, 1); assert.equal(G.run.met, FIRST); assert.ok(L.items.some((g) => g.kind === 'item' && ['rare', 'set', 'unique'].includes(g.it.rarity))); assert.match(jobLine(G), /shaft is open/);
+  meet(G); L.items = []; G.update(1 / 30, idle(G)); assert.equal(door.type, 'down'); assert.equal(G.hero.deep, 1); assert.equal(G.run.met, FIRST); assert.ok(L.items.some((g) => g.kind === 'item' && ['rare', 'set', 'unique'].includes(g.it.rarity))); assert.match(goalLine(G), /shaft is open/);
   L.items = []; kill(G, L.mons.filter((m) => m.quota)); L.items = []; run([G], 0.3); assert.ok(L.items.every((g) => g.kind !== 'item' || g.it.ilvl < 99)); assert.equal(G.hero.deep, 1);
   G.interact(door); assert.equal(G.level.floor, FIRST + 1); G.interact(shaft(G.level, 'up')[0]); assert.equal(G.level, L);
   G.levels = { 0: G.levels[0] }; G.enter(FIRST); assert.equal(G.level.quota, undefined); assert.equal(shaft(G.level, 'down').length, 1, 'a floor that is done stays done'); assert.equal(owing(G.level), 0);
 });
 
 for (const [at, key, name] of [[4, 'foreman', 'Acting Foreman'], [9, 'officer', 'Acting Safety Officer']]) test(`every fifth floor has a stand-in for a boss, who is the whole quota and is not the real one: ${name}`, () => {
-  const G = start(); G.overShift(); G.run.met = FIRST + at - 1; G.enter(FIRST + at); safe(G); const L = G.level, boss = L.mons.find((m) => m.def.boss); assert.equal(boss.key, key); assert.equal(boss.name, STAND_IN[key]); assert.deepEqual(L.quota, { n: 1, need: 1, boss: true }); assert.match(jobLine(G), new RegExp(`Kill the ${name}`));
+  const G = start(); G.overShift(); G.run.met = FIRST + at - 1; G.enter(FIRST + at); safe(G); const L = G.level, boss = L.mons.find((m) => m.def.boss); assert.equal(boss.key, key); assert.equal(boss.name, STAND_IN[key]); assert.deepEqual(L.quota, { n: 1, need: 1, boss: true }); assert.match(goalLine(G), new RegExp(`Kill the ${name}`));
   kill(G, L.mons.filter((m) => !m.def.boss)); G.update(1 / 30, idle(G)); assert.equal(shaft(L, 'down').length, 0); const { quests, tierUnlocked, news } = JSON.parse(JSON.stringify(G.hero)); kill(G, [boss]); G.update(1 / 30, idle(G));
   assert.equal(shaft(L, 'down').length, 1); assert.equal(G.hero.deep, at + 1); assert.deepEqual(G.hero.quests, quests); assert.equal(G.hero.tierUnlocked, tierUnlocked); assert.deepEqual(G.hero.news, news); assert.ok(!said(G, /Shift Over|Accident Reported/));
 });
@@ -125,10 +125,10 @@ test('two computers get the same daily mine: the same rock, props, monsters and 
 });
 
 test('the daily clock starts at the first step down and stops when the contract and the Foreman are both done', () => {
-  const G = start(); G.dailyShift(3, '2026-12-23'); run([G], 1); assert.equal(G.run.clock, 0); G.enter(1); safe(G); run([G], 1); assert.ok(Math.abs(G.run.clock - 1) < 0.1); G.enter(0); run([G], 1); assert.ok(G.run.clock > 1.9, 'it keeps going in town'); assert.match(jobLine(G), /^0:0\d · /);
-  for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); run([G], 0.2); assert.equal(G.run.finish, 0); assert.match(jobLine(G), /Now the Foreman/); assert.equal(G.hero.owed.at(-1).big, true); assert.equal(G.hero.daily.paid, true);
+  const G = start(); G.dailyShift(3, '2026-12-23'); run([G], 1); assert.equal(G.run.clock, 0); G.enter(1); safe(G); run([G], 1); assert.ok(Math.abs(G.run.clock - 1) < 0.1); G.enter(0); run([G], 1); assert.ok(G.run.clock > 1.9, 'it keeps going in town'); assert.match(goalLine(G), /Daily shift: 0:0\d$/);
+  for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); run([G], 0.2); assert.equal(G.run.finish, 0); assert.match(goalLine(G), /Now the Foreman/); assert.equal(G.hero.owed.at(-1).big, true); assert.equal(G.hero.daily.paid, true);
   G.enter(PIT); G.run.deaths = 1; kill(G, G.level.mons.filter((m) => m.def.boss)); run([G], 0.2); const d = G.hero.daily; assert.ok(G.run.finish > 0); assert.equal(d.best.secs, G.run.finish); assert.equal(d.best.tier, 3); assert.equal(d.best.deaths, 1); assert.equal(d.best.crew, 1); const at = G.run.clock; assert.ok(!said(G, /Daily Shift Done/)); run([G], 3); assert.equal(G.run.clock, at);
-  assert.match(jobLine(G), /Daily shift done in 0:0\d/); assert.ok(said(G, /Daily Shift Done/)); assert.equal(new Game(G.ui.log.hero, stub()).hero.daily.best.secs, d.best.secs, 'saved');
+  assert.match(goalLine(G), /Daily shift: Done in 0:0\d/); assert.ok(said(G, /Daily Shift Done/)); assert.equal(new Game(G.ui.log.hero, stub()).hero.daily.best.secs, d.best.secs, 'saved');
   // Again the same day: a slower time does not count, and the extra is not paid twice
   G.dailyShift(3, '2026-12-23'); G.enter(1); G.run.clock = 500; for (const f of JOBS[G.run.job.id].floors) G.jobDone(f); G.run.cleared.foreman = true; run([G], 0.2); assert.equal(G.run.finish, 500); assert.equal(d.best.secs < 500, true); assert.equal(G.hero.daily.best.secs, d.best.secs); assert.equal(G.hero.owed.at(-1).big, false);
   // Going back to an earlier day leaves today's record alone
@@ -143,7 +143,7 @@ test('records are compared fairly and read well', () => {
 
 test('co-op: everyone goes down together, the quota is shared, and each is paid and gets the record', () => {
   const H = hosting(), G = joinTo(H), all = [H, G]; H.overShift(); run(all, 0.3); assert.equal(G.run.over, true); assert.deepEqual(G.run.lifts, [FIRST]); H.enter(FIRST); G.enter(FIRST); run(all, 0.3); safe(...all);
-  assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, H.level.name); assert.equal(G.level.like, H.level.like); assert.deepEqual(G.level.quota, H.level.quota); assert.equal(owing(G.level), owing(H.level)); assert.deepEqual(G.level.rules, H.level.rules); assert.equal(jobLine(G), jobLine(H));
+  assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, H.level.name); assert.equal(G.level.like, H.level.like); assert.deepEqual(G.level.quota, H.level.quota); assert.equal(owing(G.level), owing(H.level)); assert.deepEqual(G.level.rules, H.level.rules); assert.equal(goalLine(G), goalLine(H));
   for (const m of H.level.mons) m.state = 'sleep'; 
   // One of them bursts into skitters. They are extra, so they must not count for either player
   const five = G.level.mons.filter((m) => m.quota).slice(0, 5), left = owing(H.level), burst = H.level.mons.find((m) => m.id === five[0].id); burst.mods = ['brooding']; burst.noLoot = false; kill(G, five); run(all, 0.3);

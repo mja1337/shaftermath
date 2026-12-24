@@ -4,6 +4,7 @@ import { Input } from './core/input.js';
 import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
 import { dress, paintIcons } from './ui/skin.js';
+import { openAlbum, printAlbum } from './render/icons.js';
 import { initAudio, setVolume, sleep } from './core/audio.js';
 import { Ears } from './ui/ears.js';
 import { loadHeroes, settings } from './core/save.js';
@@ -46,7 +47,7 @@ const ui = new UI(input, {
 });
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
 function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
-setRenderer();
+setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
 

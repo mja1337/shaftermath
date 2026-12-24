@@ -1,6 +1,7 @@
 // Item instances: rolling, naming, stats and tooltips. Items are plain JSON so they save as they are.
 import { BASES, TYPE_WEIGHT, WEAPON_TYPES } from '../data/bases.js';
 import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
+import { fmtKnack } from '../data/knacks.js';
 import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
 import { STATS, ELEMENTS, ELEMENT_COLOR, addStats, fmtStat, fmtProc } from '../data/stats.js';
 import { rng, uid } from '../core/util.js';
@@ -12,12 +13,17 @@ export const RARITY = {
   set: { name: 'Set', color: '#3fdc5a', rank: 3 },
   unique: { name: 'Unique', color: '#d9a441', rank: 4 },
 };
+/** One of a Kind: the rarest uniques there are. */
+export const CORKER_COLOR = '#ff86e6';
+export const isCorker = (it) => Boolean(it?.unique && UNIQUE[it.unique]?.corker);
 export const PROTOCOL_COLOR = '#ff9d5c';
 export const CHIP_COLOR = '#ffa24d';
 const SOCKETED_COLOR = '#9aa3ad';
 
 // One-in-N odds for each item, before Rare Tech bonuses. These are the slot machine's reels.
 export const ODDS = { unique: 320, set: 240, rare: 18, magic: 3.4 };
+/** And one unique in so many is one of a kind. */
+export const CORKER = 25;
 
 export const isWeapon = (it) => WEAPON_TYPES.includes(BASES[it.base].type);
 export const baseOf = (it) => BASES[it.base];
@@ -104,7 +110,7 @@ export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
   if (q === 'normal' && base.jewel) q = 'magic';
 
   if (q === 'unique') {
-    const pool = UNIQUES.filter((u) => u.lvl <= ilvl && (!type || BASES[u.base].type === type));
+    const all = UNIQUES.filter((u) => u.lvl <= ilvl && (!type || BASES[u.base].type === type)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
     if (pool.length) return makeUnique(r.weighted(pool).id, ilvl, r);
     q = 'rare';
   }
@@ -203,6 +209,7 @@ export function reqLevel(it) {
 export function itemColor(it) {
   if (it.chip) return CHIP_COLOR;
   if (it.protocol) return PROTOCOL_COLOR;
+  if (isCorker(it)) return CORKER_COLOR;
   if (it.rarity === 'normal' && it.sockets) return SOCKETED_COLOR;
   return RARITY[it.rarity].color;
 }
@@ -222,7 +229,7 @@ export function itemPrice(it) {
   const b = baseOf(it);
   if (it.chip) return 30 * CHIP[it.chip].rank ** 2;
   const base = 12 * (b.tier + 1) ** 2.4 * (b.w * b.h) ** 0.5;
-  const mult = { normal: 1, magic: 3.2, rare: 8, set: 14, unique: 22 }[it.rarity];
+  const mult = { normal: 1, magic: 3.2, rare: 8, set: 14, unique: isCorker(it) ? 60 : 22 }[it.rarity];
   const chips = it.chips.reduce((a, c) => a + 30 * CHIP[c].rank ** 2, 0) * (it.protocol ? 3 : 1);
   return Math.round((base + it.ilvl * 4) * (it.known ? mult : 1.5) * (1 + it.sockets * 0.25) + chips);
 }
@@ -243,6 +250,7 @@ export function itemLines(it, ctx = {}) {
   }
   if (it.known && (it.name || it.unique || it.set || it.protocol) && it.rarity !== 'magic') add(b.name, itemColor(it));
   if (it.protocol) add(it.chips.join(' · '), CHIP_COLOR);
+  if (isCorker(it)) add('One of a Kind', CORKER_COLOR);
   add(b.kind, 'dim');
   if (it.dmg) {
     const [lo, hi] = weaponDamage(it);
@@ -256,6 +264,7 @@ export function itemLines(it, ctx = {}) {
   const s = itemStats(it);
   for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat');
   for (const p of itemProcs(it)) add(fmtProc(p), 'stat');
+  if (it.unique && UNIQUE[it.unique].knack) add(fmtKnack(UNIQUE[it.unique].knack), 'knack');
   if (it.sockets) add(`Socketed (${it.sockets})${it.chips.length && !it.protocol ? `: ${it.chips.join(' · ')}` : ''}`, 'stat');
   if (it.set) {
     const set = SET[it.set], have = ctx.setPieces?.(it.set) || [];
@@ -263,6 +272,7 @@ export function itemLines(it, ctx = {}) {
     add(set.name, RARITY.set.color);
     for (const p of set.pieces) add(p.name, have.includes(p.id) ? RARITY.set.color : 'off');
     for (const n in set.bonus) add(`(${n}) ${Object.entries(set.bonus[n]).map(([k, v]) => fmtStat(k, v)).join(', ')}`, have.length >= n ? RARITY.set.color : 'off');
+    if (set.knack) add(`(${set.pieces.length}) ${fmtKnack(set.knack)}`, have.length >= set.pieces.length ? 'knack' : 'off');
   }
   if (it.unique) add(UNIQUE[it.unique].flavour, 'flavour');
   return L;

@@ -24,11 +24,15 @@ Dot also has a **daily shift**: the same mine, monsters and contract for everyon
 
 Sixteen floors down, four bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
 
-Under that is **Head Office**, and it keeps office hours. While the lights are on, the staff stay at their desks as long as you keep your distance. When the bell goes and the lights go out, they come looking for you, but the shutters open too. The time is in the line under the map.
+Under that is **Head Office**, and it keeps office hours. While the lights are on, the staff stay at their desks as long as you keep your distance. When the bell goes and the lights go out, they come looking for you, but the shutters open too. The time is in the list under the map.
 
 At the bottom is the **Deep Seam**, the real mine, where the night shift is still digging. Wooden props hold up the roof. Break one and it creaks, then falls on everything under it, you included. It hurts them far more, so choose your moment and step back.
 
 Beat the Contractor on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
+
+If you see a **shrine**, a standing stone with candles round it, touch it. You and everyone near you get a boost for a minute. They are rare, so save it for something worth killing.
+
+Monsters keep pace with you: the further you are ahead of a floor, the harder they hit. Playing together, they go by whoever has the lowest level.
 
 Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 

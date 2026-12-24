@@ -1,6 +1,7 @@
 // The player's body: orders, walking, and the timing of attacks and skills.
 import { SKILLS } from '../data/classes.js';
 import { EFFECT } from './skills.js';
+import { again, onTheHouse } from './knacks.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
 import { loudness } from './senses.js';
@@ -45,12 +46,12 @@ export function tryUse(G, slot, aim) {
   }
   const dur = sk.weaponSpeed ? 1 / S.weapon.speed : sk.time / S.castMult;
   if (sk.aim !== 'self') p.face = dir;
-  p.energy -= cost;
+  if (!cost || !onTheHouse(G)) p.energy -= cost;
   if (sk.cd) p.cds[id] = sk.cd;
   p.path = null;
   if (p.intent && p.intent.type !== 'use') p.intent = null;
   p.act = { id, t: 0, dur, fireAt: dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
-    const now = Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target }); G.noise(loudness(id, G.S), p);
+    const now = Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
   } };
   return 'ok';
 }

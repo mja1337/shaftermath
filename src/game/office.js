@@ -16,8 +16,8 @@ export const late = (L) => L.clock >= HOURS.open;
 export const timeLeft = (L) => (L.clock < HOURS.open ? HOURS.open : CYCLE) - L.clock;
 /** The bell is ringing. */
 export const ringing = (L) => L.clock >= 0 && !L.held && timeLeft(L) <= HOURS.bell;
-/** The time, for the line under the map. Empty on floors without a clock. */
-export const clockLine = (L) => (L.clock < 0 ? '' : L.held ? (late(L) ? 'After Hours' : 'Office Hours') : `${late(L) ? 'After Hours' : 'Office Hours'}, ${Math.ceil(timeLeft(L))} s left`);
+/** The time and what it means, for the list under the map: { name, say, bad }. Null on floors without a clock. */
+export const clockLine = (L) => (L.clock < 0 ? null : { name: late(L) ? 'After Hours' : 'Office Hours', bad: late(L), say: L.held ? 'The clock has stopped for the meeting' : `${late(L) ? 'Staff are hunting you, shutters are open. Lights on' : 'Staff stay at their desks if you keep away. Lights out'} in ${Math.ceil(timeLeft(L))} s` });
 
 /** Where the light from a strip on the wall falls. */
 export const under = (o) => (o.dir ? { x: o.x + 0.75, y: o.y } : { x: o.x, y: o.y + 0.75 });
@@ -30,8 +30,10 @@ export function brightness(L) {
 /** Whether someone here stands in the light of a strip that is on. */
 export const lit = (L, p) => working(L) && brightness(L)[(p.y | 0) * L.w + (p.x | 0)] > 0;
 
+/** Whether a shutter is not where the time says it should be: somebody arrived in the very moment the lights changed. */
+const askew = (L) => L.objs.some((o) => o.type === 'shutter' && Boolean(o.open) !== late(L));
 /** Sets the clock. Everyone on the floor hears the bell and sees the lights change. @param held true while something else decides the time */
-export function setClock(G, t, held = false) { const L = G.level, was = late(L), rang = ringing(L); L.clock = t; L.held = held; G.wire?.('clock', t, held); if (late(L) !== was) turn(G); else if (ringing(L) && !rang) sfx('bell'); }
+export function setClock(G, t, held = false) { const L = G.level, was = late(L), rang = ringing(L); L.clock = t; L.held = held; G.wire?.('clock', t, held); if (late(L) !== was || askew(L)) turn(G); else if (ringing(L) && !rang) sfx('bell'); }
 /** Catches up with the host, for somebody whose computer stopped for a moment. The lights only change when the host says so. */
 export function keepTime(L, t) { if (!L.held && late(L) === t >= HOURS.open && Math.abs(L.clock - t) > 0.7) L.clock = t; }
 /** Ends Office Hours early, after the bell. */
@@ -40,6 +42,7 @@ export function callTime(G) { const L = G.level; if (L.held || !working(L) || ti
 /** The shutters go up or come down. Whatever is under one that comes down is hurt and pushed out, whichever side it is on. */
 function turn(G) {
   const L = G.level, down = !late(L), { p } = G, k = scale(L.mlvl); L.mapDirty = true; L.bright = null; G.flowAt = ''; G.sightT = 0; sfx(down ? 'strips' : 'lights_out');
+  if (!L.held && G.here !== false && !(L.told ||= {})[down]) { L.told[down] = true; G.banner(down ? 'Office Hours' : 'After Hours', down ? 'The staff go back to their desks. Keep away and they stay there' : 'The staff are hunting you, and the shutters are open', down ? '#ffe9a8' : '#ff8a7a'); } // once a floor each
   const caught = [], on = (e, o) => (e.x | 0) === (o.x | 0) && (e.y | 0) === (o.y | 0);
   for (const o of L.objs) {
     if (o.type !== 'shutter') continue; o.open = !down; o.solid = down; o.movedT = G.time; L.block[(o.y | 0) * L.w + (o.x | 0)] = down ? 2 : 0; if (Math.hypot(o.x - p.x, o.y - p.y) < 14) sfx('shutter', undefined, 1, o); if (!down) continue; smoke(G, o.x, o.y, 2, '#8a8f94');

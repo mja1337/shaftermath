@@ -26,6 +26,7 @@ import { SCENERY } from '../data/scenery.js';
 import { nearestFree } from '../game/path.js';
 import { HEARD } from '../game/world.js';
 import { creak, land, slump, raise, standing } from '../game/seam.js';
+import { bless } from '../game/shrines.js';
 import { sfx } from '../core/audio.js';
 import { angleDiff, clamp } from '../core/util.js';
 import * as K from './pack.js';
@@ -41,6 +42,8 @@ const REPORT = 10;
 const lower = (f) => (nth(f) ? floorLabel(f) : `floor ${f}`);
 /** Scenery that a teammate's shots can break. */
 const breaks = (o) => o.breakable || Boolean(SCENERY[o.type]);
+/** What a player does to a floor that stays done. */
+const LASTING = ['broke', 'opened', 'shrine', 'off'];
 
 const step = (o, dt) => {
   if (o.tx === undefined) return;
@@ -109,6 +112,7 @@ class Party {
         case 'raise': { const o = !G.auth && L.objs.find((x) => x.i === a[0]); if (o) raise(G, o); break; }
         case 'off': if (Number.isInteger(a[0])) switchOff(G, L.traps[a[0]]); break; // an Engineer has seen to a trap
         case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
+        case 'shrine': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'shrine'); if (o) bless(G, o); break; }
         default:
       }
     }
@@ -142,6 +146,8 @@ export class Host extends Party {
   all(m, except) { for (const a of this.team.values()) if (a !== except) a.q.push(m); }
   on(floor, m, except) { for (const a of this.team.values()) if (a.sub === floor && a !== except) a.q.push(m); }
   tell(kind, d) { if (kind === 'beacon') this.all(['beacon', 0, d]); else this.all([kind, d]); }
+  /** Sends someone the floor they are on again, as it is now. */
+  resend(a) { const L = this.view(a.sub).level; this.say(a, 'mend', K.packFloor(L, true), [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y]), K.packRun(this.G.run)); }
 
   /** A floor as the rules see it. For one without the host on it, a stand-in that has no player of its own. */
   view(floor) {
@@ -183,12 +189,12 @@ export class Host extends Party {
       case 'now': if (d[0]?.f === a.sub && Array.isArray(d[0].b)) { const was = a.p.dead; K.heedBody(a, d[0].b, GLIDE, a.floor !== a.sub); a.body = d[0].b; a.floor = a.sub; if (a.p.dead !== was && a.sub !== ARENA) this.note(`${a.hero.name} is ${was ? 'back up' : 'down'}, on ${a.sub ? lower(a.sub) : 'town'}`); if (a.p.dead && !was && a.sub !== ARENA && G.run.daily && !G.run.finish) G.run.deaths++; } break;
       case 'look': { const look = K.cleanLook(d[0]); if (look) { this.setAlly(a.seat, look); this.all(['ally', a.seat, K.packLook(look.hero)], a); } break; }
       case 'go': {
-        const f = K.floor(d[0]), gaveUp = a.p.dead && nth(a.sub) && !f; if (f !== ARENA && !G.reachable(f)) { this.note(`${a.hero.name} wanted ${lower(f)}, but it is shut`); this.say(a, 'shut'); break; }
+        const f = K.floor(d[0]), gaveUp = a.p.dead && nth(a.sub) && !f; if (f !== ARENA && !G.reachable(f)) { this.note(`${a.hero.name} wanted ${lower(f)}, but it is shut`); this.say(a, 'shut'); if (a.sub && a.sub !== ARENA) this.resend(a); /* they have not been listening while they waited */ break; }
         const L = G.floorAt(f); this.note(`${a.hero.name} goes ${f === ARENA ? 'to a duel' : f ? `to ${lower(f)}` : 'to town'}`); a.sub = f; a.floor = -1; a.off = a.same = null; this.settle(); if (gaveUp) G.fallen(a.seat);
         this.say(a, 'floor', f && f !== ARENA ? K.packFloor(L, d[1] === true) : { floor: 0 }, [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y])); break; }
       case 'fx': {
         const batch = Array.isArray(d[0]) ? d[0] : [];
-        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && ['broke', 'opened', 'off'].includes(e[0])) { const v = this.view(a.sub); if (e[0] === 'off') { const q = Number.isInteger(e[1]) && v.level.traps[e[1]]; if (q && SWITCHES.includes(q.kind)) q.off = true; continue; } const o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'chest') o.open = true; }
+        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && LASTING.includes(e[0])) { const v = this.view(a.sub); if (e[0] === 'off') { const q = Number.isInteger(e[1]) && v.level.traps[e[1]]; if (q && SWITCHES.includes(q.kind)) q.off = true; continue; } const o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'chest' || o?.type === 'shrine') o.open = true; }
         this.on(a.sub, ['fx', batch], a); break;
       }
       case 'hurt': {
@@ -232,7 +238,7 @@ export class Host extends Party {
     const L = this.view(a.sub).level, off = K.digest(L, this.G.run, (L.ground || new Map()).keys()).map((n, i) => (n - K.int(sums[i], 0, 2 ** 32)) >>> 0); a.same = off.map((n, i) => (n && n === a.off?.[i] ? a.same[i] + 1 : n ? 1 : 0)); a.off = off;
     const wrong = K.SAME.filter((_, i) => a.same[i] >= SURE); if (!wrong.length || this.clockS - a.mended < MEND) return; a.mended = this.clockS; a.off = a.same = null;
     this.note(`OUT OF STEP: ${a.hero.name} on ${lower(a.sub)} did not match the host on ${wrong.join(', ')}. Sent them the floor again`); this.mends = (this.mends || 0) + 1;
-    this.say(a, 'mend', K.packFloor(L, true), [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y]), K.packRun(this.G.run));
+    this.resend(a);
   }
   /** One line about everyone: where they are, how the connection is, and how smoothly it runs. */
   report() {
@@ -302,7 +308,7 @@ export class Host extends Party {
 export class Guest extends Party {
   /** @param w the host's welcome */
   constructor(G, link, w) {
-    super(G, K.int(w.seat, 1, 3)); this.link = link; this.q = []; this.run = K.cleanRun(w.run); this.going = null; this.asked = 0; this.thrown = []; this.last = 0; this.quiet = 0; this.over = false; this.lookAt = LOOK; this.errors = 0;
+    super(G, K.int(w.seat, 1, 3)); this.link = link; this.q = []; this.run = K.cleanRun(w.run); this.going = null; this.asked = 0; this.thrown = []; this.last = 0; this.quiet = 0; this.over = false; this.did = []; this.lookAt = LOOK; this.errors = 0;
     G.auth = false; G.me = this.me; const message = G.message; G.message = () => {};
     for (const e of Array.isArray(w.team) ? w.team : []) { const look = K.cleanLook(e?.[1]); if (look) this.setAlly(K.int(e[0], 0, 3), look); }
     G.message = message;
@@ -315,7 +321,15 @@ export class Guest extends Party {
   smack(seat, ...hit) { this.q.push(['smack', seat, ...K.neat(hit)]); }
   hurt(m, total, b) { this.q.push(['hurt', m.id, ...K.neat([total, b.stun || 0, b.freeze || 0, b.slow || 0, b.knock?.x || 0, b.knock?.y || 0, b.knock?.d || 0])]); }
   /** What you do while waiting for the next floor stays with you: the host already has you down as being there, and would break things on it. */
-  leaving() { if (this.stream.length && !this.going) this.q.push(['fx', this.stream]); this.stream = []; }
+  leaving() {
+    if (!this.stream.length) return; const t = this.G.time, told = !this.going, l = this.stream.filter((e) => LASTING.includes(e[0])); if (told) this.q.push(['fx', this.stream]); this.stream = [];
+    if (l.length) this.did = [...this.did.filter((d) => t - d.t < SILENT), ...l.map(([k, i]) => ({ t, k, i, told }))];
+  }
+  /** A repaired floor is how the host had it when it was sent. What you did here since then may not have reached them yet, so it is done again. */
+  redo() {
+    const { G } = this, L = G.level;
+    for (const { k, i } of this.did) { if (k === 'off') { if (L.traps[i]) L.traps[i].off = true; continue; } const o = L.objs.find((q) => q.i === i); if (!o) continue; if (k !== 'broke') o.open = true; else if (breaks(o)) G.clearProp(o); }
+  }
   drop(it, x, y) { this.thrown.push(it); this.q.push(['drop', it, ...K.neat([x, y]), this.G.level.floor]); }
   claim(g) { if (g.asked && this.G.time - g.asked < 1) return; g.asked = this.G.time; this.q.push(['claim', g.sid]); }
   /** Town is the same for everyone, so you are there at once. A mine floor comes from the host. */
@@ -353,7 +367,7 @@ export class Guest extends Party {
       case 'gone': { const m = this.monster(d[0]); if (!m) break; m.life = 0; L.mons = L.mons.filter((o) => o !== m); G.went(m); break; }
       case 'born': { const l = K.cleanMonsters(d[0]), ids = new Set(l.map((m) => m.id)), twice = L.mons.filter((m) => ids.has(m.id)); if (twice.length) { this.oops(`born twice: ${twice.map((m) => `${m.key} ${m.id}`).join(', ')}`); L.mons = L.mons.filter((m) => !ids.has(m.id)); } L.mons.push(...l); break; }
       case 'floor': {
-        const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } next.rules = sumOn(this.run, f); G.levels[f] = next; this.stream = []; G.arrive(f, go.via); } else if (go || L.floor) break;
+        const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } next.rules = sumOn(this.run, f); G.levels[f] = next; this.stream = []; this.did = []; G.arrive(f, go.via); } else if (go || L.floor) break;
         this.lay(d[1]); break;
       }
       case 'ground': { const it = K.cleanItem(d[1]); if (it) this.show(K.int(d[0], 0, 1e9), it, K.num(d[2], 0, 200), K.num(d[3], 0, 200)); break; }
@@ -366,10 +380,10 @@ export class Guest extends Party {
       case 'smack': struck(G, d); break;
       case 'job': G.jobDone(K.int(d[0], 1, FLOORS)); break;
       case 'saved': if (Object.hasOwn(FOLK, d[0])) G.saved(d[0]); break;
-      case 'shut': if (this.going) { this.going = null; G.warn('That way is shut now'); } break;
+      case 'shut': { if (this.going) { this.going = null; G.warn('That way is shut now'); } const l = this.did.filter((q) => !q.told); if (l.length) this.q.push(['fx', l.map((q) => { q.told = true; return [q.k, q.i]; })]); break; } // you are staying, so the host hears what you did meanwhile
       case 'ping': this.q.push(['pong', K.num(d[0], 0, 1e12)]); break;
       case 'mend': { // this floor had stopped matching the host's
-        const f = d[0]?.floor, r = d[2]; if (this.asked || !f || f !== L.floor || !K.unpackFloor(d[0], L)) break; this.lay(d[1]); G.layBodies(); G.gates(); G.flowAt = '';
+        const f = d[0]?.floor, r = d[2]; if (this.asked || !f || f !== L.floor || !K.unpackFloor(d[0], L)) break; this.redo(); this.lay(d[1]); G.layBodies(); G.gates(); G.flowAt = '';
         if (r?.seed === this.run.seed) { const { lifts, cleared, met } = K.cleanRun(r); Object.assign(this.run, { lifts, cleared, met }); } const at = nearestFree(L, G.p.x, G.p.y, 0.3); if (at) Object.assign(G.p, at); break;
       }
       case 'cleared': this.run.cleared = cleanDead(d[0]); G.ui.changed?.(); break;

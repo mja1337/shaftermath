@@ -1,0 +1,108 @@
+// What the knacks in data/knacks.js do. Each is worked out by the player who wears it, so in co-op they need nothing from anyone else.
+// G.S.knack holds the ones you have on, { id: strength }. G.p.kn is what they keep count of.
+import { K } from '../data/knacks.js';
+import { hurtMonster, afflict, explode, cloud, foesIn, canSee, shoot } from './combat.js';
+import { beam, burst, flash, float, ring } from './fx.js';
+import { calm } from './senses.js';
+import { rollItem } from './items.js';
+import { TOP_ITEM } from '../data/overtime.js';
+import { sfx } from '../core/audio.js';
+import { rng, dist } from '../core/util.js';
+
+/** What a knack hits for: the same as the procs on other items. */
+const might = (G, k = 1) => (6 + G.hero.level * 4.5) * k;
+/** What One of a Kind hits for. It grows with whatever you are good at: your weapon, your skills or your machines. */
+const grand = (G, k) => { const { S } = G; return Math.max(might(G) * Math.max(1, S.spellMult * 0.7, S.minionMult * 0.7), ((S.weapon.min + S.weapon.max) / 2) * S.weapon.pellets * 0.8) * k; };
+const mem = (G) => (G.p.kn ||= { hits: 0, fifth: 0, ninth: 0, kills: 0, far: 0, step: 0, still: 0, burn: 0, streak: 0, prey: null, on: 0 });
+const ready = (G, id, wait) => { const n = mem(G), at = n[`${id}At`]; if (at !== undefined && G.time - at < wait) return false; n[`${id}At`] = G.time; return true; };
+/** Attacking skills, which can go off twice. Not the ones that move you, build something or last a while. */
+const TWICE = ['burst', 'grenade', 'rail', 'strike', 'slam', 'ember', 'immolate', 'flare', 'shard', 'nova', 'spark', 'chain', 'gas'];
+
+/** How much more your side's hits do to this monster, as a share. */
+export function edge(G, m, o) {
+  const k = G.S.knack; if (!k || o.src === 'env') return 1; const { p } = G, n = mem(G); let v = 0;
+  if (k.chill && (m.slow > 0 || m.frozen > 0)) v += k.chill;
+  if (k.greed) v += Math.min(k.greed, G.hero.credits / 1000);
+  if (k.untouched && G.time - (n.struckAt ?? -99) > K.untouched.t) v += k.untouched;
+  if (k.cornered && p.life < G.S.maxLife / 2) v += k.cornered;
+  if (k.company && (G.pets.some((t) => t.life > 0 && dist(t, p) < 5) || G.allies.some((a) => !a.p.dead && dist(a.p, p) < 5))) v += k.company;
+  if (k.seam) v += Math.min(K.seam.most, k.seam * Math.max(0, G.level.floor || 0));
+  if (k.overtime && (m.elite === 2 || m.star || m.def.boss || m.def.unique)) v += k.overtime;
+  if (k.stimrage && G.time - (n.stimAt ?? -99) < K.stimrage.t) v += k.stimrage;
+  if (o.src === 'player' && !o.dot && !o.proc) {
+    if (k.prey) { if (n.prey !== m) Object.assign(n, { prey: m, on: 0 }); v += Math.min(K.prey.most, n.on++ * k.prey); }
+    if (k.punch && ++n.fifth % K.punch.every === 0) { v += 100; float(G, m.x, m.y - 0.6, 'Punched', '#ffd76a', 13); }
+  }
+  return 1 + v / 100;
+}
+/** Damage to a monster that Closing Time will not let live. */
+export const finish = (G, m, total, o) => { const v = G.S.knack?.execute; return v && o.src === 'player' && !m.def.boss && m.life > total && m.life - total < (m.maxLife * v) / 100 ? m.life + 1 : total; };
+
+/** You hit something yourself, not with a proc or a burn. */
+export function onHit(G, m) {
+  const k = G.S.knack; if (!k?.act || G.level.arena) return; const n = mem(G); if (++n.hits % K.act.every) return;
+  const all = foesIn(G, G.p.x, G.p.y, K.act.reach).filter((q) => !calm(q) && canSee(G, G.p, q)).sort((a, b) => dist(a, m) - dist(b, m)).slice(0, K.act.most); if (!all.length) return;
+  for (const q of all) { beam(G, q.x - 1.6, q.y - 1.6, q.x, q.y, '#e6d4ff', 0.28, { w: 3, z: 120, z1: 8 }); flash(G, q.x, q.y, 1.3, '#c9a2ff', 0.2); hurtMonster(G, q, { volt: grand(G, K.act.dmg) }, { src: 'player', proc: true }); }
+  sfx('volt', undefined, 0.6, m); sfx('slam', 0.5, 1, m); G.shake = Math.max(G.shake, 4);
+}
+/** One of your machines hit something. */
+export function onMachineHit(G, m) { if (!G.S.knack?.ninth || ++mem(G).ninth % K.ninth.every) return; explode(G, m.x, m.y, 1.8, { heat: might(G, G.S.minionMult) }, { src: 'pet', proc: true }); }
+
+/** A kill of yours. The blast comes a moment later, so that a crowd goes off one after the other. */
+export function onKill(G, m) {
+  const k = G.S.knack; if (!k) return; const n = mem(G);
+  if (k.redundancy && !G.level.arena) { const { x, y } = m, d = (m.maxLife * k.redundancy) / 100; G.after(0.14, () => { G.spot = { x, y }; explode(G, x, y, 2.1, { phys: d * 0.6, heat: d * 0.4 }, { proc: true }); }); }
+  if (k.streak) { n.streak = G.p.buffs.some((b) => b.id === 'streak') ? Math.min(K.streak.most, n.streak + 1) : 1; const v = n.streak * k.streak; G.buff('streak', K.streak.t, { ias: v, fcr: v, move: v }); }
+  if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
+}
+/** Something hit you. @param was your life before it */
+export function onStruck(G, was) {
+  const k = G.S.knack; if (!k) return; const { p, S } = G, n = mem(G); n.struckAt = G.time;
+  if (k.bolt) G.buff('bolt', K.bolt.t, { move: k.bolt });
+  const low = S.maxLife * K.low; if (!(p.life > 0 && p.life < low && was >= low)) return;
+  if (k.tank && ready(G, 'tank', K.tank.wait)) { p.life = Math.min(S.maxLife, p.life + S.maxLife * K.tank.life); ring(G, p.x, p.y, 1.4, '#9fd8ff', 0.4); float(G, p.x, p.y - 0.5, 'Spare air', '#9fd8ff', 14); sfx('stim'); }
+  if (k.flare && p.lamp && ready(G, 'flare', K.flare.wait)) { flash(G, p.x, p.y, K.flare.reach, '#fff2cc', 0.5); ring(G, p.x, p.y, K.flare.reach, '#fff2cc', 0.5, { thick: true }); hold(G, K.flare.reach, { stun: K.flare.stun }); sfx('volt', undefined, 0.7); }
+}
+/** Less of the damage gets through to you. */
+export function soften(G, total) { const k = G.S.knack; if (!k) return total; if (k.brace && mem(G).still >= K.brace.t) total *= 1 - k.brace / 100; return k.cap ? Math.min(total, (G.S.maxLife * k.cap) / 100) : total; }
+/** Whether something keeps you on your feet when a blow should have killed you. Not in a duel. */
+export function spared(G) {
+  const { p, S } = G; if (!S.knack?.notice || G.level.arena || !ready(G, 'notice', K.notice.wait)) return false;
+  p.life = S.maxLife * K.notice.life; p.safe = Math.max(p.safe, 1); ring(G, p.x, p.y, K.notice.reach, '#ffe9b0', 0.6, { thick: true }); flash(G, p.x, p.y, 3, '#ffe9b0', 0.5); hold(G, K.notice.reach, { freeze: K.notice.freeze });
+  G.message('Resignation not accepted. Back to work', '#ffe9b0'); sfx('protocol'); G.shake = 8; return true;
+}
+/** Stops or slows a monster without a scratch on it. The host does that to its own, everyone else asks for it. */
+const touch = (G, m, blow) => { if (G.auth) afflict(G, m, blow); else { if (blow.slow) m.slow = blow.slow; G.party.hurt(m, 0, blow); } };
+/** The same for everything near you that has noticed you. */
+function hold(G, r, blow) { for (const m of foesIn(G, G.p.x, G.p.y, r)) if (!calm(m)) touch(G, m, blow); }
+
+/** You used a stim. */
+export function onStim(G) {
+  const k = G.S.knack; if (!k) return; const { p, S } = G; mem(G).stimAt = G.time;
+  if (k.snap) p.energy = S.maxEnergy;
+  if (k.teabreak && !G.level.arena && !G.level.town) { ring(G, p.x, p.y, K.teabreak.reach, '#ffe0a0', 0.6, { thick: true }); hold(G, K.teabreak.reach, { freeze: k.teabreak }); float(G, p.x, p.y - 0.6, 'Tea break', '#ffe0a0', 15); sfx('ice', undefined, 0.7); }
+}
+export const onCredits = (G) => { const v = G.S.knack?.tooth; if (v && !G.p.dead) G.p.life = Math.min(G.S.maxLife, G.p.life + (G.S.maxLife * v) / 100); };
+/** Whether this use of a skill costs nothing. */
+export const onTheHouse = (G) => Boolean(G.S.knack?.free) && rng.chance(G.S.knack.free / 100);
+/** Runs a skill again a moment later, now and then. */
+export function again(G, id, fire) { const v = G.S.knack?.second; if (v && TWICE.includes(id) && rng.chance(v / 100)) G.after(K.second.gap, () => { if (!G.p.dead) { flash(G, G.p.x, G.p.y, 1.2, '#ffb0f0'); fire(); } }); }
+/** A shot of yours stopped in a monster. It goes on to the nearest other one, once. */
+export function bounce(G, b, m) {
+  if (!G.S.knack?.bounce || !b.weapon || b.src || b.jumped) return; const q = foesIn(G, b.x, b.y, 5).filter((o) => o !== m && !b.hits.has(o) && canSee(G, b, o)).sort((a, c) => dist(a, b) - dist(c, b))[0]; if (!q) return;
+  shoot(G, { x: b.x, y: b.y, dir: Math.atan2(q.y - b.y, q.x - b.x), speed: 17, range: 6, team: 'p', dmg: b.dmg, weapon: true, heft: b.heft, look: b.look, color: '#ffe9a0', jumped: true, hits: new Set([m]) });
+}
+/** A machine has gone down, or run out of time. */
+export function onWreck(G, t) { if (G.S.knack?.lastwork && !t.spent && t.kind !== 'mine') explode(G, t.x, t.y, 2.2, { heat: might(G, 1.5 * G.S.minionMult) }, { src: 'pet' }); }
+
+/** Once a frame, on a floor of the mine. @param x, y where you stood before you moved */
+export function tickKnacks(G, dt, x, y) {
+  const k = G.S.knack, { p, level: L } = G; if (!k || p.dead || L.town || L.arena) return; const n = mem(G), d = Math.min(1, Math.hypot(p.x - x, p.y - y)); n.still = d > 0.002 ? 0 : n.still + dt; n.burn -= dt;
+  if (k.trail && (n.far += d) >= K.trail.gap) { n.far = 0; cloud(G, p.x, p.y, K.trail.r, grand(G, K.trail.dps), K.trail.t, 'heat'); }
+  if (k.tremor && (n.step += d) >= K.tremor.gap) { n.step = 0; ring(G, p.x, p.y, K.tremor.reach, '#ffcf8a', 0.35); G.shake = Math.max(G.shake, 2); sfx('slam', 0.25, 0.6); for (const m of foesIn(G, p.x, p.y, K.tremor.reach)) if (!calm(m)) hurtMonster(G, m, { phys: might(G, K.tremor.dmg) }, { src: 'player', proc: true, stun: K.tremor.stun }); }
+  if (n.burn > 0 || !(k.surface || k.kneel)) return; n.burn = 0.25;
+  if (k.surface && p.lamp) for (const m of foesIn(G, p.x, p.y, K.surface.reach)) if (!calm(m) && canSee(G, p, m)) { hurtMonster(G, m, { heat: grand(G, K.surface.dps * 0.25) }, { src: 'player', dot: true }); burst(G, m.x, m.y, '#fff0b8', 2, { glow: true, up: 60, speed: 0.6 }); }
+  if (k.kneel) for (const m of foesIn(G, p.x, p.y, K.kneel.reach)) if (!calm(m) && !(m.slow > 0.3)) touch(G, m, { slow: 1.2 });
+}
+/** How many of a machine you can run at once. */
+export const crewed = (G, n) => n + (G.S.knack?.crew || 0);

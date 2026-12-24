@@ -5,7 +5,7 @@ import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
 import { STAR, TITLE, WHY } from '../data/star.js';
 import { fmtStat, fmtProc } from '../data/stats.js';
-import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice } from '../game/items.js';
+import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker } from '../game/items.js';
 import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
 import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
@@ -13,6 +13,7 @@ import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, CELL } from '../render/icons.js';
 import { slotNames } from './controls.js';
+import { GRADES, gradeName, gradeText, soldGrade } from '../data/supplies.js';
 import { esc, linesHtml } from './tooltip.js';
 
 export const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
@@ -21,7 +22,7 @@ export const panel = (side, title, body, sub = '') => `<section class="panel ${s
 const itemDiv = (it, x, y, bad, w = 0, h = 0) => {
   const b = baseOf(it), bw = b.w * CELL, bh = b.h * CELL;
   const ox = w ? (w - bw) / 2 : 0, oy = h ? (h - bh) / 2 : 0;
-  return `<div class="it r-${it.chip ? 'chip' : it.protocol ? 'protocol' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}</div>`;
+  return `<div class="it r-${it.chip ? 'chip' : it.protocol ? 'protocol' : isCorker(it) ? 'corker' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}</div>`;
 };
 export function gridHtml(G, name, grid) {
   let cells = '';
@@ -79,19 +80,19 @@ export function talePanel({ tale: { pages, at, o, list, last: heard = 0 } }) {
 export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
 export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
 
-export const SUPPLIES = { stim: ['Stim', 'Restores half your life over 2 seconds', 18, 'stims'], cell: ['Energy Cell', 'Restores half your energy', 15, 'cells'], scan: ['Scan Charge', 'Reveals one unscanned item in the field', 20, 'scans'], beacon: ['Recall Beacon', 'Opens a way to town and back', 35, 'beacons'] };
-export const supplyPrice = (h, k) => Math.round(SUPPLIES[k][2] * (1 + (h.level - 1) * 0.09));
+export const SUPPLIES = { stim: ['', '', 18, 'stims'], cell: ['', '', 15, 'cells'], scan: ['Scan Charge', 'Reveals one unscanned item in the field', 20, 'scans'], beacon: ['Recall Beacon', 'Opens a way to town and back', 35, 'beacons'] };
+export const supplyPrice = (h, k, grade = 1) => Math.round(SUPPLIES[k][2] * (1 + (h.level - 1) * 0.09) * (GRADES[k]?.[grade - 1].price || 1));
 export const supplyCap = (G, k) => ({ stim: G.S.stimCap, cell: G.S.stimCap, scan: 20, beacon: 10 })[k];
 export function medicPanel(ui, G) {
-  const h = G.hero, rows = Object.entries(SUPPLIES).map(([k, [n, d, , key]]) => { const cap = supplyCap(G, k), full = h[key] >= cap, p = supplyPrice(h, k); return `<div class="offer"><div><b>${n}</b><small>${d}</small></div><span class="have">${h[key]}/${cap}</span>${btn('supply', full ? 'Full' : `${p} cr`, { d: { k }, off: full || h.credits < p })}</div>`; }).join('');
+  const h = G.hero, sold = soldGrade(h, G.run), rows = Object.entries(SUPPLIES).map(([k, [n, d, , key]]) => { const cap = supplyCap(G, k), graded = GRADES[k], better = graded && sold > h.grades[k], full = h[key] >= cap, p = supplyPrice(h, k, sold); return `<div class="offer"><div><b>${graded ? gradeName(k, sold) : n}</b><small>${graded ? gradeText(k, sold) : d}${better ? '. One of these brings all of yours up to the same' : ''}</small></div><span class="have">${h[key]}/${cap}</span>${btn('supply', full && !better ? 'Full' : `${p} cr`, { d: { k }, off: (full && !better) || h.credits < p })}</div>`; }).join('');
   const cost = RESPEC_COST(h.level);
-  return panel('left', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer"><div><b>Fill Everything</b><small>Tops up stims and cells</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
+  return panel('left', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer"><div><b>Fill Everything</b><small>Tops up stims and cells, all of the best grade</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
     <div class="offer"><div><b>Neural Reset</b><small>Refunds every skill and attribute point</small></div>${btn('respec', ui.confirm === 'respec' ? 'Sure?' : `${cost} cr`, { off: h.credits < cost })}</div>`, 'Medic');
 }
 export function codexPanel(ui, G) {
   const un = G.hero.inv.items.filter((e) => !e.it.known).length + [...Object.values(G.hero.equip), ...Object.values(G.hero.alt || {})].filter((i) => i && !i.known).length, lvl = G.hero.level;
   const rows = PROTOCOLS.map((p) => { const top = Math.max(...p.chips.map((c) => CHIP[c].lvl)), known = top <= lvl + 7; return `<div class="proto ${known ? '' : 'hidden-p'}" data-nav data-act="none" tabindex="-1"><div class="ph"><b>${known ? p.name : 'Encrypted'}</b><span>${p.chips.map((c) => `<i class="chip">${known ? c : '???'}</i>`).join('')}</span></div>${known ? `<small>${p.where}, exactly ${p.chips.length} sockets</small><small class="stats">${[...Object.entries(p.stats).map(([k, v]) => fmtStat(k, v)), ...(p.procs || []).map(fmtProc)].join(' · ')}</small>` : `<small>Decrypts at level ${top - 7}</small>`}</div>`; }).join('');
-  return panel('left', 'Sable', `<p class="say">${ui.line}</p><div class="row">${btn('scanall', un ? `Scan ${un} item${un > 1 ? 's' : ''}, free` : 'Nothing to scan', { off: !un, cls: 'wide' })}</div><h3 class="sec">Protocols</h3><div class="note">Slot chips into a plain socketed item, in this exact order.</div><div class="scroll protos">${rows}</div>`, 'Archivist');
+  return panel('left', 'Sable', `<p class="say">${ui.line}</p><div class="row">${btn('scanall', un ? `Scan ${un} item${un > 1 ? 's' : ''}, free` : 'Nothing to scan', { off: !un, cls: 'wide' })}</div><h3 class="sec">Protocols</h3><div class="note">Only plain items work, not magic, rare, set or unique ones. Fill every socket, in this exact order.</div><div class="scroll protos">${rows}</div>`, 'Archivist');
 }
 export const gamblePrice = (h, type) => Math.round((55 + h.level * 24 + h.level ** 1.7 * 3) * (['implant', 'module'].includes(type) ? 1.7 : ['belt', 'gloves', 'boots', 'helm'].includes(type) ? 0.85 : 1.1));
 const TYPE_LABEL = { focus: 'Psi Focus', tool: 'Engineer Tool' };

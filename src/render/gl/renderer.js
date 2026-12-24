@@ -6,7 +6,7 @@
 //   5 join      the last few frames are lined up and added together, which gives a finer, steadier picture than is drawn
 //   6 finish    bloom, shock waves, tone and sharpening
 import { Renderer } from '../renderer.js';
-import { isoX, isoY, makeCanvas } from '../iso.js';
+import { isoX, isoY, makeCanvas, hintOf } from '../iso.js';
 import { clamp, lerp, angleDiff } from '../../core/util.js';
 import { jobHue } from '../../game/contract.js';
 import { BASES } from '../../data/bases.js';
@@ -25,6 +25,7 @@ import { buildTown } from '../../game/mapgen.js';
 import { spikes, SPIKES } from '../../game/traps.js';
 import { wear } from '../../data/scenery.js';
 import { NOTICE } from '../../data/senses.js';
+import { shrineOf } from '../../data/shrines.js';
 import { walking } from '../../game/senses.js';
 import { TORCH } from '../../data/office.js';
 import { span, STICK, guise } from '../../data/seam.js';
@@ -160,6 +161,7 @@ export class GLRenderer extends Renderer {
         this.job(L, o, t); if (!lit) continue; const small = y === 'box', busy = o === L.task?.at && L.task.on && !L.task.hold;
         this.lamp(o.x + 0.25, o.y + 0.25, small ? 0.5 : 0.95, small ? 1.8 : 3.4, lin(jobHue(L, o)), (small ? 3 : 6) * (busy ? 1 : 0.7 + Math.sin(t * 4) * 0.3), small ? 0 : 0.6); continue;
       }
+      if (y === 'shrine') { this.shrine(o, t, s, lit); continue; }
       if (y === 'breach' && lit) this.fx.every(o, 5, this.dt, () => this.fx.part({ x: o.x + (Math.random() - 0.5) * 0.5, y: o.y + (Math.random() - 0.5) * 0.5, z: 0.1, vx: 0.05, vy: -0.03, vz: 0.62, drag: 0.25, r0: 0.14, r1: 0.62, life: 2.6, c: [0.3, 0.55, 0.4], a: 0.085, lit: 1, noise: 0.55 })); // warm air
       if (y === 'crack' && lit) this.lamp(o.x, o.y, 0.75, 1.9, [1, 0.66, 0.3], 1.5 + Math.sin(t * 1.7 + s * 9) * 0.3, 0.25); // a little light leaks through from the room behind
       if (y === 'npc') { this.fx.shape(8, o.x, o.y, 0.03, 0.6, WHITE, 1); this.own(o); npc(this.rig, o, t); this.own(); } else if (y === 'crate') put(`crate${(s * 3) | 0}`, mat((s - 0.5) * 0.5, o.x, o.y, 0, 0.98)); else if (y === 'rock') put(`rock${(s * 3) | 0}`, mat(s * 40, X, o.y, 0, (0.95 + hash(s) * 0.3) * K)); else if (y === 'barrel') put('barrel', mat(s * 9, o.x, o.y, 0, 1)); else if (y === 'spine') put(`spine${s > 0.5 ? 1 : 0}`, mat(s * 40, X, o.y, 0, K)); else if (y === 'crystal') put('crystal', mat(s * 40, X, o.y, 0, 1.05 * K), lin(o.hue).map((v) => v * 0.6 + 0.12), lin(o.hue), 0.85 + Math.sin(t * 1.7 + s * 9) * 0.15); else if (y === 'glowsac') { const M = mat(s * 40, o.x, o.y, 0, 1 + Math.sin(t * 2 + s * 9) * 0.02); put('glowsac', M, lin('#e08a6a'), lin('#ff7a4a'), 1.5 + Math.sin(t * 2 + s * 9) * 0.35); } else if (y === 'chest') { put('chestBox', mat(0, o.x, o.y, 0, o.rich ? 1.18 : 1), o.rich ? GILT : WHITE, WHITE, o.open ? 0 : 1); o._lid = lerp(o._lid ?? (o.open ? 1 : 0), o.open ? 1 : 0, 0.14); this.own(o); put('chestLid', mul(mat(0, o.x, o.y, 0, o.rich ? 1.18 : 1), place(-0.21, 0, 0.285, -1.85 * o._lid)), o.rich ? GILT : WHITE, lin(FIXED.chest), o.open ? 0.1 : 1); this.own(); } else if (y === 'lift') put('lift', mat(0, o.x, o.y, 0, 1), lin('#8a97a3'), lin(FIXED.lift), 1); else if (y === 'fabricator') put('fabricator', mat(0, o.x, o.y, 0, 1), lin('#d6a028')); else if (y === 'corpse') put('corpse', mat(0.6, o.x, o.y, 0, 1.06), lin('#7d95ad'), lin(FIXED.corpse), 0.4); else if (y === 'portal') continue; else if (y === 'strip') this.strip(L, o, s, lit); else if (y === 'shutter') this.shutter(o); else if (y === 'desk') put(s > 0.5 ? 'desk1' : 'desk0', mat(o.dir ? -1.5708 : 0, X, o.y, 0, K)); else if (y === 'stall') put(`stall${(s * 3) | 0}`, mat(o.dir ? -1.5708 : 0, X, o.y, 0, 1.08 * K), dyeOf(y, s)); else if (y === 'heap') put(`heap${(s * 2) | 0}`, mat(s * 40, X, o.y, 0, (1.05 + hash(s) * 0.25) * K)); else if (y === 'tyres') put('tyres', mat(s * 40, X, o.y, 0, K)); else if (y === 'timber') { const up = o.setT === undefined ? 1 : Math.min(1, (t - o.setT) / 0.35); put('timber', mat((o.dir ? -1.5708 : 0) + (s - 0.5) * 0.3, X, o.y, (up - 1) * 1.1, 1), dyeOf(y, s)); } else if (y === 'manger') { put('manger', mat((o.dir ? -1.5708 : 0), X, o.y, 0, 1.02 * K)); put('straw', mat(s * 40, o.x + (o.dir ? 0.55 : 0.1), o.y + (o.dir ? 0.1 : 0.55), 0, 1.7)); put('straw', mat(s * 70, o.x + (o.dir ? 0.95 : -0.5), o.y + (o.dir ? -0.4 : 0.9), 0, 1.35)); } else if (y === 'neon') { const c = lin(o.hue), a = s > 0.86 && hash(Math.floor(t * 12) + s * 50) > 0.72 ? 0.25 : 1; put(`neon${(s * 2) | 0}`, mat(0.7854 + (s - 0.5) * 0.7, X, o.y, 0, 1.05 * K), c, c, a); } else if (y === 'board') { put('board', mat(0.7854, o.x, o.y, 0, 1.12)); if (G.hero.star) { this.own(o); put('award', mat(t * 1.3, o.x, o.y, 1.66 + Math.sin(t * 2) * 0.03, 1.25)); this.own(); } } else if (this.assets.m[y]) put(y, mat(y === 'cart' ? (s > 0.5 ? 0 : 1.57) + (s - 0.5) * 0.3 : y === 'crack' && o.dir ? 1.57 : o.dir ? -1.5708 : o.turn || 0, X, o.y, 0, K), dyeOf(y, s), FIXED[y] ? lin(FIXED[y]) : WHITE, y === 'down' || y === 'up' ? 1 + Math.sin(t * 3) * 0.4 : y === 'breach' ? 1 + Math.sin(t * 1.3) * 0.25 : 1);
@@ -169,6 +171,14 @@ export class GLRenderer extends Renderer {
     for (const l of E.lights) if (near({ x: l.p[0], y: l.p[1] }, 2)) { const i = clamp(l.p[1] | 0, 0, L.h - 1) * L.w + clamp(l.p[0] | 0, 0, L.w - 1); const v = E.visData[i] / 255; if (v > 0.05 && (!l.blink || Math.sin(t * 3) > 0)) this.lamp(...l.p, l.r * 1.25, l.rgb, l.i * 1.7 * v, 0.6); }
     for (const [i, d] of E.drips.entries()) if (near({ x: d[0], y: d[1] }, 0)) this.fx.every(`dr${i}`, 1.2, this.dt, () => this.fx.drip(d[0], d[1], d[2]));
     for (const [i, s] of E.smoke.entries()) if (near({ x: s[0], y: s[1] }, 3)) this.fx.every(`ch${i}`, 4, this.dt, () => this.fx.part({ x: s[0], y: s[1], z: s[2], vx: 0.14, vy: -0.05, vz: 0.5, drag: 0.2, r0: 0.09, r1: 0.55, life: 3.6, c: L.slum && !L.town ? [0.34, 0.36, 0.35] : [0.13, 0.12, 0.125], a: L.slum && !L.town ? 0.13 : 0.42, lit: 1, noise: 0.55 }));
+  }
+  /** The gem turns in the stone until somebody touches it. Then it goes out, and so do the candles. */
+  shrine(o, t, s, lit) {
+    const c = lin(shrineOf(o).color), on = o.open ? 0 : 1, k = o._on = lerp(o._on ?? on, on, Math.min(1, this.dt * 2)); this.put('shrine', mat(0.785, o.x, o.y, 0, 1.1));
+    this.put('shrineGem', mat(t * 0.9 * k + s * 9, o.x, o.y, 0.8 + Math.sin(t * 1.4) * 0.03 * k, 1.15), k > 0.05 ? c.map((v) => 0.1 + v * 0.7) : [0.12, 0.13, 0.14], c, 0.04 + k * (1.7 + Math.sin(t * 2.2) * 0.3)); if (!lit || k < 0.05) return;
+    this.lamp(o.x + 0.35, o.y + 0.35, 0.95, 4.2, c, 8 * k * (1 + Math.sin(t * 2.2) * 0.12), 0.8); this.fx.shape(8, o.x, o.y, 0.03, 0.75, WHITE, 1);
+    for (const [i, a, h] of [[0, 1.285, 0.31], [1, 1.935, 0.38], [2, 0.335, 0.35], [3, -0.415, 0.28], [4, 3.185, 0.33], [5, -1.715, 0.37]]) this.fx.splat(o.x + Math.cos(a) * 0.363, o.y + Math.sin(a) * 0.363, h * 1.1 + 0.03, 0.05 * k * (1 + Math.sin(t * 13 + i * 5) * 0.12), [1, 0.62, 0.22], 1.4, { az: 0.04, soft: 0.2 });
+    this.fx.every(o, 3, this.dt, () => this.fx.part({ x: o.x + (Math.random() - 0.5) * 0.7, y: o.y + (Math.random() - 0.5) * 0.7, z: 0.2, vx: 0, vy: 0, vz: 0.45, drag: 0.2, r0: 0.018, r1: 0.006, life: 2.2, c, a: 1.2 }));
   }
   /** A strip light on the face of a wall, lower where the wall is cut low. There is no lamp for each: together they light the floor through uStrips. */
   strip(L, o, s, lit) {
@@ -230,7 +240,7 @@ export class GLRenderer extends Renderer {
     const k = clamp(g.t / 0.4, 0, 1), x = lerp(g.x0, g.x, k), y = lerp(g.y0, g.y, k), z = Math.sin(k * Math.PI) * 0.95 + 0.02, spin = k < 1 ? k * 9 : 0, a = hash(g.x * 7 + g.y) * 6.28;
     this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it), long = /pistol|rifle|shotgun|blade|hammer|tool|focus/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') this.put('coins', mat(a, x, y, z, 1.15)); else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
     const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
-    if (g.beam && g.t > 0.4) this.beam(g, c, Math.min(1, (g.t - 0.4) * 3), t);
+    if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3); this.beam(g, c, q, t); if (g.corker) this.pillar(g, c, q, t); }
   }
   /** A supply nobody has room for, coming apart into sparks that soak into the floor. */
   dissolve(g, s) {
@@ -238,6 +248,12 @@ export class GLRenderer extends Renderer {
     this.fx.every(g, 42, this.dt, () => { const b = Math.random() * 6.28, d = Math.random() * 0.16; this.fx.part({ x: g.x + Math.cos(b) * d, y: g.y + Math.sin(b) * d, z: 0.06 + Math.random() * 0.16, vx: Math.cos(b) * 0.35, vy: Math.sin(b) * 0.35, vz: 0.2 + Math.random() * 0.5, g: 1.6, r0: 0.012, life: 0.5 + Math.random() * 0.5, c, a: 2.4, fade: 1 }); });
   }
   /** The light over something worth having. */
+  /** One of a Kind: the beam goes on up, with two rings of light turning round its foot. */
+  pillar(g, c, q, t) {
+    for (let i = 0; i < 9; i++) this.fx.splat(g.x, g.y, 3.6 + i * 0.7, 0.13 * (1 - i * 0.07), c, q * 0.8 * (1 - i / 10), { az: 0.42, soft: 0.5 });
+    for (let i = 0; i < 10; i++) { const u = (t * 0.45 + i / 10) % 1, a = i * 2.4 + t * 1.8, r = 0.62 * (1 - u * 0.75); this.fx.splat(g.x + Math.cos(a) * r, g.y + Math.sin(a) * r, 0.15 + u * 3.2, 0.055, [1, 0.86, 1], q * (1 - u)); }
+    this.fx.shape(7, g.x, g.y, 0.036, 1.25 + Math.sin(t * 3) * 0.12, c, q * 0.55); this.lamp(g.x, g.y, 1.4, 7, c, 8 * q, 1.2);
+  }
   beam(g, c, q, t) {
     { const w = 0.075 + Math.sin(t * 5) * 0.014; for (let i = 0; i < 6; i++) this.fx.splat(g.x, g.y, 0.3 + i * 0.62, w * (1 - i * 0.09), c, q * 0.85 * (1 - i / 7), { az: 0.42, soft: 0.5 }); this.fx.splat(g.x, g.y, 1.3, w * 0.35, [c[0] * 0.5 + 0.6, c[1] * 0.5 + 0.6, c[2] * 0.5 + 0.6], q * 0.7, { az: 1.1 }); this.fx.shape(7, g.x, g.y, 0.035, 0.85, c, q * 0.7); this.lamp(g.x + 0.1, g.y + 0.1, 0.9, 4, c, 10 * q, 1.2); this.fx.every(g, 9, this.dt, () => { const b = Math.random() * 6.28; this.fx.part({ x: g.x + Math.cos(b) * 0.2, y: g.y + Math.sin(b) * 0.2, z: 0.05, vz: 0.4 + Math.random() * 1.1, r0: 0.013, life: 0.8 + Math.random(), c, a: 2, fade: 1, wob: 0.5 }); }); }
   }
@@ -306,12 +322,12 @@ export class GLRenderer extends Renderer {
   paint(G, dt, ui, E, seen) {
     const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom; this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
     const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
-    this.fog(L, V, E, dt); this.strips(L, E, p);
+    this.fog(L, V, E, dt, p, L.town || L.arena || G === this.demo ? 0 : G.sight(L)); this.strips(L, E, p);
     // Creatures, machines, loot
     this.props(G, E, seen, near); this.ground(G, seen, near); if (L.zone === 3) this.roof(L, seen, near, ui); let pose = null; const allies = G.allies || [];
     const lit = [p]; for (const a of allies) if (seen(a.p) && near(a.p, 3)) { this.ally(a, L, t, dt, Math.min(...lit.map((o) => Math.hypot(o.x - a.p.x, o.y - a.p.y)))); lit.push(a.p); }
     if (p.dead && G.down) { fx.shape(8, p.x, p.y, 0.03, 0.8, WHITE, 1); this.own(p); hero(this.rig, G, { mv: 0 }); this.own(); this.lamp(p.x + 0.75, p.y + 0.75, 3.1, 7, [1, 0.6, 0.5], 22, 0.02, 2); }
-    if (!p.dead) { fx.shape(8, p.x, p.y, 0.03, 0.62, WHITE, 1); this.rig.dip = this.wade(p, L, dt, 0.62, p.moving) * 0.15; this.own(p); pose = hero(this.rig, G, { mv: this.ease(p, p.moving, dt) }); this.own(); this.rig.dip = 0; const r = G.light, k = 1 + Math.sin(t * 7) * 0.012; this.lamp(p.x + 0.75, p.y + 0.75, 3.1, r * 1.55 + 2.4, L.town ? [1, 0.86, 0.7] : [lerp(0.5, 1, p.glow), lerp(0.7, 0.84, p.glow), lerp(1, 0.64, p.glow)], (L.town ? 15 : lerp(9, 42, p.glow)) * k * (1 - 0.55 * this.shine), 0.02, 2); if (p.stamped > 0) { fx.shape(5, p.x, p.y, 0.05, 0.56, [1, 0.12, 0.08], Math.min(1, p.stamped * 2)); fx.shape(6, p.x, p.y, 0.045, 0.6, [0.9, 0.08, 0.06], 0.35); } if (!L.town && !L.arena && !p.lamp) fx.shape(10, p.x, p.y, 0.035, p.shown, p.shown > NOTICE.dark ? [1, 0.55, 0.2] : [0.4, 0.66, 1], 0.4); this.lamp(p.x + 1.5, p.y + 1.5, 1.7, 3.6, [0.9, 0.95, 1], 4.5, 0); if (p.barrier > 0) { this.shell = [p.x, p.y, Math.min(1, 0.55 + (p.barrier / (p.barrierMax || 1)) * 0.5)]; this.lamp(p.x + 0.3, p.y + 0.3, 1, 2.6, [0.35, 0.7, 1], 5, 0.5); } else this.shell = null; this.muzzle(G, pose, dt); } else this.shell = null; this.bubbles = this.shell ? [[...this.shell, 1, [0.35, 0.72, 1]]] : [];
+    if (!p.dead) { fx.shape(8, p.x, p.y, 0.03, 0.62, WHITE, 1); this.rig.dip = this.wade(p, L, dt, 0.62, p.moving) * 0.15; this.own(p); pose = hero(this.rig, G, { mv: this.ease(p, p.moving, dt) }); this.own(); this.rig.dip = 0; const r = G.light, k = 1 + Math.sin(t * 7) * 0.012; this.lamp(p.x + 0.75, p.y + 0.75, 3.1, r * 1.55 + 2.4, L.town ? [1, 0.86, 0.7] : [lerp(0.5, 1, p.glow), lerp(0.7, 0.84, p.glow), lerp(1, 0.64, p.glow)], (L.town ? 15 : lerp(9, 42, p.glow)) * k * (1 - 0.55 * this.shine), 0.02, 2); if (p.stamped > 0) { fx.shape(5, p.x, p.y, 0.05, 0.56, [1, 0.12, 0.08], Math.min(1, p.stamped * 2)); fx.shape(6, p.x, p.y, 0.045, 0.6, [0.9, 0.08, 0.06], 0.35); } if (!L.town && !L.arena && !p.lamp) fx.shape(10, p.x, p.y, 0.035, p.shown, p.shown > NOTICE.dark ? [1, 0.55, 0.2] : [0.4, 0.66, 1], hintOf(p, t) * 0.32); else p._ring = null; this.lamp(p.x + 1.5, p.y + 1.5, 1.7, 3.6, [0.9, 0.95, 1], 4.5, 0); if (p.barrier > 0) { this.shell = [p.x, p.y, Math.min(1, 0.55 + (p.barrier / (p.barrierMax || 1)) * 0.5)]; this.lamp(p.x + 0.3, p.y + 0.3, 1, 2.6, [0.35, 0.7, 1], 5, 0.5); } else this.shell = null; this.muzzle(G, pose, dt); } else this.shell = null; this.bubbles = this.shell ? [[...this.shell, 1, [0.35, 0.72, 1]]] : [];
     this.wards = L.mons.some((m) => m.mods.includes('warding')) ? G : null;
     for (const m of L.mons) if (m.rival === undefined && seen(m) && near(m, 3)) { if (m.hidden && m.def.burrows) { this.mound(m, t); continue; } if (m.hidden) { this.bait(m, t); known(m) || monster(this.none ||= new Rig(() => {}), m, t, 0, p); continue; } const mv = this.ease(m, walking(m), dt), k = m.def.size, sunk = m.def.floats ? 0 : this.wade(m, L, dt, 0.55 * k + 0.12, mv > 0.3, 0.5); fx.shape(8, m.x, m.y, 0.03, 0.62 * k + 0.08, WHITE, m.hop ? 0.4 : m.def.floats ? 0.55 : 1 - sunk * 0.5); this.rig.dip = sunk * k * (DIP[m.def.look] ?? 0.11); this.own(m); monster(this.rig, m, t, mv, p); if (m.star) this.stars(m, t); this.own(); this.rig.dip = 0; this.aura(m, t, dt); }
     this.dead(L, dt, near, seen);
@@ -367,9 +383,9 @@ export class GLRenderer extends Renderer {
   }
 
   /** What the player can see, softened at the edges and remembered dimly. */
-  fog(L, V, E, dt) {
-    const { w, h } = L, d = E.visData, f = Math.min(1, dt * 7), A = V.lit, B = E.ring ||= new Float32Array(w * h), dim = L.town ? 0.72 : 0.36;
-    for (let i = 0; i < w * h; i++) if (L.tiles[i]) A[i] = L.explored[i] ? lerp(A[i], L.seen[i] ? 1 : dim, f) : 0;
+  fog(L, V, E, dt, p, far) {
+    const { w, h } = L, d = E.visData, f = Math.min(1, dt * 7), A = V.lit, B = E.ring ||= new Float32Array(w * h), dim = L.town ? 0.72 : 0.36, soft = (r) => { const k = clamp((r - far + 3) / 3.5, 0, 1); return k * k * (3 - 2 * k) * (1 - dim) * 0.85; }; // what you see fades out over the last few steps, so it has no edge
+    for (let i = 0; i < w * h; i++) if (L.tiles[i]) A[i] = L.explored[i] ? lerp(A[i], L.seen[i] ? (far ? 1 - soft(Math.hypot((i % w) + 0.5 - p.x, ((i / w) | 0) + 0.5 - p.y)) : 1) : dim, f) : 0;
     const max8 = (S, x, y, want) => { let m = 0; for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const j = b * w + a; if (Boolean(L.tiles[j]) === want && S[j] > m) m = S[j]; } return m; };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; B[i] = L.tiles[i] ? A[i] : max8(A, x, y, true); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let v = B[i]; if (!L.tiles[i] && v === 0) v = max8(B, x, y, false) * (L.town ? 0.75 : 0.4); d[i] = clamp(v, 0, 1) * 255; }
     for (const m of [E.wall, E.floor]) for (const c of m.chunks) if (!c.on) { for (let y = Math.max(0, c.y - 1); y < Math.min(h, c.y + 11) && !c.on; y++) for (let x = Math.max(0, c.x - 1); x < Math.min(w, c.x + 11); x++) if (d[y * w + x] > 5) { c.on = true; break; } }

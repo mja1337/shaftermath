@@ -5,7 +5,7 @@ import { knownDay } from '../data/daily.js';
 import { ZONES, FIRST } from '../data/depth.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
-import { SET } from '../data/named.js';
+import { SET, UNIQUE } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf } from './items.js';
 import { makeGrid, autoPlace, removeItem } from './grid.js';
@@ -29,7 +29,7 @@ export function createHero(name, cls, hardcore = false) {
     level: 1, xp: 0, attrPoints: 0, skillPoints: c.startSkills.length, attrs: { ...c.base }, skills: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
-    alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2,
+    alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2, grades: { stim: 1, cell: 1 },
     run: newRun(1), tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
   };
   hero.equip.weapon = plainItem(c.start[0]);
@@ -198,7 +198,7 @@ const FIST = { type: 'fist', name: 'Fists', speed: 1.4, range: 1.3, hands: 1 };
 
 /** @param buffs array of stat objects currently active on the player */
 export function computeStats(hero, buffs = []) {
-  const c = CLASSES[hero.cls], S = {}, procs = [];
+  const c = CLASSES[hero.cls], S = {}, procs = [], knacks = [];
   let gearArmour = 0;
   const sets = {};
   for (const slot of SLOTS) {
@@ -209,10 +209,10 @@ export function computeStats(hero, buffs = []) {
     if (slot === 'weapon') S.dmgPct = 0;
     S.defPct = 0;
     gearArmour += itemArmour(it);
-    procs.push(...itemProcs(it));
+    procs.push(...itemProcs(it)); if (it.unique && it.known && UNIQUE[it.unique].knack) knacks.push(UNIQUE[it.unique].knack);
     if (it.set && it.known) (sets[it.set] ||= new Set()).add(it.piece);
   }
-  for (const id in sets) for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]);
+  for (const id in sets) { for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]); if (sets[id].size >= SET[id].pieces.length && SET[id].knack) knacks.push(SET[id].knack); }
   for (const b of buffs) addStats(S, b);
 
   const bonus = (S.skillAll || 0) + (S[CLASS_SKILL_STAT[hero.cls]] || 0);
@@ -220,7 +220,8 @@ export function computeStats(hero, buffs = []) {
   for (const s of classSkills(hero.cls)) if (s.passive && skill(s.id)) addStats(S, s.passive(skill(s.id)));
 
   const g = (k) => S[k] || 0;
-  const out = { ...S, procs, skill, skillBonus: bonus };
+  const out = { ...S, procs, skill, skillBonus: bonus, knack: null };
+  for (const [id, v] of knacks) (out.knack ||= {})[id] = Math.max(out.knack[id] || 0, v ?? 1); // two of the same do not add up
   for (const k of ATTRS) out[k] = hero.attrs[k] + g(k) + g('attrs');
   const L = hero.level - 1;
   out.maxLife = Math.max(1, Math.round((c.life + L * c.lifeLvl + (out.vitality - c.base.vitality) * 3 + g('life')) * (1 + g('lifePct') / 100)));

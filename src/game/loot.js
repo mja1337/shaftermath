@@ -17,11 +17,11 @@ export const DROP_TABLES = {
 
 export const tableFor = (m) => (m.def.boss ? 'boss' : m.def.unique ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
 
-export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, r = rng } = {}) {
+export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = rng } = {}) {
   const t = DROP_TABLES[table], out = [], ilvl = Math.min(TOP_ITEM, lvl + t.ilvl);
   let n = t.items ? r.int(...t.items) : 0;
   if (t.chance && r.chance(t.chance)) n++;
-  n = Math.round(n * mult);
+  n = Math.round(n * mult) + more;
   for (let i = 0; i < n; i++) {
     let it = i === 0 && t.sure && !r.chance(0.25) ? rollItem({ ilvl, mf, boost: t.boost, r, rarity: r.chance(t.boost / 60) ? undefined : t.sure }) : rollItem({ ilvl, mf, boost: t.boost, r });
     if (t.min && it.rarity === 'normal' && r.chance(0.7)) it = rollItem({ ilvl, r, rarity: t.min });

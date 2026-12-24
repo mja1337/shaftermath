@@ -23,7 +23,7 @@ test('nothing is open to the network until the host asks, and it closes again', 
 
 test('the network side gives out the game and nothing else', async (t) => {
   const { near } = await setup(t), { urls: [far] } = await (await post(near, 'open', info)).json();
-  for (const p of ['/', '/index.html', '/css/style.css', '/src/main.js', '/src/render/gl/swarm.js']) assert.equal(await raw(far, p), 200, p);
+  for (const p of ['/', '/index.html', '/css/style.css', '/src/main.js', '/src/render/gl/swarm.js', '/img/items.webp']) assert.equal(await raw(far, p), 200, p);
   for (const p of ['/package.json', '/DESIGN.md', '/tools/serve.mjs', '/.claude/launch.json', '/src/', '/src', '/%2e%2e/%2e%2e/etc/passwd', '/src/%2e%2e/tools/serve.mjs', '/src/..%2ftools/serve.js', '/%', '/src/%ZZ.js']) assert.notEqual(await raw(far, p), 200, p);
   assert.ok(served.every((p) => SHARED.test(p) && !p.includes('..')));
   for (const w of ['open', 'close', 'answer', 'info']) assert.equal((await post(far, w, info)).status, 404, `${w} is for the host's own computer`); assert.notEqual(await raw(far, '/lan/listen'), 200);

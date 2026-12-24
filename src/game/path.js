@@ -47,7 +47,7 @@ export function hasLOS(L, x0, y0, x1, y1) {
   return false;
 }
 /** Solid things and how wide each one is to a shot, as a radius. What is not listed is too low to stop one. */
-export const COVER = { rock: 0.42, crate: 0.42, barrel: 0.32, cart: 0.44, console: 0.4, spine: 0.34, crystal: 0.32, glowsac: 0.36, bulb: 0.32, coral: 0.36, pipe: 0.42, valve: 0.44, locker: 0.4, lamp: 0.15, chest: 0.4, crack: 0.75, lift: 0.48, up: 0.4, sealed: 0.5, pump: 0.48,
+export const COVER = { rock: 0.42, crate: 0.42, barrel: 0.32, cart: 0.44, console: 0.4, spine: 0.34, crystal: 0.32, glowsac: 0.36, bulb: 0.32, coral: 0.36, pipe: 0.42, valve: 0.44, locker: 0.4, lamp: 0.15, chest: 0.4, shrine: 0.34, crack: 0.75, lift: 0.48, up: 0.4, sealed: 0.5, pump: 0.48,
   stall: 0.46, wagon: 0.48, conduit: 0.46, skip: 0.46, tyres: 0.36, firedrum: 0.3, neon: 0.16, heap: 0.42, timber: 0.2, lode: 0.42, main: 0.46, manger: 0.42,
   desk: 0.42, partition: 0.46, cabinet: 0.42, plant: 0.3, cooler: 0.28, vending: 0.44, sofa: 0.42, table: 0.48, shutter: 0.75, strip: 0.6 };
 /** The solid thing a shot at this point would hit, or null. */

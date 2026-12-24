@@ -12,8 +12,9 @@ export const walking = (m) => (m.state === 'chase' || m.state === 'flee' || (m.s
 /** True until a monster knows where you are. */
 export const calm = (m) => m.state === 'sleep' || m.state === 'search';
 
-/** How far off this player can be noticed, going by their own lamp and by what they stand next to. @param p lit: how far their lamp shines, 0 if it is out */
-export function exposure(L, p) {
+/** How far off this player can be noticed, going by their own lamp and by what they stand next to. @param p lit: how far their lamp shines, 0 if it is out. mole: how much nearer monsters have to be, as a share (Moleskin) */
+export const exposure = (L, p) => plain(L, p) * (1 - (p.mole || 0) / 100);
+function plain(L, p) {
   if (p.stamped > 0) return Math.max(STAMP.reach, underStrip(L, p) ? STRIP.seen : 0);
   if (underStrip(L, p)) return Math.max(STRIP.seen, NOTICE.lamp + NOTICE.perLight * (p.lit || 0));
   const own = p.lit > 0 ? NOTICE.lamp + NOTICE.perLight * p.lit : NOTICE.dark; if (own >= NOTICE.glow) return own;

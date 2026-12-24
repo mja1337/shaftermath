@@ -2,14 +2,14 @@
 import { BTN } from '../core/input.js';
 import { sfx, setVolume, initAudio } from '../core/audio.js';
 import { settings, saveSettings, saveHero, deleteHero, stashFor, saveStash, exportSave, importSave } from '../core/save.js';
-import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill } from '../game/items.js';
+import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST } from '../data/classes.js';
 import { CHIPS } from '../data/named.js';
-import { itemUrl, glyph, CELL } from '../render/icons.js';
+import { itemUrl, supplyUrl, glyph, CELL } from '../render/icons.js';
 import { drawHero, drawMonster, drawNpc } from '../render/actors.js';
 import { makeMonster } from '../game/monsters.js';
 import { TITLE } from '../data/star.js';
@@ -27,7 +27,9 @@ import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
 import { HINT, nextHint } from './hints.js';
-import { jobLine } from '../game/contract.js';
+import { goals } from '../game/goals.js';
+import { gradeMark, gradeName, gradeText, soldGrade } from '../data/supplies.js';
+import { SHRINES } from '../data/shrines.js';
 import { rng, clamp } from '../core/util.js';
 
 const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -83,7 +85,7 @@ export class UI {
     text.split(/\[(.+?)\]/).forEach((s, i) => { if (i % 2) { const k = document.createElement('kbd'); k.textContent = s; d.append(k); } else d.append(s); });
     this.els.toasts.append(d); sfx('ui'); setTimeout(() => d.classList.add('out'), HINT.show * 1000 - 600); setTimeout(() => d.remove(), HINT.show * 1000);
   }
-  banner(title, sub, color = '#e8dcc0') { const b = this.els.banner; b.innerHTML = `${title ? `<b style="color:${color}">${esc(title)}</b>` : ''}<span>${esc(sub || '')}</span>`; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+  banner(title, sub, color = '#e8dcc0') { const b = this.els.banner; b.innerHTML = `${title ? `<b style="color:${color}">${esc(title)}</b>` : ''}<span>${esc(sub || '')}</span>`; b.classList.remove('show'); b.classList.toggle('over', Boolean(this.bag || this.left)); void b.offsetWidth; b.classList.add('show'); }
   rumble(a, b, c) { this.input.rumble(a, b, c); }
   save(hero) { if (!saveHero(hero) && !this.saveWarned) { this.saveWarned = true; this.toast('This browser is blocking saves. Export yours from the menu.', '#ff9a8a'); } }
   /** down: teammates can still help. The button waits a moment, so a press meant for the fight does not give up. */
@@ -213,6 +215,8 @@ export class UI {
   }
 
   scope() { return this.els.modal.childElementCount ? this.els.modal : this.els.panels; }
+  /** Where the highlight starts in the shop and the stash: the first square of your own bag. */
+  homeOf(all) { return ['quartermaster', 'stash'].includes(this.left) && !this.tale ? all.find((e) => e.dataset.c === 'inv' && e.dataset.x === '0' && e.dataset.y === '0') : null; }
   key(el) { const d = el.dataset; return [d.act, d.c, d.x, d.y, d.s, d.id, d.k, d.t, d.f, d.i, d.d].join('|'); }
   /** The box a cell stands for: the whole item if one covers it. */
   rectOf(el) {
@@ -222,7 +226,7 @@ export class UI {
   nav(dx, dy) {
     const all = [...this.scope().querySelectorAll('[data-nav]')].filter((e) => e.offsetParent !== null);
     if (!all.length) return;
-    if (!this.hover || !all.includes(this.hover)) { this.focusEl(all[0]); return; }
+    if (!this.hover || !all.includes(this.hover)) { this.focusEl(this.homeOf(all) || all[0]); return; }
     const a = this.G?.hero.held ? this.hover.getBoundingClientRect() : this.rectOf(this.hover), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bs = Infinity;
     for (const el of all) {
@@ -283,7 +287,7 @@ export class UI {
     if (G.hero.scans < 1) { G.warn('No scan charges. Sable scans for free in town.'); return; }
     G.hero.scans--; this.reveal(it); G.refresh();
   }
-  reveal(it) { it.known = true; const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); sfx(it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
+  reveal(it) { it.known = true; const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); sfx(isCorker(it) ? 'drop_corker' : it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (isCorker(it)) { this.banner(itemName(it), 'One of a Kind', CORKER_COLOR); this.G.rumble(1, 1, 700); } else if (RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
   socket(it) {
     const { G } = this, h = G.hero;
     if (!canSocket(it, h.held)) { G.warn(it.known ? 'No empty sockets' : 'Scan it first'); return; }
@@ -314,7 +318,11 @@ export class UI {
     } else if (cur) { if (second) { if (!autoPlace(h.inv, cur)) { G.warn('No room in your bag'); return; } } else h.held = cur; h.equip[s] = null; sfx('pickup'); }
     G.refresh();
   }
-  fillCost(G) { const h = G.hero; return Math.max(0, G.S.stimCap - h.stims) * P.supplyPrice(h, 'stim') + Math.max(0, G.S.stimCap - h.cells) * P.supplyPrice(h, 'cell'); }
+  /** How many of a supply are worth buying: what is missing, or one if that is all it takes to have a better grade. */
+  wants(G, k, key) { return Math.max(G.S.stimCap - G.hero[key], soldGrade(G.hero, G.run) > G.hero.grades[k] ? 1 : 0); }
+  fillCost(G) { const grade = soldGrade(G.hero, G.run); return [['stim', 'stims'], ['cell', 'cells']].reduce((sum, [k, key]) => sum + this.wants(G, k, key) * P.supplyPrice(G.hero, k, grade), 0); }
+  /** Buys one from Doc Imre. False if you cannot pay. */
+  supply(G, k) { const h = G.hero, key = P.SUPPLIES[k][3], grade = soldGrade(h, G.run), p = P.supplyPrice(h, k, grade); if (h.credits < p) return false; h.credits -= p; if (h.grades[k]) G.upgrade(k, grade); h[key] = Math.max(h[key], Math.min(P.supplyCap(G, k), h[key] + 1)); return true; }
 
   gamble(type) {
     const { G } = this, h = G.hero, price = P.gamblePrice(h, type);
@@ -335,7 +343,7 @@ export class UI {
     r.t += dt; r.tick -= dt;
     if (r.tick <= 0) { r.tick = 0.06 + r.t * 0.05; cells.forEach((c, i) => { if (r.t < r.stop[i]) face(c, rng.pick(['magic', 'rare', 'magic', 'set', 'unique']), false); }); sfx('reel'); }
     cells.forEach((c, i) => { if (r.t >= r.stop[i] && !r.shown[i]) { r.shown[i] = 1; face(c, r.it.rarity, true); sfx('reel_stop', i / 2); } });
-    if (r.t > 1.95) { r.spin = false; r.done = true; this.reveal(r.it); this.line = { magic: '“Better than nothing. Barely.”', rare: '“Now that is worth the walk.”', set: '“There are more of those out there.”', unique: '“...I should have charged more.”' }[r.it.rarity]; this.G.refresh(); }
+    if (r.t > 1.95) { r.spin = false; r.done = true; this.reveal(r.it); this.line = { magic: '“Better than nothing. Barely.”', rare: '“Now that is worth the walk.”', set: '“There are more of those out there.”', unique: isCorker(r.it) ? '“No. No, no, no. Give that back.”' : '“...I should have charged more.”' }[r.it.rarity]; this.G.refresh(); }
   }
 
   // ---------- actions ----------
@@ -370,8 +378,8 @@ export class UI {
       case 'retell': this.tellTale(); break;
       case 'chapter': this.pickTale(+d.i); break;
       case 'told': this.tale = null; this.navKey = null; this.dirty = true; sfx('ui'); break;
-      case 'supply': { const p = P.supplyPrice(h, d.k); if (h.credits >= p) { h.credits -= p; h[P.SUPPLIES[d.k][3]]++; sfx('credits'); } break; }
-      case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) { const p = P.supplyPrice(h, k); while (h[key] < G.S.stimCap && h.credits >= p) { h.credits -= p; h[key]++; } } sfx('credits'); break;
+      case 'supply': if (this.supply(G, d.k)) sfx('credits'); break;
+      case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) while (this.wants(G, k, key) > 0 && this.supply(G, k)); sfx('credits'); break;
       case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
       case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip), ...Object.values(h.alt || {})]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
       case 'gamble': this.gamble(d.t); break;
@@ -456,7 +464,7 @@ export class UI {
     this.els.hud.hidden = !G || Boolean(this.screen && this.screen !== 'pause' && this.screen !== 'friends' && this.screen !== 'death');
     this.hudDirty = true;
     // Put the highlight back where it was
-    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
+    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
     this.showTip();
   }
   portraits() {
@@ -512,6 +520,13 @@ export class UI {
     if (this.hover?.dataset.act === 'cell' && this.hover.dataset.c !== 'shop') { const g = this.gridOf(this.hover.dataset.c), s = this.spotFor(this.hover), el = this.hover.parentElement.querySelector('.ghost'), n = overlapping(g, it, s.x, s.y).length; el.className = `ghost on ${n > 1 ? 'bad' : n ? 'swap' : ''}`; el.style.cssText = `left:${s.x * CELL}px;top:${s.y * CELL}px;width:${b.w * CELL}px;height:${b.h * CELL}px`; }
   }
 
+  /** What there is to do, under the map. Each entry stays put while its numbers change, and lights up when it is new. */
+  agenda(todo) {
+    const box = this.els.task, old = new Map([...box.children].map((e) => [e.dataset.k, e]));
+    for (const { k, name, say, bad } of todo) { let e = old.get(k); old.delete(k); if (!e) { e = document.createElement('div'); e.dataset.k = k; e.innerHTML = '<b></b><span></span>'; } e.firstChild.textContent = name; e.lastChild.textContent = say; e.classList.toggle('bad', Boolean(bad)); box.append(e); }
+    for (const e of old.values()) e.remove();
+  }
+
   /** Called when the 3D pictures are ready, so everything on screen uses them. */
   reskin() { this.look = (this.look || 0) + 1; this.dirty = true; }
   buildHud() {
@@ -559,18 +574,17 @@ export class UI {
       this.set(`t${i}`, cd && p.cds[id] > 1 ? Math.ceil(p.cds[id]) : '', (v) => { el.querySelector('b').textContent = v; });
     });
     const spare = !spareEmpty(hero); this.set('spare', spare ? (pad ? 'RS' : 'X') : '', (v) => { if (v) E.slots[0].dataset.swap = `⇄ ${v}`; else delete E.slots[0].dataset.swap; });
-    this.set('stim', `${hero.stims}|${pad}`, () => { E.stim.innerHTML = `<em>${pad ? 'LB' : 'Q'}</em><b>${hero.stims}</b>`; E.stim.classList.toggle('empty', !hero.stims); });
-    this.set('cell', `${hero.cells}|${pad}`, () => { E.cell.innerHTML = `<em>${pad ? 'LT' : 'E'}</em><b>${hero.cells}</b>`; E.cell.classList.toggle('empty', !hero.cells); });
+    for (const [k, n, key] of [['stim', hero.stims, pad ? 'LB' : 'Q'], ['cell', hero.cells, pad ? 'LT' : 'E']]) { const q = G.grade(k); this.set(k, `${n}|${pad}|${q}|${this.look}`, () => { const pic = supplyUrl(k, q); E[k].innerHTML = `<em>${key}</em><i>${gradeMark(q)}</i><b>${n}</b>`; E[k].classList.toggle('empty', !n); E[k].classList.toggle('pic', Boolean(pic)); if (pic) E[k].style.setProperty('--pic', `url(${pic})`); E[k].title = `${gradeName(k, q)}. ${gradeText(k, q)}`; }); }
     this.set('beacons', `${hero.beacons}|${pad}`, () => this.count(E.beacons, hero.beacons, 'recall beacon', pad ? 'D-pad up' : 'T'));
     const below = !G.level.town && !G.level.arena, lamp = !below ? '' : p.lamp ? 'Lit' : p.shown > NOTICE.dark ? 'In light' : 'Dark';
     this.set('lamp', `${lamp}|${pad}`, () => { E.lamp.hidden = E.noise.hidden = !below; E.lamp.className = `lamp ${lamp === 'Dark' ? 'dark' : lamp === 'In light' ? 'caught' : ''}`; E.lamp.querySelector('b').textContent = lamp === 'In light' ? '!' : ''; E.lamp.title = { Lit: 'Your lamp is on. They see you coming', Dark: 'Your lamp is out. They notice you only up close', 'In light': 'Your lamp is out, but something else is lighting you up' }[lamp] || ''; if (lamp) E.lamp.title += `. ${pad ? 'Click the left stick' : 'Press L'} to switch it`; E.lamp.setAttribute('aria-label', E.lamp.title); });
     this.set('noise', Math.ceil((G.loud / LOUDEST) * 4 - 0.15), (n) => { E.noise.title = E.noise.ariaLabel = n > 0 ? 'Noise you are making' : 'Quiet'; [...E.noise.querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < n)); });
     this.set('scans', hero.scans, () => this.count(E.scans, hero.scans, 'scan charge'));
     this.set('tabs', `${pad}|${hero.attrPoints > 0}|${hero.skillPoints > 0}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', hero.skillPoints > 0); });
-    const line = jobLine(G); this.set('task', line, (v) => { this.els.task.textContent = v; });
+    const todo = goals(G); this.set('task', JSON.stringify(todo), () => this.agenda(todo));
     const f = this.focus, m = f?.def && f.life > 0 ? f : G.level.mons.find((o) => o.def.boss && o.state !== 'sleep' && o.life > 0) || G.lastHit?.m;
     this.set('tn', m ? `${m.name}|${m.mods}|${m.lvl}` : '', (v) => { E.target.hidden = !v; if (!m) return; E.target.className = m.def.boss || m.def.unique ? 'boss' : m.star ? 'leader star' : m.elite === 2 ? 'leader' : m.elite ? 'champ' : ''; E.target.querySelector('b').textContent = m.name; E.target.querySelector('small').textContent = [m.star ? TITLE : m.def.title, ...m.mods.map((x) => x[0].toUpperCase() + x.slice(1)), m.elite === 2 ? m.def.name : '', `Level ${m.lvl}`].filter(Boolean).join(' · '); });
     if (m) this.set('tl', Math.round((m.life / m.maxLife) * 200) / 2, (v) => { for (const e of E.target.querySelectorAll('i, u')) e.style.width = `${clamp(v, 0, 100)}%`; });
-    this.set('bf', p.buffs.map((b) => `${b.id}${Math.ceil(b.t)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => `<div>${glyph(SKILLS[b.id]?.icon || 'stims', SKILLS[b.id]?.el)}<b>${Math.ceil(b.t)}</b></div>`).join(''); });
+    this.set('bf', p.buffs.map((b) => `${b.id}${Math.ceil(b.t)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${Math.ceil(b.t)}</b></div>`; }).join(''); });
   }
 }

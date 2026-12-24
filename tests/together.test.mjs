@@ -37,6 +37,19 @@ test('a floor that no longer matches is noticed and sent again, and only then', 
   const L = G.level; L.mons.splice(0, 3); L.mons.push({ ...L.mons[0], id: 999999 }); const o = L.objs.find((q) => breaks(q)); G.clearProp(o); assert.notEqual(ids(G), ids(H));
   run([H, G], 20); assert.equal(H.party.mends, 1); assert.equal(ids(G), ids(H)); assert.equal(L.objs.find((q) => q.i === o.i).type, H.level.objs.find((q) => q.i === o.i).type); assert.ok(has(H, /^OUT OF STEP: Friend on floor 1 .*monsters, scenery/)); run([H, G], 30); assert.equal(H.party.mends, 1, 'once was enough');
 });
+test('what you broke, opened or switched off while a repair was on its way stays that way', () => {
+  const H = hosting(), G = join(H); let f = 1; for (; f < 5; f++) { H.run.lifts.push(f); H.enter(f); if (H.level.objs.some((o) => o.type === 'chest') && H.level.traps.length) break; } G.enter(f); run([H, G], 0.4); calm(H, G); const L = G.level, state = (Q) => Q.level.objs.map((o) => `${o.i} ${o.type} ${Boolean(o.solid)} ${Boolean(o.open)}`).sort().join('\n');
+  const o = L.objs.find((q) => breaks(q) && q.solid && q.type !== 'crack'), chest = L.objs.find((q) => q.type === 'chest' && !q.open); assert.ok(o && chest && L.traps.length); L.traps[0].kind = H.level.traps[0].kind = 'live'; assert.equal(state(G), state(H));
+  H.party.say(H.party.team.get(G.me), 'mend', K.packFloor(H.level, true), [], K.packRun(H.run)); H.update(1 / 30, idle(H)); // on its way
+  G.live(true); G.breakProp(o); G.wire('opened', chest.i); chest.open = true; G.wire('off', 0); L.traps[0].off = true; G.live(false); G.party.leaving();
+  run([G, H], 0.5); assert.equal(state(G), state(H)); assert.ok(H.level.objs.find((q) => q.i === chest.i).open); assert.equal(G.level.traps[0].off, true); assert.equal(H.level.traps[0].off, true);
+});
+test('asking for a floor that is shut costs you nothing: what happened meanwhile is on both sides', () => {
+  const H = hosting(), G = join(H); H.enter(1); G.enter(1); run([H, G], 0.4); calm(H, G); const L = G.level, state = (Q) => Q.level.objs.map((o) => `${o.i} ${o.type} ${Boolean(o.solid)} ${Boolean(o.open)}`).sort().join('\n'), [mine, theirs] = L.objs.filter((q) => breaks(q) && q.solid && q.type !== 'crack');
+  assert.ok(!H.reachable(5)); G.party.travel(5, 'start'); assert.ok(G.party.going); G.live(true); G.breakProp(mine); G.live(false); G.party.leaving(); H.live(true); H.breakProp(H.level.objs.find((o) => o.i === theirs.i)); H.live(false); H.party.leaving();
+  run([G, H], 0.5); assert.equal(G.party.going, null); assert.equal(G.level.floor, 1); assert.equal(state(G), state(H)); for (const o of [mine, theirs]) assert.notEqual(H.level.objs.find((q) => q.i === o.i)?.type, o.was || 'gone');
+  const a = L.objs.filter((q) => breaks(q) && q.solid).length, b = H.level.objs.filter((q) => breaks(q) && q.solid).length; assert.equal(a, b); assert.ok(!breaks(H.level.objs.find((q) => q.i === mine.i) || { type: 'rubble' })); assert.ok(!breaks(G.level.objs.find((q) => q.i === theirs.i) || { type: 'rubble' }));
+});
 test('a pile of old reports after a stall is not a mismatch', () => {
   const H = hosting(), G = join(H); H.enter(1); G.enter(1); run([H, G], 0.4); calm(H, G); const old = ['sum', 1, K.digest(G.level, G.run, []), [16, 20]]; hurtMonster(H, H.level.mons[0], { phys: 1e7 }, { src: 'env', passed: true });
   G.party.link.send([old, old, old, old, old]); run([H, G], 15); assert.ok(!H.party.mends); assert.equal(ids(G), ids(H));

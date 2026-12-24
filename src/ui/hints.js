@@ -3,6 +3,7 @@
 // now: does not wait for a quiet moment. soon: waits for the fight to end, but not for other messages to clear. basic: only for characters under level 10. [Q] is drawn as a key.
 import { canDisarm } from '../game/traps.js';
 import { spareEmpty } from '../game/hero.js';
+import { working } from '../game/office.js';
 import { dist } from '../core/util.js';
 
 const seen = (G, o) => G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)], awake = (m) => m.life > 0 && !m.hidden && !['sleep', 'dead'].includes(m.state);
@@ -14,6 +15,8 @@ export const HINTS = [
   { id: 'retreat', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && !G.hero.stims && G.hero.beacons > 0, say: (G, pad) => `You are out of stims. Press [${pad ? 'D-pad up' : 'T'}] for a way back to town, where Doc Imre patches you up for free` },
   { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad) => (pad ? '[A] attacks, and [X] uses your skill' : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
   { id: 'traps', keep: 'hero', now: true, when: (G) => G.level.traps.some((o) => canDisarm(G, o) && dist(o, G.p) < 5 && seen(G, o)), say: (G, pad) => `You can disarm that trap: ${pad ? 'walk up to it and press [A]' : 'click it, or walk up and press [F]'}. Or leave it on, for them` },
+  { id: 'shrine', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'shrine' && !o.open && dist(o, G.p) < 7 && seen(G, o)), say: (G, pad) => `That is a shrine. ${pad ? 'Stand by it and press [A]' : 'Click it'} for a boost that lasts a minute${G.party?.size > 1 ? '. Everyone nearby gets it too' : ''}` },
+  { id: 'office', keep: 'browser', when: (G) => G.level.clock >= 0 && !G.level.held && working(G.level), say: () => 'While the lights are on, staff stay at their desks unless you come close. When the clock on the right runs out it goes dark, and they come looking for you' },
   { id: 'move', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && ui.still > 4, say: (G, pad) => (pad ? 'Walk with the left stick' : 'Click the ground to walk there, or use [W] [A] [S] [D]') },
   { id: 'lift', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && G.level.town && ui.here > 30, say: () => 'When you are ready, the Mine Lift takes you down' },
   { id: 'points', keep: 'browser', basic: true, when: (G) => G.hero.level > 1 && (G.hero.attrPoints || G.hero.skillPoints), say: (G, pad) => `You have points to spend: [${pad ? 'D-pad left' : 'C'}] makes you stronger, [${pad ? 'D-pad right' : 'K'}] is for skills. It gets harder every floor, so do not save them` },

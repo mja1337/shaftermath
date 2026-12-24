@@ -10,9 +10,9 @@ import { clearShot, hasLOS, isFree } from '../src/game/path.js';
 import { working, late, timeLeft, ringing, clockLine, setClock, callTime, brightness, under } from '../src/game/office.js';
 import { exposure, spots, knockOff } from '../src/game/senses.js';
 import { kitOf, bestTricks, motionLine } from '../src/game/staff.js';
-import { jobLine } from '../src/game/contract.js';
+import { goalLine } from '../src/game/goals.js';
 import { HOURS, CYCLE, STRIP, TERM, AUDIT, DELEGATE, COPY, MOTIONS, POWERS, TRICKS, SPARE_TRICKS, VOTE, STAMP, TORCH } from '../src/data/office.js';
-import { MONSTERS, floorLevel } from '../src/data/monsters.js';
+import { MONSTERS, floorLevel, pace } from '../src/data/monsters.js';
 import { FIRST, zoneOf, bossOf } from '../src/data/depth.js';
 import { UNIQUE, SET } from '../src/data/named.js';
 import { TALK } from '../src/data/talk.js';
@@ -35,7 +35,7 @@ const hall = (cls = 'marine', floor = 9, more = {}) => {
   const G = start(cls, more); G.enter(floor); const L = G.level; Object.assign(L, { mons: [], traps: [], objs: [], born: [], areas: [], clock: 1, bright: null }); L.block.fill(0);
   for (let y = 8; y < 34; y++) for (let x = 8; x < 34; x++) { L.tiles[y * L.w + x] = 1; L.kind[y * L.w + x] = 13; } Object.assign(G.p, { x: 20.5, y: 20.5, safe: 1e9 }); G.flowAt = null; return G;
 };
-const put = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, stun: 0 }, more); G.level.mons.push(m); return m; };
+const put = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G.p.x + dx, G.p.y + dy); Object.assign(m, { id: ++G.ids.n, state: 'chase', wake: true, stun: 0, pace: pace(G.hero.level, G.level.mlvl, G.run.tier) }, more); G.level.mons.push(m); return m; }; // pace: its numbers stay as they are given here
 const prop = (G, type, dx, dy = 0, more = {}) => { const L = G.level, o = { type, x: G.p.x + dx, y: G.p.y + dy, i: 5000 + L.objs.length, solid: true, r: 0.7, ...more }; L.objs.push(o); L.block[(o.y | 0) * L.w + (o.x | 0)] = type === 'shutter' ? 2 : 1; L.bright = null; return o; };
 const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion'), { level: 26 }), [a, b] = pair(); H.party = new Host(H); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, idle(H)); const w = b.drain().find((m) => m[0] === 'welcome'), G = new Game(hero, stub(), (g) => new Guest(g, b, w[1])); run([H, G], 0.3); return G; };
 
@@ -43,7 +43,7 @@ const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion')
 test('only Head Office has a clock, and every floor of it starts in Office Hours with the lights on', () => {
   let hazards = 0;
   for (let i = 1; i <= 40; i++) for (let f = 1; f <= FLOORS; f++) {
-    const L = generateFloor(f, i * 104729); if (zoneOf(f) !== 2) { assert.equal(L.clock, -1); assert.ok(!working(L) && !late(L)); assert.equal(clockLine(L), ''); assert.ok(!L.objs.some((o) => ['strip', 'shutter', 'desk'].includes(o.type))); assert.ok(L.traps.every((t) => t.kind !== 'shredder')); continue; }
+    const L = generateFloor(f, i * 104729); if (zoneOf(f) !== 2) { assert.equal(L.clock, -1); assert.ok(!working(L) && !late(L)); assert.equal(clockLine(L), null); assert.ok(!L.objs.some((o) => ['strip', 'shutter', 'desk'].includes(o.type))); assert.ok(L.traps.every((t) => t.kind !== 'shredder')); continue; }
     assert.ok(working(L)); assert.equal(L.glow, 1); assert.ok(L.objs.filter((o) => o.type === 'strip').length > 8); const br = brightness(L); let open = 0, bright = 0; for (let k = 0; k < L.tiles.length; k++) if (L.tiles[k] && !L.block[k]) { open++; bright += br[k] > 0; } assert.ok(bright / open > 0.55, `floor ${f}: ${bright / open}`);
     hazards += L.traps.length; assert.equal(L.water.some(Boolean), false);
     for (const o of L.objs) assert.ok(K.PROPS.includes(o.type) || ['up', 'down'].includes(o.type), o.type);
@@ -54,7 +54,7 @@ test('the clock goes round by itself: 40 seconds of Office Hours, 25 After Hours
   const G = hall(); G.level.clock = 0; const marks = []; let was = 'on', bell = false;
   for (let t = 0; t < CYCLE * 2 + 0.3; t += 1 / 30) { G.update(1 / 30, idle(G)); const now = late(G.level) ? 'off' : 'on', r = ringing(G.level); if (r && !bell) marks.push(['bell', t]); if (now !== was) marks.push([now, t]); was = now; bell = r; }
   assert.deepEqual(marks.map((m) => m[0]), ['bell', 'off', 'bell', 'on', 'bell', 'off', 'bell', 'on']); const at = marks.map((m) => m[1]); assert.ok(Math.abs(at[1] - HOURS.open) < 0.2); assert.ok(Math.abs(at[3] - CYCLE) < 0.2); for (const i of [0, 2]) assert.ok(Math.abs(at[i + 1] - at[i] - HOURS.bell) < 0.1);
-  assert.match(jobLine(G), /(Office|After) Hours, \d+ s left/); assert.equal(HOURS.open + HOURS.shut, CYCLE);
+  assert.match(goalLine(G), /(Office|After) Hours: Staff .* in \d+ s$/); assert.equal(HOURS.open + HOURS.shut, CYCLE);
 });
 test('a shutter is a wall while it is down, opens After Hours, and hurts and throws out whatever is under it, monsters too', () => {
   const G = hall(), L = G.level, o = prop(G, 'shutter', 3); assert.ok(!hasLOS(L, G.p.x, G.p.y, G.p.x + 6, G.p.y)); setClock(G, HOURS.open); assert.ok(o.open); assert.equal(L.block[(o.y | 0) * L.w + (o.x | 0)], 0); assert.ok(hasLOS(L, G.p.x, G.p.y, G.p.x + 6, G.p.y));
@@ -100,7 +100,7 @@ test('Security only sees what its torch lights up, never settles down, and ends 
   L.clock = 5; run(G, 0.2); assert.equal(m.state, 'chase'); assert.ok(timeLeft(L) <= HOURS.bell && working(L)); assert.ok(ringing(L)); run(G, HOURS.bell); assert.ok(late(L)); assert.equal(callTime(G), false, 'only once'); const z = hall(), q = put(z, 'security', 12, 12, { state: 'search', wake: false }); z.lamp = false; z.p.x = 9; z.p.y = 9; for (let i = 0; i < 20; i++) { run(z, 1); if (q.state === 'chase') break; assert.equal(q.state, 'search'); }
 });
 test('a Copier prints weaker copies of the last thing that died near it, a few at a time, and they are worth next to nothing', () => {
-  const G = hall(), L = G.level, c = put(G, 'copier', 5, 0, { cd: 0, life: 1e6, maxLife: 1e6 }); run(G, 6); assert.equal(L.mons.length, 1, 'nothing has died yet'); const m = put(G, 'clerk', 6, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'env' }); L.items.length = 0; run(G, 3); const made = L.mons.filter((q) => q.copy); assert.equal(made.length, 1); assert.equal(made[0].key, 'clerk'); assert.ok(made[0].maxLife < m.maxLife && made[0].noLoot && made[0].xp < m.xp * 0.2);
+  const G = hall(), L = G.level, c = put(G, 'copier', 5, 0, { cd: 0, life: 1e6, maxLife: 1e6 }); run(G, 6); assert.equal(L.mons.length, 1, 'nothing has died yet'); const m = put(G, 'clerk', 6, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'env' }); L.items.length = 0; run(G, 3); const made = L.mons.filter((q) => q.copy); assert.equal(made.length, 1); assert.equal(made[0].key, 'clerk'); assert.ok(made[0].maxLife / made[0].pace.life < m.maxLife && made[0].noLoot && made[0].xp < m.xp * 0.2);
   L.mons.filter((q) => q.copy).forEach((q) => { q.stun = 1e9; q.life = q.maxLife = 1e6; }); for (let i = 0; i < 10; i++) { run(G, 3); L.mons.filter((q) => q.copy).forEach((q) => { q.stun = 1e9; }); } assert.equal(L.mons.filter((q) => q.copy).length, COPY.most); hurtMonster(G, c, { phys: 1e9 }, { src: 'player' }); assert.ok(!alive(c)); const n = L.mons.length; run(G, 8); assert.ok(L.mons.length <= n, 'a broken one prints nothing');
 });
 test('nobody in a hidden room is woken, handed a hit or printed from through its wall, until the wall is down', () => {
@@ -148,12 +148,12 @@ test('with something solid in the way, the Replacement and the Board walk round 
 // ---------- the Board ----------
 const board = (n = 3) => { const G = hall('marine', 12), all = ['chair', 'treasurer', 'secretary'].slice(0, n).map((k, i) => put(G, k, 5, i * 3 - 3, { life: 1e6, maxLife: 1e6 })); G.S.lifeRegen = 0; return { G, L: G.level, all }; };
 test('the Board stops the clock, votes every 20 seconds with a warning first, and a motion wears off', () => {
-  const { G, L } = board(), seen = []; let was = null, warned = 0; run(G, 0.2); assert.ok(L.held && working(L)); assert.equal(clockLine(L), 'Office Hours');
-  for (let t = 0; t < 75; t += 1 / 30) { G.update(1 / 30, idle(G)); G.p.life = G.S.maxLife; if (L.board.next) warned += 1 / 30; const k = L.motion?.k || null; if (k && k !== was) { seen.push(k); assert.ok(warned > VOTE.notice - 0.2, `${k} was read out for ${warned} s`); warned = 0; assert.match(jobLine(G), new RegExp(MOTIONS[k].name)); if (k === 'dark') assert.ok(late(L)); } if (was === 'dark' && !k) assert.ok(working(L)); was = k; }
+  const { G, L } = board(), seen = []; let was = null, warned = 0; run(G, 0.2); assert.ok(L.held && working(L)); assert.match(clockLine(L).say, /stopped/);
+  for (let t = 0; t < 75; t += 1 / 30) { G.update(1 / 30, idle(G)); G.p.life = G.S.maxLife; if (L.board.next) warned += 1 / 30; const k = L.motion?.k || null; if (k && k !== was) { seen.push(k); assert.ok(warned > VOTE.notice - 0.2, `${k} was read out for ${warned} s`); warned = 0; assert.match(goalLine(G), new RegExp(MOTIONS[k].name)); if (k === 'dark') assert.ok(late(L)); } if (was === 'dark' && !k) assert.ok(working(L)); was = k; }
   assert.ok(seen.length >= 3); for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]); assert.ok(!seen.includes('level'), 'nothing to share out while they are all unhurt');
 });
 test('under No Standing Still, standing still hurts and moving does not', () => {
-  for (const move of [false, true]) { const { G, L } = board(1); L.mons.length = 0; L.motion = { k: 'still', t: 6 }; G.p.safe = 0; G.p.life = G.S.maxLife; run(G, 4, (g) => ({ ...idle(g), move: move ? { x: Math.sin(g.time * 3), y: Math.cos(g.time * 3) } : null })); if (move) assert.equal(G.p.life, G.S.maxLife); else assert.ok(G.p.life < G.S.maxLife && G.p.life > G.S.maxLife * 0.4, `${G.p.life / G.S.maxLife}`); assert.match(motionLine(L), /No Standing Still/); }
+  for (const move of [false, true]) { const { G, L } = board(1); L.mons.length = 0; L.motion = { k: 'still', t: 6 }; G.p.safe = 0; G.p.life = G.S.maxLife; run(G, 4, (g) => ({ ...idle(g), move: move ? { x: Math.sin(g.time * 3), y: Math.cos(g.time * 3) } : null })); if (move) assert.equal(G.p.life, G.S.maxLife); else assert.ok(G.p.life < G.S.maxLife && G.p.life > G.S.maxLife * 0.4, `${G.p.life / G.S.maxLife}`); assert.match(`${motionLine(L).name}, ${motionLine(L).say}`, /No Standing Still/); }
 });
 test('a Restructure shares their life out evenly, and never changes how much there is', () => {
   const { G, L, all } = board(); run(G, 0.1); all[0].life = 2e5; all[1].life = 9e5; const sum = all.reduce((s, m) => s + m.life, 0); L.board.t = 0; L.board.next = 'level'; run(G, 0.05); assert.ok(all.every((m) => Math.abs(m.life - sum / 3) < 1)); assert.ok(L.motion && L.motion.k === 'level');
@@ -210,14 +210,23 @@ test('a set or unique from Head Office only turns up that deep, and every one of
   const from = ['handcuffs', 'redtape', 'replyall', 'hotdesk', 'corneroffice', 'takeover', 'glassceiling', 'brainstorm', 'severance']; assert.equal(new Set(from).size, 9); for (const id of from) assert.ok(UNIQUE[id].lvl >= 17 && UNIQUE[id].lvl <= floorLevel(12, 3), id); assert.equal(SET.nightshift.pieces.length, 4);
 });
 test('a Temp that leaves an Overtime floor counts towards the quota, so it can always be met', () => {
-  const G = start('marine', { tierUnlocked: 3, quests: { over: true } }); G.overShift(); const at = [...Array(20)].map((_, i) => FIRST + i).find((f) => zoneOf(f) === 2 && !bossOf(f)); G.run.met = at - 1; G.enter(at); G.p.safe = 1e9; const L = G.level; assert.equal(L.zone, 2); assert.ok(L.clock >= 0); assert.match(jobLine(G), /^Office Hours.* · Overtime \d+ · Quota: \d+ to go$/);
+  const G = start('marine', { tierUnlocked: 3, quests: { over: true } }); G.overShift(); const at = [...Array(20)].map((_, i) => FIRST + i).find((f) => zoneOf(f) === 2 && !bossOf(f)); G.run.met = at - 1; G.enter(at); G.p.safe = 1e9; const L = G.level; assert.equal(L.zone, 2); assert.ok(L.clock >= 0); assert.match(goalLine(G), /^Overtime \d+: Quota: \d+ to go · Office Hours: /);
   const was = owing(L), m = L.mons.find((q) => q.key === 'temp' && !q.elite && q.quota); assert.ok(m); Object.assign(m, { state: 'chase', wake: true, speed: 0, left: 0.2 }); run(G, 0.6); assert.ok(!L.mons.includes(m)); assert.equal(owing(L), was - 1);
 });
 test('the Acting Board runs every fifteenth floor of Overtime, and all three of them have to go', () => {
-  const G = start('marine', { tierUnlocked: 3, quests: { over: true } }), f = FIRST + 14; assert.equal(bossOf(f), 'board'); G.overShift(); G.run.met = f - 1; G.enter(f); G.p.safe = 1e9; const L = G.level; assert.deepEqual(L.quota, { n: 3, need: 3, boss: true }); assert.match(jobLine(G), /Kill the Acting Board/);
+  const G = start('marine', { tierUnlocked: 3, quests: { over: true } }), f = FIRST + 14; assert.equal(bossOf(f), 'board'); G.overShift(); G.run.met = f - 1; G.enter(f); G.p.safe = 1e9; const L = G.level; assert.deepEqual(L.quota, { n: 3, need: 3, boss: true }); assert.match(goalLine(G), /Kill the Acting Board/);
   Object.assign(G.p, { x: L.bossAt.x, y: L.bossAt.y }); run(G, 1); const board = L.mons.filter((m) => m.def.boss); assert.equal(board.length, 3); for (const m of board) { assert.ok(!L.objs.some((o) => o.type === 'down')); hurtMonster(G, m, { phys: 1e12 }, { src: 'env' }); run(G, 0.3); } assert.ok(L.objs.some((o) => o.type === 'down')); assert.ok(!Object.keys(G.hero.quests).some((k) => /^board/.test(k))); assert.ok(!G.ui.log.said.some((s) => /Meeting Adjourned/.test(s)));
 });
 test('the town hears about the Board and the Replacement', () => {
   const G = start(); G.enter(12); G.p.safe = 1e9; Object.assign(G.p, { x: G.level.bossAt.x, y: G.level.bossAt.y }); run(G, 1); for (const m of G.level.mons.filter((q) => q.def.boss)) hurtMonster(G, m, { phys: 1e12 }, { src: 'env' }); run(G, 0.3); assert.equal(G.hero.news.at(-1).k, 'board');
   G.enter(10); G.p.safe = 1e9; const m = G.level.mons.find((q) => q.key === 'double'); hurtMonster(G, m, { phys: 1e12 }, { src: 'env' }); run(G, 0.3); assert.equal(G.hero.news.at(-1).k, 'double'); for (const who in TALK) assert.ok(TALK[who].board?.length && TALK[who].double?.length, who);
+});
+
+test('someone who arrives just as the lights change gets the shutters right', () => {
+  for (const end of [HOURS.open, CYCLE]) for (const before of [0.0004, 0.004, 0.02, 0.05]) {
+    const H = start(), F = joinTo(H), shutters = (G) => G.level.objs.filter((o) => o.type === 'shutter'), show = (G) => shutters(G).map((o) => `${o.i} ${Boolean(o.open)} ${Boolean(o.solid)} ${G.level.block[(o.y | 0) * G.level.w + (o.x | 0)]}`).join();
+    H.enter(10); H.level.mons.length = 0; setClock(H, end === CYCLE ? HOURS.open + 1 : 1); H.p.safe = F.p.safe = 1e9; assert.ok(shutters(H).length > 0);
+    F.enter(10); H.level.clock = end - before; for (let i = 0; i < 90; i++) for (const G of [F, H]) G.update(1 / 120, idle(G));
+    assert.equal(F.level.floor, 10); assert.equal(late(F.level), late(H.level)); assert.equal(late(H.level), end === HOURS.open); assert.equal(show(F), show(H), `${before} s before ${end}`);
+  }
 });

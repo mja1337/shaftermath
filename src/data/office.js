@@ -26,10 +26,11 @@ export const DELEGATE = { reach: 6.5, most: 3 };
 export const COPY = { reach: 8, gap: 4, most: 3, life: 0.6, dmg: 0.8 };
 /** The Board votes this often, and reads the motion out this long before it applies. last: how long it stays in force. idle: under No Standing Still, how long you can, and how much of your life each reminder takes. */
 export const VOTE = { every: 20, notice: 3, last: 8, idle: 1, hurt: 0.07 };
+/** What the Board can vote for. say: read out before it starts. tip: what it means for you, while it lasts. */
 export const MOTIONS = {
-  dark: { name: 'Lights Out', say: 'To save electricity', color: '#8fb0ff' },
-  still: { name: 'No Standing Still', say: 'Everybody look busy', color: '#ffb45a' },
-  level: { name: 'Restructure', say: 'Their life is about to be shared out evenly', color: '#c98bff' },
+  dark: { name: 'Lights Out', say: 'To save electricity', tip: 'It is dark, so watch your step', color: '#8fb0ff' },
+  still: { name: 'No Standing Still', say: 'Everybody look busy', tip: 'Keep moving or it hurts', color: '#ffb45a' },
+  level: { name: 'Restructure', say: 'Their life is about to be shared out evenly', tip: 'The Board shares its life out evenly', color: '#c98bff' },
 };
 /** What each member of the Board can do, and how long between. When one dies, the others can do it as well. temps: the most at once. guard: the share of a hit that a shield lets through. */
 export const POWERS = { gavel: { gap: 4.6, reach: 3.3, far: 2.1 }, shield: { gap: 9, time: 4.5, guard: 0.3 }, temps: { gap: 12, most: 8 } };

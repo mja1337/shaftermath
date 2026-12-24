@@ -1,0 +1,44 @@
+// What there is to do now, in a few words, for the list under the map.
+import { jobText, finished, jobFloors } from '../data/contracts.js';
+import { FLOORS, ZONES, nth, zoneOf } from '../data/depth.js';
+import { TIER_NAMES } from '../data/monsters.js';
+import { clockText } from '../data/daily.js';
+import { HOLD_TEXT, progress } from './contract.js';
+import { overLine } from './overtime.js';
+import { clockLine } from './office.js';
+import { motionLine } from './staff.js';
+
+const lower = (who) => who.replace(/^The /, 'the '), have = (z) => (z.boss === 'board' ? 'have' : 'has');
+/** The reason you are here: find the next boss, and kill them. */
+function story(G) {
+  const { run, level: L } = G, f = L.floor, next = ZONES.find((z) => !run.cleared[z.boss]);
+  if (L.town) {
+    if (!next || (run.daily && run.cleared[ZONES[0].boss])) return run.daily ? null : { name: 'Shift done', say: run.tier < 3 ? `Ask Dot for a new shift on ${TIER_NAMES[run.tier + 1]}` : 'Take the lift down to Overtime' };
+    return { name: `Kill ${lower(next.who)}`, say: `Take the Mine Lift. They are on floor ${next.to}` };
+  }
+  const z = ZONES[zoneOf(f)]; if (f !== z.to) return { name: `Find the way down`, say: `${z.who} ${z.boss === 'board' ? 'are' : 'is'} on floor ${z.to}` };
+  if (!run.cleared[z.boss]) return { name: `Kill ${lower(z.who)}`, say: `${z.who} ${have(z)} the key to the way down` };
+  if (run.daily) return null; if (f === FLOORS) return { name: 'Shift done', say: run.tier < 3 ? `Go up, and ask Dot for a new shift on ${TIER_NAMES[run.tier + 1]}` : 'Climb down to Overtime' };
+  return { name: 'Go down', say: 'The way down is open' };
+}
+function contract(G) {
+  const job = G.run.job, T = G.level.task; if (!job || nth(G.level.floor)) return null;
+  const J = jobText(job), floors = jobFloors(job), name = `${J.short} ${job.done.length}/${floors.length}`; if (finished(job)) return G.run.finish ? null : { name: 'Contract done', say: G.run.daily && !G.run.cleared.foreman ? 'Now the Foreman' : G.level.town ? 'Dot has your pay, at the desk' : 'Dot in town has your pay' };
+  if (T && !T.done) { const wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return { name, say: `${T.on && T.id !== 'boxes' ? `${J.thing} ${Math.floor(progress(T) * 100)}%` : J.find}${wait ? `. ${wait}` : ''}` }; }
+  return { name, say: `Next: floor ${floors.find((f) => !job.done.includes(f))}` };
+}
+/** Somebody is walled in on this floor. */
+function rescue(L) {
+  const o = L.objs.find((q) => q.lost); if (!o) return null;
+  return L.objs.some((q) => q.knock && q.type === 'crack') ? { name: 'Rescue', say: 'Somebody is knocking. Find the cracked wall, and break it' } : { name: 'Rescue', say: `Go to ${o.name}` };
+}
+/** @returns [{ k, name, say, bad }], the most pressing first. k tells them apart. bad: a danger, shown in red. */
+export function goals(G) {
+  const { run, level: L } = G, out = [], put = (k, e) => { if (e) out.push({ k, ...e }); }; if (L.arena) return out;
+  if (nth(L.floor)) { const [name, say] = overLine(L).split(' · '); put('over', { name, say }); } else { put('job', contract(G)); if (!L.town) put('lost', rescue(L)); if (!run.over) put('story', story(G)); else if (L.town) put('story', { name: 'Overtime', say: 'Take the Mine Lift down' }); }
+  if (run.daily) put('daily', { name: 'Daily shift', say: run.finish ? `Done in ${clockText(run.finish)}` : clockText(run.clock) });
+  put('clock', motionLine(L) || clockLine(L));
+  return out;
+}
+/** The same in one line. */
+export const goalLine = (G) => goals(G).map((e) => [e.name, e.say].filter(Boolean).join(': ')).join(' · ');

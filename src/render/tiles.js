@@ -1,6 +1,7 @@
 // Floors, walls and props, drawn once at double size and reused.
 import { RNG } from '../core/util.js';
 import { makeCanvas, shade, rgba } from './iso.js';
+import { shrineOf } from '../data/shrines.js';
 
 const S = 2; // sprites are stored at 2x for sharp screens
 export const WALL_H = 50, LOW_H = 11;
@@ -188,6 +189,7 @@ const PROPS = {
   console(g) { box(g, 15, 21, '#46525e', 0, 13); poly(g, [[-13, -20], [-2, -14.5], [-2, -26], [-13, -31]], '#0d1f28', DARK); poly(g, [[-11.5, -20.5], [-3.5, -16.5], [-3.5, -24.5], [-11.5, -28.5]], '#3fd0ff'); g.fillStyle = '#ff5c4a'; g.fillRect(6, -14, 2.5, 2); g.fillStyle = '#7dffb0'; g.fillRect(10, -16, 2.5, 2); },
   chest(g, r, o) { box(g, 18, 14, '#5b6470', 2, 13); if (o.open) { g.fillStyle = '#0a0b0d'; g.beginPath(); g.ellipse(0, -12, 13, 5, 0, 0, 7); g.fill(); poly(g, [[-18, -12], [0, -19], [0, -31], [-18, -25]], '#4a525d', DARK); poly(g, [[0, -19], [18, -12], [18, -25], [0, -31]], '#363c45', DARK); } else { box(g, 18, 6, '#77828f', -12, 13); g.fillStyle = '#ffcf5a'; g.fillRect(-3, -9, 6, 6); g.fillStyle = '#5a3d10'; g.fillRect(-1, -7.5, 2, 3); } },
   pump(g) { box(g, 25, 5, '#33383d', 6, 25); cyl(g, 13, 34, '#3f7f8c', -6); box(g, 13, 17, '#6a7078', 6, 13); g.fillStyle = '#0c1216'; g.beginPath(); g.arc(9, -3, 7, 0, 7); g.fill(); g.strokeStyle = '#a2a7ac'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#ffb347'; g.beginPath(); g.arc(-3, -20, 4, 0, 7); g.fill(); },
+  shrine(g, r, o) { const c = shrineOf(o).color; box(g, 24, 5, '#3a3f45', 6, 24); box(g, 17, 6, '#4c535b', 1, 17); poly(g, [[-9, -4], [0, 1], [9, -4], [6, -46], [0, -50], [-6, -46]], '#59616b', DARK); poly(g, [[0, 1], [9, -4], [6, -46], [0, -50]], '#3e454d'); for (const x of [-15, 15]) { g.fillStyle = '#e8dcc0'; g.fillRect(x - 2, -10, 4, 7); g.fillStyle = o.open ? '#3a3a3a' : '#ffcf6a'; g.beginPath(); g.ellipse(x, -13, 1.8, 3.2, 0, 0, 7); g.fill(); } g.fillStyle = o.open ? '#2b3036' : c; g.beginPath(); g.moveTo(0, -42); g.lineTo(5, -30); g.lineTo(0, -16); g.lineTo(-5, -30); g.closePath(); g.fill(); g.strokeStyle = DARK; g.lineWidth = 1.2; g.stroke(); },
   haul(g, r, o) { PROPS.cart(g, r, o); g.fillStyle = '#2b2f33'; g.fillRect(-1, -37, 2, 12); g.fillStyle = '#ffb347'; g.fillRect(-3, -42, 6, 6); },
   box(g) { box(g, 13, 5, '#33383d', 2, 12); box(g, 10, 11, '#f2641c', -2, 9); g.fillStyle = '#f3efe4'; g.fillRect(-7, -8, 2, 7); g.fillRect(5, -8, 2, 7); g.strokeStyle = '#16181a'; g.lineWidth = 2; g.beginPath(); g.moveTo(-4, -17); g.lineTo(-4, -20); g.lineTo(4, -20); g.lineTo(4, -17); g.stroke(); },
   generator(g) {

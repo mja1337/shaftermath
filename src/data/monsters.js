@@ -23,6 +23,21 @@ export const FIT = 33;
  */
 export const CROWD = { max: 4, life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.25, extra: 0.3, adds: 2, mf: 20 };
 /**
+ * The swarm keeps pace with you, in two ways. What a monster is worth does not change. Check changes with npm run bot and npm run team.
+ * Your lead: rest is how many levels you may be ahead of a floor, on each Threat Level, before its monsters start to catch up. More on the upper two, so that whoever goes there early
+ * finds them no harder than their level says. dmg, life: the share of every level beyond that which they gain. most: the most levels that ever counts for, so floors you have long outgrown stay easy enough.
+ * Your level: gear and skills multiply, so a hero grows faster than levels say. From level `from`, sharp and stout are how much more damage and life monsters have for each level of yours.
+ * boss: the share of the extra damage that bosses get, because they hit hard enough already.
+ * over: the share of your level that counts in Overtime, which gets harder with every floor as it is.
+ * Damage more than life in both, so that fights get more dangerous rather than longer.
+ */
+export const PACE = { rest: [0, 2, 4, 4], dmg: 1, life: 0.6, most: 10, from: 18, sharp: 0.03, stout: 0.015, boss: 0.5, over: 0.3 };
+/** How much more life and damage the monsters of a floor have for heroes of some level. lvl: the level of the floor. over: it is in Overtime. */
+export function pace(level, lvl, tier, over = false) {
+  const up = Math.max(0, Math.min(PACE.most, level - lvl - PACE.rest[tier])), more = Math.max(0, level - PACE.from) * (over ? PACE.over : 1), a = scale(lvl);
+  return { life: (scale(lvl + up * PACE.life).life / a.life) * (1 + more * PACE.stout), dmg: (scale(lvl + up * PACE.dmg).dmg / a.dmg) * (1 + more * PACE.sharp) };
+}
+/**
  * How machines draw the swarm away from their owner. walker, machine: how far off they look to a monster, next to a player at 1.
  * Under 1 is a decoy. hunters: the share of the swarm that ignores every machine but the walker. Leaders and bosses always do.
  * hurt: how hard hits land on machines. Check changes with npm run bot.

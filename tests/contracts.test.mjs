@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
 import { createHero } from '../src/game/hero.js';
 import { generateFloor } from '../src/game/mapgen.js';
-import { placeJob, payDrops, jobLine, progress, roll, tickJob } from '../src/game/contract.js';
+import { placeJob, payDrops, progress, roll, tickJob } from '../src/game/contract.js';
+import { goalLine, goals } from '../src/game/goals.js';
 import { makeMonster, spawnFloor } from '../src/game/monsters.js';
 import { hear, calm } from '../src/game/senses.js';
 import { flowField } from '../src/game/path.js';
@@ -65,22 +66,22 @@ test('the guards sleep to one side of the box, and nearly always leave a dark wa
 
 // ---------- the jobs ----------
 for (const id of ids) test(`${id}: can be finished, pays once, and says where you are up to`, () => {
-  const G = shift(id), J = JOBS[id]; assert.match(jobLine(G), new RegExp(`${J.short} 0/${J.floors.length}`));
+  const G = shift(id), J = JOBS[id]; assert.match(goalLine(G), new RegExp(`${J.short} 0/${J.floors.length}`));
   J.floors.forEach((f, i) => { assert.ok(!finished(G.run.job)); const T = doFloor(G, f); assert.ok(T.done, `floor ${f} stopped at ${progress(T)}`); assert.equal(G.run.job.done.length, i + 1); });
-  assert.ok(finished(G.run.job)); assert.equal(G.hero.owed.length, 1); assert.equal(G.hero.jobs, 1); assert.match(jobLine(G), /Dot in town has your pay/); run(G, 1); assert.equal(G.hero.owed.length, 1);
-  G.enter(0); assert.match(jobLine(G), /done/i); const n = G.level.items.length; G.collect(); assert.ok(G.level.items.length > n); assert.equal(G.hero.owed.length, 0); const m = G.level.items.length; G.collect(); assert.equal(G.level.items.length, m, 'only once');
-  G.newShift(1); assert.equal(G.run.job, null); assert.equal(jobLine(G), '');
+  assert.ok(finished(G.run.job)); assert.equal(G.hero.owed.length, 1); assert.equal(G.hero.jobs, 1); assert.match(goalLine(G), /Dot in town has your pay/); run(G, 1); assert.equal(G.hero.owed.length, 1);
+  G.enter(0); assert.match(goalLine(G), /done/i); const n = G.level.items.length; G.collect(); assert.ok(G.level.items.length > n); assert.equal(G.hero.owed.length, 0); const m = G.level.items.length; G.collect(); assert.equal(G.level.items.length, m, 'only once');
+  G.newShift(1); assert.equal(G.run.job, null); assert.ok(!goals(G).some((e) => e.k === 'job'));
 });
 for (const id of ids) test(`${id}: Head Office has its own words for it, and it can be finished there`, () => {
   const G = new Game(Object.assign(createHero('Test', 'marine'), { level: 25 }), ui()), mine = jobText({ id }), up = jobText({ id, zone: 2 }); G.newShift(1, [], { id, zone: 2, pay: 'cash', big: false }); G.run.lifts.push(9);
   for (const k of ['short', 'desc', 'find', 'thing']) { assert.ok(up[k], k); assert.notEqual(up[k], mine[k], k); } assert.ok(!/pump|ore\b|cart|black box|mine/i.test(JSON.stringify([up.name, up.short, up.desc, up.find, up.thing, up.begin]))); assert.match(jobDesc(G.run.job), /floors (9|10) (to|and) 11/);
-  assert.match(jobLine(G), new RegExp(`${up.short} 0/`)); jobFloors(G.run.job).forEach((f, i) => { G.enter(f); assert.ok(jobLine(G).includes(up.find), jobLine(G)); const T = doFloor(G, f); assert.ok(T.done, `floor ${f} stopped at ${progress(T)}`); assert.equal(G.run.job.done.length, i + 1); });
+  assert.match(goalLine(G), new RegExp(`${up.short} 0/`)); jobFloors(G.run.job).forEach((f, i) => { G.enter(f); assert.ok(goalLine(G).includes(up.find), goalLine(G)); const T = doFloor(G, f); assert.ok(T.done, `floor ${f} stopped at ${progress(T)}`); assert.equal(G.run.job.done.length, i + 1); });
   assert.ok(finished(G.run.job)); assert.equal(G.hero.news.at(-1).name, up.name); if (up.begin) assert.ok(G.ui.said.includes(up.begin)); assert.match(G.terms, new RegExp(up.name));
 });
 test('a pump only gets going while someone is near, wakes the floor and brings more of them up', () => {
   const G = shift('pumps'); G.enter(1); const L = G.level, T = L.task; L.mons = [Object.assign(makeMonster('miner', 1, T.at.x, T.at.y), { id: 1, state: 'sleep' })]; beside(G); run(G, 1); assert.equal(T.k, 0, 'nothing until it is started');
   G.interact(T.at); run(G, 0.2); assert.ok(T.on && T.at.on); run(G, 2.5); assert.ok(!calm(L.mons[0]), 'the noise woke it');
-  G.p.x = T.at.x + PUMP.near + 3; run(G, 0.1); const k = T.k; run(G, 2); assert.equal(T.k, k); assert.equal(T.hold, 'far'); assert.match(jobLine(G), /Stay close/);
+  G.p.x = T.at.x + PUMP.near + 3; run(G, 0.1); const k = T.k; run(G, 2); assert.equal(T.k, k); assert.equal(T.hold, 'far'); assert.match(goalLine(G), /Stay close/);
   clear(G); beside(G); let up = 0; run(G, PUMP.time + 1, () => { up += L.mons.length; clear(G); }); assert.ok(T.done); assert.equal(T.wave, PUMP.waves.length); assert.ok(up >= PUMP.waves.length, `${up} came up`);
 });
 test('a cart rolls while you are beside it, and stops for enemies', () => {
@@ -105,7 +106,7 @@ test('a finished floor stays finished when the mine is dug again from a save', (
   }
 });
 test('older saves have no contract and still play, and unknown contracts are dropped', () => {
-  const h = createHero('Old', 'marine'); delete h.run.job; delete h.run.rules; const G = new Game(JSON.parse(JSON.stringify(h)), ui()); assert.equal(jobLine(G), ''); G.enter(1); assert.equal(G.level.task, undefined); run(G, 0.2); G.enter(0); assert.equal(G.offers(1).length, 3); G.collect();
+  const h = createHero('Old', 'marine'); delete h.run.job; delete h.run.rules; const G = new Game(JSON.parse(JSON.stringify(h)), ui()); assert.ok(!goals(G).some((e) => e.k === 'job')); G.enter(1); assert.equal(G.level.task, undefined); run(G, 0.2); G.enter(0); assert.equal(G.offers(1).length, 3); G.collect();
   const odd = createHero('New', 'marine'); odd.run.job = { id: 'later', pay: 'cash', done: [] }; const O = new Game(odd, ui()); O.enter(1); assert.equal(O.run.job, null);
   assert.equal(knownJob(null), null); assert.equal(knownJob({ id: 'toString', pay: 'cash' }), null); assert.equal(knownJob({ id: 'pumps', pay: 'constructor' }), null); assert.deepEqual(knownJob({ id: 'cart', pay: 'cash', done: [1, 2, 2, 'x', 9] }), { id: 'cart', zone: 0, pay: 'cash', big: false, done: [2] });
 });

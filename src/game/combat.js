@@ -13,6 +13,7 @@ import { POWERS } from '../data/office.js';
 import { team } from './staff.js';
 import { wetAt, CONDUCT } from './water.js';
 import { SHARE, shareOf } from '../data/classes.js';
+import { edge, finish, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
@@ -60,13 +61,13 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (v > topV) { topV = v; top = e; }
   }
   if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
-  if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100;
+  if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o);
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
-    if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH;
+    if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
   }
   let crit = false;
   if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
-  if (G.auth) m.life -= total;
+  total = finish(G, m, total, o); if (G.auth) m.life -= total;
   m.flash = 0.1;
   if (o.src !== 'env' || m.state !== 'search') m.wake = true; // walking into a hazard on its way to a noise does not tell it where you are
   if (!o.dot || rng.chance(0.25)) {
@@ -81,7 +82,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100);
     if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100);
   }
-  if (o.src === 'player' && !o.proc && !o.dot) runProcs(G, 'hit', m);
+  if (o.src === 'player' && !o.proc && !o.dot) { runProcs(G, 'hit', m); if (crit) runProcs(G, 'crit', m); onHit(G, m); } else if (o.src === 'pet' && !o.proc && !o.dot) onMachineHit(G, m);
   if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
   if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : CHITIN.includes(m.def.look) ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
@@ -104,7 +105,8 @@ function clash(G, m, dmg, o) {
   if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : 'hit', 0.5, 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   return total;
 }
-function afflict(G, m, b) {
+/** What a blow does besides damage. */
+export function afflict(G, m, b) {
   if (b.stun && !m.def.boss) { m.stun = Math.max(m.stun, m.elite || m.def.unique ? b.stun * 0.4 : b.stun); if (m.state === 'wind') m.state = 'chase'; }
   if (b.freeze && !m.def.boss) m.frozen = Math.max(m.frozen, m.elite || m.def.unique ? b.freeze * 0.4 : b.freeze);
   if (b.slow) m.slow = Math.max(m.slow, b.slow);
@@ -127,6 +129,10 @@ export function runProcs(G, on, at) {
     else if (p.fx === 'blast') explode(G, at.x, at.y, 1.9, { heat: base * 1.1 }, { proc: true });
     else if (p.fx === 'cloud') cloud(G, at.x, at.y, 1.8, base * 0.6, 3.5, 'toxin');
     else if (p.fx === 'heal') G.p.life = Math.min(G.S.maxLife, G.p.life + G.S.maxLife * 0.15);
+    else if (p.fx === 'shards') { burst(G, at.x, at.y, '#dff4ff', 16, { glow: true, speed: 4 }); explode(G, at.x, at.y, 1.7, { phys: base * 1.2 }, { proc: true }); }
+    else if (p.fx === 'hold') { if (alive(at)) hurtMonster(G, at, { phys: base * 0.4 }, { src: 'player', proc: true, stun: 1.2 }); }
+    else if (p.fx === 'daze') { ring(G, at.x, at.y, 3.2, '#b9a6e8', 0.45, { thick: true }); for (const m of foesIn(G, at.x, at.y, 3.2)) hurtMonster(G, m, { phys: base * 0.3 }, { src: 'player', proc: true, stun: 1.5 }); sfx('slam', 0.4, 0.8, at); }
+    else if (p.fx === 'pocket') { if (!G.level.arena) /* nobody makes money out of a duel */ G.scatter([{ kind: 'credits', n: Math.round((4 + (G.level.mlvl || 1) * 2.4) * p.power * rng.range(0.7, 1.4)) }], at.x, at.y); }
   }
 }
 
@@ -199,9 +205,10 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   if (p.dead || G.level.town || p.safe > 0) return;
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
   let total = 0; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
+  if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 };
   for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
   if (!o.dot) total = Math.max(1, total - (S.dr || 0)); { const cap = o.cap || m?.def?.cap; if (cap) total = Math.min(total, S.maxLife * cap); }
-  total = shielded(G, total, o);
+  total = soften(G, shielded(G, total, o)); const was = p.life;
   if (p.barrier > 0) {
     const soak = Math.min(p.barrier, total);
     p.barrier -= soak; total -= soak;
@@ -217,8 +224,8 @@ export function hurtPlayer(G, dmg, m, o = {}) {
     burst(G, p.x, p.y, '#b3262a', 4, { z: 20 });
     if (total > S.maxLife * 0.12) { G.shake = Math.max(G.shake, 5); G.rumble?.(0.6, 0.4, 140); }
   }
-  if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); }
-  if (p.life <= 0) G.playerDied(m);
+  if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); onStruck(G, was); }
+  if (p.life <= 0 && !spared(G)) G.playerDied(m);
 }
 /** With Repair Swarm, the drone or Siege Walker near you with the most life left takes a share of every hit, and loses as much of its life as you would have lost of yours. Returns what is left for you. */
 function shielded(G, total, o) {
@@ -228,7 +235,7 @@ function shielded(G, total, o) {
   return total * (1 - k);
 }
 export function hurtPet(G, t, dmg) {
-  t.life -= TOTAL(dmg) * LURE.hurt; t.flash = 0.1;
+  t.life -= TOTAL(dmg) * LURE.hurt * (1 - (G.S.knack?.ghost || 0) / 100); t.flash = 0.1;
   burst(G, t.x, t.y, '#ffc46b', 3, { glow: true });
 }
 /** seat marks a teammate or one of their machines: their own browser works out what the hit does. */

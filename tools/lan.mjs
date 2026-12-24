@@ -11,7 +11,7 @@ const PRIVATE = [/^192\.168\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./], rank = (
 export const addresses = () => Object.values(networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal && rank(i.address) >= 0 && i.netmask !== '255.255.255.255').map((i) => i.address).sort((a, b) => rank(a) - rank(b));
 
 /** What other computers may load: the game, and nothing else in the folder. */
-export const SHARED = /^\/(index\.html|css\/[\w./-]+\.css|src\/[\w./-]+\.js)?$/;
+export const SHARED = /^\/(index\.html|css\/[\w./-]+\.css|src\/[\w./-]+\.js|img\/[\w-]+\.webp)?$/;
 const LIMIT = 64 * 1024, WAIT = 20000, GRACE = 5000;
 /** The logs of co-op games: what they are called, how many are kept, and how big one may get. */
 const LOG = /^co-op-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/, LOGS = 20, LOG_SIZE = 20e6;

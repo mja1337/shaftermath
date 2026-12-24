@@ -189,7 +189,7 @@ export function tickMotion(G, dt) {
   p.idle = p.moving || p.dash ? 0 : (p.idle || 0) + dt; if (p.idle < VOTE.idle) return; p.idle = VOTE.idle - 0.6;
   float(G, p.x, p.y, 'Look busy!', '#ffb45a', 13); hurtPlayer(G, { phys: 1e7 }, { name: 'the Board', lvl: G.level.mlvl, def: {}, slow: 0, hazard: true }, { area: true, cap: VOTE.hurt });
 }
-/** What is in force, for the line under the map. */
-export const motionLine = (L) => (L.motion?.t > 0 ? `${MOTIONS[L.motion.k].name}, ${Math.ceil(L.motion.t)} s` : '');
+/** What is in force and what to do about it, for the list under the map: { name, say, bad }. Null if nothing is. */
+export const motionLine = (L) => (L.motion?.t > 0 ? { name: MOTIONS[L.motion.k].name, bad: true, say: `${MOTIONS[L.motion.k].tip}, for ${Math.ceil(L.motion.t)} s` } : null);
 /** The last of them is dead, and the clock starts again. */
 export function adjourn(G) { const L = G.level; L.motion = null; if (L.held) setClock(G, 0); }

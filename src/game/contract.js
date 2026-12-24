@@ -11,11 +11,6 @@ import { makeMonster, locals, movers } from './monsters.js';
 import { rollItem, makeChip } from './items.js';
 import { CHIPS } from '../data/named.js';
 import { hear, calm } from './senses.js';
-import { nth } from '../data/depth.js';
-import { clockText } from '../data/daily.js';
-import { overLine } from './overtime.js';
-import { clockLine } from './office.js';
-import { motionLine } from './staff.js';
 import { alive } from './combat.js';
 import { burst, flash, ring, smoke } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -31,7 +26,7 @@ export function placeJob(L, run) {
   const r = new RNG((run.seed ^ Math.imul(L.floor + 7, 0x85ebca6b)) >>> 0), T = L.task = { id: job.id, at: null, k: 0, on: false, hold: '', done: job.done.includes(L.floor), quiet: true, wave: 0, beat: 0 };
   PLACE[job.id](L, r, T);
 }
-const add = (L, type, x, y, o) => { const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o }; if (ob.solid) L.block[y * L.w + x] = 1; L.objs.push(ob); return ob; };
+export const add = (L, type, x, y, o) => { const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o }; if (ob.solid) L.block[y * L.w + x] = 1; L.objs.push(ob); return ob; };
 const DOORS = ['lift', 'up', 'down', 'sealed', 'crack'];
 /** True if something can stand here without being in anyone's way: open on all sides, and clear of doors and hazards. */
 function roomy(L, x, y) {
@@ -41,9 +36,9 @@ function roomy(L, x, y) {
 }
 const spotsIn = (L, o) => { const out = []; for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (roomy(L, x, y)) out.push([x, y]); return out; };
 /** The spot nearest the middle of a room, or null. */
-const middle = (L, o, r) => { const c = r.next(); return spotsIn(L, o).map(([x, y]) => [Math.hypot(x - o.cx, y - o.cy) + ((x * 7 + y * 13 + c * 97) % 5) * 0.2, x, y]).sort((a, b) => a[0] - b[0])[0]?.slice(1) || null; };
+export const middle = (L, o, r) => { const c = r.next(); return spotsIn(L, o).map(([x, y]) => [Math.hypot(x - o.cx, y - o.cy) + ((x * 7 + y * 13 + c * 97) % 5) * 0.2, x, y]).sort((a, b) => a[0] - b[0])[0]?.slice(1) || null; };
 /** Rooms worth going to, furthest from the way in first choice. If every one of them is full, anywhere will do. */
-function rooms(L, r, ok = () => true) {
+export function rooms(L, r, ok = () => true) {
   const from = flowField(L, L.start.x, L.start.y, null, 400), free = L.rooms.filter((o) => !o.role), d = (o) => from[o.cy * L.w + o.cx];
   return [...r.shuffle(free.filter((o) => d(o) > 13 && ok(o))), ...r.shuffle(free.filter((o) => !(d(o) > 13 && ok(o)))), ...L.rooms.filter((o) => o.role && o.role !== 'start' && o.role !== 'boss')];
 }
@@ -182,18 +177,6 @@ export function glideJob(L, dt) { const T = L.task; if (!T?.track || !T.at) retu
 
 /** Why nothing is happening, in a few words. */
 export const HOLD_TEXT = { pumps: { far: 'Stay close' }, cart: { far: 'Stand beside it', foe: 'Clear them off first' } };
-/** The line under the map: what to do next, with the time on a daily shift, and in Head Office how long until the lights change. Empty if there is nothing to say. */
-export function jobLine(G) {
-  const { run, level: L } = G; if (L.arena) return ''; const daily = run.daily && (run.finish ? `Daily shift done in ${clockText(run.finish)}` : clockText(run.clock)), line = nth(L.floor) ? overLine(L) : run.finish ? '' : taskLine(G);
-  return [daily, motionLine(L) || clockLine(L), line].filter(Boolean).join(' · ');
-}
-function taskLine(G) {
-  const job = G.run.job, T = G.level.task; if (!job) return '';
-  const J = jobText(job), floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Dot in town has your pay';
-  if (T && !T.done) { const pct = `${Math.floor(progress(T) * 100)}%`, wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return `${n} · ${T.on && T.id !== 'boxes' ? `${J.thing} ${pct}` : J.find}${wait ? `. ${wait}` : ''}`; }
-  return `${J.short} ${n}. Next: floor ${floors.find((f) => !job.done.includes(f))}`;
-}
-
 /** One of the five best kinds of chip that turn up at this level. */
 export const goodChip = (lvl, r = rng) => makeChip(r.weighted(CHIPS.filter((c) => c.lvl <= lvl + 4).slice(-5)).id);
 /** What a finished contract drops, rolled when it is collected. @param e { pay, big, lvl } */

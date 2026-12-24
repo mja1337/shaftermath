@@ -25,7 +25,7 @@ import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 9;
+export const VERSION = 10;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -97,14 +97,14 @@ const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
-    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit]);
+    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit, p.mole || 0]);
 }
 /** Moves a teammate towards what they last told us. far: they went through a door, so jump there. */
 export function heedBody(a, d, due, far) {
   const p = a.p, x = num(d[0], 0, 200), y = num(d[1], 0, 200), bits = int(d[4], 0, 7), t = num(d[8], -1, 9);
   if (far || Math.hypot(x - p.x, y - p.y) > 3) Object.assign(p, { x, y, face: num(d[2]), walk: num(d[3]) });
   Object.assign(p, { tx: x, ty: y, tface: num(d[2]), twalk: num(d[3]), due, moving: Boolean(bits & 1), dead: Boolean(bits & 2), life: num(d[5], 0, 1), barrier: num(d[6], 0, 1), barrierMax: 1, hurt: num(d[7], 0, 1), rv: num(d[11], 0, 1) });
-  const dur = num(d[9], 0.05, 5, 0.4); p.act = t >= 0 ? { t, dur, fireAt: dur * 0.15, look: ACTS[int(d[10], 0, 2)] } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11);
+  const dur = num(d[9], 0.05, 5, 0.4); p.act = t >= 0 ? { t, dur, fireAt: dur * 0.15, look: ACTS[int(d[10], 0, 2)] } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60);
   const old = new Map(a.pets.map((q) => [q.pid, q]));
   a.pets = list(d[12], 24).map((e) => {
     const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, taunt: kind === 'walker', untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };
@@ -115,7 +115,7 @@ export function heedBody(a, d, due, far) {
 
 // ---------- floors ----------
 
-export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip', 'stall', 'wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap', 'timber', 'lode', 'main', 'manger'];
+export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip', 'stall', 'wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap', 'timber', 'lode', 'main', 'manger', 'shrine'];
 const code = (a) => Array.from(a, (v) => v.toString(36)).join('');
 export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, star: m.star || undefined, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), quota: m.quota ? true : undefined, risen: m.risen ? true : undefined, kit: m.kit, copy: m.copy ? true : undefined, up: m.state !== 'sleep' });
 function cleanMonster(d) {

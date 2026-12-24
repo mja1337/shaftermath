@@ -2,11 +2,26 @@
 import { makeCanvas, shade, rgba } from './iso.js';
 import { BASES } from '../data/bases.js';
 import { CHIP } from '../data/named.js';
+import { SHEET, DOTS, PICTURES } from '../data/pictures.js';
 
 export const CELL = 40;
 const METAL = ['#8b8d8c', '#6f93b3', '#6a6d7d', '#c3c8da'], TRIM = ['#b06f3a', '#3fc0f0', '#ff8f3c', '#b87bff'];
 const cache = new Map(), urls = new Map();
-/** Set by the 3D renderer: draws an item from its real model. Without it, icons are drawn by hand below. */
+/** The photograph of every item, all on one sheet. It arrives after the game has started. */
+let album = null;
+export async function openAlbum() {
+  const r = await fetch(SHEET); if (!r.ok) throw new Error(`No item pictures (${r.status})`);
+  album = await createImageBitmap(await r.blob()); cache.clear(); urls.clear();
+}
+/** Gets every picture ready for the panels a little at a time, so that opening a full shop never has to wait for them. */
+export async function printAlbum() {
+  const all = [...Object.keys(PICTURES).filter((k) => !/^(chip|stim|cell)/.test(k)).map((k) => { const [base, kind] = k.split('.'); return { base, rarity: { s: 'set', u: 'unique' }[kind] || kind || 'normal' }; }), ...Object.keys(CHIP).map((chip) => ({ base: 'chip', chip, rarity: 'normal' }))];
+  for (const it of all) { const key = fileOf(it), c = paint(it), b = await new Promise((ok) => { c.toBlob(ok); }); if (b && !urls.has(key)) urls.set(key, URL.createObjectURL(b)); }
+}
+/** What an item's photograph is filed under. */
+const pictureOf = (it) => (it.chip ? `chip${CHIP[it.chip].rank}` : BASES[it.base].jewel ? `${it.base}.${it.rarity}` : it.rarity === 'unique' || it.protocol ? `${it.base}.u` : it.rarity === 'set' ? `${it.base}.s` : it.base);
+const fileOf = (it) => it.chip || pictureOf(it);
+/** Until then, or if it never comes: set by the 3D renderer to draw an item from its model in the game. Without that, icons are drawn by hand below. */
 let photo = null;
 export function setPhotographer(fn) { photo = fn; cache.clear(); urls.clear(); }
 
@@ -39,16 +54,14 @@ const DRAW = {
 };
 const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'];
 
-export function itemCanvas(it) {
+export function itemCanvas(it) { const key = fileOf(it); let c = cache.get(key); if (!c) cache.set(key, c = paint(it)); return c; }
+function paint(it) {
   const b = BASES[it.base], hue = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' }[it.rarity] || '#8df0ff';
-  const key = it.chip || `${it.base}.${b.jewel ? it.rarity : ''}.${it.rarity === 'unique' || it.protocol ? 'u' : it.rarity === 'set' ? 's' : ''}`;
-  let c = cache.get(key);
-  if (c) return c;
-  c = makeCanvas(b.w * CELL * 2, b.h * CELL * 2);
-  const g = c.getContext('2d'); g.scale(2, 2);
-  const W = b.w * CELL, H = b.h * CELL, pic = photo?.(it, it.chip ? CHIP[it.chip].rank - 1 : 0, c.width, c.height);
+  const at = album && PICTURES[pictureOf(it)], k = at ? DOTS / CELL : 2, c = makeCanvas(b.w * CELL * k, b.h * CELL * k);
+  const g = c.getContext('2d'); g.scale(k, k);
+  const W = b.w * CELL, H = b.h * CELL, pic = at ? album : photo?.(it, it.chip ? CHIP[it.chip].rank - 1 : 0, c.width, c.height);
   if (pic) {
-    g.drawImage(pic, 0, 0, W, H);
+    if (at) g.drawImage(album, at[0], at[1], c.width, c.height, 0, 0, W, H); else g.drawImage(pic, 0, 0, W, H);
     if (it.chip) { g.fillStyle = CHIP_HUE[CHIP[it.chip].rank - 1]; g.font = '700 10px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(it.chip, 20, 23.5); }
   } else if (it.chip) {
     const h = CHIP_HUE[CHIP[it.chip].rank - 1];
@@ -58,10 +71,15 @@ export function itemCanvas(it) {
     const special = it.rarity === 'unique' || it.protocol, set = it.rarity === 'set';
     DRAW[b.type](g, W, H, special ? shade('#b08a48', b.tier * 0.06) : set ? '#5f9a6a' : METAL[b.tier], special ? '#ffcf5a' : set ? '#7dffa0' : TRIM[b.tier], b.tier, hue);
   }
-  cache.set(key, c);
   return c;
 }
-export function itemUrl(it) { const c = itemCanvas(it); let u = urls.get(c); if (!u) urls.set(c, u = c.toDataURL()); return u; }
+export function itemUrl(it) { const key = fileOf(it); let u = urls.get(key); if (!u) urls.set(key, u = itemCanvas(it).toDataURL()); return u; }
+
+/** A stim or an energy cell of some grade, for the HUD. Null until the photographs are here. */
+export function supplyUrl(kind, grade) {
+  const key = kind + grade, at = album && PICTURES[key]; if (!at) return null; let u = urls.get(key);
+  if (!u) { const c = makeCanvas(DOTS, DOTS); c.getContext('2d').drawImage(album, at[0], at[1], DOTS, DOTS, 0, 0, DOTS, DOTS); urls.set(key, u = c.toDataURL()); } return u;
+}
 
 const GLYPH = {
   attack: '<path d="M4 20 16 8m-1-3 4 4M13 4l7 7M6 15l3 3"/>', burst: '<path d="M3 7h9M3 12h13M3 17h9"/><path d="M14 5l3 2-3 2zM18 10l3 2-3 2zM14 15l3 2-3 2z" class="f"/>',

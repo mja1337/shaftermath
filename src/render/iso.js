@@ -29,3 +29,8 @@ export function glowSprite(color) {
   }
   return c;
 }
+/** How strongly to draw the line round you that shows how near is too near. It is clear when it appears or changes size, then fades to a hint. */
+export function hintOf(p, t) {
+  if (!p._ring || Math.abs(p._ring.r - p.shown) > 0.3) p._ring = { r: p.shown, t }; const k = Math.min(1, Math.max(0, (t - p._ring.t - 1.2) / 1.8));
+  return 0.34 - 0.24 * k * k * (3 - 2 * k);
+}

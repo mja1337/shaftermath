@@ -58,6 +58,16 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 
 - **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). Play-testing found the game too easy, so it is now 15% harder on every floor and Threat Level. Life and damage get about 7% each, because the two multiply. Healing and experience stay as they were.
   - **How it was checked.** The same 81 saved characters played the same floors four times in each version. With 7% on each they lost 15 to 18% more life and died 18% more often. With 15% on each they lost 35 to 50% more and died twice as often, so that was too much. One try per character was far too noisy to tell the two apart.
+- **The swarm keeps pace with you** (`PACE` and `pace()` in `src/data/monsters.js`). Play-testing still found the game too easy, and more so with every level. The same saved heroes, played on their next floor, showed why: gear and skills multiply, so the life lost on a floor stayed flat on Threat Level 1 and then fell. Now monsters gain strength for every level you are ahead of the floor beyond a few, and for every level you have past 18. It is damage more than life, so fights get more dangerous rather than longer. Bosses get half of the extra damage. What monsters are worth does not change.
+
+  | Lives' worth of health lost on a floor | 1: F3 | F7 | F11 | F15 | 2: F3 | F7 | F11 | F15 | 3: F3 | F7 | F11 | F15 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | Before | 2.2 | 1.2 | 1.8 | 2.3 | 0.7 | 1.9 | 2.0 | 2.4 | 0.8 | 1.4 | 2.9 | 3.1 |
+  | Now | 1.7 | 6.2 | 4.4 | 4.8 | 1.2 | 2.0 | 3.0 | 5.2 | 2.0 | 4.4 | 4.1 | 7.4 |
+
+  - **Who sets the pace.** In a group, whoever has the lowest level, so a new friend is not crushed by a veteran's monsters. Someone who goes to Threat Level 2 early finds it nearly as it was.
+  - **In groups of three** the second half of Threat Level 1 costs each player about twice the life it did, and somebody goes down now and then.
+  - **In Overtime** only 30% of your level counts, because it gets harder with every floor as it is. Finished heroes meet about 4 quotas, down from 6.5. The table above is from before this.
 - **For a small change, compare the same characters.** Whole runs differ too much to show it. Save some heroes at the start of Midnight, then play them through both versions and count the life they lose on each floor.
 - **What the Deep Seam needed.** Engineers died there three times as often as anyone else, because their bot stood still in the dynamite. It now steps out of a marked ring after a moment, as it does for charged water, and dynamite hurts about 15% less. Overtime came out about one quota shorter than before, so its floors start two monster levels lower than they first did. The same ten characters then met 5 quotas on average, against 5.3 before zone 4.
 - **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
@@ -105,7 +115,7 @@ Zone 3, floors 9 to 12. Something under the Settling Tank has been taking in clo
 | Staff | At their desks. They leave you alone unless you come close, make noise or hit one | Up and looking for you, and a fifth faster |
 | The place | Shutters down, shredders running | Shutters up, which opens short cuts and side rooms |
 
-- **The clock** is `L.clock`, seconds from the start of Office Hours, and -1 on floors without one. A bell and flickering lights give three seconds of warning. The time left is in the line under the map (`jobLine`), not in a HUD icon. In co-op it is one number from the host.
+- **The clock** is `L.clock`, seconds from the start of Office Hours, and -1 on floors without one. A bell and flickering lights give three seconds of warning. The list under the map says which half it is, what that means for you and what the countdown is for, in red After Hours. A banner says it the first time each half begins on a floor, and a hint the first time you ever see the place. In co-op it is one number from the host.
 - **You never have to wait.** Every room can be reached in either half. Shutters only hide short cuts and extras, and a test checks it on hundreds of floors. If one shuts you in a store room, a few hits break it.
 - **Hidden rooms stay asleep.** Staff call each other, stamp you and pass damage on, but never through the wall of a hidden room (`together()` in `src/game/staff.js`).
 - **A strip light that is shot out** leaves its patch dark for good.
@@ -164,7 +174,7 @@ The jobs and their pay are in `src/data/contracts.js`, the rules in `src/game/co
 - **The mine keeps its shape.** Jobs are placed after the floor is made, with their own random numbers, so a seed gives the same rooms with or without one.
 - **In co-op** the host's browser runs every job, on any floor, and everyone gets their own pay.
 - **Checked by** walking every job in 150 mines without monsters (all finished), and by the bots: `node tools/bot.mjs 3 1 3 jobs` alone, `node tools/team.mjs 3 2 jobs` in groups.
-- **To add a job:** an entry in `JOBS`, a placer in `PLACE`, a step in `tickJob`, and a line in `jobLine`.
+- **To add a job:** an entry in `JOBS`, a placer in `PLACE`, a step in `tickJob`, and its words in `contract()` in `src/game/goals.js`.
 
 ## Employee of the Month
 
@@ -233,10 +243,26 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 - **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
 - **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, in the Waterworks live cables and steam, in Head Office shredders and shutters, and in the Deep Seam the roof itself. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
 - **Disarming** (`disarm()` in `src/game/traps.js`): an Engineer can walk up to spikes, live cables, a steam vent or a shredder and switch it off for good, in about a second. Moving, attacking or a new order stops the work. It gives no XP, and in co-op it is off for everybody. A trap that is off can no longer be used against monsters either.
+- **Stims and energy cells have four grades** (`src/data/supplies.js`), one for each zone. A better one gives more and works faster, but the wait between two is the same. Picking one up, or buying one from Doc Imre, brings all you carry up to that grade, so there are still just two counters and nothing in the bag. Doc sells the best grade this shift has reached. In a duel everyone has grade I. Old saves get the grade their progress would have earned.
+- **Shrines** (`src/data/shrines.js`, `src/game/shrines.js`): on about one floor in four or five, never with a boss. Touch one for a boost that lasts a minute: damage, speed, credits or better loot. Teammates within 14 tiles get it too. It works once, and has its own dice, so adding it changed nothing else about a floor.
 - **Supplies you have no room for** say so when you touch them ("Stims full"). After about four seconds beside you they dissolve into the floor, so nothing lies there looking like loot you cannot take.
 - **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): one or two a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
 - **Elite packs** (`ELITE_MODS` in `src/data/monsters.js`): every floor has at least one named leader and one group of champions. Leaders gain an affix with each Threat Level and on the deeper floors, and pass one on to their pack.
 - **Two weapon sets.** Only the set in your hands counts. X swaps them, and a tag on the attack slot says so once both are filled. A two-handed weapon shows in both hands' slots (`filledBy()`), and either one works.
+
+## Uniques, sets and One of a Kind
+
+Every unique and every full set does something besides adding numbers. Some have procs, a stat such as `wade` or `minionRegen`, or a **knack**. A test fails if one is only numbers.
+
+- **A knack** is an id and a strength on an item or set in `src/data/named.js`. What it says is in `src/data/knacks.js`, and what it does is in `src/game/knacks.js`. `computeStats` gathers the ones you wear into `S.knack`. Two of the same do not add up. A set's works only when all of it is worn.
+- **They belong to whoever wears them.** Each player's own browser works them out and tells the host about hits, stuns and freezes the way it does for any skill, so they add no messages of their own. The exception is how near a monster has to be to notice you (Moleskin), which the host decides, so it travels with your position.
+- **One of a Kind** is the top tier: 15 uniques marked `corker`, about one unique in 25 (`CORKER` in `src/game/items.js`), from item level 8 up. They change how you play: a crowd that goes off like fireworks, every shot fired twice, one more of every machine, a blow that should have killed you. They have their own colour, a taller beam, a sound, and a banner when you scan one.
+- **To add one:** an entry in `UNIQUES`, and if it needs a new knack, its text and what it does. `tests/knacks.test.mjs` insists that every knack is used and described.
+- **How strong they are** was measured with the same saved heroes on the same floors, with the item's knack off and on. `npm run odds` counts how often one drops.
+
+## What to do next
+
+The list under the map (`src/game/goals.js`) says what to do in plain words: the contract, somebody to rescue, the way to the next boss, the Overtime quota and the daily clock. There is always at least one entry until the last boss is dead, and at most four. An entry stays put while its numbers change, and lights up when it is new.
 
 ## Layout
 
@@ -251,7 +277,7 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 | `src/core` | Input, sound, saves, helpers |
 | `tests` | Rule tests, run with `npm test` |
 | `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
-| `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four |
+| `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four. `tools/photos` makes the pictures of items |
 
 To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing else should need to change unless it does something new.
 
@@ -270,13 +296,14 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 - **Changing messages?** Raise `VERSION` in `pack.js`, and check every new field there. Never use anything received as it came.
 - **Staying in step.** Every four seconds each player sends a six-number summary of their floor. If the same difference turns up three times running, the host sends them the floor again (`check` and `mend` in `party.js`). In a normal game this should hardly ever happen, so each time is a line in the log.
 - **Nothing is lost on the way.** An item handed over is kept by the sender until the other side confirms it. If the connection drops in between, the sender gets it back. In the worst case an item is copied rather than lost. Someone who comes back after a crash takes over their own place at once.
+- **Repairs.** A floor that stays different from the host's for three checks is sent again (`resend` in `src/net/party.js`), and so is the floor of anyone who asked for one that was shut, because they stop listening while they wait. What a player broke, opened or switched off is kept for a few seconds and done again on top of a repair (`redo`), as the host may not have heard of it when the repair was sent. Anything new that changes a floor for good belongs in `LASTING`.
 - **The log.** While a game is open, the host's page writes down who joins and leaves and why, floor changes, traded items, deaths, bosses, connection and frame times every ten seconds, repairs, and errors on any player's computer (`src/net/journal.js`). The local server keeps it in the `logs` folder on the hosting computer, one file for each game, the newest 20. It holds character names and browser versions, but no addresses. The folder is not shared with the network or with git.
 - **Send only what is listed.** The picture code keeps its own things on monsters, scenery and stains. Sending a stain whole once made a floor over 4 MB, and the other browser hung up. `packFloor` names every field it sends, and `Link` reports any message that is far too big.
 - **Testing.** `tests/coop.test.mjs`, `tests/together.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach. `node tools/stress.mjs 3 20` plays twelve sessions of three players for 20 minutes each on a bad line, with crashes, reloads, lag, trades and duels, and compares what everyone sees. It has no pictures and no real connection, so also try a change in real browsers.
 
 ## Graphics
 
-Everything is made by code when the game starts. There are no image or model files and no libraries.
+Everything is made by code, and there are no libraries. All of it is made when the game starts, except the pictures of items: those take too long, so they are made beforehand and are the one image file, `img/items.webp`.
 
 One bad frame never stops the game (`frame()` in `src/main.js`). If the picture keeps failing for half a second, it saves and switches to Classic 2D. Anything that shows how worn scenery is goes through `wear()`, because rubble has no toughness to look up, and that once froze the game.
 
@@ -293,7 +320,8 @@ One bad frame never stops the game (`frame()` in `src/main.js`). If the picture 
   - **Nothing long in one go.** Building the shaders used to freeze the page, on a first visit for most of a second here and longer on slower computers. `wake()` in the 3D renderer now asks whether the graphics card is done instead of waiting for it, and paints one surface at a time. The bar's shine is a plain CSS shift, which browsers keep moving even while the page is busy.
   - **If it fails**, a missing file gives a message and a Try again button, and without 3D the game starts in Classic 2D as before.
 - **Quality** is a setting: Auto, Ultra, High, Medium, Low, Classic 2D. Auto lowers itself if frames arrive late. If 3D is missing or fails, the game carries on in Classic 2D.
-- **Interface.** `studio.js` photographs the 3D models. That gives the item icons, the class portraits and the metal of the HUD, panels and buttons (`src/ui/skin.js`). `skillart.js` paints the skill icons, and `src/ui/orbs.js` draws the liquid in the life and energy orbs. Slot positions in `css/style.css` must match `HUD_SLOTS` in `gl/models.js`.
+- **Pictures of items** come from `tools/photos`, a studio that only runs when they need to be made again. `gear.js` sculpts every item, each tier with its own shape, plus versions for sets and uniques. `camera.js` traces them with soft shadows and reflections. After changing one, run `npm start`, open `/tools/photos/`, and save the two files it makes over `img/items.webp` and `src/data/pictures.js`. The sheet loads in the background, and until it is there, or without it, items are drawn the old way.
+- **Interface.** `studio.js` photographs the 3D models. That gives the class portraits and the metal of the HUD, panels and buttons (`src/ui/skin.js`). `skillart.js` paints the skill icons, and `src/ui/orbs.js` draws the liquid in the life and energy orbs. Slot positions in `css/style.css` must match `HUD_SLOTS` in `gl/models.js`.
 
 When testing, don't draw hundreds of frames back to back: call `gl.finish()` after each one. Without that, a test filled the graphics memory and macOS had to restart the graphics chip.
 

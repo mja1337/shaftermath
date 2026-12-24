@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small } from '../data/monsters.js';
+import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -109,9 +109,11 @@ function wake(G, m) {
 /** What the shift's special rules do to a monster. Once each, when it first appears. */
 export function bend(m, { speed, life, dmg, xp }) { m.speed *= speed; m.life *= life; m.maxLife *= life; m.dmgK *= dmg; m.xp *= xp; }
 
-/** Matches a monster to the number of players on its floor. Its share of life left stays the same. */
-export function toughen(m, n) {
-  const was = m.crowd || 1; if (was === n) return;
+const EVEN = { life: 1, dmg: 1 };
+/** Matches a monster to the number of players on its floor, and to how strong they are. Its share of life left stays the same, and it heals no faster than before. @param by from pace() */
+export function toughen(m, n, by = EVEN) {
+  const was = m.crowd || 1, had = m.pace || EVEN; if (was === n && had.life === by.life && had.dmg === by.dmg) return;
+  { const k = by.life / had.life, hit = (q) => (m.def.boss ? 1 + (q.dmg - 1) * PACE.boss : q.dmg); m.life *= k; m.maxLife *= k; m.dmgK *= hit(by) / hit(had); m.regen /= k; m.heal /= k; m.pace = by; }
   const big = m.def.boss || m.def.unique || m.elite === 2, step = (per) => (1 + per * (n - 1)) / (1 + per * (was - 1)), k = step(big ? CROWD.leader : CROWD.life);
   m.life *= k; m.maxLife *= k; m.dmgK *= step(big ? CROWD.leaderDmg : CROWD.dmg); m.crowd = n;
 }
@@ -124,9 +126,10 @@ export function swarm(G, dt) {
   const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; tickClock(G, dt); for (const p of crew) { if (p !== G.p && p.stamped > 0) p.stamped -= dt; p.shown = exposure(L, p); }
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
-  for (const m of L.mons) toughen(m, n);
+  const least = Math.min(...(G.here ? [G.hero.level] : []), ...G.allies.map((a) => a.hero.level)), by = L.town || !n ? EVEN : pace(least, L.mlvl, G.run.tier, nth(L.floor) > 0); // in a group, the one with the lowest level sets the pace
+  for (const m of L.mons) toughen(m, n, by);
   trapsOnThem(G, dt); updateMonsters(G, dt); tickRoof(G, dt);
-  if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; bend(m, L.rules); toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
+  if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; bend(m, L.rules); toughen(m, n, by); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
   applyPush(L);
 }
 

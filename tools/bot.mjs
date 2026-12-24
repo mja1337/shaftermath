@@ -96,11 +96,12 @@ function decide(G, st, dt, follow) {
   const loot = L.items.find((g) => dist(g, p) < 2 && g.t > 0.5 && g.kind === 'item'); if (loot && !G.pickUp(loot)) (st.manage || manage)(G);
   const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open && !o.rich).sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (goal?.type === 'chest' && dist(goal, p) < 1.8) G.interact(goal);
+  const holy = L.objs.find((o) => o.type === 'shrine' && !o.open && dist(o, p) < 9); if (holy && dist(holy, p) < 1.9) G.interact(holy);
   // A contract's job is done when the bot comes across it, or once the floor is clear. While it is going, it stays with it
   const work = job && !follow?.dead && (job.on || leave || !live.length || dist(job.at, p) < 14) ? job.at : null;
   if (work && !job.on && work.type !== 'haul' && dist(work, p) < 1.9) G.interact(work);
   if (work && dist(work, p) < (work.type === 'haul' ? 1.7 : job.on ? 3 : 1.6)) { st.path = null; return ctl; }
-  const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
+  const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : holy && !holy.open ? holy : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (job?.on && work === to && work.type === 'haul' && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if (L.piles.some(standing)) return ctl; if ((st.gate = shutIn(L, p, to))) return ctl; // stones in the way slump by themselves
@@ -161,7 +162,7 @@ function pick(G, foe, live) {
     if (!burning) worth.push(['immolate', (sd(6.5, l('immolate')) * 2 * near) / SKILLS.immolate.time]); tries.push(...worth.sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }
   if (h.cls === 'engineer') { const l = G.S.skill('drone'); if (live.filter((m) => m.state !== 'sleep' && !(m.stun > 0) && dist(m, G.p) < 3.2).length > 1) tries.push('turret'); // hemmed in: drop one on them
-     if (count('drone') < droneCount(l)) tries.push('drone'); if (!count('walker')) tries.push('walker'); for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k))) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
+     const more = G.S.knack?.crew || 0; if (count('drone') < droneCount(l) + more) tries.push('drone'); if (count('walker') < 1 + more) tries.push('walker'); for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k)) + more) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
     const S = G.S, gassed = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.4), worth = [['mine', count('mine') < 6 ? (sd(15, S.skill('mine')) * S.spellMult * near) / SKILLS.mine.time : 0], ['gas', gassed ? 0 : (sd(6, S.skill('gas')) * S.spellMult * 2.5 * near) / SKILLS.gas.time]];
     tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }

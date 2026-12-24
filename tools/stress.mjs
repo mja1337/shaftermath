@@ -8,7 +8,9 @@ import { promisify } from 'node:util';
 import { Game } from '../src/game/world.js';
 import { createHero, equipFromGrid, xpFor } from '../src/game/hero.js';
 import { autoPlace, removeItem } from '../src/game/grid.js';
-import { rollItem } from '../src/game/items.js';
+import { rollItem, makeUnique, makeSetPiece } from '../src/game/items.js';
+import { UNIQUES, SETS } from '../src/data/named.js';
+import { BASES } from '../src/data/bases.js';
 import { alive } from '../src/game/combat.js';
 import { showMonsters } from '../src/game/monsters.js';
 import { nearestFree } from '../src/game/path.js';
@@ -42,10 +44,11 @@ export function rough(net, now, rand = Math.random) {
     cut() { for (const e of ends) { e.dead = true; e.post = []; } } };
 }
 
-/** Something close to what a player who had got this far would be: right level, a rare in every place, skills learned. */
+/** Something close to what a player who had got this far would be: right level, skills learned, and in every place a rare, or a unique so that what those do is tried out too. One in three wears a full set. */
 export function dress(G, level) {
   const h = G.hero; if (h.level < level) { const n = level - h.level; h.level = level; h.xp = 0; h.attrPoints += n * 5; h.skillPoints += n; if (h.xp >= xpFor(level)) h.xp = 0; } manage(G);
-  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', { marine: 'rifle', psion: 'focus', engineer: 'tool' }[h.cls]]) for (let i = 0; i < 25; i++) { const it = rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
+  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', { marine: 'rifle', psion: 'focus', engineer: 'tool' }[h.cls]]) for (let i = 0; i < 25; i++) { const named = UNIQUES.filter((u) => BASES[u.base].type === type && u.lvl <= level), it = named.length && Math.random() < 0.6 ? makeUnique(named[Math.floor(Math.random() * named.length)].id, level) : rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
+  const suits = SETS.filter((s) => s.lvl <= level); if (suits.length && Math.random() < 0.34) for (const q of suits[Math.floor(Math.random() * suits.length)].pieces) { const it = makeSetPiece(q.id, level); it.known = true; if (autoPlace(h.inv, it)) { if (!equipFromGrid(h, G.S, h.inv, it).ok) removeItem(h.inv, it); G.refresh(); } }
   restock(G); G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy;
 }
 
@@ -72,7 +75,7 @@ export function session({ seed = 1, players = 3, from = 1, to = 16, tier = 1, mi
   function joining(P) {
     const l = P.line.B.drain(), at = l.findIndex((m) => m[0] === 'welcome' || m[0] === 'no');
     if (at >= 0 && l[at][0] === 'welcome') {
-      P.line.B.inbox.unshift(...l.slice(at + 1)); const had = ids(P.hero); P.G = new Game(P.hero, ui(P), (g) => new Guest(g, P.line.B, l[at][1])); tally('joins'); since.clear(); P.trip = null; P.mind = { ...newMind(), manage: () => { stocktake(P); tidy(P); } }; const lost = [...had].filter((u) => !ids(P.G.hero).has(u)); if (lost.length) fault('gear lost by joining', `${P.name}: ${lost.length}`); P.owned = ids(P.G.hero);
+      P.line.B.inbox.unshift(...l.slice(at + 1)); const had = ids(P.hero); P.G = new Game(P.hero, ui(P), (g) => new Guest(g, P.line.B, l[at][1])); tally('joins'); since.clear(); P.trip = null; P.mind = { ...newMind(), manage: () => { stocktake(P); if (!duel) tidy(P); /* selling would look like the duel had paid somebody */ } }; const lost = [...had].filter((u) => !ids(P.G.hero).has(u)); if (lost.length) fault('gear lost by joining', `${P.name}: ${lost.length}`); P.owned = ids(P.G.hero);
       if (P.G.hero.level < floorLevel(goal.floor, tier)) outfit(P, floorLevel(goal.floor, tier)); if (P.G.p.dead) fault('joined dead', P.name);
     } else if (at >= 0) { tally(`turned away: ${l[at][1]}`); P.line = null; P.back = T + 3; } else if (P.line.B.closed || T - P.asked > 10 + net.lag * 4) { tally('join timed out'); P.line = null; P.back = T + 2; }
   }
@@ -110,10 +113,11 @@ export function session({ seed = 1, players = 3, from = 1, to = 16, tier = 1, mi
       const mine = new Map(L.mons.filter(alive).map((m) => [m.id, m])), theirs = new Map(M.mons.filter(alive).map((m) => [m.id, m]));
       for (const [id, m] of theirs) { const o = mine.get(id); on(`a monster is missing:${id}`, !o, () => `${m.key} #${id} (${m.state})`); if (!o) continue; const d = dist(o, m); on(`a monster is in the wrong place:${id}`, d > 3, () => `${m.key} #${id} off by ${d.toFixed(1)} (${m.state}, sent ${JSON.stringify(showMonsters(M).find((e) => e[0] === id))}, asked ${G.party.asked}, last ${G.party.last} of ${H.party.n})`); on(`a monster has the wrong life:${id}`, Math.abs(o.life / o.maxLife - m.life / m.maxLife) > 0.08, () => `${m.key} ${(o.life / o.maxLife).toFixed(2)}, really ${(m.life / m.maxLife).toFixed(2)}`); }
       for (const [id, m] of mine) if (!theirs.has(id)) on(`a monster that is dead:${id}`, true, () => `${m.key} #${id} (${m.state}, asked ${G.party.asked}, last ${G.party.last} of ${H.party.n})`); else since.delete(`${k}:on the floor, a monster that is dead:${id}`);
-      const props = (l) => new Map(l.objs.filter((o) => PROPS.includes(o.type) && o.i !== undefined).map((o) => [o.i, `${o.type}${o.solid ? ' solid' : ''}${o.open && o.type !== 'rubble' ? ' open' : ''}${o.on ? ' on' : ''}`])), p = props(L), q = props(M); let odd = null; for (const [i, s] of q) if (p.get(i) !== s) odd = `host has ${s}, they have ${p.get(i)}`; for (const i of p.keys()) if (!q.has(i)) odd = `they have ${p.get(i)}, host has nothing`; on('scenery', odd, () => odd);
+      const props = (l) => new Map(l.objs.filter((o) => PROPS.includes(o.type) && o.i !== undefined).map((o) => [o.i, `${o.type}${o.solid ? ' solid' : ''}${o.open && o.type !== 'rubble' ? ' open' : ''}${o.on ? ' on' : ''}`])), p = props(L), q = props(M); let odd = null; for (const [i, s] of q) if (p.get(i) !== s) odd = `#${i}: host has ${s}, they have ${p.get(i)}`; for (const i of p.keys()) if (!q.has(i)) odd = `#${i}: they have ${p.get(i)}, host has nothing`; on('scenery', odd, () => odd);
       let bits = 0; for (let i = 0; i < M.tiles.length; i++) if (M.tiles[i] !== L.tiles[i]) bits++; on('walls', bits, () => `${bits} tiles`); on('a trap is on for one and off for the other', L.traps.length !== M.traps.length || L.traps.some((t, i) => Boolean(t.off) !== Boolean(M.traps[i].off)), () => ''); on('tide', L.tide !== M.tide, () => `${L.tide}, host ${M.tide}`);
       if (M.clock >= 0) { const d = Math.abs(L.clock - M.clock); on('office clock', Math.min(d, CYCLE - d) > 1.5 + net.lag, () => `${L.clock?.toFixed(1)}, host ${M.clock.toFixed(1)}`); }
-      const heaps = (l) => l.piles.filter(standing).map((o) => `${o.x | 0},${o.y | 0}`).sort().join(' '); on('fallen rock', heaps(L) !== heaps(M), () => `[${heaps(L)}], host [${heaps(M)}]`);
+      const heaps = (l) => l.piles.filter(standing).map((o) => `${o.x | 0},${o.y | 0}`), my = heaps(L), its = heaps(M); for (const at of new Set([...my, ...its])) on(`fallen rock:${at}`, my.filter((q) => q === at).length !== its.filter((q) => q === at).length, () => `${at}: [${my.join(' ')}], host [${its.join(' ')}]`); // stone by stone, as they go one after the other
+      for (const q of since.keys()) if (q.startsWith(`${k}:on the floor, fallen rock:`) && !my.includes(q.split(':').pop()) && !its.includes(q.split(':').pop())) since.delete(q);
       const job = (t) => (t ? `${t.id} ${Boolean(t.done)}` : ''); on('contract', job(L.task) !== job(M.task), () => `${job(L.task)}, host ${job(M.task)}`); on('quota', (L.quota?.n || 0) !== (M.quota?.n || 0), () => `${L.quota?.n}, host ${M.quota?.n}`);
       const left = (l) => l.sort((x, y) => x - y).join(); on('things on the ground', left([...(M.ground || new Map()).keys()]) !== left(L.items.filter((g) => g.sid && !g.gone).map((g) => g.sid)), () => `${left(L.items.filter((g) => g.sid && !g.gone).map((g) => g.sid))}, host ${left([...(M.ground || new Map()).keys()])}`);
     }
@@ -162,7 +166,7 @@ export function session({ seed = 1, players = 3, from = 1, to = 16, tier = 1, mi
     const fallen = crew.find((Q) => Q !== P && Q.G?.p.dead && Q.G.level.floor === G.level.floor), lead = crew.find((Q) => Q !== P && here(Q) && !Q.G.p.dead && Q.G.level.floor === G.level.floor && Q.i < P.i); return think(G, P.mind, DT, fallen?.G.p || lead?.G.p || null) || still(G);
   }
 
-  H0.mind = { ...newMind(), manage: () => { stocktake(H0); tidy(H0); } }; open(H0, createHero(H0.name, H0.cls)); dress(H0.G, floorLevel(from, tier)); H0.owned = ids(H0.G.hero); crew.slice(1).forEach((P, i) => { P.back = 0.5 + i * 8; }); // they turn up one after the other
+  H0.mind = { ...newMind(), manage: () => { stocktake(H0); if (!duel) tidy(H0); } }; open(H0, createHero(H0.name, H0.cls)); dress(H0.G, floorLevel(from, tier)); H0.owned = ids(H0.G.hero); crew.slice(1).forEach((P, i) => { P.back = 0.5 + i * 8; }); // they turn up one after the other
   const t0 = performance.now();
   for (let n = 0; T < minutes * 60; n++) {
     T += DT; for (const l of lines) { l.carry(); if (l.A.closed && l.B.closed && !l.ends.some((e) => e.post.length)) { bytes += l.ends[0].sure + l.ends[0].fast + l.ends[1].sure + l.ends[1].fast; lines.delete(l); } } if (net.until && T > net.until) { Object.assign(net, rest, { until: 0 }); calmT = T + 8; }

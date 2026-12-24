@@ -23,7 +23,7 @@ export function overPay(n, lvl, r = rng) {
   const rarity = r.chance(Math.min(0.6, 0.12 + n * 0.04)) ? (r.chance(0.5) ? 'unique' : 'set') : 'rare', cash = Math.round((60 + lvl * 9) * r.range(0.9, 1.1));
   return [{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, lvl + 3), rarity, r }) }, ...(n % 2 ? [] : [{ kind: 'item', it: goodChip(lvl, r) }]), ...[1, 2, 3].map(() => ({ kind: 'credits', n: cash }))];
 }
-/** The line under the map. */
+/** What the list under the map says. */
 export function overLine(L) {
   const n = nth(L.floor), left = owing(L);
   return `Overtime ${n} · ${!L.quota ? 'The shaft is open' : L.quota.boss ? `Kill ${STAND_IN[bossOf(L.floor)]?.replace('The', 'the') || 'the boss'}` : `Quota: ${left} to go`}`;

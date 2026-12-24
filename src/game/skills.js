@@ -6,13 +6,15 @@ import { nearestFree, moveBody, hasLOS, isFree, clearShot } from './path.js';
 import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
+import { crewed, onWreck } from './knacks.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
 const muzzle = (G, p, dir) => { const k = foesIn(G, p.x, p.y, 0.3).length ? 0 : 0.45; return { x: p.x + Math.cos(dir) * k, y: p.y + Math.sin(dir) * k }; };
 const SHOT_LOOK = { pistol: ['bullet', '#ffe2a0', 17], rifle: ['bullet', '#ffd070', 20], shotgun: ['bullet', '#ffc07a', 16], focus: ['bolt', '#c9a2ff', 13], tool: ['bolt', '#8df0ff', 15] };
 
-export function fireWeapon(G, dir, mult = 1, extra = {}) {
+export function fireWeapon(G, dir, mult = 1, extra = {}, twin = false) {
+  if (G.S.knack?.double && !twin) G.after(0.09, () => { if (!G.p.dead) fireWeapon(G, dir, mult, extra, true); });
   const { S, p } = G, w = S.weapon, [look, color, speed] = SHOT_LOOK[w.type] || SHOT_LOOK.pistol, m = muzzle(G, p, dir);
   for (let i = 0; i < w.pellets; i++) {
     const spread = w.pellets > 1 ? (i - (w.pellets - 1) / 2) * 0.11 + rng.range(-0.03, 0.03) : rng.range(-0.015, 0.015);
@@ -43,7 +45,7 @@ const spell = (c, base) => sd(base, c.l) * c.S.spellMult;
 function summon(G, kind, c, o, max) {
   const at = nearestFree(G.level, c.x, c.y, 0.3) || { x: G.p.x, y: G.p.y };
   const same = G.pets.filter((t) => t.kind === kind && t.life > 0);
-  while (same.length >= max) same.shift().life = 0;
+  while (same.length >= max) Object.assign(same.shift(), { life: 0, spent: true });
   if (kind !== 'mine') touchDown(G, at, c);
   const life = o.life || 1;
   G.pets.push({ kind, pid: ++G.ids.n, l: c.l, ...at, r: 0.3, face: G.p.face, cd: rng.range(0, 0.4), life, maxLife: life, t: 0, walk: 0, ...o });
@@ -141,11 +143,11 @@ export const EFFECT = {
   },
 
   // Engineer
-  drone: (G, c) => summon(G, 'drone', c, { life: petLife(c, 20), fly: true }, droneCount(c.l)),
-  walker: (G, c) => summon(G, 'walker', c, { life: petLife(c, 70), r: 0.42, taunt: true }, 1),
-  turret: (G, c) => summon(G, 'turret', c, { life: petLife(c, 30), ttl: 25, fixed: true }, turretCount(c.l)),
-  flamer: (G, c) => summon(G, 'flamer', c, { life: petLife(c, 45), ttl: 25, fixed: true }, turretCount(c.l)),
-  pylon: (G, c) => summon(G, 'pylon', c, { life: petLife(c, 34), ttl: 25, fixed: true }, turretCount(c.l)),
+  drone: (G, c) => summon(G, 'drone', c, { life: petLife(c, 20), fly: true }, crewed(G, droneCount(c.l))),
+  walker: (G, c) => summon(G, 'walker', c, { life: petLife(c, 70), r: 0.42, taunt: true }, crewed(G, 1)),
+  turret: (G, c) => summon(G, 'turret', c, { life: petLife(c, 30), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
+  flamer: (G, c) => summon(G, 'flamer', c, { life: petLife(c, 45), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
+  pylon: (G, c) => summon(G, 'pylon', c, { life: petLife(c, 34), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
   mine: (G, c) => summon(G, 'mine', c, { life: 1, ttl: 60, fixed: true, untargetable: true, arm: 0.4, dmg: spell(c, 15) }, 6),
   gas(G, c) { const d = spell(c, 6); lob(G, { x: G.p.x, y: G.p.y, x1: c.x, y1: c.y, color: '#9be564', land: (x, y) => { cloud(G, x, y, 2.2, d, 5, 'toxin'); burst(G, x, y, '#9be564', 12); sfx('gas'); } }); sfx('throw'); },
   overclock(G, c) { G.buff('overclock', SKILLS.overclock.dur(c.l), SKILLS.overclock.buff(c.l)); for (const t of G.pets) flash(G, t.x, t.y, 1, '#ffb347'); flash(G, G.p.x, G.p.y, 1.2, '#ffb347'); sfx('stim'); },
@@ -194,6 +196,6 @@ export function updatePets(G, dt) {
     else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
     else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => !calm(m) && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40 }); hurtMonster(G, m, el('volt', dmg), { src: 'pet', slow: PYLON_SLOW }); } sfx('volt', 0.4); }
   });
-  for (const t of G.pets) if (t.life <= 0 && !t.done) { t.done = true; burst(G, t.x, t.y, '#ffc46b', 12, { glow: true }); smoke(G, t.x, t.y, 3); sfx('petdie'); }
+  for (const t of G.pets) if (t.life <= 0 && !t.done) { t.done = true; burst(G, t.x, t.y, '#ffc46b', 12, { glow: true }); smoke(G, t.x, t.y, 3); sfx('petdie'); onWreck(G, t); }
   G.pets = G.pets.filter((t) => t.life > 0);
 }
