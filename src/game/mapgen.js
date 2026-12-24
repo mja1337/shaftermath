@@ -288,6 +288,7 @@ export function buildTown() {
   npc('medic', 'Doc Imre', 'Medic', 21, 9, 'medic', 1.9);
   npc('archivist', 'Sable', 'Archivist', 9, 20, 'robed', -0.4);
   npc('broker', 'Mr. Finch', 'Black Market', 23, 14, 'dealer', 2.8);
+  npc('clerk', 'Dot', 'Shift Clerk', 12, 12, 'clerk', 0.9); addObj(L, 'clockdesk', 13, 11, { solid: true, r: 0.5, turn: 0.7854 });
   addObj(L, 'board', 18, 11, { name: 'Staff Notices', solid: true, r: 0.5 });
   addObj(L, 'fabricator', 11, 22, { name: 'Fabricator', solid: true, r: 0.6 });
   addObj(L, 'stash', 18, 17, { name: 'Stash Locker', solid: true, r: 0.6 });

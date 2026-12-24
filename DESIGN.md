@@ -25,7 +25,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, eight floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling.
-- **Same mine until you reseed it.** Start a new shift at the lift for a fresh layout and fresh monsters. A body left behind is brought up to town.
+- **Same mine until you reseed it.** Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
 
 ## Fighting
 
@@ -57,15 +57,24 @@ Zone 2, floors 5 to 8. The pumps stopped when the shift did, so everything under
 - **Boots that ignore it.** The `wade` stat, on the Last Pair of Waders and on two pieces of the Dive Team, takes away the slowness and the noise.
 - **Checked by** `tests/water.test.mjs`, and by comparing 600 floors of zone 1 with the version before zone 2: all the same.
 
+## The lift and Dot
+
+Both are in `src/ui/shift.js`. They used to be one panel with up to 20 buttons on it, and it confused people.
+
+- **The lift only takes you places.** One big button goes to the floor you most likely want (`nextStop`): where your body is, then where the contract is, then the deepest lift you have found. Other lifts you have found are under it. Floors you cannot go to are not shown.
+- **Dot, the Shift Clerk,** stands at a desk beside the lift and starts new shifts. Contracts, the daily shift and Overtime each have a tab. Overtime appears once it is earned, and Threat Levels once there are two to choose from. Starting a shift opens the lift, so the next press takes you down.
+- **Nothing jumps.** The details of all three contracts take up the same space, so the buttons under them stay where they are. Anything a new shift would cost you is spelled out above the button.
+- **Pay waiting** turns the line under Dot's name green, and the lift says so too.
+
 ## Contracts
 
 The jobs and their pay are in `src/data/contracts.js`, the rules in `src/game/contract.js`.
 
-- **The board.** The town lift offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The board stays the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Midnight adds two. Once the Waterworks is open on a Threat Level, some of the three are down there, but never all of them.
+- **The choice.** Dot offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The three stay the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Midnight adds two. Once the Waterworks is open on a Threat Level, some of the three are down there, but never all of them.
 - **Restart the Pumps** (floors 1 to 3): start it, then stay near while it gets going. It is loud, and more of them come up twice.
 - **Bring Up the Ore** (floors 2 and 3): the cart rolls along its track to the lift while someone is beside it and nothing is attacking.
 - **Lost Property** (floors 1 to 3): a black box with a sleeping leader pack beside it. Nobody waking up pays a bonus on the spot. With the lamp off that works in about 19 mines out of 20, with it on almost never. The placer looks for a dark way in and puts the guards off to one side.
-- **Pay** waits at the town lift (`hero.owed`), so a full bag or a new shift never loses it. A job left unfinished pays nothing and costs nothing.
+- **Pay** waits with Dot (`hero.owed`), so a full bag or a new shift never loses it. A job left unfinished pays nothing and costs nothing.
 - **The mine keeps its shape.** Jobs are placed after the floor is made, with their own random numbers, so a seed gives the same rooms with or without one.
 - **In co-op** the host's browser runs every job, on any floor, and everyone gets their own pay.
 - **Checked by** walking every job in 150 mines without monsters (all finished), and by the bots: `node tools/bot.mjs 3 1 3 jobs` alone, `node tools/team.mjs 3 2 jobs` in groups.
@@ -105,7 +114,7 @@ Endless floors under the Settling Tank, opened by killing the Safety Officer on 
 - **Harder.** Two monster levels a floor, and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 29 (`FIT` in `src/data/monsters.js`), because players stop at 40 and Mending leaders could not be killed otherwise.
 - **The quota.** 60% of a floor's monsters, not counting hidden rooms or anything that turns up later, or just the stand-in on a boss floor. Meeting it opens the way down and pays everyone on the floor, once.
 - **It ends when you die.** The next one is dug afresh from the top (`run.dig`), and bodies are brought up to town. That is settled at the moment of death, so closing the page changes nothing. In co-op it lasts as long as anyone is still down there.
-- **The record** is `hero.deep`, the deepest quota met. After the first time, the lift goes straight there (`G.overShift()`).
+- **The record** is `hero.deep`, the deepest quota met. After the first time, Dot can start you there (`G.overShift()`).
 - **Checked by** `node tools/bot.mjs 2 1 3 over`. Figures are under Class balance.
 
 ## The daily shift
@@ -148,7 +157,7 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 | `src/render` | Drawing: picks 3D or Classic 2D (`create.js`), labels, bars, minimap, icons, and the Classic 2D look |
 | `src/render/gl` | The 3D engine: models, shaders, lighting, effects, and the pictures made from the models |
 | `src/net` | Co-op: finding a game (`lobby.js`), the direct link (`link.js`), who decides what (`party.js`), and checks on everything received (`pack.js`) |
-| `src/ui` | HUD, panels, title screen, controller menu navigation |
+| `src/ui` | HUD, panels, title screen, controller menu navigation. The lift and Dot's desk are in `shift.js` |
 | `src/core` | Input, sound, saves, helpers |
 | `tests` | Rule tests, run with `npm test` |
 | `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
@@ -193,6 +202,66 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 - Engineers who rely on drones and turrets still get the least far in Overtime (see Class balance)
 - Co-op on real hardware: a second computer, Windows, and a controller on each
-- Zone 3 (floors 9-12), with its own monsters, tiles and boss
+- Zone 3 (floors 9-12), Head Office. The plan is below
 - Fourth skill tier per branch, more uniques and sets
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people
+
+## Zone 3: Head Office (planned, not built)
+
+Floors 9 to 12. Something under the Settling Tank has been taking in clock cards, and has built an office out of what four hundred workers remember of one. Carpet tiles, strip lights, partitions and filing cabinets, all slightly wrong, with rock coming through the walls. The first two zones are dark, so this one is bright.
+
+**The rule is time.** Zone 1 is about light, noise and cover. Zone 2 is about where you stand. Zone 3 is about when you act.
+
+| | Office Hours (about 40 seconds) | After Hours (about 25 seconds) |
+|---|---|---|
+| Light | Strip lights on. You are seen from far off, lamp or no lamp | Dark. Your lamp and the noise you make matter as usual |
+| Staff | At their desks. They leave you alone unless you come close, make noise or hit one | Up and looking for you, and faster |
+| The place | Shutters down, shredders running | Shutters up, which opens short cuts and side rooms |
+
+- A bell and flickering lights give three seconds of warning. The time left goes in the line under the map, not in a new HUD icon.
+- Shooting out a strip light leaves that patch dark for good.
+- **You never have to wait.** Every room can be reached in either half. Shutters only hide short cuts and extras, and a test will check it on hundreds of floors.
+- In co-op the clock is one number from the host, sent the way the tide is.
+
+**Floors:** Reception, The Open Plan, Records, The Boardroom.
+
+**Hazards:** shredders set in the floor, which run in Office Hours, and shutters, which hurt whatever they come down on. Both hurt monsters too.
+
+| Monster | What it does | What it asks of you |
+|---|---|---|
+| Temp | Comes in packs of six or so, and is let go 15 seconds after it wakes | Hold out or back off |
+| Clerk | Slow and tough. Its stamp marks you, so everything near knows where you are for five seconds | Do not get stamped in a crowd |
+| Auditor | Shoots, and each hit takes credits. Killing it gives them all back | Chase it before it leaves with your money |
+| Middle Manager | Never fights. Anything that hurts it is passed to the staff around it | Clear the staff first |
+| Security | Walks a round with a torch. If the beam finds you, After Hours starts early | Stay out of the beam, or get it first |
+| Copier | Prints a weaker copy of the last thing that died near it, until it is broken | Break it, or fight somewhere else |
+
+- **The Replacement** (floor 10) is you: your character's look and weapon, and two of your skills, with a name badge. It gives a skill point. In co-op it copies one of the players.
+- **The Board** (floor 12) is three bosses at a long table. The Chair has a gavel that shakes the floor, the Treasurer shields whoever is weakest, and the Secretary calls in Temps. Every 20 seconds they vote, and the motion is read out before it applies: lights out, no standing still, or a restructure that evens out their life. Each one that dies leaves its power to the others, so the order you pick decides the end of the fight.
+- **Loot:** nine uniques (Golden Handcuffs, Red Tape, Reply All, Severance and so on) and a set, The Night Shift, which is at its best After Hours.
+- **Sound:** lift music, which goes out of tune After Hours.
+- **Contracts:** the same three jobs with office props: a generator, a post trolley and the lost property box.
+
+**Levels have to be settled first.** Characters finish Midnight at about 38 of 40 with two zones, so a third has no room to grow into. First numbers, for the bots to check:
+
+| | Now | With zone 3 |
+|---|---|---|
+| Most levels a character can have | 40 | 45 |
+| Threat Level 1 monsters | 1 to 16 | 1 to 20 |
+| Threat Level 2 monsters | 11 to 26 | 14 to 33 |
+| Midnight monsters | 22 to 37 | 27 to 46 |
+| Overtime starts on | floor 9 | floor 13 |
+
+As before, the last boss unlocks the next Threat Level, so that moves from the Safety Officer to the Board, and existing characters keep what they have unlocked.
+
+**Order of work.** Each step can be played before the next one starts.
+
+1. Levels, the new cap and saves, with stand-in floors and the bots. Floors 1 to 8 must keep their exact layouts, as floors 1 to 4 did for zone 2.
+2. The office layout and the clock.
+3. The six monsters and two hazards, in Classic 2D.
+4. The Replacement and the Board.
+5. The 3D look, the sounds and the music.
+6. Loot, what the town says, contracts, and Overtime floors in the new style.
+7. Bots with every class, groups of one to four, and a browser check.
+
+**Risks.** A bright zone shows flaws that the dark hides, and a real light for each strip would be too slow, so the strips will share one light level for the floor. The Replacement could hit far too hard with a good weapon, so its damage will be capped the way duels are. The fourth skill tier is a separate job, and is best done after this one, because it needs the higher cap.

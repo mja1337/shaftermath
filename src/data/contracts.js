@@ -1,5 +1,5 @@
 // Shift contracts: a job to do on the way down, one or two special rules (rules.js), and pay at the end.
-// The board at the town lift always shows one of each job. How the jobs play is in game/contract.js.
+// Dot in town always has one of each job. How the jobs play is in game/contract.js.
 import { RNG } from '../core/util.js';
 import { RULES, knownRules } from './rules.js';
 import { ZONES } from './depth.js';

@@ -94,6 +94,7 @@ const NPC = {
   brawler: { color: '#a8372a', headColor: '#9a6a4c', bulk: 1.25, plate: '#d6a028', eyes: '#20242a' },
   surveyor: { color: '#e08a2a', headColor: '#c9a07e', hat: '#d6a028', bulk: 0.94, pack: '#e6dcc0', eyes: '#20242a' }, driller: { color: '#3d5a78', headColor: '#b5785a', hat: '#c23b2e', bulk: 1.28, plate: '#33485e', eyes: '#20242a' },
   cook: { color: '#7a3340', headColor: '#9a6a4c', hood: '#a83a48', bulk: 1.14, plate: '#e6e0d2', eyes: '#20242a' }, tinker: { color: '#3f6e68', headColor: '#d6b094', hat: '#d5dade', bulk: 0.9, plate: '#33564f', eyes: '#7dffb0' },
+  clerk: { color: '#3f6350', headColor: '#b98a6a', hat: '#46b878', bulk: 0.95, plate: '#e2dccb', eyes: '#20242a' },
 };
 export function drawNpc(ctx, x, y, o, time) { shadow(ctx, x, y, 12); begin(ctx, x, y, o.face, 1.06, 0); person({ time, id: o.x, walk: 0, moving: false, act: null, ...NPC[o.look] }); end(); }
 

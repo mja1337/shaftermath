@@ -166,7 +166,7 @@ export class Game {
     }
   }
   setPortal(seat, q) { if (q) this.portals[seat] = q; else delete this.portals[seat]; if (this.level) this.gates(); if (seat === this.me) this.party?.tell('beacon', q || null); }
-  /** The three contracts on the town board. They stay up until you start a shift. */
+  /** The three contracts on Dot's desk. They stay the same until you start a shift. */
   offers(tier) { return offers(this.hero.board ||= newSeed(), tier, this.hero.past, beaten(this.hero, 0, tier)); }
   /** A fresh mine. Any bodies are carried up to town first. @param rules ids from data/rules.js @param job a contract, { id, zone, pay, big } @param more what else to set on the run, see hero.js */
   newShift(tier = this.run.tier, rules = [], job = null, more = {}) {
@@ -193,7 +193,7 @@ export class Game {
     if (finished(job)) {
       const today = this.today(); // the extra is paid once a day
       (h.owed ||= []).push({ pay: job.pay, big: job.big && !today?.paid, lvl: floorLevel(ZONES[job.zone].to, tier) }); h.jobs = (h.jobs || 0) + 1; news(h, 'job', JOBS[job.id].name); if (today) today.paid = true;
-      sfx('job_done'); this.banner('Contract Done', 'Collect your pay at the town lift', '#7dffb0');
+      sfx('job_done'); this.banner('Contract Done', 'Dot has your pay, in town', '#7dffb0');
     } else this.message(`${JOBS[job.id].name}: floor ${floor} is done, ${jobFloors(job).length - job.done.length} to go`, '#7dffb0');
     this.save();
   }
@@ -211,7 +211,7 @@ export class Game {
     const { run } = this, d = this.today(), was = d?.best, res = { secs, deaths, crew, tier: run.tier }; Object.assign(run, { finish: secs, deaths }); if (this.auth) this.party?.tell('daily', [secs, deaths, crew]);
     const best = d && beats(res, was); if (best) { d.best = res; news(this.hero, 'daily', clockText(secs)); }
     // The banner waits its turn, behind the Foreman's and any level gained from his swarm
-    this.cheer = { t: 2.5, say: `${clockText(secs)}${was ? (best ? '. Your best today' : `. Your best is still ${clockText(was.secs)}`) : ''}` }; this.message('Your time is on the notice board in town, and your pay is at the lift', '#ffe45c'); this.save();
+    this.cheer = { t: 2.5, say: `${clockText(secs)}${was ? (best ? '. Your best today' : `. Your best is still ${clockText(was.secs)}`) : ''}` }; this.message('Your time is on the notice board in town, and Dot has your pay', '#ffe45c'); this.save();
   }
 
   // ---------- Overtime ----------
@@ -239,9 +239,9 @@ export class Game {
     this.message(`Overtime is over.${n ? ` You met the quota on ${n} floor${n > 1 ? 's' : ''}.` : ''}${mine ? ' Your body has been brought up to town.' : ''}`, '#ffcf8a'); this.save();
   }
 
-  /** Pays out the oldest finished contract, on the ground by the lift. */
+  /** Pays out the oldest finished contract, on the ground by Dot's desk. */
   collect() {
-    const e = this.hero.owed?.shift(), at = this.level.objs.find((o) => o.type === 'lift'); if (!e || !at) return;
+    const at = this.level.objs.find((o) => o.npc === 'clerk'), e = at && this.hero.owed?.shift(); if (!e) return;
     sfx('chest'); burst(this, at.x, at.y + 1, '#ffd27a', 20, { glow: true, up: 130 }); this.scatter(payDrops(e), at.x, at.y + 1.6); this.save();
   }
   /** The host dug a fresh mine while you were in theirs. */
@@ -394,8 +394,8 @@ export class Game {
     this.shake = 16; sfx('level'); news(hero, last ? 'officer' : 'boss');
     if (!hero.quests[key]) { hero.quests[key] = true; hero.skillPoints += 2; this.message('First kill at this Threat Level: +2 skill points', '#ffe45c'); }
     if (last && tier === 3) hero.quests.over = true;
-    if (last && tier < 3 && hero.tierUnlocked === tier) { hero.tierUnlocked = tier + 1; this.message(`${TIER_NAMES[tier + 1]} unlocked at the town lift`, '#ff9a6a'); }
-    this.banner(last ? 'Accident Reported' : 'Shift Over', `${MONSTERS[boss].name} is dead`, '#ffd27a'); if (!hero.jobs && !this.guest) this.message('There are contracts on the board at the town lift', '#ffcf8a');
+    if (last && tier < 3 && hero.tierUnlocked === tier) { hero.tierUnlocked = tier + 1; this.message(`${TIER_NAMES[tier + 1]} unlocked. Dot in town can book you in`, '#ff9a6a'); }
+    this.banner(last ? 'Accident Reported' : 'Shift Over', `${MONSTERS[boss].name} is dead`, '#ffd27a'); if (!hero.jobs && !this.guest) this.message('Dot in town has contracts for you', '#ffcf8a');
     this.save();
   }
   levelUp() {

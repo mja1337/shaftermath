@@ -187,7 +187,7 @@ export function jobLine(G) {
 }
 function taskLine(G) {
   const job = G.run.job, T = G.level.task; if (!job) return '';
-  const J = JOBS[job.id], floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Your pay is at the town lift';
+  const J = JOBS[job.id], floors = jobFloors(job), n = `${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? 'Contract done. Now the Foreman' : 'Contract done. Dot in town has your pay';
   if (T && !T.done) { const pct = `${Math.floor(progress(T) * 100)}%`, wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return `${n} · ${{ pumps: T.on ? `Pump ${pct}` : 'Find the pump and start it', cart: T.on ? `Cart ${pct}` : 'Find the cart and stand beside it', boxes: 'Find the black box' }[T.id]}${wait ? `. ${wait}` : ''}`; }
   return `${J.short} ${n}. Next: floor ${floors.find((f) => !job.done.includes(f))}`;
 }

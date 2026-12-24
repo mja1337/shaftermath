@@ -67,7 +67,7 @@ test('the guards sleep to one side of the box, and nearly always leave a dark wa
 for (const id of ids) test(`${id}: can be finished, pays once, and says where you are up to`, () => {
   const G = shift(id), J = JOBS[id]; assert.match(jobLine(G), new RegExp(`${J.short} 0/${J.floors.length}`));
   J.floors.forEach((f, i) => { assert.ok(!finished(G.run.job)); const T = doFloor(G, f); assert.ok(T.done, `floor ${f} stopped at ${progress(T)}`); assert.equal(G.run.job.done.length, i + 1); });
-  assert.ok(finished(G.run.job)); assert.equal(G.hero.owed.length, 1); assert.equal(G.hero.jobs, 1); assert.match(jobLine(G), /pay is at the town lift/); run(G, 1); assert.equal(G.hero.owed.length, 1);
+  assert.ok(finished(G.run.job)); assert.equal(G.hero.owed.length, 1); assert.equal(G.hero.jobs, 1); assert.match(jobLine(G), /Dot in town has your pay/); run(G, 1); assert.equal(G.hero.owed.length, 1);
   G.enter(0); assert.match(jobLine(G), /done/i); const n = G.level.items.length; G.collect(); assert.ok(G.level.items.length > n); assert.equal(G.hero.owed.length, 0); const m = G.level.items.length; G.collect(); assert.equal(G.level.items.length, m, 'only once');
   G.newShift(1); assert.equal(G.run.job, null); assert.equal(jobLine(G), '');
 });

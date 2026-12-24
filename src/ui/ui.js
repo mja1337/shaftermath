@@ -16,6 +16,7 @@ import { TITLE } from '../data/star.js';
 import { Orbs } from './orbs.js';
 import { slotNames } from './controls.js';
 import { itemTip, esc } from './tooltip.js';
+import { liftPanel, deskPanel, deskTabs } from './shift.js';
 import { peril } from './ears.js';
 import * as P from './panels.js';
 import * as T from './title.js';
@@ -31,7 +32,7 @@ import { rng, clamp } from '../core/util.js';
 const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const KIT = { lamp: svg('<path d="M9 18h6M10 21h4M8.2 14.2a5.6 5.6 0 1 1 7.6 0c-.8.7-1 1.3-1 1.8H9.2c0-.5-.2-1.1-1-1.8z"/>'), noise: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>'), beacon: svg('<path d="M12 11v10M8 21h8M8.5 14.5a5 5 0 1 1 7 0M5.6 17.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>'), scan: svg('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/><path d="M8 9h8v6H8z" stroke-width="1.6"/>') };
-const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: P.liftPanel, char: P.charPanel, skills: P.skillsPanel };
+const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, char: P.charPanel, skills: P.skillsPanel };
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 export class UI {
@@ -85,7 +86,7 @@ export class UI {
   }
   reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   openPanel(id) {
-    this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.left = id; this.bag = WITH_BAG.includes(id);
+    this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id);
     const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     if (id === 'quartermaster' && !this.shop) this.stockShop();
@@ -164,7 +165,9 @@ export class UI {
     else if (h[BTN.X] && this.hover) this.act(this.hover, true);
     else if (h[BTN.Y] && this.G) { if (this.G.hero.held) { this.G.dropItem(this.G.hero.held); this.G.hero.held = null; this.dirty = true; } else if (this.bag) this.run('sort'); }
     else if (h[BTN.B]) { if (this.G?.hero.held) { this.dropHeldBack(); this.dirty = true; } else this.escape(); } else if (h[BTN.MENU] || h[BTN.VIEW]) this.escape();
-    else if (!this.screen && !this.bind && (h[BTN.LB] || h[BTN.RB])) { // step through the main panels
+    else if (this.left === 'clerk' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { // step through the tabs on Dot's desk
+      const all = deskTabs(this.G), n = all.length; if (!this.G.guest) { this.desk = all[(all.indexOf(this.desk) + (h[BTN.RB] ? 1 : n - 1)) % n]; this.navKey = null; this.dirty = true; sfx('ui'); }
+    } else if (!this.screen && !this.bind && (h[BTN.LB] || h[BTN.RB])) { // step through the main panels
       const order = ['char', 'skills', 'bag'], at = this.left === 'char' ? 0 : this.left === 'skills' ? 1 : 2, to = order[(at + (h[BTN.RB] ? 1 : 2)) % 3];
       this.dropHeldBack(); this.left = to === 'bag' ? null : to; this.bag = to === 'bag'; this.navKey = null; this.dirty = true; sfx('ui');
     }
@@ -342,9 +345,15 @@ export class UI {
       case 'dareyes': case 'dareno': this.reply(d.act === 'dareyes'); break;
       case 'fuse': { const list = h.inv.items.filter((e) => e.it.chip === d.id).slice(0, 3); if (list.length === 3) { list.forEach((e) => removeItem(h.inv, e.it)); autoPlace(h.inv, makeChip(CHIPS[CHIPS.findIndex((c) => c.id === d.id) + 1].id)); sfx('drop_chip'); } break; }
       case 'ride': { const f = +d.f; this.closeAll(); sfx('lift'); if (G.level.floor === 0 && f) this.shop = null; G.enter(f, 'lift'); break; }
-      case 'tier': this.tier = +d.t; if (this.offer === P.OVERTIME) this.offer = 0; click(); break;
-      case 'offer': this.offer = +d.i; this.reveals = '.job.sel'; click(); break;
-      case 'newshift': case 'plainshift': { const t = this.tier ?? h.run.tier, i = d.act === 'newshift' ? this.offer ?? 0 : -1, o = G.offers(t)[i] || null; this.closeAll(); this.shop = null; this.offer = 0; sfx('lift'); if (i === P.DAILY) G.dailyShift(t); else if (i === P.OVERTIME) G.overShift(); else G.newShift(t, o?.rules, o); break; }
+      case 'desk': this.openPanel('clerk'); break;
+      case 'tab': this.desk = d.k; click(); break;
+      case 'tier': this.tier = +d.t; click(); break;
+      case 'offer': this.offer = +d.i; click(); break;
+      case 'newshift': case 'plainshift': {
+        const t = this.tier ?? h.run.tier, was = h.run, kind = this.desk, o = d.act === 'newshift' ? G.offers(t)[this.offer ?? 0] : null; this.closeAll(); this.shop = null; sfx('lift');
+        if (kind === 'daily') G.dailyShift(t); else if (kind === 'over') G.overShift(); else G.newShift(t, o?.rules, o);
+        if (h.run !== was) this.openPanel('lift'); break; // you are standing at it, so it is ready to go
+      }
       case 'boast': { const said = () => this.toast('Copied. Paste it to a friend', '#9fe8ff'), not = () => this.toast(boast(h.daily), '#ffe45c'); click(); if (h.daily?.best) navigator.clipboard?.writeText(boast(h.daily)).then(said, not) ?? not(); break; }
       case 'collect': G.collect(); break;
       case 'resume': this.screen = null; click(); break;
@@ -403,7 +412,7 @@ export class UI {
     this.els.hud.hidden = !G || Boolean(this.screen && this.screen !== 'pause' && this.screen !== 'friends' && this.screen !== 'death');
     this.hudDirty = true;
     // Put the highlight back where it was
-    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || all.find((e) => e.dataset.act !== 'slot' && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
+    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || all.find((e) => e.dataset.first) || all.find((e) => e.dataset.act !== 'slot' && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
     this.showTip();
   }
   portraits() {

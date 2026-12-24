@@ -10,13 +10,13 @@ Mouse and keyboard: click to move and attack, or walk with **WASD** and attack w
 
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
 
-The mine lift in town has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
+Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
 
 Whatever kills you becomes Employee of the Month. It gets a name and a new power, and waits for you in your next mine. Beat it to get your credits back and a bonus. The notice board by the lift says who it is and what it can do.
 
 Four people are still alive down there, walled into hidden rooms. Listen for the knocking, break the wall and send them home. Each one opens something new in town: a survey of the mine, a drill for sockets, hot meals, or new stats on old gear.
 
-The lift also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
+Dot also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
 
 Eight floors down, two bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
 

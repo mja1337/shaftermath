@@ -1,25 +1,22 @@
 // HTML for each panel. Anything clickable has data-act, and data-nav lets the pad reach it.
-import { RULES } from '../data/rules.js';
-import { JOBS, PAY, BIG, finished, jobFloors, jobDesc } from '../data/contracts.js';
 import { CLASSES, SKILLS, classSkills, RESPEC_COST } from '../data/classes.js';
 import { SLOT_NAME, TYPE_WEIGHT, BASES } from '../data/bases.js';
 import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
-import { TIER_NAMES, floorLevel, MONSTERS, ELITE_MODS } from '../data/monsters.js';
+import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
 import { STAR, TITLE, WHY } from '../data/star.js';
 import { fmtStat, fmtProc } from '../data/stats.js';
 import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice } from '../game/items.js';
 import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
 import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
-import { FLOOR_NAMES, FLOORS, ZONES, ARENA, FIRST, nth, floorLabel } from '../data/depth.js';
-import { OVER, rulesOn } from '../data/overtime.js';
-import { dayKey, dayName, dailyShift, clockText, howDone } from '../data/daily.js';
+import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
+import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, CELL } from '../render/icons.js';
 import { slotNames } from './controls.js';
 import { esc, linesHtml } from './tooltip.js';
 
-const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
-const panel = (side, title, body, sub = '') => `<section class="panel ${side}"><header><h2>${title}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}<button class="x" data-act="close" aria-label="Close">×</button></header>${body}</section>`;
+export const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
+export const panel = (side, title, body, sub = '') => `<section class="panel ${side}"><header><h2>${title}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}<button class="x" data-act="close" aria-label="Close">×</button></header>${body}</section>`;
 
 const itemDiv = (it, x, y, bad, w = 0, h = 0) => {
   const b = baseOf(it), bw = b.w * CELL, bh = b.h * CELL;
@@ -131,7 +128,7 @@ export const rerollPanel = (ui, G) => workPanel(ui, G, { who: 'quill', title: 'Q
 function records(G) {
   const h = G.hero, d = h.daily, today = dayKey(), rows = [];
   if (d?.best) rows.push(`<div class="offer"><div><b>Daily shift, ${dayName(d.day)}</b><small>${clockText(d.best.secs)}, ${howDone(d.best)}</small></div>${btn('boast', 'Copy')}</div>`);
-  if (d?.day !== today || !d.best) rows.push(`<div class="note"><b>Daily shift, ${dayName(today)}</b>. No time yet. It is at the lift.</div>`);
+  if (d?.day !== today || !d.best) rows.push(`<div class="note"><b>Daily shift, ${dayName(today)}</b>. No time yet. Dot can start you on it.</div>`);
   if (h.deep) rows.push(`<div class="note"><b>Overtime</b>, deepest quota met: <b style="color:#ffcf8a">Overtime ${h.deep}</b></div>`);
   return `<h3 class="sec">Records</h3>${rows.join('')}`;
 }
@@ -149,34 +146,6 @@ export function boardPanel(ui, G) {
     <div class="note"><b>${next ? 'Starts next shift' : off ? 'Has the day off' : 'On duty'}</b> ${off ? `and is back on ${place}, on your next ordinary shift` : next ? `on ${place}. Killing it before then will not stop the paperwork.` : `on ${place}`}</div>
     ${s.mods.map((k) => `<div class="note"><b style="color:${ELITE_MODS[k].color}">${ELITE_MODS[k].name}</b> ${ELITE_MODS[k].desc}${k === s.gain ? ' <i class="fresh">New</i>' : ''}</div>`).join('')}
     <div class="note"><b style="color:#ffe45c">Beat it for</b> ${[s.lost ? `your ${s.lost.toLocaleString()} credits back` : '', 'a good chip', odds < 1 ? `a rare item (${odds * 100}% of the time a set or unique one)` : 'a set or unique item'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' and ')}</div>${records(G)}${missing(G)}</div>${past}`);
-}
-const ruleName = (id) => `<b style="color:${RULES[id].color}">${RULES[id].name}</b>`;
-/** One contract on the board. Only the one you have picked says everything. */
-function offerCard(o, i, on) {
-  const J = JOBS[o.id], pay = PAY[o.pay], more = on ? `<small>${jobDesc(o)}</small>${o.rules.map((id) => `<small>${ruleName(id)} ${RULES[id].desc}</small>`).join('')}<small><b style="color:${pay.color}">Pays</b> ${pay.desc}${o.big ? `. ${BIG}` : ''}</small>` : '';
-  return btn('offer', `<span><b>${J.name}</b>${on ? '' : `<em style="color:${pay.color}">${pay.name}${o.big ? ' +' : ''}</em>`}</span>${on ? more : `<small>${o.zone ? `<i class="deep">${ZONES[o.zone].name}</i> · ` : ''}${o.rules.map(ruleName).join(' and ')}</small>`}`, { d: { i }, cls: `wide left-t job ${on ? 'sel' : ''}` });
-}
-/** Where the two special shifts sit in the list of offers, after the three contracts. */
-export const DAILY = 3, OVERTIME = 4;
-/** The daily shift. The same card on every computer, all day. */
-function dailyCard(G, on) {
-  const d = dailyShift(dayKey()), J = JOBS[d.job.id], pay = PAY[d.job.pay], mine = G.hero.daily?.day === d.day ? G.hero.daily : null, best = mine?.best;
-  return btn('offer', `<span><b>Daily shift, ${dayName(d.day)}</b>${on ? '' : `<em style="color:#ffe45c">${best ? clockText(best.secs) : 'New'}</em>`}</span>${on ? `<small>The same mine, monsters and contract for everyone, all day. It is timed until the contract is done and the Foreman is dead.</small><small><b style="color:#f2ead8">${J.name}</b> ${jobDesc({ id: d.job.id })}</small>${d.rules.map((id) => `<small>${ruleName(id)} ${RULES[id].desc}</small>`).join('')}<small><b style="color:${pay.color}">Pays</b> ${pay.desc}${mine?.paid ? '. You have had today’s extra' : `. ${BIG}`}</small><small><b style="color:#ffe45c">Your best</b> ${best ? `${clockText(best.secs)}, ${howDone(best)}` : 'No time yet'}</small>` : `<small>${J.name}, ${d.rules.map(ruleName).join(' and ')}</small>`}`, { d: { i: DAILY }, cls: `wide left-t job ${on ? 'sel' : ''}` });
-}
-/** Straight to Overtime. Only on Threat Level Midnight, once the last boss there has been beaten. */
-function overCard(G, on) {
-  const deep = G.hero.deep; return btn('offer', `<span><b>Overtime</b>${on ? '' : `<em style="color:#ffcf8a">${deep ? `Best ${deep}` : 'No end'}</em>`}</span>${on ? `<small>Straight to the bottom of the deep shaft. Every floor is harder than the last, and pays more. Kill ${Math.round(OVER.quota * 100)}% of a floor to open the way down.</small><small>It ends when you die, and the next time starts from the top. Your body is brought up to town.</small><small><b style="color:#ffcf8a">Your record</b> ${deep ? `Overtime ${deep}` : 'None yet'}</small>` : '<small>Endless floors, each harder than the last</small>'}`, { d: { i: OVERTIME }, cls: `wide left-t job ${on ? 'sel' : ''}` });
-}
-export function liftPanel(ui, G) {
-  const run = G.run, h = G.hero, here = G.level.floor, tier = ui.tier ?? run.tier, job = run.job, over = finished(job), extra = tier === 3 && Boolean(h.quests.over), pick = ui.offer === OVERTIME && !extra ? 0 : ui.offer ?? 0;
-  // Of the lifts in Overtime, the first and the deepest few
-  const deep = run.lifts.filter(nth).sort((a, b) => a - b), stops = [...(run.over ? [0] : [0, ...Array.from({ length: run.daily ? ZONES[0].to : FLOORS }, (_, i) => i + 1)]), ...deep.filter((f, i) => f === FIRST || i >= deep.length - 3)];
-  const floors = stops.filter((f) => f || here).map((f) => { const open = f === 0 || run.lifts.includes(f); return btn('ride', `<b>${f ? floorLabel(f) : 'Town'}</b><small>${f && f === here ? 'You are here' : !open ? 'Lift not found yet' : nth(f) ? (run.met >= f ? 'Quota met' : 'Quota not met') : FLOOR_NAMES[f]}</small>`, { d: { f }, off: !open || f === here, cls: 'left-t' }); }).join('');
-  const owed = here === 0 && h.owed?.length ? `<div class="offer paid"><div><b>Contract done</b><small>${h.owed.map((e) => `${PAY[e.pay]?.name || 'Pay'}${e.big ? ' +' : ''}`).join(', ')}</small></div>${btn('collect', 'Collect your pay', { cls: 'primary' })}</div>` : '';
-  const left = job && !over && job.done.length ? ' The contract you are on will be lost.' : '';
-  const town = here !== 0 ? '' : G.guest ? '<div class="note">This is the host’s mine. Only they can start a new shift.</div>' : `<h3 class="sec">New shift</h3><div class="note">A fresh mine, and one contract to take down with you.${left}${G.party?.size > 1 ? ' Everyone goes back to town, and everyone gets paid.' : ''}${run.corpses.length ? ' Your body will be brought up to town.' : ''}</div><div class="tiers">${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t]}<small>${t > h.tierUnlocked ? 'Kill the Safety Officer first' : `Monsters level ${floorLevel(1, t)}-${floorLevel(FLOORS, t) + 1}`}</small>`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>${G.offers(tier).map((o, i) => offerCard(o, i, i === pick)).join('')}${dailyCard(G, pick === DAILY)}${extra ? overCard(G, pick === OVERTIME) : ''}`, go = here !== 0 || G.guest ? '' : `<div class="row">${btn('newshift', pick === DAILY ? 'Start the daily shift' : pick === OVERTIME ? 'Start Overtime' : 'Take the contract', { cls: 'primary' })}${btn('plainshift', 'Just a shift')}</div>`;
-  const now = `<div class="note">This shift: ${run.daily ? `the daily for ${dayName(run.daily)}, ` : ''}${run.over ? 'Overtime, ' : ''}${TIER_NAMES[run.tier]}${job ? `. <b>${JOBS[job.id].name}</b> ${over ? '(done)' : `${job.done.length} of ${jobFloors(job).length}`}` : ''}</div>${rulesOn(run, here).map((id) => `<div class="note">${ruleName(id)} ${RULES[id].desc}</div>`).join('')}`;
-  return panel('left', 'Mine Lift', `${owed}<div class="scroll">${now}<div class="rides${stops.length > 6 ? ' many' : ''}">${floors}</div>${town}</div>${go}`);
 }
 export function bindPicker(ui, G) {
   const s = SKILLS[ui.bind];
