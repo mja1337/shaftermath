@@ -5,6 +5,8 @@ import { hasLOS, clearShot } from '../game/path.js';
 import { GLOW } from '../data/senses.js';
 import { wanted } from '../game/contract.js';
 import { canDisarm, REACH } from '../game/traps.js';
+import { dull } from '../game/hero.js';
+import { RARITY } from '../game/items.js';
 import { dist, angleDiff } from '../core/util.js';
 
 export const PAD_SLOTS = [BTN.A, BTN.X, BTN.Y, BTN.B, BTN.RB, BTN.RT];
@@ -41,7 +43,7 @@ export class Controls {
   near(G) {
     const { p, level: L } = G; let near = null, nd = Infinity;
     const consider = (o, reach, bias) => { const d = dist(o, p); if (d < reach && d - bias < nd) { nd = d - bias; near = o; } };
-    for (const g of L.items) if (g.kind === 'item' && g.t > 0.4) consider(g, 1.9, g.beam ? 1 : 0.2);
+    for (const g of L.items) if (g.kind === 'item' && g.t > 0.4) consider(g, 1.9, g.beam ? 1 : dull(G.hero, G.S, g.it) ? -1.2 : 0.2 + (g.it.chip ? 1 : RARITY[g.it.rarity].rank) * 0.2);
     for (const o of L.objs) if (usable(o)) consider(o, 2.1, 0);
     if (!p.act?.fix) for (const o of L.traps) if (canDisarm(G, o)) consider(o, o.r + REACH, -1); // anything else in reach comes first
     return near;
@@ -55,6 +57,9 @@ export class Controls {
     if (label) return label.g;
     let best = null, bd = 1;
     for (const m of L.mons) { if (!alive(m) || !seen(m) || m.hidden) continue; const q = this.r.toPage(m.x, m.y, 18 * m.def.size), d = Math.hypot((x - q.x) / 22, (y - q.y) / 30) / (Z * m.def.size); if (d < bd) { bd = d; best = m; } }
+    if (best) return best;
+    // Loot itself, and not only its name. With the keys a click is also a shot, so then only what is in reach
+    for (const { g } of this.r.labels) { if (this.byKeys && dist(g, G.p) > 2.1) continue; const q = this.r.toPage(g.x, g.y, 3), d = Math.hypot(x - q.x, (y - q.y) * 1.5) / (26 * Z); if (d < bd) { bd = d; best = g; } }
     if (best) return best;
     for (const o of L.objs) { if ((!usable(o) && !o.breakable) || !seen(o)) continue; const [z, r] = HIT[o.type] || [12, 20], q = this.r.toPage(o.x, o.y, z), d = Math.hypot(x - q.x, (y - q.y) * 0.75) / (r * Z); if (d < bd) { bd = d; best = o; } }
     // Traps an Engineer can click. With the keys, F does that instead, so you can still shoot across one

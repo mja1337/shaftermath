@@ -26,7 +26,7 @@ export function createHero(name, cls, hardcore = false) {
   const c = CLASSES[cls];
   const hero = {
     v: 1, zones: ZONES.length, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
-    level: 1, xp: 0, attrPoints: 0, skillPoints: 1, attrs: { ...c.base }, skills: {},
+    level: 1, xp: 0, attrPoints: 0, skillPoints: c.startSkills.length, attrs: { ...c.base }, skills: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
     alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2,
@@ -35,7 +35,7 @@ export function createHero(name, cls, hardcore = false) {
   hero.equip.weapon = plainItem(c.start[0]);
   if (c.start[1]) hero.alt.weapon = plainItem(c.start[1]);
   hero.equip.chest = plainItem('chest1');
-  learnSkill(hero, c.startSkill);
+  for (const id of c.startSkills) learnSkill(hero, id);
   return hero;
 }
 
@@ -165,6 +165,20 @@ export function equipItem(hero, S, it, slot = slotFor(hero, it)) {
   const out = hero.equip[slot];
   hero.equip[slot] = it;
   return { ok: true, out };
+}
+
+/**
+ * The empty place something new goes straight into, or null. Nothing you wear is ever moved to make room for it.
+ * @param S your stats as they are now
+ */
+export function placeFor(hero, S, it) {
+  if (!it || equipProblem(hero, S, it)) return null; const slot = slotFor(hero, it);
+  return hero.equip[slot] || filledBy(hero, slot) !== slot || (baseOf(it).hands === 2 && hero.equip.offhand) ? null : slot;
+}
+/** Plain gear that is no use to you as it is: no sockets, no empty place for it, and no better than what is there. */
+export function dull(hero, S, it) {
+  if (it.chip || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
+  if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= hit(cur);
 }
 
 /** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */

@@ -21,7 +21,7 @@ async function serve(req, res, path) {
     res.end(body);
   } catch { res.writeHead(404).end('Not found'); }
 }
-const lan = new Lan(serve, { port });
+const lan = new Lan(serve, { port, logs: join(root, 'logs') });
 
 /** Opens the game in the default browser. If that fails, the address is on screen anyway. */
 function openGame() {

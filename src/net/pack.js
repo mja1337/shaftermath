@@ -25,7 +25,7 @@ import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 8;
+export const VERSION = 9;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -135,7 +135,7 @@ function cleanTask(d, L) {
 
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off ? [1] : [])])), falls: neat(L.falls.map((f) => [f.x, f.y, f.r, f.t])), piles: neat(L.piles.map((q) => [q.x | 0, q.y | 0, q.t, q.s])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off ? [1] : [])])), falls: neat(L.falls.map((f) => [f.x, f.y, f.r, f.t])), piles: neat(L.piles.map((q) => [q.x | 0, q.y | 0, q.t, q.s])), mons: L.mons.filter((m) => m.life > 0).map(packMonster), decals: L.decals.slice(-60).map(({ x, y, c, s, a }) => neat({ x, y, c, s, a })) }; // only what is listed: the picture code keeps its own things on these
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), water: code(L.water), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
@@ -162,3 +162,17 @@ export function unpackFloor(d, old) {
 export const packRun = (r) => ({ seed: r.seed, tier: r.tier, rules: knownRules(r.rules), job: knownJob(r.job), lifts: r.lifts.slice(-60), cleared: cleanDead(r.cleared), over: r.over, dig: r.dig, met: r.met, daily: r.daily, clock: neat(r.clock), deaths: r.deaths, finish: r.finish });
 export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, 3), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: cleanDead(d?.cleared), corpses: [],
   over: d?.over === true, dig: int(d?.dig, 0, 1e6), met: int(d?.met, 0, DEEPEST), daily: knownDay(d?.daily), clock: num(d?.clock, 0, 1e6), deaths: int(d?.deaths, 0, 999), finish: int(d?.finish, 0, 1e6) });
+
+// ---------- comparing notes ----------
+
+const mix = (n) => Math.imul(n ^ (n >>> 15), 2654435761) >>> 0;
+const total = (l, f) => { let h = 0; for (const o of l) h = (h + mix(f(o))) >>> 0; return h; };
+/** What each number in a digest is about. */
+export const SAME = ['monsters', 'scenery', 'walls', 'traps', 'things on the ground', 'lifts and shafts'];
+/**
+ * A floor in six numbers, to tell whether two computers see the same one. They are sums, so something that only one side has makes the same difference every time,
+ * while what is still on its way makes a different one each time. @param ground ids of what was dropped from bags
+ */
+export const digest = (L, run, ground) => [
+  total(L.mons.filter((m) => m.life > 0), (m) => m.id), total(L.objs.filter((o) => o.i !== undefined && PROPS.includes(o.type)), (o) => o.i * 512 + PROPS.indexOf(o.type) * 4 + (o.solid ? 1 : 0) + (o.open && o.type !== 'rubble' ? 2 : 0)),
+  L.tiles.reduce((a, b) => a + b, 0), total(L.traps.keys(), (i) => i * 2 + (L.traps[i].off ? 1 : 0)), total(ground, (sid) => sid), (total(new Set(run.lifts), (f) => f) + Object.keys(run.cleared).length * 997 + run.met * 7919) >>> 0];

@@ -1,9 +1,10 @@
 // Finding each other on the same network, through the small server that also hands out the game (tools/lan.mjs).
 import { Link } from './link.js';
 import { VERSION, packLook } from './pack.js';
+import { Journal } from './journal.js';
 
-const post = async (what, data) => {
-  const r = await fetch(`lan/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), d = await r.json().catch(() => ({}));
+const post = async (what, data, last = false) => {
+  const r = await fetch(`lan/${what}`, { method: 'POST', keepalive: last, /* it still goes out if the page is closing */ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'The game’s local server did not answer');
   return d;
 };
@@ -23,7 +24,7 @@ export async function findGames() {
 export class Lobby {
   constructor(onLink, onClosed) { Object.assign(this, { onLink, onClosed, urls: [], key: null, last: '' }); }
   async open(info) {
-    const d = await post('open', { ...info, version: VERSION }); this.key = d.key; this.urls = d.urls;
+    const d = await post('open', { ...info, version: VERSION }); this.key = d.key; this.urls = d.urls; this.log = d.log || null; this.journal = new Journal((lines) => post('log', { key: d.key, lines }, true));
     this.events = new EventSource(`lan/listen?key=${encodeURIComponent(d.key)}`);
     this.events.onmessage = (e) => this.meet(JSON.parse(e.data));
     this.events.onerror = () => { if (this.events.readyState === 2) this.close(true); };
@@ -34,11 +35,11 @@ export class Lobby {
       await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
       await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }); await link.open;
       if (this.key) this.onLink(link); else link.close();
-    } catch { link.close(); post('answer', { key: this.key, id }).catch(() => {}); }
+    } catch (e) { this.journal?.add(`Somebody tried to join, but the two computers could not connect: ${e?.message || e} (${pc.iceConnectionState}, ${pc.connectionState})`); link.close(); post('answer', { key: this.key, id }).catch(() => {}); }
   }
   /** Keeps the line on the join screen right: name, level and number of players. */
   tell(info) { const s = JSON.stringify(info); if (!this.key || s === this.last) return; this.last = s; post('info', { ...info, key: this.key, version: VERSION }).catch(() => {}); }
-  close(gone = false) { if (!this.key) return; this.events.close(); if (!gone) post('close', { key: this.key }).catch(() => {}); this.key = null; if (gone) this.onClosed(); }
+  close(gone = false) { if (!this.key) return; this.journal?.close(); this.events.close(); if (!gone) post('close', { key: this.key }).catch(() => {}); this.key = null; if (gone) this.onClosed(); }
 }
 
 /** Joins the open game. @returns the link and the host's welcome */

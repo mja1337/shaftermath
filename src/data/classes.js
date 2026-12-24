@@ -14,19 +14,19 @@ export const CLASSES = {
     name: 'Marine', tag: 'Armoured gun and melee bruiser',
     blurb: 'Colony security, or what is left of it. Takes hits, gives them back, and is equally happy with a rifle or a sledgehammer.',
     base: { might: 25, reflex: 20, vitality: 25, focus: 10 }, life: 62, lifeLvl: 4, energy: 22, energyLvl: 1.8, color: '#4d7ea8', trim: '#ffb347', visor: '#ffd27a',
-    start: ['pistol1', 'blade1'], startSkill: 'burst', branches: ['Firearms', 'Shock Trooper', 'Tactics'],
+    start: ['pistol1', 'blade1'], startSkills: ['burst'], branches: ['Firearms', 'Shock Trooper', 'Tactics'],
   },
   psion: {
     name: 'Psion', tag: 'Fragile, devastating energy caster',
     blurb: 'The ore changed some of the diggers. Most went mad. This one learned to aim it. Keep your distance and let the room burn.',
     base: { might: 10, reflex: 15, vitality: 16, focus: 34 }, life: 48, lifeLvl: 3.1, energy: 45, energyLvl: 2.4, color: '#6a4fa3', trim: '#c9a2ff', visor: '#e0c8ff',
-    start: ['focus1'], startSkill: 'ember', branches: ['Pyrokinesis', 'Cryokinesis', 'Voltaics'],
+    start: ['focus1'], startSkills: ['ember'], branches: ['Pyrokinesis', 'Cryokinesis', 'Voltaics'],
   },
   engineer: {
     name: 'Engineer', tag: 'Drones, turrets and traps',
     blurb: 'Kept the pumps running for eleven years. Now builds things that shoot, and can switch off things that bite. Never fights alone, and rarely fights at all.',
     base: { might: 15, reflex: 20, vitality: 20, focus: 25 }, life: 53, lifeLvl: 3.2, energy: 38, energyLvl: 2, color: '#b0752e', trim: '#7fe0c0', visor: '#9dffe0',
-    start: ['tool1'], startSkill: 'drone', branches: ['Drones', 'Sentries', 'Demolitions'],
+    start: ['tool1'], startSkills: ['drone', 'turret'], branches: ['Drones', 'Sentries', 'Demolitions'],
   },
 };
 

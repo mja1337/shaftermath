@@ -33,10 +33,10 @@ export class Referee {
   start() {
     const b = this.bout; if (b.yes.length < 2) { this.call('Nobody took up the challenge'); return; }
     Object.assign(b, { phase: 'fight', t: DUEL.count + 0.6 + DUEL.limit, up: new Set(b.yes) }); const seed = 1 + Math.floor(Math.random() * 2 ** 30);
-    this.party.views.delete(ARENA); this.everyone('start', b.id, b.yes, seed);
+    this.party.note(`Duel: ${b.yes.map((s) => nameOf(this.G, s)).join(', ')}`); this.party.views.delete(ARENA); this.everyone('start', b.id, b.yes, seed);
   }
   out(seat, by) { const b = this.bout; if (!b.up.delete(seat)) return; for (const s of b.yes) this.to(s, 'fell', seat, by); if (b.up.size < 2 && this.bout === b) this.finish([...b.up][0] ?? -1); }
-  finish(seat, late = false) { this.bout = null; if (seat >= 0) this.wins[seat] = (this.wins[seat] || 0) + 1; this.everyone('won', seat, this.wins[seat] || 0, late); }
+  finish(seat, late = false) { this.party.note(`Duel over: ${seat >= 0 ? `${nameOf(this.G, seat)} won` : 'nobody won'}`); this.bout = null; if (seat >= 0) this.wins[seat] = (this.wins[seat] || 0) + 1; this.everyone('won', seat, this.wins[seat] || 0, late); }
   /** Someone left the game. */
   gone(seat) {
     const b = this.bout; delete this.wins[seat]; if (!b) return;

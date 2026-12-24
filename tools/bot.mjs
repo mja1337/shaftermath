@@ -93,7 +93,7 @@ function decide(G, st, dt, follow) {
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
   if (st.gate && (st.gate.o.type !== 'shutter' || st.gate.o.open)) { st.gate = null; st.path = null; }
   if (st.gate && dist(st.gate.front, p) < 0.6) { st.path = null; ctl.aim = { x: st.gate.o.x, y: st.gate.o.y, target: null }; ctl.held[0] = true; return ctl; }
-  const loot = L.items.find((g) => dist(g, p) < 2 && g.t > 0.5 && g.kind === 'item'); if (loot && !G.pickUp(loot)) manage(G);
+  const loot = L.items.find((g) => dist(g, p) < 2 && g.t > 0.5 && g.kind === 'item'); if (loot && !G.pickUp(loot)) (st.manage || manage)(G);
   const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open && !o.rich).sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (goal?.type === 'chest' && dist(goal, p) < 1.8) G.interact(goal);
   // A contract's job is done when the bot comes across it, or once the floor is clear. While it is going, it stays with it
@@ -104,7 +104,7 @@ function decide(G, st, dt, follow) {
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (job?.on && work === to && work.type === 'haul' && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if (L.piles.some(standing)) return ctl; if ((st.gate = shutIn(L, p, to))) return ctl; // stones in the way slump by themselves
-      if (to.def && G.auth) to.life = 0; else L.items = L.items.filter((g) => g !== to); return ctl; } }
+      if (to.def && G.auth) { if (G.party) G.leave(to); else to.life = 0; } else L.items = L.items.filter((g) => g !== to); return ctl; } }
   while (st.path.length && dist(st.path[0], p) < 0.25) st.path.shift();
   if (st.path.length) { const a = Math.atan2(st.path[0].y - p.y, st.path[0].x - p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.from = { x: p.x, y: p.y }; }
   return ctl;

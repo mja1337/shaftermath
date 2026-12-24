@@ -6,7 +6,7 @@
 //   allies teammates on this floor
 import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
-import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain } from './hero.js';
+import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
 import { FIRST, ZONES, nth, floorLabel, zoneOf, bossOf } from '../data/depth.js';
@@ -331,11 +331,11 @@ export class Game {
   }
   dropItem(it) { if (this.duel) { this.duel.bag.push(it); this.message('You get that back after the duel', '#9fe8ff'); } else if (this.party) this.party.drop(it, this.p.x, this.p.y); else this.scatter([{ kind: 'item', it }], this.p.x, this.p.y); }
   pickUp(g) {
+    if (g.kind === 'item') this.picked = true;
     if (g.gone) return false;
-    if (g.sid && this.party) { if (findSpot(this.hero.inv, g.it)) this.party.claim(g); else this.warn('No room in your bag'); return false; }
+    if (g.sid && this.party) { if (this.placeFor(g.it) || findSpot(this.hero.inv, g.it)) this.party.claim(g); else this.bagFull(); return false; }
     if (g.kind === 'item') {
-      if (!autoPlace(this.hero.inv, g.it)) { this.warn('No room in your bag'); return false; }
-      if (g.beam) this.message(`Picked up ${itemName(g.it)}`, g.color);
+      if (this.wear(g.it)) { /* straight on */ } else if (!autoPlace(this.hero.inv, g.it)) { this.bagFull(); return false; } else if (g.beam) this.message(`Picked up ${itemName(g.it)}`, g.color);
       sfx('pickup');
     } else if (!this.takeSupply(g)) return false;
     g.gone = true;
@@ -343,6 +343,14 @@ export class Game {
     this.ui.changed?.();
     return true;
   }
+  /** Where something from the floor would go on by itself. Not in a duel, and not while your own gear is waiting on a body, which needs those places. */
+  placeFor(it) { return this.duel || this.p.dead || this.bodies.length ? null : placeFor(this.hero, this.S, it); }
+  /** Puts it straight on if its place is empty. True if it did. */
+  wear(it) {
+    const slot = this.placeFor(it); if (!slot) return false; this.hero.equip[slot] = it; this.refresh(); this.wore = true;
+    this.message(`${['weapon', 'offhand'].includes(slot) ? 'Now using' : 'Now wearing'}: ${itemName(it)}`, itemColor(it)); sfx('equip'); return true;
+  }
+  bagFull() { this.full = true; return this.warn('No room in your bag'); }
   /** Whether you already carry all you can of a supply. */
   fullOf(kind) { const h = this.hero, k = KEPT[kind]; return Boolean(k) && h[k] >= ({ scan: 20, beacon: 10 }[kind] || this.S.stimCap); }
   takeSupply(g) {

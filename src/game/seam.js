@@ -86,7 +86,7 @@ export function tickRoof(G, dt) {
   if (!G.auth) L.falls = L.falls.filter((f) => f.t > -2);
   for (const q of L.piles) {
     if (!standing(q) || (q.t -= dt) > 0) continue; q.t = 0.001;
-    if (G.auth) dugOut(G, q); else if ((q.late = (q.late || 0) + dt) > 1.5) slump(G, q);
+    if (G.auth) dugOut(G, q); else if ((q.late = (q.late || 0) + dt) > 12) slump(G, q); // the host says when. This is for when it cannot
   }
 }
 

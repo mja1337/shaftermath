@@ -3,6 +3,8 @@
 import { createServer } from 'node:http';
 import { networkInterfaces, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
 
 const PRIVATE = [/^192\.168\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./], rank = (ip) => PRIVATE.findIndex((r) => r.test(ip));
 /** This computer's addresses on home and office networks. VPN links (one address, no network) are left out. */
@@ -11,6 +13,9 @@ export const addresses = () => Object.values(networkInterfaces()).flat().filter(
 /** What other computers may load: the game, and nothing else in the folder. */
 export const SHARED = /^\/(index\.html|css\/[\w./-]+\.css|src\/[\w./-]+\.js)?$/;
 const LIMIT = 64 * 1024, WAIT = 20000, GRACE = 5000;
+/** The logs of co-op games: what they are called, how many are kept, and how big one may get. */
+const LOG = /^co-op-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/, LOGS = 20, LOG_SIZE = 20e6;
+const logName = (d = new Date()) => { const two = (n) => String(n).padStart(2, '0'); return `co-op-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.txt`; };
 const word = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), whole = (v, lo, hi) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : lo);
 const plain = (ip = '') => ip.replace(/^::ffff:/, ''), loop = (ip) => ip === '::1' || ip.startsWith('127.');
 
@@ -28,8 +33,8 @@ async function body(req) {
 const about = (d) => ({ name: word(d.name, 14) || 'Someone', level: whole(d.level, 1, 99), hardcore: d.hardcore === true, players: whole(d.players, 1, 4), version: whole(d.version, 0, 1e6) });
 
 export class Lan {
-  /** @param serve (req, res, path) sends a file. @param options port, and ips for tests */
-  constructor(serve, { port, ips = addresses }) { Object.assign(this, { serve, port, ips, game: null }); this.names = [hostname(), `${hostname().replace(/\.local$/i, '')}.local`].map((n) => n.toLowerCase()); }
+  /** @param serve (req, res, path) sends a file. @param options port, a folder for logs, and ips for tests */
+  constructor(serve, { port, ips = addresses, logs = null }) { Object.assign(this, { serve, port, ips, logs, game: null }); this.names = [hostname(), `${hostname().replace(/\.local$/i, '')}.local`].map((n) => n.toLowerCase()); }
 
   /** Refuses pages from anywhere else that try to talk to this server through someone's browser. */
   trusted(req, near) {
@@ -47,6 +52,7 @@ export class Lan {
     if (at === 'POST join') { this.join(req, res, d); return; }
     if (!near) { reply(res, 404, { error: 'Not here' }); return; }
     if (at === 'POST open') { await this.open(res, d); return; }
+    if (at === 'POST log') { const g = [game, this.past].find((q) => q && q.key === d.key); reply(res, g && await this.record(g, d.lines) ? 200 : 409, {}); return; } // the last lines may arrive just after the game has closed
     if (!game || d.key !== game.key) { reply(res, 409, { error: 'That game is closed' }); return; }
     if (at === 'POST info') { game.info = about(d); reply(res, 200, {}); } else if (at === 'POST answer') {
       const g = game.guests.get(d.id); game.guests.delete(d.id); if (g) { clearTimeout(g.timer); if (d.answer) reply(g.res, 200, { answer: reachable(word(d.answer, LIMIT), g.host) }); else reply(g.res, 409, { error: 'The host could not take you in' }); } reply(res, 200, {});
@@ -55,10 +61,21 @@ export class Lan {
 
   async open(res, d) {
     this.close();
-    const ips = this.ips(), game = this.game = { key: randomUUID(), info: about(d), guests: new Map(), servers: [], ips: [], urls: [], stream: null, timer: null };
+    const ips = this.ips(), game = this.game = { key: randomUUID(), info: about(d), guests: new Map(), servers: [], ips: [], urls: [], stream: null, timer: null, log: logName(), logged: 0 };
     for (const ip of ips) { const s = await this.bind(ip); if (this.game !== game) { s?.close(); reply(res, 409, { error: 'Opened twice' }); return; } if (s) { game.servers.push(s); game.ips.push(ip); game.urls.push(`http://${ip}:${s.address().port}`); } }
     if (!game.urls.length) { this.close(); reply(res, 503, { error: ips.length ? 'This computer would not open the game to the network' : 'This computer is not on a Wi-Fi or wired network' }); return; }
-    this.leave(game); reply(res, 200, { key: game.key, urls: game.urls });
+    this.leave(game); reply(res, 200, { key: game.key, urls: game.urls, log: this.logs ? game.log : null });
+  }
+  /** Adds lines from the host's page to this game's log. Nobody else can write to it, and it is never handed out to the network. */
+  async record(game, lines) {
+    if (!this.logs || !Array.isArray(lines) || game.logged > LOG_SIZE) return false;
+    const s = lines.slice(0, 500).filter((l) => typeof l === 'string').map((l) => `${l.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 1000)}\n`).join('');
+    try {
+      if (!game.logged) { // the first line of a new log. Old ones make room, and nothing else in the folder is touched
+        await mkdir(this.logs, { recursive: true }); const old = (await readdir(this.logs)).filter((f) => LOG.test(f)).sort(); for (const f of old.slice(0, Math.max(0, old.length - LOGS + 1))) await unlink(join(this.logs, f));
+      }
+      await appendFile(join(this.logs, game.log), s); game.logged = (game.logged || 0) + s.length; return true;
+    } catch { return false; }
   }
   bind(ip) {
     const start = (port) => new Promise((ok) => {
@@ -98,7 +115,7 @@ export class Lan {
   }
 
   close() {
-    const { game } = this; if (!game) return; this.game = null; clearTimeout(game.timer); game.stream?.end();
+    const { game } = this; if (!game) return; this.game = null; this.past = game; clearTimeout(game.timer); game.stream?.end();
     for (const g of game.guests.values()) { clearTimeout(g.timer); reply(g.res, 409, { error: 'That game is closed' }); }
     for (const s of game.servers) { s.close(); setTimeout(() => s.closeAllConnections(), 500).unref(); }
   }

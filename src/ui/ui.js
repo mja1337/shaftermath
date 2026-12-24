@@ -26,7 +26,7 @@ import { ARENA, floorLabel } from '../data/depth.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
-import { canDisarm } from '../game/traps.js';
+import { HINT, nextHint } from './hints.js';
 import { jobLine } from '../game/contract.js';
 import { rng, clamp } from '../core/util.js';
 
@@ -69,6 +69,20 @@ export class UI {
   changed() { this.dirty = true; }
   message(text, color) { this.toast(text, color); }
   toast(text, color = '#dfe9ef') { const d = document.createElement('div'); d.textContent = text; d.style.color = color; this.els.toasts.append(d); while (this.els.toasts.children.length > 5) this.els.toasts.firstChild.remove(); setTimeout(() => d.classList.add('out'), 3400); setTimeout(() => d.remove(), 4000); }
+  /** Tells a new player one thing at a time. See hints.js. */
+  coach(dt) {
+    const { G } = this, { p } = G, at = this.stood; this.here = at?.L === G.level ? this.here + dt : 0; this.still = at?.L === G.level && Math.hypot(p.x - at.x, p.y - at.y) < 0.05 ? this.still + dt : 0; this.stood = { L: G.level, x: p.x, y: p.y };
+    this.hintT = (this.hintT ?? 2) - dt; if (this.busy || this.screen) return;
+    const told = (settings.told ||= settings.toldSets ? { sets: true } : {}), h = nextHint(G, this, told, this.hintT <= 0 && !this.els.toasts.childElementCount); if (!h) return;
+    if (h.id === 'saved') this.nagged = G.hero.level; else if (h.keep === 'hero') (G.hero.told ||= {})[h.id] = true; else { told[h.id] = true; saveSettings(); }
+    this.hint(h.say(G, this.pad)); this.hintT = HINT.gap;
+  }
+  /** A message with keys drawn in it: 'Press [Q] to heal'. */
+  hint(text) {
+    for (const o of this.els.toasts.querySelectorAll('.hint')) o.remove(); const d = document.createElement('div'); d.className = 'hint';
+    text.split(/\[(.+?)\]/).forEach((s, i) => { if (i % 2) { const k = document.createElement('kbd'); k.textContent = s; d.append(k); } else d.append(s); });
+    this.els.toasts.append(d); sfx('ui'); setTimeout(() => d.classList.add('out'), HINT.show * 1000 - 600); setTimeout(() => d.remove(), HINT.show * 1000);
+  }
   banner(title, sub, color = '#e8dcc0') { const b = this.els.banner; b.innerHTML = `${title ? `<b style="color:${color}">${esc(title)}</b>` : ''}<span>${esc(sub || '')}</span>`; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
   rumble(a, b, c) { this.input.rumble(a, b, c); }
   save(hero) { if (!saveHero(hero) && !this.saveWarned) { this.saveWarned = true; this.toast('This browser is blocking saves. Export yours from the menu.', '#ff9a8a'); } }
@@ -152,9 +166,14 @@ export class UI {
     if (G && this.shop && this.shopLvl !== G.hero.level && this.left !== 'quartermaster') this.shop = null;
     this.lookForGames(dt);
     if (this.dirty) this.render();
-    if (G) { this.updateHud(dt); this.dareCard(); } this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town);
-    this.els.task.hidden = !G || this.els.hud.hidden || !this.els.task.textContent; this.els.task.classList.toggle('up', this.els.mapframe.hidden);
+    if (G) { this.updateHud(dt); this.dareCard(); } this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden || this.noTeam; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town) || this.noMap;
+    this.els.task.hidden = !G || this.els.hud.hidden || this.noMap || !this.els.task.textContent; this.els.task.classList.toggle('up', this.els.mapframe.hidden);
     this.placeCursor();
+  }
+  /** Panels open in the middle, so on a narrow window they reach what is in the corners: the map on the right, and your team on the left. */
+  crowded() {
+    const { panels } = this.els, side = (s) => { const w = panels.querySelector(`.panel.${s}`)?.offsetWidth; return w ? innerWidth / 2 - (panels.childElementCount > 1 ? 18 : 56) - w * (this.scale || 1) : Infinity; };
+    this.noMap = side('right') < 240; this.noTeam = side('left') < 210;
   }
   /** Watches for a friend's open game while the title is up, and checks once whether this computer could host. */
   lookForGames(dt) {
@@ -428,7 +447,7 @@ export class UI {
     const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll')].map((s) => s.scrollTop), typing = document.activeElement?.id === 'hero-name';
     this.hover = null;
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
-    panels.innerHTML = G && !this.screen ? `${mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : ''}${this.bag ? P.invPanel(this, G) : ''}` : '';
+    panels.innerHTML = G && !this.screen ? `${mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : ''}${this.bag ? P.invPanel(this, G) : ''}` : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
     const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen() : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
     modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'death' && this.death.down ? 'dimmed low' : 'dimmed') : '';
@@ -531,7 +550,7 @@ export class UI {
     this.set('en', Math.round((p.energy / S.maxEnergy) * 200) / 2, (v) => { E.en.style.height = `${clamp(v, 0, 100)}%`; });
     this.set('et', `${Math.floor(p.energy)}/${S.maxEnergy}`, (v) => { E.enT.textContent = v; });
     this.set('xp', Math.round((hero.xp / xpFor(hero.level)) * 1000) / 10, (v) => { E.xp.style.width = `${v}%`; });
-    const lab = slotNames(this);
+    this.coach(dt); const lab = slotNames(this);
     E.slots.forEach((el, i) => {
       const id = hero.slots[i], s = id && SKILLS[id], l = s ? (id === 'attack' ? 1 : S.skill(id)) : 0;
       const arm = id === 'attack' ? S.weapon.type : ''; this.set(`s${i}`, `${id}|${lab[i]}|${arm}|${this.look}`, () => { el.querySelector('em').textContent = lab[i]; el.querySelector('.g').innerHTML = s ? glyph(s.icon, s.el, arm) : ''; });
@@ -540,15 +559,12 @@ export class UI {
       this.set(`t${i}`, cd && p.cds[id] > 1 ? Math.ceil(p.cds[id]) : '', (v) => { el.querySelector('b').textContent = v; });
     });
     const spare = !spareEmpty(hero); this.set('spare', spare ? (pad ? 'RS' : 'X') : '', (v) => { if (v) E.slots[0].dataset.swap = `⇄ ${v}`; else delete E.slots[0].dataset.swap; });
-    if (spare && !settings.toldSets && !this.busy && (this.toldT = (this.toldT || 0) + dt) > 5) { settings.toldSets = true; saveSettings(); this.toast(`${pad ? 'Click the right stick' : 'Press X'} to swap between your two weapon sets.`, '#9fdcff'); }
     this.set('stim', `${hero.stims}|${pad}`, () => { E.stim.innerHTML = `<em>${pad ? 'LB' : 'Q'}</em><b>${hero.stims}</b>`; E.stim.classList.toggle('empty', !hero.stims); });
     this.set('cell', `${hero.cells}|${pad}`, () => { E.cell.innerHTML = `<em>${pad ? 'LT' : 'E'}</em><b>${hero.cells}</b>`; E.cell.classList.toggle('empty', !hero.cells); });
     this.set('beacons', `${hero.beacons}|${pad}`, () => this.count(E.beacons, hero.beacons, 'recall beacon', pad ? 'D-pad up' : 'T'));
     const below = !G.level.town && !G.level.arena, lamp = !below ? '' : p.lamp ? 'Lit' : p.shown > NOTICE.dark ? 'In light' : 'Dark';
     this.set('lamp', `${lamp}|${pad}`, () => { E.lamp.hidden = E.noise.hidden = !below; E.lamp.className = `lamp ${lamp === 'Dark' ? 'dark' : lamp === 'In light' ? 'caught' : ''}`; E.lamp.querySelector('b').textContent = lamp === 'In light' ? '!' : ''; E.lamp.title = { Lit: 'Your lamp is on. They see you coming', Dark: 'Your lamp is out. They notice you only up close', 'In light': 'Your lamp is out, but something else is lighting you up' }[lamp] || ''; if (lamp) E.lamp.title += `. ${pad ? 'Click the left stick' : 'Press L'} to switch it`; E.lamp.setAttribute('aria-label', E.lamp.title); });
     this.set('noise', Math.ceil((G.loud / LOUDEST) * 4 - 0.15), (n) => { E.noise.title = E.noise.ariaLabel = n > 0 ? 'Noise you are making' : 'Quiet'; [...E.noise.querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < n)); });
-    if (below && !hero.told?.traps && G.level.traps.some((o) => canDisarm(G, o) && Math.hypot(o.x - G.p.x, o.y - G.p.y) < 5 && G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)])) { (hero.told ||= {}).traps = true; this.toast(`You can disarm that trap: ${pad ? 'walk up to it and press A' : 'click it, or walk up and press F'}. Or leave it on, for them.`, '#9fdcff'); }
-    if (below && !hero.told?.lamp && (this.told = (this.told || 0) + dt) > 3) { (hero.told ||= {}).lamp = true; this.toast(`${pad ? 'Click the left stick' : 'Press L'} to put your lamp out. What sleeps down here notices light and noise.`, '#9fdcff'); }
     this.set('scans', hero.scans, () => this.count(E.scans, hero.scans, 'scan charge'));
     this.set('tabs', `${pad}|${hero.attrPoints > 0}|${hero.skillPoints > 0}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', hero.skillPoints > 0); });
     const line = jobLine(G); this.set('task', line, (v) => { this.els.task.textContent = v; });

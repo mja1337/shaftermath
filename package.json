@@ -9,6 +9,7 @@
     "files": "node tools/files.mjs",
     "odds": "node tools/odds.mjs",
     "bot": "node tools/bot.mjs",
-    "team": "node tools/team.mjs"
+    "team": "node tools/team.mjs",
+    "stress": "node tools/stress.mjs"
   }
 }

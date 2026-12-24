@@ -141,7 +141,7 @@ export class GLRenderer extends Renderer {
     let e = this.levels.get(L); if (e) { if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
     // Hidden rooms are built open, with a boulder in the doorway, so nothing has to be rebuilt when the wall comes down
     const open = { ...L, tiles: L.tiles.slice(), view: null }; for (const o of L.objs) if (o.type === 'crack') open.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; this.prepare(open); const V = open.view;
-    if (!L.view) this.prepare(L); e = { ready: false }; this.levels.set(L, e);
+    if (!L.view) this.prepare(L); e = { ready: false, stains: new WeakSet() }; this.levels.set(L, e);
     this.assets.level({ w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
       if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * 32); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.water = x.texture(L.w, L.h, 'rg8'); e.waterData = new Uint8Array(L.w * L.h * 2); e.sea = Boolean(L.water?.some((v) => v)); e.strips = x.texture(L.w, L.h, 'r8'); e.drips = e.extras.filter((d) => d.drip).map((d) => d.drip); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
@@ -413,7 +413,7 @@ export class GLRenderer extends Renderer {
 
   /** Blood and scorch marks soak into the floor for good. */
   stamp(L, E) {
-    const add = []; for (const d of L.decals) { if (E.stat.has(d) || d._gl === E) continue; d._gl = E; const c = lin(d.c), dark = c[0] + c[1] + c[2] < 0.02, k = Math.min(1, 0.13 / Math.max(...c, 0.001)), col = c.map((v) => Math.sqrt(v * k)); for (let i = 0; i < (dark ? 1 : 4); i++) { const a = d.a + i * 1.9, q = i ? d.s * (0.4 + hash(d.a + i) * 0.55) : 0; add.push(d.x + Math.cos(a) * q, d.y + Math.sin(a) * q, d.s * (dark ? 1.15 : i ? 0.32 + hash(d.a * 3 + i) * 0.3 : 0.72), hash(d.a * 7 + i), ...col, dark ? 0.85 : 0.95); } } if (!add.length) return;
+    const add = []; for (const d of L.decals) { if (E.stat.has(d) || E.stains.has(d)) continue; E.stains.add(d); const c = lin(d.c), dark = c[0] + c[1] + c[2] < 0.02, k = Math.min(1, 0.13 / Math.max(...c, 0.001)), col = c.map((v) => Math.sqrt(v * k)); for (let i = 0; i < (dark ? 1 : 4); i++) { const a = d.a + i * 1.9, q = i ? d.s * (0.4 + hash(d.a + i) * 0.55) : 0; add.push(d.x + Math.cos(a) * q, d.y + Math.sin(a) * q, d.s * (dark ? 1.15 : i ? 0.32 + hash(d.a * 3 + i) * 0.3 : 0.72), hash(d.a * 7 + i), ...col, dark ? 0.85 : 0.95); } } if (!add.length) return;
     const { gl, x } = this; x.bind(E.blood); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); x.use(this.p.stamp, { uLevel: [1 / L.w, 1 / L.h], uNoise: this.surf.noise }); this.quads(this.stVao, new Float32Array(add), add.length / 8);
   }
 

@@ -9,6 +9,8 @@ import { Ears } from './ui/ears.js';
 import { loadHeroes, settings } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
+import { machine } from './net/journal.js';
+import { VERSION } from './net/pack.js';
 
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
@@ -18,23 +20,24 @@ let G = null, lobby = null;
 let boot = globalThis.boot, dressed = 0;
 const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
 const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); expose(); };
+const quality = () => `${settings.graphics}${renderer.quality ? `, ${renderer.quality} now` : ', Classic 2D'}`;
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
 
 const ui = new UI(input, {
   play(id) { const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
-  quit() { lobby?.close(); lobby = null; G?.party?.close(); G = null; expose(); },
+  quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; expose(); },
   /** Opens your game to the network. */
   async host() {
     const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); });
     await l.open(about()); if (G !== game) { l.close(); throw new Error('You left the game'); }
-    lobby = l; game.party = new Host(game); return l;
+    lobby = l; const p = game.party = new Host(game); p.journal = l.journal; p.note(`Co-op game opened by ${game.hero.name}, level ${game.hero.level} ${game.hero.cls}. ${new Date().toLocaleString()}, game version ${VERSION}`); p.note(`Shift: Threat Level ${game.run.tier}, seed ${game.run.seed}, in ${game.level.floor ? `floor ${game.level.floor}` : 'town'}`); p.note(`Host's computer: ${machine(quality())}`); return l;
   },
-  unhost() { lobby?.close(); lobby = null; G?.party?.close(); },
+  unhost() { G?.party?.close(); lobby?.close(); lobby = null; },
   /** Joins the open game on this network. wanted() is false once the player has given up waiting. */
   async join(id, wanted) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone');
     const { link, welcome } = await joinGame(hero); if (!wanted()) { link.close(); return; }
-    start(hero, (g) => new Guest(g, link, welcome));
+    start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
   },
   /** The host has gone. Carry on in your own town, with everything you had. */
   alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
@@ -50,7 +53,7 @@ for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
 function layout() {
   renderer.resize();
   // Panels are laid out at a fixed size and scaled to fit smaller windows
-  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900);
+  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900); ui.crowded();
   document.documentElement.style.setProperty('--ps', ui.scale);
   document.documentElement.style.setProperty('--hs', Math.min(1.15, Math.max(0.62, innerWidth / 1000)));
 }
@@ -65,11 +68,12 @@ function frame(now) {
 }
 /** Logs the first of a run of errors. After half a second of nothing else, it tries Classic 2D, and then asks for a reload. */
 function stumble(e) {
-  if (!trips++) console.error(e);
+  if (!trips++) { console.error(e); G?.party?.oops(e); }
   if (trips === 30 && renderer.onLost) { G?.save(); renderer.onLost(e); ui.toast('The 3D picture stopped working, so this is Classic 2D. Reload the page to try 3D again', '#ffcf8a'); }
   if (trips === 90) { G?.save(); ui.toast('Something is stuck. Your character is saved, so reload the page to carry on', '#ffcf8a'); }
 }
 function step(now) {
+  if (G?.party) { const q = G.pace ||= { n: 0, sum: 0, worst: 0 }, ms = now - last; q.n++; q.sum += ms; q.worst = Math.max(q.worst, ms); }
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   input.poll(); if (boot) { input.clear(); input.pad.hit.fill(false); }
   if (input.pad.hit.some(Boolean)) wake();
@@ -83,7 +87,7 @@ function step(now) {
   }
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
-  if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  if (G) { renderer.mapMode = settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
 }

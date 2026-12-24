@@ -1,0 +1,40 @@
+// What a new player is told, and when: one thing at a time, at the moment it helps. Each is said once.
+// keep: 'browser' for the basics, so a second character is not taught again, or 'hero' for what a class or a new character should hear.
+// now: does not wait for a quiet moment. soon: waits for the fight to end, but not for other messages to clear. basic: only for characters under level 10. [Q] is drawn as a key.
+import { canDisarm } from '../game/traps.js';
+import { spareEmpty } from '../game/hero.js';
+import { dist } from '../core/util.js';
+
+const seen = (G, o) => G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)], awake = (m) => m.life > 0 && !m.hidden && !['sleep', 'dead'].includes(m.state);
+/** Whether anything is after you, so nobody has to read in a fight. */
+export const calm = (G) => !G.level.mons.some((m) => awake(m) && dist(m, G.p) < 9);
+const low = (G, k) => !G.level.town && G.p.life < G.S.maxLife * k, fresh = (G) => !G.hero.kills && G.hero.level === 1;
+export const HINTS = [
+  { id: 'heal', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && G.hero.stims > 0, say: (G, pad) => `Press [${pad ? 'LB' : 'Q'}] to heal. That uses a stim, and you have ${G.hero.stims}` },
+  { id: 'retreat', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && !G.hero.stims && G.hero.beacons > 0, say: (G, pad) => `You are out of stims. Press [${pad ? 'D-pad up' : 'T'}] for a way back to town, where Doc Imre patches you up for free` },
+  { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad) => (pad ? '[A] attacks, and [X] uses your skill' : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
+  { id: 'traps', keep: 'hero', now: true, when: (G) => G.level.traps.some((o) => canDisarm(G, o) && dist(o, G.p) < 5 && seen(G, o)), say: (G, pad) => `You can disarm that trap: ${pad ? 'walk up to it and press [A]' : 'click it, or walk up and press [F]'}. Or leave it on, for them` },
+  { id: 'move', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && ui.still > 4, say: (G, pad) => (pad ? 'Walk with the left stick' : 'Click the ground to walk there, or use [W] [A] [S] [D]') },
+  { id: 'lift', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && G.level.town && ui.here > 30, say: () => 'When you are ready, the Mine Lift takes you down' },
+  { id: 'points', keep: 'browser', basic: true, when: (G) => G.hero.level > 1 && (G.hero.attrPoints || G.hero.skillPoints), say: (G, pad) => `You have points to spend: [${pad ? 'D-pad left' : 'C'}] makes you stronger, [${pad ? 'D-pad right' : 'K'}] is for skills. It gets harder every floor, so do not save them` },
+  { id: 'loot', keep: 'browser', basic: true, when: (G) => !G.picked && G.level.items.some((g) => g.kind === 'item' && g.t > 0.5 && seen(G, g) && dist(g, G.p) < 6), say: (G, pad) => (pad ? 'Stand by an item and press [A] to pick it up' : 'Click an item to pick it up, or stand by it and press [F]') },
+  { id: 'wear', keep: 'browser', basic: true, when: (G) => G.wore, say: (G, pad) => `New gear goes straight on if its place is empty. To swap something, press [${pad ? 'View' : 'I'}] and ${pad ? 'press [X] on' : 'right click'} it` },
+  { id: 'scan', keep: 'browser', basic: true, when: (G) => G.hero.scans > 0 && G.hero.inv.items.some((e) => !e.it.known), say: (G, pad) => `Something in your bag is unscanned. Press [${pad ? 'View' : 'I'}] and ${pad ? 'press [X] on' : 'right click'} it to see what you got` },
+  { id: 'full', keep: 'browser', basic: true, soon: true, when: (G) => G.full, say: (G, pad) => `Your bag is full. Press [${pad ? 'D-pad up' : 'T'}] for a way back to town, and sell what you do not need to Voss` },
+  { id: 'sets', keep: 'browser', when: (G) => !spareEmpty(G.hero) && G.hero.kills > 14, say: (G, pad) => `${pad ? 'Click the right stick' : 'Press [X]'} to swap between your two weapon sets` },
+  { id: 'lamp', keep: 'hero', when: (G) => !G.level.town && G.hero.kills > 24, say: (G, pad) => `${pad ? 'Click the left stick' : 'Press [L]'} to put your lamp out. What sleeps down here notices light and noise` },
+];
+/** How long a hint stays up, and how long until the next one that can wait. In seconds. */
+export const HINT = { show: 7, gap: 10 };
+/** Points nobody has spent are mentioned again after this many, once a level. */
+const SAVED = 10;
+/**
+ * What to say now, or null. @param told what this browser has already said, { heal: true }
+ * @param quiet nothing else is being said, and the last hint was a while ago
+ */
+export function nextHint(G, ui, told, quiet) {
+  const { hero, level } = G; if (G.p.dead || G.duel || level.arena) return null; const peace = quiet && calm(G);
+  for (const h of HINTS) if (!(h.keep === 'hero' ? hero.told?.[h.id] : told[h.id]) && (!h.basic || hero.level < 10) && (h.now || peace || (h.soon && calm(G))) && h.when(G, ui)) return h;
+  if (peace && told.points && hero.attrPoints >= SAVED && ui.nagged !== hero.level) return { id: 'saved', say: (g, pad) => `You still have ${hero.attrPoints} points to spend. Press [${pad ? 'D-pad left' : 'C'}]` };
+  return null;
+}

@@ -27,6 +27,14 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Black market** is D2's gambling.
 - **Same mine until you reseed it.** Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
 
+## The first ten minutes
+
+- **Things put themselves on.** Anything you pick up goes straight into an empty place if you can use it (`placeFor` in `hero.js`). It never replaces what you wear, and it leaves things alone while your own gear is lying on a body somewhere.
+- **Click the thing itself.** The item on the ground can be clicked as well as its name. Plain items no better than yours get small, dim names, so good drops stand out.
+- **One hint at a time** (`src/ui/hints.js`). Each shows for about seven seconds, when it first matters, and never again for that character. They wait while a panel is open.
+- **The Engineer starts with a drone and a turret** (`startSkills` in `classes.js`). With the drone alone, bots died on floor 1 in 6 of 60 runs. With both, in none.
+- **Panels open side by side in the middle,** at any width, so nobody on an ultrawide screen has to turn their head.
+
 ## Fighting
 
 - **Moving while attacking** (`BRACED` in `src/game/player.js`). With the keys or the stick you keep moving while you shoot, cast or swing, at under half speed and still facing the target. Clicking to move works as it always did.
@@ -260,7 +268,11 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 - **Bodies left in a host's mine** stay with the character (`hero.away`) and turn up in their own town, so gear is never lost with someone else's game.
 - **Characters belong to an address.** A browser keeps saves per address, so if the host's address changes, friends need Export save and Import save to bring a character along.
 - **Changing messages?** Raise `VERSION` in `pack.js`, and check every new field there. Never use anything received as it came.
-- **Testing.** `tests/coop.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach.
+- **Staying in step.** Every four seconds each player sends a six-number summary of their floor. If the same difference turns up three times running, the host sends them the floor again (`check` and `mend` in `party.js`). In a normal game this should hardly ever happen, so each time is a line in the log.
+- **Nothing is lost on the way.** An item handed over is kept by the sender until the other side confirms it. If the connection drops in between, the sender gets it back. In the worst case an item is copied rather than lost. Someone who comes back after a crash takes over their own place at once.
+- **The log.** While a game is open, the host's page writes down who joins and leaves and why, floor changes, traded items, deaths, bosses, connection and frame times every ten seconds, repairs, and errors on any player's computer (`src/net/journal.js`). The local server keeps it in the `logs` folder on the hosting computer, one file for each game, the newest 20. It holds character names and browser versions, but no addresses. The folder is not shared with the network or with git.
+- **Send only what is listed.** The picture code keeps its own things on monsters, scenery and stains. Sending a stain whole once made a floor over 4 MB, and the other browser hung up. `packFloor` names every field it sends, and `Link` reports any message that is far too big.
+- **Testing.** `tests/coop.test.mjs`, `tests/together.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach. `node tools/stress.mjs 3 20` plays twelve sessions of three players for 20 minutes each on a bad line, with crashes, reloads, lag, trades and duels, and compares what everyone sees. It has no pictures and no real connection, so also try a change in real browsers.
 
 ## Graphics
 

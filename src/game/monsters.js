@@ -170,7 +170,7 @@ function updateMonsters(G, dt) {
     normalAI(G, m, dt * k);
   }
   separate(L.mons);
-  L.mons = L.mons.filter(alive);
+  G.party?.sweep?.(L); L.mons = L.mons.filter(alive);
 }
 
 /** What affixes do while their owner is up and about. */
@@ -415,7 +415,7 @@ const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam',
 /** Down under the floor, where nothing but the roof can touch it. */
 export const under = (m) => m.state === 'burrow' || m.state === 'heave';
 /** What teammates need to see of each monster that is up, many times a second. */
-export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0) + (m.ward > 0 ? 8 : 0)]);
+export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0 || m.life < m.maxLife).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0) + (m.ward > 0 ? 8 : 0)]);
 /** The other end of it. The monster then walks to where the host says it is. */
 export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
   const state = STATES[st] || 'chase';

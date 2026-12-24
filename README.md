@@ -46,6 +46,8 @@ On this page choose **Code**, then **Download ZIP**, and unzip it.
 2. Pick a character, then **Menu**, **Play with friends**, **Open to this Wi-Fi**.
 3. Keep the game open. Closing it ends the session for everyone.
 
+If something goes wrong, the host's computer has a log of the game in the `logs` folder, next to the file you double-clicked.
+
 **Everyone else**
 
 Open the address the host's game shows in Chrome or Edge, and click **Join**.

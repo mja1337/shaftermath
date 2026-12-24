@@ -32,6 +32,8 @@ export const lit = (L, p) => working(L) && brightness(L)[(p.y | 0) * L.w + (p.x 
 
 /** Sets the clock. Everyone on the floor hears the bell and sees the lights change. @param held true while something else decides the time */
 export function setClock(G, t, held = false) { const L = G.level, was = late(L), rang = ringing(L); L.clock = t; L.held = held; G.wire?.('clock', t, held); if (late(L) !== was) turn(G); else if (ringing(L) && !rang) sfx('bell'); }
+/** Catches up with the host, for somebody whose computer stopped for a moment. The lights only change when the host says so. */
+export function keepTime(L, t) { if (!L.held && late(L) === t >= HOURS.open && Math.abs(L.clock - t) > 0.7) L.clock = t; }
 /** Ends Office Hours early, after the bell. */
 export function callTime(G) { const L = G.level; if (L.held || !working(L) || timeLeft(L) <= HOURS.bell) return false; setClock(G, HOURS.open - HOURS.bell); return true; }
 
@@ -53,7 +55,7 @@ function turn(G) {
 export function tickClock(G, dt) {
   const L = G.level; if (L.clock < 0) return; const rang = ringing(L);
   if (!L.held) { const end = L.clock + timeLeft(L); if (L.clock + dt >= end) { if (G.auth) setClock(G, end >= CYCLE ? 0 : end); else L.clock = end - 0.001; } else L.clock += dt; }
-  if (ringing(L) && !rang) { sfx('bell'); G.wire?.('clock', L.clock, false); }
+  if (ringing(L) && !rang) { sfx('bell'); if (G.auth) G.wire?.('clock', L.clock, false); }
 }
 /** The strips flicker while the bell rings, then settle. */
 export function flicker(L, time, dt) {
