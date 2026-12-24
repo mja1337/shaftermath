@@ -1,6 +1,6 @@
 # Shaftermath
 
-An action RPG in an infested mine, played in the browser. Three classes, random loot, and co-op for up to four, with an arena to settle arguments in.
+An action RPG in the slums under a steel city, and in the infested mine under the slums, played in the browser. Three classes, random loot, and co-op for up to four, with an arena to settle arguments in.
 
 **[Play now](https://mja1337.github.io/shaftermath/)** on your own, with nothing to install.
 
@@ -9,6 +9,8 @@ An action RPG in an infested mine, played in the browser. Three classes, random 
 Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. The full list is under **Controls** on the title screen.
 
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
+
+The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off.
 
 Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say once you reach the Waterworks and Head Office. The **Story** button in their panel plays any of it again.
 

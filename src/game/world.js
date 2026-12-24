@@ -5,7 +5,7 @@
 //   here   false for the host's view of a floor that only teammates are on
 //   allies teammates on this floor
 import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
-import { updateSight, isRock, nearestFree, coverAt } from './path.js';
+import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
 import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
@@ -27,19 +27,21 @@ import { autoPlace, findSpot } from './grid.js';
 import { rollDrops, tableFor } from './loot.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { updatePets } from './skills.js';
-import { spawnFloor, bend, swarm, glideMonsters, deathEffects, risesAgain } from './monsters.js';
+import { spawnFloor, bend, swarm, glideMonsters, deathEffects, risesAgain, walled } from './monsters.js';
 import { setTide, swell } from './water.js';
 import { tickClock, flicker } from './office.js';
 import { fined, refund, kitOf, tickMotion, adjourn } from './staff.js';
 import { hurtMonster, hurtPlayer, hurtPet, explode, foesIn, alive, blastPlayers, runProcs } from './combat.js';
 import { updateFx, burst, flash, ring, float, smoke, chips } from './fx.js';
-import { trapsOnUs } from './traps.js';
+import { trapsOnUs, disarm, SWITCHES } from './traps.js';
 import { standIns, tickDuel, knockedOut, goHome } from './duel.js';
 import { sfx, tap } from '../core/audio.js';
 import { rng, lerp, clamp, dist, newSeed, seeded } from '../core/util.js';
 
 const RARE_SOUND = { normal: 'drop_normal', magic: 'drop_magic', rare: 'drop_rare', set: 'drop_set', unique: 'drop_unique' };
 
+/** Where each kind of supply is kept on the character, and what to call them when you have no room for more. */
+const KEPT = { stim: 'stims', cell: 'cells', scan: 'scans', beacon: 'beacons' }, MANY = { stim: 'Stims', cell: 'Energy cells', scan: 'Scan charges', beacon: 'Beacons' };
 /** Where each player's beacon comes out in town. */
 const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5]];
 /** Bodies brought up to town, laid out in a row. */
@@ -143,7 +145,13 @@ export class Game {
     this.save();
   }
   /** Your own bodies on this floor. */
-  layBodies() { const L = this.level; L.objs = L.objs.filter((o) => o.type !== 'corpse'); for (const c of this.bodies) if (c.floor === L.floor) L.objs.push({ type: 'corpse', x: c.x, y: c.y, r: 0.5, name: 'Your Body', corpse: c }); }
+  layBodies() {
+    const L = this.level, shut = (q) => { const v = walled(L, q.x, q.y); return v && !L.tiles[v.door.y * L.w + v.door.x]; }; L.objs = L.objs.filter((o) => o.type !== 'corpse');
+    for (const c of this.bodies) if (c.floor === L.floor) {
+      if (!isFree(L, c.x, c.y, 0.2) || shut(c)) { const q = nearestFree(L, c.x, c.y, 0.3), { x, y } = q && !shut(q) ? q : L.start; Object.assign(c, { x, y }); } // an update may have changed the shape of the floor, or a wall you broke is whole again
+      L.objs.push({ type: 'corpse', x: c.x, y: c.y, r: 0.5, name: 'Your Body', corpse: c });
+    }
+  }
   /** Further in Office Hours, when the lights are on. */
   sight(L) { return L.town ? 30 : L.arena ? 17 : Math.max(this.light + 3, L.clock < 0 ? 0 : 15 * L.glow); }
   /** How far your lamp reaches here, on or off. It takes a moment to brighten or fade. */
@@ -182,7 +190,7 @@ export class Game {
     this.levels = { 0: this.levels[0] }; this.portals = {}; this.fines = {};
     this.party?.newRun();
     this.arrive(0, 'lift');
-    this.message(`New shift. ${this.terms}, fresh tunnels.`, '#9fe8ff');
+    this.message(`New shift. ${this.terms}, all new floors.`, '#9fe8ff');
     return null;
   }
   /** The same shift that everyone gets that day. */
@@ -253,7 +261,7 @@ export class Game {
   shifted() {
     this.levels = { 0: this.levels[0] }; this.portals = {}; if (this.p.dead) this.revive();
     this.bodies = broughtUp(this.bodies); this.party.travel(0, 'lift');
-    this.message(`The host started a new shift. ${this.terms}, fresh tunnels.`, '#9fe8ff');
+    this.message(`The host started a new shift. ${this.terms}, all new floors.`, '#9fe8ff');
   }
   openBeacon() {
     if (this.p.dead) return null;
@@ -268,7 +276,8 @@ export class Game {
   }
 
   interact(o) {
-    if (o.lost) this.rescue(o);
+    if (!o.type && SWITCHES.includes(o.kind)) disarm(this, o);
+    else if (o.lost) this.rescue(o);
     else if (o.type === 'npc') this.ui.openPanel(o.npc);
     else if (o.type === 'stash' || o.type === 'fabricator' || o.type === 'board') this.ui.openPanel(o.type);
     else if (o.type === 'lift') {
@@ -333,10 +342,12 @@ export class Game {
     this.ui.changed?.();
     return true;
   }
+  /** Whether you already carry all you can of a supply. */
+  fullOf(kind) { const h = this.hero, k = KEPT[kind]; return Boolean(k) && h[k] >= ({ scan: 20, beacon: 10 }[kind] || this.S.stimCap); }
   takeSupply(g) {
-    const h = this.hero, CAP = { stim: this.S.stimCap, cell: this.S.stimCap, scan: 20, beacon: 10 }, key = { stim: 'stims', cell: 'cells', scan: 'scans', beacon: 'beacons' }[g.kind];
+    const h = this.hero, key = KEPT[g.kind];
     if (g.kind === 'credits') { h.credits += g.n; float(this, this.p.x, this.p.y, `+${g.n}`, '#ffd76a', 12); sfx('credits'); return true; }
-    if (h[key] >= CAP[g.kind]) return false;
+    if (this.fullOf(g.kind)) return false;
     h[key]++; sfx('pickup'); return true;
   }
   useStim(kind) {
@@ -620,7 +631,12 @@ export class Game {
     for (const g of L.items) {
       const was = g.t; g.t += dt;
       if (was < 0.4 && g.t >= 0.4) { if (g.sound) sfx(g.sound, undefined, 1, g); if (g.beam) { flash(this, g.x, g.y, 3, g.color, 0.7); ring(this, g.x, g.y, 1.6, g.color, 0.6, { thick: true }); this.rumble(0.3, 0.8, 260); } }
-      if (g.kind !== 'item' && g.t > 0.45 && !p.dead && dist(p, g) < 1.15) this.pickUp(g);
+      if (g.kind !== 'item' && g.t > 0.45 && !p.dead && !g.sink && dist(p, g) < 1.15) this.pickUp(g);
+      // A supply you have no room for waits a few seconds, in case you use one, then dissolves into the floor
+      if (g.gone || g.kind === 'item' || g.t < 0.45) continue; if (g.sink) { g.sink += dt / 0.9; g.gone = g.sink >= 1; continue; }
+      if (!g.told && this.fullOf(g.kind) && !p.dead && dist(p, g) < 1.15) { g.told = true; float(this, g.x, g.y, `${MANY[g.kind]} full`, g.color, 12); }
+      g.spare = this.fullOf(g.kind) ? (g.spare || 0) + (dist(p, g) < 9 ? dt : 0) : 0; if (g.spare > 4) { g.sink = 0.001; sfx('dissolve', undefined, 1, g); }
     }
+    if (L.items.some((g) => g.gone)) L.items = L.items.filter((g) => !g.gone);
   }
 }

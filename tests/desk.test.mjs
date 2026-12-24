@@ -18,7 +18,7 @@ const clean = (html) => { assert.ok(!/undefined|NaN|\[object|null/.test(html), h
 
 test('a new player sees one way down and nothing that is locked', () => {
   const html = clean(liftPanel(ui(), start())), all = acts(html);
-  assert.deepEqual(all.map((b) => b.act), ['ride', 'desk']); assert.equal(all[0].d.f, '1'); assert.match(all[0].text, /^Go down to floor 1 Upper Works$/); assert.ok(!all.some((b) => b.off)); assert.ok(!/not found|Threat Level 2|Overtime/.test(html));
+  assert.deepEqual(all.map((b) => b.act), ['ride', 'desk']); assert.equal(all[0].d.f, '1'); assert.match(all[0].text, /^Go down to floor 1 Lantern Row$/); assert.ok(!all.some((b) => b.off)); assert.ok(!/not found|Threat Level 2|Overtime/.test(html));
 });
 
 test('the lift offers your body first, then the contract, then the deepest lift', () => {

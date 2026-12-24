@@ -33,10 +33,10 @@ const put = (G, key, dx, dy = 0, more = {}) => { const m = makeMonster(key, 1, G
 const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion'), { level: 20 }), [a, b] = pair(); H.party = new Host(H); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, idle(H)); const w = b.drain().find((m) => m[0] === 'welcome'), G = new Game(hero, stub(), (g) => new Guest(g, b, w[1])); run([H, G], 0.3); return G; };
 
 // ---------- the floors ----------
-test('every floor of the waterworks is wet, but never where you arrive, and the mine above is dry', () => {
+test('every floor of the waterworks is wet, but never where you arrive, and the streets above are dry', () => {
   for (let i = 1; i <= 60; i++) for (let f = 1; f <= 8; f++) {
     const L = generateFloor(f, i * 7919), ground = [...L.tiles].reduce((n, t) => n + t, 0), wet = [...L.water].filter((w, k) => w && L.tiles[k]).length / ground;
-    if (f < 5) { assert.equal(wet, 0); assert.ok(L.traps.every((t) => ['fire', 'spikes', 'ice'].includes(t.kind))); assert.ok(Math.max(...L.kind) < 6); continue; }
+    if (f < 5) { assert.equal(wet, 0); assert.ok(L.traps.every((t) => ['fire', 'spikes', 'ice', 'steam'].includes(t.kind))); assert.ok(L.kind.every((k) => k < 6 || k === 16)); continue; }
     assert.ok(wet > 0.1 && wet < 0.62, `floor ${f}: ${wet}`); assert.equal(wetAt(L, L.start.x, L.start.y), false); for (const t of L.traps.filter((q) => q.kind === 'live')) assert.ok(wetAt(L, t.x, t.y), 'a cable is only live in water');
     for (const o of L.objs) assert.ok(K.PROPS.includes(o.type) || ['up', 'down'].includes(o.type), o.type);
   }

@@ -135,8 +135,8 @@ test('a shot hits a monster that is standing right on top of you', () => {
 });
 
 test('a wide monster walks around corners it can see past', () => {
-  // Real spots where loaders used to hang on a corner for good: floor, seed, player x and y, loader x and y.
-  for (const [floor, seed, px, py, x, y] of [[1, 101, 14.11, 43.22, 15.96, 49.8], [1, 401, 7.91, 21.42, 5.04, 17.06], [1, 701, 8.23, 40.72, 11.8, 42.43], [3, 603, 24.37, 41.44, 26.64, 45.64], [3, 303, 20.43, 24.69, 21.47, 30.73], [2, 202, 44.12, 15.37, 47.86, 11.08], [3, 503, 52.24, 17.24, 56.27, 19.25], [2, 802, 37.97, 11.9, 40.69, 13.32]]) {
+  // Spots where walking straight at you gets a loader hung up on a corner: floor, seed, player x and y, loader x and y.
+  for (const [floor, seed, px, py, x, y] of [[1, 1, 34.63, 7.6, 30.53, 7.62], [1, 1, 17.33, 32.51, 18.99, 28], [3, 1, 7.72, 28.71, 7.81, 22.87], [3, 1, 25.33, 16.41, 26.06, 10.49], [4, 1, 47.26, 21.12, 48.46, 17.27], [4, 1, 26.02, 8.64, 20.14, 14.04], [4, 1, 6.51, 16.51, 10.66, 18.62], [3, 1, 45.13, 41.45, 45.75, 35.94]]) {
     const { G } = start(); G.run.seed = seed; G.enter(floor); G.p.x = px; G.p.y = py; G.p.safe = 1e9;
     const m = makeMonster('loader', 1, x, y); m.id = 1; m.state = 'chase'; m.cd = 1e9; G.level.mons = [m]; G.level.born = [];
     run(G, 13); assert.ok(Math.hypot(m.x - px, m.y - py) < 2.2, `floor ${floor}, seed ${seed}: stuck at ${m.x.toFixed(1)}, ${m.y.toFixed(1)}`);

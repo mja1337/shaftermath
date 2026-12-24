@@ -3,7 +3,7 @@
 import { rgb } from './core.js';
 
 /** Texture layers baked in bake.js, by name. */
-export const TEX = { rock: 0, gravel: 1, plate: 2, grate: 3, hive: 4, dust: 5, cliff: 6, panel: 7, rib: 8, corrugated: 9, paint: 10, cloth: 11, skin: 12, rust: 13, steel: 14, wood: 15, shell: 16, flesh: 17, bone: 18, hide: 19, tile: 20, paver: 21, weed: 22, glaze: 23, brick: 24, carpet: 25, lino: 26, plaster: 27, panelling: 28, parquet: 29 };
+export const TEX = { rock: 0, gravel: 1, plate: 2, grate: 3, hive: 4, dust: 5, cliff: 6, panel: 7, rib: 8, corrugated: 9, paint: 10, cloth: 11, skin: 12, rust: 13, steel: 14, wood: 15, shell: 16, flesh: 17, bone: 18, hide: 19, tile: 20, paver: 21, weed: 22, glaze: 23, brick: 24, carpet: 25, lino: 26, plaster: 27, panelling: 28, parquet: 29, street: 30, mud: 31, tin: 32, scrap: 33, concrete: 34 };
 /** A material. tint: takes the wearer's colour. glow: gives off light. */
 export const M = (c, rough = 0.6, metal = 0, o = {}) => ({ c: rgb(c), rough, metal, glow: o.glow || 0, tint: o.tint || 0, tex: TEX[o.tex || (metal > 0.5 ? 'steel' : 'paint')] });
 

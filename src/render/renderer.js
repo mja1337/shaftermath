@@ -1,6 +1,6 @@
 // Draws one frame: floor, sorted walls and actors, light, loot labels and the map.
 import { isoX, isoY, unIso, glowSprite, rgba, shade, makeCanvas } from './iso.js';
-import { floorSprite, wallSprite, propSprite, drawSprite, hasProp, PROP_LIGHT, drawStrip } from './tiles.js';
+import { UNDER, floorSprite, wallSprite, propSprite, drawSprite, hasProp, PROP_LIGHT, drawStrip } from './tiles.js';
 import { drawHero, drawNpc, drawMonster, drawPet, shadow, wade } from './actors.js';
 import { itemCanvas } from './icons.js';
 import { CLASSES } from '../data/classes.js';
@@ -19,7 +19,7 @@ import { tale } from '../game/folk.js';
 import { clamp, lerp, dist } from '../core/util.js';
 
 /** The floor on the map, one colour for each kind. */
-const MAP_FLOOR = ['#6b7f8c', '#7d95a6', '#8a8470', '#96607a', '#777', '#a8925a', '#8fa79c', '#64807e', '#8a7468', '#5f8a66', '#777', '#777', '#777', '#7486a0', '#a39e8a', '#a87850'], MAP_WATER = '#2f7480';
+const MAP_FLOOR = ['#6b7f8c', '#7d95a6', '#8a8470', '#96607a', '#777', '#a8925a', '#8fa79c', '#64807e', '#8a7468', '#5f8a66', '#777', '#777', '#777', '#7486a0', '#a39e8a', '#a87850', '#66707c'], MAP_WATER = '#2f7480';
 /** The Angler's bait, before anyone knows better. */
 const BAIT = '#d9a441';
 
@@ -54,9 +54,9 @@ export class Renderer {
       if (!behind && !front && !at(x + 1, y - 1) && !at(x - 1, y + 1)) continue;
       // Walls between you and the floor behind them are cut low, so nothing ever hides behind rock.
       wall[i] = behind ? 2 : 1;
-      let metal = 0, hive = 0, tiled = 0, brick = 0, plaster = 0, wood = 0;
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]]) if (at(x + dx, y + dy)) { const k = kind(x + dx, y + dy); if (L.zone === 2) { if (k >= 13) plaster++; for (let n = 1; n < 5 && !wood && at(x + dx * n, y + dy * n); n++) if (kind(x + dx * n, y + dy * n) === 15) wood++; } else if (L.zone === 1) { if (k === 9) hive++; else if (k === 8) brick++; else tiled++; } else if (k === 1 || k === 5) metal++; else if (k === 3) hive++; }
-      look[i] = L.zone === 2 ? (wood ? 6 : plaster ? 5 : 0) /* a room with parquet is panelled all round */ : L.zone === 1 ? (hive ? 0 : tiled ? 3 : brick ? 4 : 0) : hive ? 2 : metal ? 1 : 0; // the waterworks: glazed tile, brick, or rock where it has grown over
+      let metal = 0, hive = 0, street = 0, sidings = 0, tiled = 0, brick = 0, plaster = 0, wood = 0;
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]]) if (at(x + dx, y + dy)) { const k = kind(x + dx, y + dy); if (L.zone === 2) { if (k >= 13) plaster++; for (let n = 1; n < 5 && !wood && at(x + dx * n, y + dy * n); n++) if (kind(x + dx * n, y + dy * n) === 15) wood++; } else if (L.zone === 1) { if (k === 9) hive++; else if (k === 8) brick++; else tiled++; } else if (L.slum) { if (k === 3) hive++; else if (k === 16 || k === 4) street++; else if (k === 1 || k === 5) metal++; for (let n = 1; n < 5 && !metal && at(x + dx * n, y + dy * n); n++) if (kind(x + dx * n, y + dy * n) === 2) sidings++; } else if (k === 1 || k === 5) metal++; else if (k === 3) hive++; }
+      look[i] = L.zone === 2 ? (wood ? 6 : plaster ? 5 : 0) /* a room with parquet is panelled all round */ : L.zone === 1 ? (hive ? 0 : tiled ? 3 : brick ? 4 : 0) : L.slum ? (hive ? 2 : L.town ? 9 : metal || sidings ? 8 : street ? 7 : 9) /* under the Lid: works concrete round metal floors and sidings, patched tin along a street, and heaps of junk */ : hive ? 2 : metal ? 1 : 0; // the waterworks: glazed tile, brick, or rock where it has grown over
     }
     L.view = { wall, look, rail, lit: L.view?.lit || new Float32Array(w * h) };
   }
@@ -77,13 +77,13 @@ export class Renderer {
       const i = y * L.w + x;
       if (!L.explored[i] || (!L.tiles[i] && !V.wall[i]) || !visible(x + 0.5, y + 0.5)) continue;
       const lit = V.lit[i] = lerp(V.lit[i], L.seen[i] ? 1 : 0.3, fade);
-      if (L.tiles[i]) { ctx.globalAlpha = lit; drawSprite(ctx, floorSprite(L.kind[i], (x * 7 + y * 13 + ((x * y) % 5)) % 8, V.rail[i]), isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5)); } else list.push({ d: x + y + 1, w: i, x: x + 0.5, y: y + 0.5, a: lit });
+      if (L.tiles[i]) { ctx.globalAlpha = lit; drawSprite(ctx, floorSprite((L.slum && UNDER[L.kind[i]]) || L.kind[i], (x * 7 + y * 13 + ((x * y) % 5)) % 8, V.rail[i]), isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5)); } else list.push({ d: x + y + 1, w: i, x: x + 0.5, y: y + 0.5, a: lit });
     }
     if (L.zone === 1) this.drawWater(L, G.time, cx, cy, R, visible);
     ctx.globalAlpha = 1;
     const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)], known = (e) => L.explored[(e.y | 0) * L.w + (e.x | 0)];
     for (const d of L.decals) if (known(d) && visible(d.x, d.y)) { ctx.fillStyle = rgba(d.c, 0.5); const sx = isoX(d.x, d.y), sy = isoY(d.x, d.y); for (let i = 0; i < 4; i++) { const g = d.a + i * 1.7, q = i ? d.s * 14 : 0; ctx.beginPath(); ctx.ellipse(sx + Math.cos(g) * q, sy + Math.sin(g) * q * 0.5, d.s * (i ? 8 : 18), d.s * (i ? 4 : 9), 0, 0, 7); ctx.fill(); } }
-    for (const o of L.traps) if (known(o) && visible(o.x, o.y)) this.drawTrap(o, G.time, !HAZARDS[o.kind].hours || working(L));
+    for (const o of L.traps) if (known(o) && visible(o.x, o.y)) this.drawTrap(o, G.time, !o.off && (!HAZARDS[o.kind].hours || working(L)));
     for (const b of L.bits) if (known(b) && visible(b.x, b.y)) { ctx.fillStyle = rgba(STUFF[b.m], 0.8); ctx.fillRect(isoX(b.x, b.y) - 1.5, isoY(b.x, b.y) - 1, 2 + b.s * 2, 1 + b.s * 2); }
     for (const a of L.areas) this.drawArea(a, G.time);
     for (const m of L.mons) if (m.def.round && m.life > 0 && seen(m)) this.drawTorch(L, m);
@@ -156,11 +156,12 @@ export class Renderer {
     return null;
   }
   drawItem(g) {
-    const { ctx } = this, k = clamp(g.t / 0.4, 0, 1), x = lerp(isoX(g.x0, g.y0), isoX(g.x, g.y), k), y = lerp(isoY(g.x0, g.y0), isoY(g.x, g.y), k) - Math.sin(k * Math.PI) * 38;
+    const { ctx } = this, k = clamp(g.t / 0.4, 0, 1), x = lerp(isoX(g.x0, g.y0), isoX(g.x, g.y), k); let y = lerp(isoY(g.x0, g.y0), isoY(g.x, g.y), k) - Math.sin(k * Math.PI) * 38;
     if (k === 1) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(x, y + 1, 9, 4, 0, 0, 7); ctx.fill(); }
     if (g.kind === 'item') { const c = itemCanvas(g.it), s = 26 / Math.max(c.width, c.height); ctx.save(); ctx.translate(x, y - 5); ctx.rotate(k < 1 ? k * 6.28 : -0.25); ctx.drawImage(c, (-c.width * s) / 2, (-c.height * s) / 2, c.width * s, c.height * s); ctx.restore(); return; }
     if (g.kind === 'credits') { for (const [a, b] of [[-4, 0], [3, 1], [0, -3]]) { ctx.fillStyle = '#8a6a1c'; ctx.beginPath(); ctx.ellipse(x + a, y + b, 4.4, 2.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd76a'; ctx.beginPath(); ctx.ellipse(x + a, y + b - 1.4, 4.4, 2.6, 0, 0, 7); ctx.fill(); } return; }
-    ctx.fillStyle = '#14181c'; ctx.fillRect(x - 4.5, y - 13, 9, 14); ctx.fillStyle = g.color; ctx.fillRect(x - 3, y - 10, 6, 10); ctx.fillStyle = '#cfd6dc'; ctx.fillRect(x - 3, y - 15, 6, 3);
+    if (g.sink) { const s = Math.min(1, g.sink); ctx.save(); ctx.globalAlpha = 1 - s; ctx.fillStyle = g.color; for (let i = 0; i < 9; i++) { const a = i * 2.4, d = s * (6 + (i % 3) * 5); ctx.fillRect(x + Math.cos(a) * d - 1, y + Math.sin(a) * d * 0.5 - Math.sin(s * 3.1) * (4 + (i % 4) * 4) - 1, 2, 2); } ctx.beginPath(); ctx.rect(x - 8, y - 18, 16, 19); ctx.clip(); y += s * 16; }
+    ctx.fillStyle = '#14181c'; ctx.fillRect(x - 4.5, y - 13, 9, 14); ctx.fillStyle = g.color; ctx.fillRect(x - 3, y - 10, 6, 10); ctx.fillStyle = '#cfd6dc'; ctx.fillRect(x - 3, y - 15, 6, 3); if (g.sink) ctx.restore();
   }
   drawProj(b, time) {
     const { ctx } = this, x = isoX(b.x, b.y), y = isoY(b.x, b.y) - b.z - (b.h || 0);
@@ -177,7 +178,10 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
   }
   drawTrap(o, time, on = true) {
-    const { ctx } = this, x = isoX(o.x, o.y), y = isoY(o.x, o.y), r = o.r * 45.2, h = HAZARDS[o.kind], oval = (k) => { ctx.beginPath(); ctx.ellipse(x, y, r * k, (r * k) / 2, 0, 0, 7); };
+    this.trapOf(o, time, on); if (o.off) { const { ctx } = this, x = isoX(o.x, o.y), y = isoY(o.x, o.y) + o.r * 20; ctx.fillStyle = '#1b2422'; ctx.fillRect(x - 5, y - 5, 10, 7); ctx.fillStyle = '#7dffb0'; ctx.fillRect(x - 3, y - 3.4, 6, 3); } // a tag says somebody has seen to it
+  }
+  trapOf(o, time, on) {
+    const { ctx } = this, x = isoX(o.x, o.y), y = isoY(o.x, o.y), r = o.r * 45.2, h = o.off ? DEAD : HAZARDS[o.kind], oval = (k) => { ctx.beginPath(); ctx.ellipse(x, y, r * k, (r * k) / 2, 0, 0, 7); };
     if (o.kind === 'fire') { this.drawArea({ x: o.x, y: o.y, r: o.r, t: 9, el: 'heat' }, time); for (let i = 0; i < 7; i++) { const a = i * 2.4 + o.beat * 9, d = r * 0.75 * ((i * 0.37) % 1), f = 6 + Math.sin(time * 9 + i * 2) * 4; ctx.fillStyle = rgba(i % 2 ? '#ffd060' : '#ff6a2c', 0.75); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * d - 3, y + (Math.sin(a) * d) / 2); ctx.lineTo(x + Math.cos(a) * d, y + (Math.sin(a) * d) / 2 - 6 - f); ctx.lineTo(x + Math.cos(a) * d + 3, y + (Math.sin(a) * d) / 2); ctx.fill(); } return; }
     if (o.kind === 'shredder') { // rollers in the floor, which only turn in Office Hours
       const turn = on ? time * 2.4 : 0; ctx.fillStyle = '#2b2f31'; oval(1.06); ctx.fill(); ctx.strokeStyle = on ? rgba('#ff6a5a', 0.8) : 'rgba(120,130,134,.6)'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.save(); oval(0.9); ctx.clip(); ctx.fillStyle = '#0a0b0c'; oval(1); ctx.fill();
@@ -185,7 +189,7 @@ export class Renderer {
       ctx.restore(); for (let i = 0; i < 5; i++) { const g = i * 1.9 + o.beat * 7; ctx.fillStyle = '#e8e4d2'; ctx.fillRect(x + Math.cos(g) * r * 1.15 - 3, y + Math.sin(g) * r * 0.58, 6, 1.6); } return;
     }
     if (o.kind === 'live') { // a cable in the water: it hums, then the water round it goes white
-      const k = pulse(o, time), on = k.out ? 1 : k.warn ? 0.25 + k.rise * 0.35 : 0.08; ctx.save(); oval(1); ctx.clip();
+      const k = pulse(o, time), on = o.off ? 0 : k.out ? 1 : k.warn ? 0.25 + k.rise * 0.35 : 0.08; ctx.save(); oval(1); ctx.clip();
       ctx.fillStyle = rgba(h.color, on * 0.55); oval(1); ctx.fill(); ctx.strokeStyle = rgba('#eafcff', Math.min(1, on * 1.1)); ctx.lineWidth = k.out ? 2 : 1.2;
       for (let i = 0; i < (k.out ? 7 : 3); i++) { let a = i * 2.4 + Math.floor(time * 16) * 1.7, u = x, v = y; ctx.beginPath(); ctx.moveTo(u, v); for (let j = 0; j < 4; j++) { a += Math.sin(i * 9 + j * 5 + Math.floor(time * 16)) * 0.9; u += Math.cos(a) * r * 0.3; v += Math.sin(a) * r * 0.15; ctx.lineTo(u, v); } if (k.warn || k.out) ctx.stroke(); }
       ctx.restore(); ctx.strokeStyle = rgba(h.color, 0.35 + on * 0.5); ctx.lineWidth = 2; ctx.setLineDash([8, 6]); oval(1); ctx.stroke(); ctx.setLineDash([]);
@@ -193,7 +197,7 @@ export class Renderer {
     }
     if (o.kind === 'steam') {
       const k = pulse(o, time); ctx.strokeStyle = rgba(h.color, k.warn || k.out ? 0.8 : 0.35); ctx.lineWidth = 2; ctx.setLineDash([8, 6]); oval(1); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#20282a'; oval(0.42); ctx.fill(); ctx.strokeStyle = '#5a6a6a'; ctx.lineWidth = 1.5; ctx.stroke(); for (let i = -2; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x - r * 0.3, y + i * r * 0.07); ctx.lineTo(x + r * 0.3, y + i * r * 0.07); ctx.stroke(); }
-      const n = k.out ? 12 : k.warn ? 5 : 1, up = k.out ? 74 : 20; for (let i = 0; i < n; i++) { const q = (time * (k.out ? 1.5 : 0.8) + i / n + o.beat) % 1; ctx.fillStyle = rgba('#dfeeec', (1 - q) * (k.out ? 0.3 : 0.2)); ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.4 + q * 3) * r * 0.45 * (0.3 + q), y - q * up, 5 + q * (k.out ? 17 : 6), 0, 7); ctx.fill(); } return;
+      const n = o.off ? 0 : k.out ? 12 : k.warn ? 5 : 1, up = k.out ? 74 : 20; for (let i = 0; i < n; i++) { const q = (time * (k.out ? 1.5 : 0.8) + i / n + o.beat) % 1; ctx.fillStyle = rgba('#dfeeec', (1 - q) * (k.out ? 0.3 : 0.2)); ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.4 + q * 3) * r * 0.45 * (0.3 + q), y - q * up, 5 + q * (k.out ? 17 : 6), 0, 7); ctx.fill(); } return;
     }
     ctx.fillStyle = o.kind === 'ice' ? 'rgba(120,200,255,.28)' : 'rgba(24,27,30,.85)'; oval(1); ctx.fill(); ctx.strokeStyle = rgba(h.color, 0.7); ctx.lineWidth = 2; ctx.stroke();
     if (o.kind === 'ice') { ctx.strokeStyle = 'rgba(220,244,255,.6)'; ctx.lineWidth = 1; for (let i = 0; i < 5; i++) { const a = i * 1.3 + o.beat * 9; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.4); ctx.stroke(); } return; }
@@ -229,7 +233,7 @@ export class Renderer {
   lighting(G, seen) {
     const { lctx: g, light: c, ctx } = this, L = G.level, z = this.zoom / 4, W = c.width, H = c.height;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
-    g.fillStyle = L.town ? 'rgba(12,8,24,.46)' : L.zone === 1 ? 'rgba(2,10,12,.78)' : 'rgba(4,5,10,.8)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = L.town ? 'rgba(6,14,18,.5)' : L.slum ? 'rgba(3,9,10,.77)' : L.zone === 1 ? 'rgba(2,10,12,.78)' : 'rgba(4,5,10,.8)'; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'destination-out';
     const glows = [], hole = (x, y, r, z0, a, color) => {
       const px = (isoX(x, y) - this.cam.x) * z + W / 2, py = (isoY(x, y) - z0 - this.cam.y) * z + H / 2, rr = r * 45 * z;
@@ -242,7 +246,7 @@ export class Renderer {
     for (const m of L.mons) if (m.def.round && m.life > 0 && seen(m)) { g.setTransform(z, 0, 0, z, (isoX(m.x, m.y) - this.cam.x) * z + W / 2, (isoY(m.x, m.y) - this.cam.y) * z + H / 2); g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.moveTo(0, 0); this.fan(L, m, (dx, dy) => g.lineTo(isoX(dx, dy), isoY(dx, dy))); g.closePath(); g.fill(); }
     for (const a of G.allies) if (seen(a.p)) hole(a.p.x, a.p.y, L.town ? 4.5 : 2 + 2.5 * a.p.glow, 16, 0.9);
     if (!G.p.dead || G.down) hole(G.p.x, G.p.y, G.light * (L.town ? 1 : 1.12) + Math.sin(G.time * 7) * 0.05, 16, 1);
-    for (const o of L.objs) { const l = o.type === 'crystal' ? [o.hue, 2.8, 16] : o.type === 'pump' || o.type === 'haul' ? [jobHue(L, o), 2.4, 26] : PROP_LIGHT[o.type]; if (l && seen(o) && !o.open) hole(o.x, o.y, l[1] + (o.type === 'lamp' ? Math.sin(G.time * 11 + o.x * 5) * 0.06 : 0), l[2], 0.85, l[0]); }
+    for (const o of L.objs) { const l = o.type === 'crystal' ? [o.hue, 2.8, 16] : o.type === 'neon' ? [o.hue, 3.2, 50] : o.type === 'pump' || o.type === 'haul' ? [jobHue(L, o), 2.4, 26] : PROP_LIGHT[o.type]; if (l && seen(o) && !o.open) hole(o.x, o.y, l[1] + (o.type === 'lamp' ? Math.sin(G.time * 11 + o.x * 5) * 0.06 : 0), l[2], 0.85, l[0]); }
     for (const b of L.projs) if (!b.lob && seen(b)) hole(b.x, b.y, b.look === 'fire' ? 2.6 : 1.4, 16, 0.6);
     for (const a of L.areas) if (seen(a)) hole(a.x, a.y, a.r * 1.7, 4, 0.7, a.el === 'heat' || a.meteor ? '#ff7a2c' : null);
     for (const f of G.fx) if (f.k === 'flash' && seen(f)) hole(f.x, f.y, f.r * 1.5, 10, 1 - f.t / f.life);
@@ -283,6 +287,8 @@ export class Renderer {
     for (const l of this.labels) { const on = l.g === ui.focus; const f = ctx.createLinearGradient(0, l.y - l.h / 2, 0, l.y + l.h / 2); f.addColorStop(0, on ? 'rgba(66,108,138,.96)' : 'rgba(34,41,48,.88)'); f.addColorStop(1, on ? 'rgba(20,40,56,.96)' : 'rgba(5,7,9,.88)'); ctx.fillStyle = f; ctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h); ctx.fillStyle = l.g.color; ctx.globalAlpha = 0.9; ctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, 2, l.h); ctx.globalAlpha = 1; if (l.g.beam || on) { ctx.strokeStyle = on ? '#9fe8ff' : l.g.color; ctx.lineWidth = 1; ctx.strokeRect(l.x - l.w / 2 + 0.5, l.y - l.h / 2 + 0.5, l.w - 1, l.h - 1); } ctx.fillStyle = l.g.color; ctx.fillText(l.g.label, l.x, l.y + 1); }
     for (const o of L.objs) if (o.name && (L.town || o.lost || o === ui.focus || o.type === 'corpse' || o.type === 'portal') && seen(o)) { const q = this.toPage(o.x, o.y, { npc: 62, lift: 86, stash: 52, fabricator: 62, board: 74, portal: 70 }[o.type] || 34); font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(o.name, q.x, q.y); ctx.fillStyle = o === ui.focus ? '#ffffff' : '#f0d9a8'; ctx.fillText(o.name, q.x, q.y); const due = o.npc === 'clerk' && G.hero.owed?.length > 0, news = !due && o.npc && !o.lost && tale(G.hero, o.npc), sub = due ? 'Has your pay' : news ? 'Has a story' : o.title; if (sub) { font(11, due || news ? 700 : 500); ctx.strokeText(sub, q.x, q.y + 13); ctx.fillStyle = due ? '#7dffb0' : news ? '#ffc861' : '#9fb4c0'; ctx.fillText(sub, q.x, q.y + 13); } }
     if (ui.focus && !ui.focus.name && FOCUS_NAME[ui.focus.type]) { const o = ui.focus, name = (L.zone === 2 && OFFICE_NAME[o.type]) || FOCUS_NAME[o.type], q = this.toPage(o.x, o.y, { lift: 84, sealed: 74, pump: 70 }[o.type] || 38); font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(name, q.x, q.y); ctx.fillStyle = '#fff'; ctx.fillText(name, q.x, q.y); }
+    const work = G.p.act?.fix || (ui.focus && !ui.focus.type && !ui.focus.def && !ui.focus.uidG && HAZARDS[ui.focus.kind] ? ui.focus : null);
+    if (work) { const q = this.toPage(work.x, work.y, 34), k = G.p.act?.fix === work ? clamp(G.p.act.t / G.p.act.dur, 0, 1) : -1, s = k < 0 ? `Disarm ${HAZARDS[work.kind].name}` : 'Disarming'; font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(s, q.x, q.y); ctx.fillStyle = '#fff'; ctx.fillText(s, q.x, q.y); if (k >= 0) { ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(q.x - 33, q.y + 11, 66, 8); ctx.fillStyle = '#7dffb0'; ctx.fillRect(q.x - 31, q.y + 13, 62 * k, 4); } }
     this.jobBar(G, seen, font);
     if (ui.showNumbers) for (const f of G.floats) { const q = this.toPage(f.x, f.y, f.z), k = f.t / f.life; font(f.size * Math.min(1.35, Math.max(1, Z)), 700); ctx.globalAlpha = 1 - k * k; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(f.text, q.x, q.y); ctx.fillStyle = f.color; ctx.fillText(f.text, q.x, q.y); }
     ctx.globalAlpha = 1;
@@ -344,5 +350,7 @@ export class Renderer {
     if (!big) { ctx.strokeStyle = 'rgba(120,160,180,.4)'; ctx.lineWidth = 1; ctx.strokeRect(ox + 0.5, oy + 0.5, w - 1, h - 1); }
   }
 }
+/** What a trap looks like once an Engineer has been at it. */
+const DEAD = { color: '#7c8688' };
 const FOCUS_NAME = { lift: 'Lift', down: 'Deeper', up: 'Up', chest: 'Supply Chest', crate: 'Crate', barrel: 'Fuel Barrel', sealed: 'Deep Shaft', pump: 'Start the Pump', box: 'Black Box' };
 const OFFICE_NAME = { pump: 'Start the Generator', box: 'Lost Property' };

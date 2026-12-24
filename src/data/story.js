@@ -1,9 +1,14 @@
 // What the people in town tell you the first time you speak to them, a page at a time. Any of it can be heard again from the Story button in their panel.
-// Each person has a list of chapters, told in order, one a visit. zone is how deep you have to have got: 0 the mine, 1 the Waterworks, 2 Head Office,
+// Each person has a list of chapters, told in order, one a visit. zone is how deep you have to have got: 0 the Undercity, 1 the Waterworks, 2 Head Office,
 // 3 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
 //   People can be met in any order, so a chapter may lean on that person's earlier ones, but not on anybody else's, and not on whether the zone's boss is
 //   dead yet. The four who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
+//   The company built its city on the Lid, a steel plate on numbered legs, straight over the top of Cinder Point. The town lives in its shade: daylight comes
+//   through the gaps, for ten minutes a day, and so does the rubbish. The mine is older than both. Its top levels were worked out long ago, and people moved in:
+//   Lantern Row, the Scrap Market, the Old Railyard. That is the Undercity. Everything from there down is still called the mine.
+//   Green pipes run down every wall to something they call the Kettle, which keeps the lights on upstairs. Nobody in town has ever seen it. It is a long way
+//   further down, and it has not been explained yet: keep it to hints until there is a zone for it.
 //   One Tuesday, four hundred people clocked in for the night shift, and at midnight all of them went down and stayed at work. Everyone in town is somebody
 //   who never clocked in. The chips and the machine were there first, and the machine was joined up to the time clock.
 //   The Foreman finished a phrase from Sable's second list, for a shift without end. The slip says Head Office asked for it, long before there was one.
@@ -25,8 +30,8 @@ export const STORY = {
     '“That is how it builds, {you}. It reads whatever we drop. The clocks, the rota, the fuss about being late, all of that is me. So watch the time down there. When the lights go out, it is not the end of the shift. It is the start of theirs.”',
   ] }],
   quartermaster: [{ zone: 0, title: 'The Quiet', pages: [
-    '“You want to know what happened? I was counting boots. You live next to a mine long enough and you stop hearing it. Then at midnight it stopped, and I have never heard anything so loud.”',
-    '“Around four in the morning the first of them came walking up the slope. Miners. I had sold them the helmets they were wearing. They did not want to hurt me. They wanted me to come to work.”',
+    '“You want to know what happened? I was counting boots. You live under the Lid long enough and you stop hearing it. Trains upstairs, drills downstairs. Then at midnight the drills stopped, and I have never heard anything so loud.”',
+    '“Around four in the morning the first of them came walking up Lantern Row. Miners. I had sold them the helmets they were wearing. They did not want to hurt me. They wanted me to come to work.”',
     '“So we shut the gates and I opened the armoury. Everything with a trigger went out that night. What you bring back, I sell to the next one down. At the moment, {you}, the next one down is you.”',
   ] }, { zone: 1, title: 'Thirty Pairs of Waders', pages: [
     '“The pump crew never bought anything but waders. Thirty pairs a year, for thirty people, regular as a clock. I knew all their sizes. I still do. I wish I did not.”',
@@ -39,7 +44,7 @@ export const STORY = {
   ] }],
   medic: [{ zone: 0, title: 'What Is Wrong With Them', pages: [
     '“Everybody asks me if it is catching. I have had one of them on this table, so I can tell you all I know. It will not take long.”',
-    '“Not sick. Not dead. A steady pulse, and no idea that I was there. The hands never stopped moving. Digging at the air, all night long, in time with the ones down the hill.”',
+    '“Not sick. Not dead. A steady pulse, and no idea that I was there. The hands never stopped moving. Digging at the air, all night long, in time with the ones down below.”',
     '“I could not wake a single one, and whatever has crawled out of the rock since then seems happy to work beside them. So I mend the people I can. Go down, come back, and try to arrive with most of it attached.”',
   ] }, { zone: 1, title: 'A Change in the Patient', pages: [
     '“You remember the one on my table, digging at the air. The night the water came up, the digging stopped. I was very pleased, for about a minute. Then the arms began to move again. Swimming.”',
@@ -51,7 +56,7 @@ export const STORY = {
     '“I said that it was Tuesday. It seemed kind. Then the fingers started again. So they are still in there, {you}. I do not know what to do with that, medically, so I am giving it to you. Somebody at the bottom is signing for all this. Go and make them stop.”',
   ] }],
   archivist: [{ zone: 0, title: 'What They Were Digging For', pages: [
-    '“They will have told you this is an ore mine. It says so on the gate. The ore paid for the gate.”',
+    '“They will have told you this is an ore mine. It says so on the gate. The ore paid for the gate, and the Lid, and the city they put on top of it. We got the shade.”',
     '“Then the drills reached the deep seam, and chips began to come up in the gravel. Small, warm, and marked. Nobody made them. Put one in a socket, and your rifle remembers something it was never taught.”',
     '“Put the right ones in the right order and you have a phrase. We call that a Protocol, because ‘it listens’ upset people. I keep the list of phrases that are safe. There was a second list. Somebody borrowed it, the week before that Tuesday.”',
   ] }, { zone: 1, title: 'The Second List', pages: [
@@ -64,8 +69,8 @@ export const STORY = {
     '“There is a Board, because they believed there must be one. Three chairs, three voices, one thing talking. And now it has begun to finish phrases by itself. I can read the first word of the next one. It is ‘everyone’.”',
   ] }],
   broker: [{ zone: 0, title: 'Nobody Is Coming', pages: [
-    '“You are wondering about the supply ship. Everybody does, once. It came. It hovered. The captain looked down at the lights in the mine, the lights all turned to look back, and that was the last of the supply ship.”',
-    '“So what we have is what we have. Except for the crates. Every morning there are a few more beside the lift. Sealed, stamped, addressed to nobody. I do not ask. I do charge.”',
+    '“You are wondering about the people upstairs. Everybody does, once. A week after, a hatch opened in the Lid, and somebody leaned out to see. Every light in the Undercity turned round and looked back. They have welded the hatch.”',
+    '“So we have what falls through the gaps, and green pipes we are not to touch. They all run down to the Kettle. No, nobody has seen it. And then there are the crates. Every morning there are a few more beside the lift. Sealed, stamped, addressed to nobody. I do not ask. I do charge.”',
     '“You think I am making money out of a tragedy? My friend, somebody has to. The day this town runs out of things to want, it will start wanting to go to work.”',
   ] }, { zone: 1, title: 'Damp Goods', pages: [
     '“The crates have started coming up wet. I sell them as freshly washed. Nobody has asked for a refund, because nobody gets a refund.”',
@@ -99,7 +104,7 @@ export const STORY = {
     '“So look for the high ground before you need it. And do not ask me what is breathing. I am a surveyor. I only write down how far away it is, and it is not as far as it was.”',
   ] }, { zone: 2, title: 'Two Maps', pages: [
     '“I have finished my plan of Head Office. It was easy. Straight walls, square corners. Somebody down there owns a ruler. I was so pleased with it that I hung it in the window, over my plan of the town.”',
-    '“Then the sun came through, and I saw one behind the other. They are the same. Same streets, same doors. Where Voss has a counter, there is a desk. Where Doc Imre has a bed, there is a desk. There is a desk where I was standing.”',
+    '“Then the sun came through the Lid, the way it does for ten minutes a day, and I saw one behind the other. They are the same. Same streets, same doors. Where Voss has a counter, there is a desk. Where Doc Imre has a bed, there is a desk. There is a desk where I was standing.”',
     '“I went down to look. They are all empty, so far. Mine had a cup of tea on it, and the tea was hot. I used to measure how deep the mine goes, {you}. Now I measure how much town there is left.”',
   ] }],
   brannigan: [{ zone: 0, title: 'Going the Other Way', pages: [

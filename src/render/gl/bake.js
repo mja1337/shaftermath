@@ -1,4 +1,4 @@
-// Paints 30 tileable surface materials on the graphics card at startup: colour, height, normal, roughness and wear.
+// Paints 35 tileable surface materials on the graphics card at startup: colour, height, normal, roughness and wear.
 const TRI = `out vec2 uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
 const NOISE = `
 uvec2 pcg(uvec2 v){ v=v*1664525u+1013904223u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; return v; }
@@ -108,6 +108,30 @@ void main(){
   }else if(uMat==29){ // parquet
     vec2 q=u*8.,id=floor(q),p=fract(q); float ck=mod(id.x+id.y,2.); vec2 t=ck>.5?p.yx:p; float pl=floor(t.x*2.),k=h1(id*2.+vec2(pl,ck),16.),sm=max(ss(.44,.5,abs(fract(t.x*2.)-.5)),ss(.475,.5,abs(t.y-.5))),gr=fbm(ck>.5?vec2(u.x,u.y*8.):vec2(u.x*8.,u.y),8.,4),worn=ss(.5,.75,fbm(u+.31,3.,5));
     c=mix(vec3(.088,.042,.019),vec3(.245,.128,.06),sat(k*.55+gr*.6-.1))*(.88+.24*fine); c=mix(c,vec3(.2,.15,.1)*(.7+.5*gr),worn*.35); c*=1.-.6*sm; h=.58+(k-.5)*.07+(gr-.5)*.05-sm*.28; rough=mix(.2+.16*gr,.6,worn); ao=1.-.35*sm;
+  }else if(uMat==30){ // street: old tar, patched more often than swept
+    float tone=fbm(u+.6,3.,6),grit=fbm(u+.1,44.,4); vec3 s=vor(u,64.,1.),f=vor(u+.33,19.,1.); float tn=fbm(u+.66,2.,2)+(fine-.5)*.012,tar=ss(.6,.615,tn),lip=ss(.588,.6,tn)*(1.-tar),cr=(1.-ss(0.,.02,abs(ridge(u+.17,4.,5)-.5)))*ss(.44,.6,fbm(u+.3,3.,4))*(1.-tar),pot=ss(.66,.74,fbm(u+.81,5.,4)),st=step(.6,s.z)*(1.-ss(.1,.3,s.x));
+    h=.56+(tone-.5)*.14+(grit-.5)*.16+st*.1*(1.-tar)+lip*.06-cr*.26-pot*.24-tar*.02; c=mix(vec3(.034,.037,.044),vec3(.092,.093,.1),sat(tone*.8+grit*.45-.12)); c=mix(c,vec3(.15,.15,.15),st*.4*(1.-tar)); c=mix(c,vec3(.024,.026,.031)*(.8+.5*grit),tar*.7); c=mix(c,vec3(.085,.068,.05)*(.6+.8*grit),pot*.8);
+    float lit=step(.975,f.z)*(1.-ss(.1,.17,f.x)); c=mix(c,mix(vec3(.4,.36,.28),mix(vec3(.4,.08,.07),vec3(.06,.22,.3),step(.5,fract(f.z*140.))),step(.35,fract(f.z*311.))),lit*.75); h+=lit*.05; // what people drop
+    c*=1.-.6*cr; rough=mix(.72,.42,tar)-.1*fine; ao=1.-.5*cr-.25*pot;
+  }else if(uMat==31){ // mud, with everything that has been trodden into it
+    vec2 w=u+vec2(fbm(u,5.,5),fbm(u+.37,5.,5))*.1; float tone=fbm(u+.6,2.,6),grit=fbm(u+.1,40.,4),tr=fract(w.x*2.+vn(u*3.,3.)*.14),track=(ss(.14,.18,tr)*ss(.36,.32,tr)+ss(.6,.64,tr)*ss(.82,.78,tr))*ss(.42,.56,fbm(u+.7,3.,3)),lug=ss(.3,.45,abs(fract(w.y*26.+abs(tr-.5)*2.)-.5)); vec3 v=vor(w,21.,1.),s=vor(u+.21,38.,1.);
+    float r1=.13+.14*fract(v.z*5.),d1=v.x+(grit-.5)*.16,junk=step(.86,v.z)*(1.-ss(r1-.03,r1+.02,d1)),pb=step(.62,s.z)*(1.-ss(.12,.24,s.x+(fine-.5)*.1)),rst=step(.5,fract(v.z*17.));
+    h=.4+(tone-.5)*.34+(g-.5)*.24+(grit-.5)*.16-track*(.1+.12*lug)+junk*.12+pb*.08; c=mix(vec3(.028,.027,.026),vec3(.092,.082,.07),sat(tone*.75+grit*.5-.14)); c*=1.-track*.3; c=mix(c,mix(vec3(.13,.135,.14),vec3(.105,.062,.04),rst)*(.5+.7*grit),junk*.6); c=mix(c,vec3(.115,.11,.1)*(.6+.6*fine),pb*(1.-junk)*.6);
+    float oil=ss(.62,.76,fbm(u+.91,3.,5)); c=mix(c,vec3(.012,.012,.015),oil*.75); metal=junk*(1.-rst)*.5; rough=mix(.88-.2*junk,.22,oil*.85); ao=.55+.45*ss(.2,.5,h);
+  }else if(uMat==32){ // patched tin: whatever sheet was going, nailed over the last one
+    vec2 q=u*vec2(3.,5.); q.x+=.37*mod(floor(q.y),2.); vec2 id=floor(q),p=fract(q)-.5; id.x=mod(id.x,3.); float k=h1(id+13.,15.),k2=h1(id+47.,15.),k3=fract(k*9.7),tilt=(k2-.5)*.09; p+=vec2(p.y,-p.x)*tilt; float e=boxd(p,vec2(.47,.462)),sm=ss(-.012,.01,e),typ=floor(k3*3.);
+    float wave=typ<1.?.5+.5*sin(u.x*6.28318*30.):typ<2.?.5+.5*sin(u.y*6.28318*30.):0.; vec3 hue=k<.18?vec3(.12,.2,.225):k<.34?vec3(.235,.15,.06):k<.46?vec3(.22,.07,.05):k<.62?vec3(.115,.15,.115):k<.8?vec3(.19,.19,.185):vec3(.125,.12,.125);
+    float str=fbm(vec2(u.x,u.y*.14),30.,4),rst=ss(.5,.74,str*.7+fbm(u+k,6.,5)*.42+sm*.16),pe=ss(.58,.64,fbm(u+.4,13.,5)); h=.42+k2*.26+wave*.2-sm*.36+(fine-.5)*.04; vec2 b=abs(p)-vec2(.42,.41); float nail=1.-ss(.012,.02,length(b)); h+=nail*.1;
+    c=hue*(.78+.44*g); c=mix(c,vec3(.24,.235,.225),pe*.55); c=mix(c,vec3(.2,.088,.036)*(.6+.8*fine),rst*.86); c*=1.-.72*sm; metal=.55*(1.-rst)*(.4+.6*pe); rough=mix(.48+.12*g,.93,rst); ao=(1.-.65*sm)*(.7+.3*wave+(typ<2.?0.:.3));
+  }else if(uMat==33){ // a heap of junk, pressed together by its own weight: sheets, bars and boxes lying across each other
+    h=.12+(fbm(u,9.,5)-.5)*.2; c=vec3(.03,.026,.023)*(.6+.8*fine); rough=.95; float rst=ss(.46,.72,fbm(u+.8,7.,5)),lastk=0.;
+    for(int i=0;i<7;i++){ float f=float(i),per=i<2?3.:i<4?5.:8.; vec2 o2=vec2(h1(vec2(f,3.),64.),h1(vec2(f,9.),64.)),p=(u+o2)*per,id=floor(p); for(int k=0;k<2;k++){ vec2 id2=id+vec2(float(k),0.),r1=h2(id2+f*7.,per*1.),r2=h2(id2+f*13.+3.,per); if(r2.x>.78) continue; vec2 q=p-id2-.5-(r1-.5)*.35; float an=(r2.y-.5)*3.1; q=mat2(cos(an),sin(an),-sin(an),cos(an))*q; vec2 hs=r2.x<.3?vec2(.5,.045+.03*r1.x):vec2(.24+.2*r1.x,.13+.16*r1.y); float e=boxd(q,hs); if(e<.05){ float in1=1.-ss(-.012,.008,e),lift=.24+.62*(f+r1.y)/7.5+q.x*(r1.x-.5)*.35; float sh=ss(.05,0.,e)*(1.-in1); c*=1.-.6*sh; if(in1>.01){
+      float typ=fract(r1.x*7.7+r1.y*3.1),rib=typ>.6?.5+.5*sin(q.x*per*.0+q.x*70.):.5; vec3 cc=typ<.16?vec3(.03,.03,.033):typ<.36?vec3(.17,.172,.178):typ<.5?vec3(.088,.132,.145):typ<.6?vec3(.175,.125,.045):typ<.78?vec3(.15,.145,.13):typ<.88?vec3(.145,.05,.042):vec3(.085,.105,.08);
+      cc=mix(cc*(.6+.75*g)*(.8+.4*rib),vec3(.135,.062,.03)*(.5+.9*fine),rst*(.45+.5*r2.y)); c=mix(c,cc,in1); h=mix(h,lift+(rib-.5)*.09,in1); metal=mix(metal,(1.-rst)*step(.16,typ)*step(typ,.5)*.6,in1); rough=mix(rough,.55+.35*rst,in1); } } } }
+    ao=.3+.7*ss(.12,.6,h);
+  }else if(uMat==34){ // poured concrete, with the marks of the boards it was poured between
+    vec2 q=u*vec2(2.,2.),p=fract(q)-.5; float sm=ss(.484,.5,max(abs(p.x),abs(p.y))),bd=abs(fract(u.y*12.)-.5),brd=ss(.47,.5,bd),k=h1(vec2(floor(u.y*12.),1.),12.),tie=1.-ss(.018,.026,length(abs(p)-.3)),run=fbm(vec2(u.x,u.y*.09),24.,4),st=ss(.52,.8,run*.72+fbm(u+.4,5.,4)*.42+sm*.06),chip=ss(.66,.72,fbm(u+.5,9.,5)),cr=(1.-ss(0.,.018,abs(ridge(u+.21,3.,5)-.52)))*ss(.5,.64,fbm(u+.61,3.,3));
+    c=mix(vec3(.15,.152,.15),vec3(.27,.268,.255),sat(g*.7+k*.3))*(.85+.3*fine); c=mix(c,vec3(.05,.047,.04),st*.66); c=mix(c,vec3(.3,.29,.27)*(.6+.6*fine),chip*.5); c=mix(c,vec3(.17,.08,.035),tie*.7+ss(.7,.86,run)*.4*step(.5,fbm(u+.2,4.,3))); c*=1.-.5*sm-.6*cr-.5*tie; h=.56+(k-.5)*.05-brd*.07-sm*.26-tie*.24-chip*.14-cr*.2+(fine-.5)*.06; rough=mix(.84,.4,st*.7); ao=1.-.45*sm-.4*tie-.3*cr;
   }else { // planks
     float n=4.,pl=floor(u.y*n),sm=ss(.47,.495,abs(fract(u.y*n)-.5)); float gr=fbm(vec2(u.x+h1(vec2(pl),4.),u.y*7.),6.,5); h=.55+(gr-.5)*.25-sm*.4; c=vec3(.5)*(.68+.55*gr)*(.85+.3*h1(vec2(pl,3.),4.))*(1.-sm*.6); rough=.85; ao=1.-sm*.6; }
   oAlb=vec4(sqrt(max(c,0.)),sat(h)); oSurf=vec4(sat(h),sat(rough),sat(metal),sat(ao));
@@ -120,9 +144,9 @@ void main(){ float l=texture(uSurf,uv-vec2(uStep,0)).x,r=texture(uSurf,uv+vec2(u
 export const painters = (x) => [x.program(TRI, PAINT), x.program(TRI, FINISH)];
 /** Paints every surface in small steps, so the page can breathe in between. Each step gives how far along it is, and the last one the surfaces. */
 export function* paintSurfaces(x, size = 512, [paint, fin] = painters(x)) {
-  const { gl } = x, N = 30, alb = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true }), nrm = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true });
+  const { gl } = x, N = 35, alb = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true }), nrm = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true });
   const tmpA = x.texture(size, size, 'rgba8'), tmpS = x.texture(size, size, 'rgba16f', { repeat: true }), work = x.target(size, size, [tmpA, tmpS]), out = gl.createFramebuffer();
-  const BUMP = [7, 6, 5, 6, 6, 3.5, 8, 5, 6, 5, 2, 2.4, 4, 3, 1.3, 3, 4.5, 5, 3, 2.6, 4, 6, 5.5, 3, 6, 3.4, 1.7, 2.2, 4, 2.2];
+  const BUMP = [7, 6, 5, 6, 6, 3.5, 8, 5, 6, 5, 2, 2.4, 4, 3, 1.3, 3, 4.5, 5, 3, 2.6, 4, 6, 5.5, 3, 6, 3.4, 1.7, 2.2, 4, 2.2, 5, 6.5, 5, 8, 4];
   for (let i = 0; i < N; i++) {
     yield (i / N) * 0.9; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
     x.bind(work); x.use(paint, { uMat: i, uSeed: 3 + i }); x.full();

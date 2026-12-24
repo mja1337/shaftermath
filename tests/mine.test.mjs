@@ -94,9 +94,9 @@ test('a hidden room sleeps until its wall comes down, and holds a rich chest', (
   assert.equal(L.tiles[i], 0); assert.ok(L.objs.some((o) => o.type === 'chest' && o.rich)); assert.ok(L.mons.some((m) => m.vault)); for (let k = 0; k < SCENERY.crack[0]; k++) G.dent(c, 1); assert.equal(L.tiles[i], 1); assert.equal(L.block[i], 0); assert.equal(c.was, 'crack');
 });
 test('in co-op a broken wall, a worn rock and rubble are the same for everyone, even for someone who arrives later', () => {
-  const H = new Game(createHero('Host', 'marine'), ui()); H.party = new Host(H); do { H.newShift(1); } while (!H.floorAt(1).objs.some((o) => o.type === 'crack') || !H.floorAt(1).objs.some((o) => o.type === 'rock'));
+  const H = new Game(createHero('Host', 'marine'), ui()); H.party = new Host(H); do { H.newShift(1); } while (!H.floorAt(1).objs.some((o) => o.type === 'crack') || !H.floorAt(1).objs.some((o) => o.type === 'heap'));
   const join = (name) => { const hero = createHero(name, 'marine'), [a, b] = pair(); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, idle(H)); const w = b.drain().find((m) => m[0] === 'welcome'); return new Game(hero, ui(), (g) => new Guest(g, b, w[1])); };
-  const A = join('Ash'), all = [H, A]; run(all, 0.2); A.enter(1); run(all, 0.4); A.p.safe = 1e9; const L = A.level, c = L.objs.find((o) => o.type === 'crack'), r = L.objs.find((o) => o.type === 'rock'), i = (c.y | 0) * L.w + (c.x | 0);
+  const A = join('Ash'), all = [H, A]; run(all, 0.2); A.enter(1); run(all, 0.4); A.p.safe = 1e9; const L = A.level, c = L.objs.find((o) => o.type === 'crack'), r = L.objs.find((o) => o.type === 'heap'), i = (c.y | 0) * L.w + (c.x | 0);
   A.live(true); A.breakProp(c); A.dent(r, 1); A.live(false); run(all, 0.4); const hc = H.floorAt(1); assert.equal(hc.tiles[i], 1, 'the host, in town, knows'); H.enter(1); H.p.safe = 1e9; run(all, 0.2); assert.equal(H.level.tiles[i], 1);
   const B = join('Bo'); all.push(B); run(all, 0.2); B.enter(1); B.p.safe = 1e9; run(all, 0.4); assert.equal(B.level.tiles[i], 1); assert.equal(B.level.objs.find((o) => o.i === c.i).type, 'rubble'); H.live(true); H.breakProp(H.level.objs.find((o) => o.i === r.i)); H.live(false); run(all, 0.4); for (const G of all) assert.equal(G.level.objs.find((o) => o.i === r.i).type, 'rubble');
 });

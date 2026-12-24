@@ -6,6 +6,7 @@ import { sumOn } from '../data/overtime.js';
 import { owing } from '../game/overtime.js';
 import * as FX from '../game/fx.js';
 import { shoot, lob, blastPlayers, surge, hurtPlayer, hurtPet, wound } from '../game/combat.js';
+import { switchOff, SWITCHES } from '../game/traps.js';
 import { setClock } from '../game/office.js';
 import { stamped, pass } from '../game/staff.js';
 import { CYCLE, MOTIONS, VOTE } from '../data/office.js';
@@ -93,6 +94,7 @@ class Party {
         case 'broke': { const o = L.objs.find((x) => x.i === a[0] && breaks(x)), was = o?.type; if (o) { G.clearProp(o); if (was === 'crate') G.scatter(rollDrops('crate', L.mlvl, G.luck()), o.x, o.y); else G.spoils(was, o); } break; }
         case 'dent': { const o = L.objs.find((x) => x.i === a[0] && SCENERY[x.type]); if (o) { o.hp = K.num(a[1], 0.01, 20, 1); o.hitT = G.time; } break; }
         case 'task': if (!G.auth) heedJob(G, a.map((v) => (typeof v === 'boolean' ? v : K.num(v, 0, 1e3)))); break;
+        case 'off': if (Number.isInteger(a[0])) switchOff(G, L.traps[a[0]]); break; // an Engineer has seen to a trap
         case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
         default:
       }
@@ -165,7 +167,7 @@ export class Host extends Party {
         this.say(a, 'floor', f && f !== ARENA ? K.packFloor(L, d[1] === true) : { floor: 0 }, [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y])); break; }
       case 'fx': {
         const batch = Array.isArray(d[0]) ? d[0] : [];
-        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && (e[0] === 'broke' || e[0] === 'opened')) { const v = this.view(a.sub), o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'chest') o.open = true; }
+        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && ['broke', 'opened', 'off'].includes(e[0])) { const v = this.view(a.sub); if (e[0] === 'off') { const q = Number.isInteger(e[1]) && v.level.traps[e[1]]; if (q && SWITCHES.includes(q.kind)) q.off = true; continue; } const o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'chest') o.open = true; }
         this.on(a.sub, ['fx', batch], a); break;
       }
       case 'hurt': {

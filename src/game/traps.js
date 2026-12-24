@@ -4,6 +4,7 @@ import { hurtPlayer, hurtPet, hurtMonster, alive } from './combat.js';
 import { scale } from '../data/monsters.js';
 import { wetAt } from './water.js';
 import { working } from './office.js';
+import { burst } from './fx.js';
 import { sfx } from '../core/audio.js';
 
 /**
@@ -18,14 +19,27 @@ export const HAZARDS = {
   steam: { name: 'Steam Vent', el: 'heat', color: '#dfeef0', hit: 2.1, foe: 2.4, every: 0.25, beat: { cycle: 4, warn: 1.7, out: 2.4 } },
   shredder: { name: 'Shredder', el: 'phys', color: '#ffb0a0', hit: 2.6, foe: 2.6, every: 0.3, hours: true },
 };
+/** Those with works in them, which an Engineer can switch off for good. Nobody has found the switch on a fire. */
+export const SWITCHES = ['spikes', 'live', 'steam', 'shredder'];
+/** How long that takes, in seconds, and how far from its edge you can stand. */
+export const FIX = 1.1, REACH = 0.9;
+export const canDisarm = (G, o) => G.hero.cls === 'engineer' && !G.level.arena && !G.level.town && !o.off && SWITCHES.includes(o.kind);
+/** Gets the tools out. The rest happens in updatePlayer, which stops it if you walk off or attack. */
+export function disarm(G, o) {
+  const { p } = G; if (!canDisarm(G, o) || p.act?.fix || (p.act && !p.act.fired)) return; sfx('ratchet', undefined, 1, o);
+  p.act = { id: 'fix', t: 0, dur: FIX, fireAt: FIX - 0.02, look: 'cast', fix: o, fire: () => { G.party?.wire('off', G.level.traps.indexOf(o)); switchOff(G, o); } };
+}
+/** From now on it hurts nobody, and no monster either. */
+export function switchOff(G, o) { if (!o || o.off || !SWITCHES.includes(o.kind)) return; o.off = true; sfx('disarm', undefined, 1, o); burst(G, o.x, o.y, '#7dffb0', 12, { glow: true }); }
 /** What the trail of a Scorching leader does each second to a level-1 monster that is not in its pack. */
 export const TRAIL = 3;
 export const KINDS = Object.keys(HAZARDS);
 /** Spikes sit below the floor, show their tips as a warning, then shoot up. */
 export const SPIKES = HAZARDS.spikes.beat;
+const OFF = { n: -1, warn: false, out: false, k: 0, rise: 0 };
 /** Where one that comes and goes is in its cycle. n counts the strikes, so each one hurts only once. rise: 0 to 1 through the warning. */
 export function pulse(o, time) {
-  const { cycle, warn, out } = (HAZARDS[o.kind] || HAZARDS.spikes).beat, t = time + o.beat * cycle, n = Math.floor(t / cycle), k = t - n * cycle;
+  if (o.off) return OFF; const { cycle, warn, out } = (HAZARDS[o.kind] || HAZARDS.spikes).beat, t = time + o.beat * cycle, n = Math.floor(t / cycle), k = t - n * cycle;
   return { n, warn: k >= warn && k < out, out: k >= out, k, rise: Math.min(1, Math.max(0, (k - warn) / (out - warn))) };
 }
 export const spikes = pulse;
@@ -34,7 +48,7 @@ export const spikes = pulse;
 function tread(G, b, dt, hurt) {
   b.trod = Math.max(0, (b.trod || 0) - dt);
   for (const o of G.level.traps) {
-    if (Math.hypot(o.x - b.x, o.y - b.y) > o.r + b.r * 0.4) continue;
+    if (o.off || Math.hypot(o.x - b.x, o.y - b.y) > o.r + b.r * 0.4) continue;
     const h = HAZARDS[o.kind];
     if (h.hours && !working(G.level)) continue; const s = h.beat && pulse(o, G.time); if ((s && !s.out) || (o.kind === 'live' && !wetAt(G.level, b.x, b.y))) continue;
     if (!h.every) { const id = `${o.x},${o.y},${s.n}`; if (b.stab !== id) { b.stab = id; hurt(h, o); } } else if (b.trod <= 0) { b.trod = h.every; hurt(h, o); if (o.kind === 'shredder') sfx('shred', undefined, 0.8, o); }

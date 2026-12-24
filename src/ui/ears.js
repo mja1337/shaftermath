@@ -11,6 +11,14 @@ import { working, late } from '../game/office.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const FLOOR = { 1: 'metal', 2: 'metal', 3: 'flesh', 5: 'metal', 6: 'tile', 7: 'metal', 9: 'flesh', 13: 'carpet', 14: 'tile', 15: 'tile' };
+/** The same under the Lid: 0 is the town. Trains overhead, and somebody else's radio. */
+const UNDER = {
+  0: ['far_train', 'far_train', 'far_radio', 'far_tannoy', 'far_clang', 'far_drip'],
+  1: ['far_train', 'far_radio', 'far_radio', 'far_drip', 'far_buzz', 'far_steam'],
+  2: ['far_buzz', 'far_buzz', 'far_radio', 'far_train', 'far_creak', 'far_skitter'],
+  3: ['far_train', 'far_clang', 'far_clang', 'far_creak', 'far_howl', 'far_steam'],
+  4: ['far_heave', 'far_heave', 'far_pump', 'far_howl', 'far_creak'],
+};
 /** What goes on in the distance, floor by floor. Listed twice means twice as often. */
 const DISTANT = {
   0: ['far_gust', 'far_gust', 'far_radio', 'far_tannoy', 'far_clang'],
@@ -48,13 +56,13 @@ export class Ears {
     ear.x = p.x; ear.y = p.y; ear.wall = this.blocked ||= (x, y) => !hasLOS(this.G.level, this.G.p.x, this.G.p.y, x, y); this.G = G;
     if (L !== this.level) this.arrive(G, L);
     const t = this.threat(G);
-    mood({ place: L.town ? 'town' : 'mine', floor: nth(L.floor) ? 13 : L.like, tier: G.run.tier, office: L.clock < 0 ? 0 : late(L) ? 2 : 1, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
+    mood({ place: L.town ? 'town' : 'mine', slum: L.slum, floor: nth(L.floor) ? 13 : L.like, tier: G.run.tier, office: L.clock < 0 ? 0 : late(L) ? 2 : 1, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
     setMuffle(p.dead ? 0.8 : low * 0.42);
     if (still) return;
     if (low > 0) { if ((this.beat -= dt) <= 0) { this.beat = lerp(1.05, 0.52, low); this.pulse = 1; sfx('heart', low, 0.35 + low * 0.65); } } else this.beat = 0;
     this.steps(G); this.monsters(G, dt, t); this.traps(G);
     if ((this.near -= dt) <= 0) { this.near = 0.1; this.nearby(G); }
-    if ((this.distant -= dt) <= 0) { this.distant = rnd(2.4, 7) * (1 + t.danger); const a = rnd(0, 6.28), d = rnd(4, 10); sfx(pick(late(L) ? AFTER : DISTANT[L.like] || DISTANT[1]), undefined, rnd(0.5, 1), { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }); }
+    if ((this.distant -= dt) <= 0) { this.distant = rnd(2.4, 7) * (1 + t.danger); const a = rnd(0, 6.28), d = rnd(4, 10); sfx(pick(late(L) ? AFTER : (L.slum && UNDER[L.like]) || DISTANT[L.like] || DISTANT[1]), undefined, rnd(0.5, 1), { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }); }
     if (this.tolls > 0 && (this.toll -= dt) <= 0) { this.toll = 2.1; this.tolls--; sfx('far_bell', undefined, 0.5, { x: p.x - 5, y: p.y - 5 }); }
   }
   arrive(G, L) {
@@ -87,7 +95,7 @@ export class Ears {
   /** Whatever comes and goes gives a warning first: spikes click, cables spit, vents rattle. */
   traps(G) {
     for (const o of G.level.traps) {
-      if (!HAZARDS[o.kind].beat || Math.hypot(o.x - G.p.x, o.y - G.p.y) > 9) continue; const s = pulse(o, G.time), now = s.out ? 2 : s.warn ? 1 : 0, was = this.was.get(o); this.was.set(o, now);
+      if (o.off || !HAZARDS[o.kind].beat || Math.hypot(o.x - G.p.x, o.y - G.p.y) > 9) continue; const s = pulse(o, G.time), now = s.out ? 2 : s.warn ? 1 : 0, was = this.was.get(o); this.was.set(o, now);
       if (was !== undefined && now > was) sfx(now === 2 ? o.kind : `${o.kind}_warn`, undefined, 0.7, o);
     }
   }
@@ -107,8 +115,8 @@ export class Ears {
   /** Loops for things that keep making a noise. Only the nearest of each kind is heard. */
   nearby(G) {
     const { level: L, p } = G, best = {}, add = (k, o, reach, loud) => { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < reach && d < (best[k]?.d ?? Infinity)) best[k] = { o, d, k: loud * (1 - d / reach) ** 1.4 }; };
-    for (const o of L.objs) if (o.type === 'portal') add('portal', o, 9, 0.2); else if (o.type === 'lift' && !L.town) add('machine', o, 6, 0.1);
-    for (const o of L.traps) if (HAZARDS[o.kind].hours) { if (working(L)) add('machine', o, 8, 0.32); } else if (!HAZARDS[o.kind].beat) add(o.kind === 'fire' ? 'fire' : 'gas', o, 9, o.kind === 'fire' ? 0.45 : 0.1);
+    for (const o of L.objs) if (o.type === 'firedrum') add('fire', o, 6, 0.16); else if (o.type === 'conduit') add('machine', o, 5, 0.09); else if (o.type === 'portal') add('portal', o, 9, 0.2); else if (o.type === 'lift' && !L.town) add('machine', o, 6, 0.1);
+    for (const o of L.traps) if (o.off) continue; else if (HAZARDS[o.kind].hours) { if (working(L)) add('machine', o, 8, 0.32); } else if (!HAZARDS[o.kind].beat) add(o.kind === 'fire' ? 'fire' : 'gas', o, 9, o.kind === 'fire' ? 0.45 : 0.1);
     for (const a of L.areas) if (a.dps || a.harm) add(a.el === 'heat' ? 'fire' : 'gas', a, 12, a.el === 'heat' ? 0.55 : 0.2);
     for (const m of L.mons) if (m.life > 0) { if (m.def.boss) add('boss', m, 15, 0.6); else if (m.def.spawns) add('sac', m, 7, 0.5); else if (m.def.machine && m.rival === undefined && m.state !== 'sleep') add('machine', m, 9, 0.2); }
     if (L.zone === 1) for (let y = (p.y | 0) - 5; y <= (p.y | 0) + 5; y++) for (let x = (p.x | 0) - 5; x <= (p.x | 0) + 5; x++) if (x > 0 && y > 0 && x < L.w && y < L.h && wetAt(L, x, y)) add('water', { x: x + 0.5, y: y + 0.5 }, 6, 0.24);

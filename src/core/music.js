@@ -63,7 +63,7 @@ export class Score {
 
   /**
    * Call every frame.
-   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
+   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, slum: true under the Lid, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
    */
   set(s, dt) {
     const t = this.ctx.currentTime;
@@ -89,10 +89,14 @@ export class Score {
   // ---------- town ----------
   town(t, len) {
     const { step, bar } = this, chord = CHORDS[(bar + (bar >> 3)) % CHORDS.length], late = () => rnd(0, 0.018);
+    if (step % 2 === 0) this.arp(this.L.town, 50 + chord[0], t, len, 0.028); // the signs, buzzing along
     if (step === 0) { this.line = PICKING[(bar >> 1) % 4 === 3 ? 4 : Math.floor(Math.random() * 4)]; this.tune = bar % 8 < 2 ? [] : pick(PHRASES); this.pad(this.L.town, chord.slice(0, 3).map((n) => 50 + n), t, len * 16.5, 0.045, 620); this.pluck(this.L.town, 38 + chord[0], t, 0.34); }
     if (step % 2 === 0) { const i = this.line[step / 2]; if (i !== null && !odds(0.08)) { const n = 50 + chord[i], v = (step === 0 ? 0.3 : 0.2) * rnd(0.75, 1.1), at = t + late(); this.pluck(this.L.town, n, at, v); this.pluck(this.L.town, n + 12, at + 0.012, v * 0.3); } } // two strings to a note, like a twelve-string
     for (const [at, n] of this.tune) if (at === step) { const w = t + late(); this.pluck(this.L.town, 50 + n, w, 0.3); this.pluck(this.L.town, 50 + n + 0.07, w + 0.01, 0.2); }
   }
+
+  /** Up and down a chord on a cheap synthesiser: the sound of the streets under the Lid. */
+  arp(to, root, t, len, v) { const i = (this.step >> 1) + (this.bar % 2) * 3, n = [0, 7, 12, 19, 24, 19, 12, 7][i % 8]; this.note(to, hz(root + n), t, len * 1.7, v * (i % 4 ? 0.7 : 1), 'square', 900 + Math.sin(this.bar * 0.7 + this.step * 0.1) * 420, 5, 0.008); }
 
   // ---------- the mine ----------
   mine(t, len) {
@@ -102,6 +106,7 @@ export class Score {
       if (bar % 4 === 0) { this.pad(L.drone, [root, root + 7, root + 12, ...(odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
       this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
     }
+    if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1) this.arp(L.bells, root + 24, t, len, 0.05 * (1 - h * 2));
     if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {

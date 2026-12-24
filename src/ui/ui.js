@@ -26,6 +26,7 @@ import { ARENA, floorLabel } from '../data/depth.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
+import { canDisarm } from '../game/traps.js';
 import { jobLine } from '../game/contract.js';
 import { rng, clamp } from '../core/util.js';
 
@@ -546,6 +547,7 @@ export class UI {
     const below = !G.level.town && !G.level.arena, lamp = !below ? '' : p.lamp ? 'Lit' : p.shown > NOTICE.dark ? 'In light' : 'Dark';
     this.set('lamp', `${lamp}|${pad}`, () => { E.lamp.hidden = E.noise.hidden = !below; E.lamp.className = `lamp ${lamp === 'Dark' ? 'dark' : lamp === 'In light' ? 'caught' : ''}`; E.lamp.querySelector('b').textContent = lamp === 'In light' ? '!' : ''; E.lamp.title = { Lit: 'Your lamp is on. They see you coming', Dark: 'Your lamp is out. They notice you only up close', 'In light': 'Your lamp is out, but something else is lighting you up' }[lamp] || ''; if (lamp) E.lamp.title += `. ${pad ? 'Click the left stick' : 'Press L'} to switch it`; E.lamp.setAttribute('aria-label', E.lamp.title); });
     this.set('noise', Math.ceil((G.loud / LOUDEST) * 4 - 0.15), (n) => { E.noise.title = E.noise.ariaLabel = n > 0 ? 'Noise you are making' : 'Quiet'; [...E.noise.querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < n)); });
+    if (below && !hero.told?.traps && G.level.traps.some((o) => canDisarm(G, o) && Math.hypot(o.x - G.p.x, o.y - G.p.y) < 5 && G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)])) { (hero.told ||= {}).traps = true; this.toast(`You can disarm that trap: ${pad ? 'walk up to it and press A' : 'click it, or walk up and press F'}. Or leave it on, for them.`, '#9fdcff'); }
     if (below && !hero.told?.lamp && (this.told = (this.told || 0) + dt) > 3) { (hero.told ||= {}).lamp = true; this.toast(`${pad ? 'Click the left stick' : 'Press L'} to put your lamp out. What sleeps down here notices light and noise.`, '#9fdcff'); }
     this.set('scans', hero.scans, () => this.count(E.scans, hero.scans, 'scan charge'));
     this.set('tabs', `${pad}|${hero.attrPoints > 0}|${hero.skillPoints > 0}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', hero.skillPoints > 0); });

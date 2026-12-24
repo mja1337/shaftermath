@@ -15,8 +15,10 @@ const pt = (u, v) => [(u - v) * 32, (u + v) * 16 - 16];
 const line = (g, u0, v0, u1, v1) => { g.beginPath(); g.moveTo(...pt(u0, v0)); g.lineTo(...pt(u1, v1)); g.stroke(); };
 const quad = (g, u0, v0, u1, v1) => { g.beginPath(); g.moveTo(...pt(u0, v0)); g.lineTo(...pt(u1, v0)); g.lineTo(...pt(u1, v1)); g.lineTo(...pt(u0, v1)); g.closePath(); };
 
-// 0 rock, 1 metal, 2 rails, 3 hive, 4 dirt, 5 hazard stripes, and in the waterworks 6 tile, 7 grating, 8 wet brick, 9 weed. Head Office has 13 carpet, 14 lino, 15 parquet
-const BASE = ['#4a4037', '#3d464f', '#4a4037', '#4b2f3e', '#5d4a39', '#3d464f', '#6f8078', '#38474a', '#4d413a', '#33523d', '', '', '', '#4a5666', '#8f8b7a', '#6e4a2e'];
+// 0 rock, 1 metal, 2 rails, 3 hive, 4 dirt, 5 hazard stripes, and in the waterworks 6 tile, 7 grating, 8 wet brick, 9 weed. Head Office has 13 carpet, 14 lino, 15 parquet. Under the Lid, 16 is patched street and 17 is mud
+const BASE = ['#4a4037', '#3d464f', '#4a4037', '#4b2f3e', '#5d4a39', '#3d464f', '#6f8078', '#38474a', '#4d413a', '#33523d', '', '', '', '#4a5666', '#8f8b7a', '#6e4a2e', '#3f434b', '#443d35'];
+/** What the ground of the slums is drawn as: earth is mud, and the dirt of the town is street. */
+export const UNDER = { 0: 17, 4: 16 };
 
 export const floorSprite = (kind, variant, dir = 0) => memo(`f${kind}.${variant}.${dir}`, () => sprite(66, 34, 33, 17, (g) => {
   const r = new RNG(kind * 1000 + variant * 77 + 5);
@@ -51,6 +53,13 @@ export const floorSprite = (kind, variant, dir = 0) => memo(`f${kind}.${variant}
     speck(8, 0.12, 0.3, 2); if (variant % 4 === 1) { g.strokeStyle = 'rgba(20,18,14,.35)'; g.lineWidth = 1.4; line(g, r.next(), 0.1, r.next(), 0.8); }
   } else if (kind === 15) { // parquet
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const odd = (i + j) % 2, u = i / 4, v = j / 4; for (let q = 0; q < 2; q++) { odd ? quad(g, u + q / 8, v, u + q / 8 + 0.125, v + 0.25) : quad(g, u, v + q / 8, u + 0.25, v + q / 8 + 0.125); g.fillStyle = shade(base, r.range(-0.16, 0.14)); g.fill(); g.strokeStyle = 'rgba(20,10,4,.45)'; g.lineWidth = 0.7; g.stroke(); } }
+  } else if (kind === 16) { // street: worn, tarred over, and never quite dry
+    speck(22, 0.16, 0.4, 2.6); if (variant % 3 === 0) { const a = r.range(0.1, 0.4), b = r.range(0.1, 0.4); quad(g, a, b, a + r.range(0.3, 0.5), b + r.range(0.25, 0.5)); g.fillStyle = rgba('#23262c', 0.75); g.fill(); }
+    if (variant % 4 === 1) { const [x, y] = pt(r.range(0.3, 0.7), r.range(0.3, 0.7)); g.fillStyle = 'rgba(14,20,30,.7)'; g.beginPath(); g.ellipse(x, y, r.range(8, 14), r.range(3, 6), 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(140,200,220,.22)'; g.lineWidth = 0.9; g.stroke(); }
+    if (variant % 4 === 2) { g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(...pt(r.next(), 0)); g.lineTo(...pt(r.next(), 0.5)); g.lineTo(...pt(r.next(), 1)); g.stroke(); }
+  } else if (kind === 17) { // mud, with bits trodden into it
+    speck(28, 0.16, 0.45, 4); for (let i = 0; i < 5; i++) { const [x, y] = pt(r.next(), r.next()); g.save(); g.translate(x, y); g.rotate(r.range(-0.6, 0.6)); g.fillStyle = rgba(r.pick(['#7d8288', '#8a5636', '#5a6f74', '#2a2826']), 0.6); g.fillRect(-r.range(1, 3), -1, r.range(2, 6), r.range(1, 2)); g.restore(); }
+    if (variant % 3 === 0) { g.strokeStyle = 'rgba(16,13,10,.42)'; g.lineWidth = 3; const v = r.range(0.2, 0.5); for (const d of [0, 0.3]) line(g, 0, v + d, 1, v + d + 0.04); }
   } else if (kind === 9) {
     speck(26, 0.18, 0.45, 5); g.lineCap = 'round';
     for (let i = 0; i < 4; i++) { g.strokeStyle = rgba(i % 2 ? '#5fa873' : '#1c3527', 0.5); g.lineWidth = r.range(1, 2.4); g.beginPath(); g.moveTo(...pt(r.next(), 0)); g.quadraticCurveTo(...pt(r.next(), r.next()), ...pt(r.next(), 1)); g.stroke(); }
@@ -70,12 +79,12 @@ export const floorSprite = (kind, variant, dir = 0) => memo(`f${kind}.${variant}
   g.restore();
 }));
 
-/** Wall looks: 0 rock, 1 metal panels, 2 hive, 3 glazed tile, 4 brick, 5 office plaster, 6 panelling, 10-12 town buildings. */
+/** Wall looks: 0 rock, 1 metal panels, 2 hive, 3 glazed tile, 4 brick, 5 office plaster, 6 panelling, 7 patched tin, 8 works concrete, 9 heaped junk, 10-12 town buildings. */
 export const wallSprite = (style, low, variant) => memo(`w${style}.${low}.${variant}`, () => {
   const H = style >= 10 ? 58 : low ? LOW_H : WALL_H;
   return sprite(66, H + 34, 33, H + 17, (g) => {
     const r = new RNG(style * 991 + variant * 131 + 3);
-    const base = { 0: '#57493e', 1: '#4b5763', 2: '#5a3345', 3: '#8a9c92', 4: '#69483b', 5: '#a7a48f', 6: '#6b4229', 10: '#6b5a44', 11: '#4c5d68', 12: '#74503c' }[style];
+    const base = { 0: '#57493e', 1: '#4b5763', 2: '#5a3345', 3: '#8a9c92', 4: '#69483b', 5: '#a7a48f', 6: '#6b4229', 7: '#66594a', 8: '#6c6e6a', 9: '#4d463e', 10: '#6b5a44', 11: '#4c5d68', 12: '#74503c' }[style];
     const face = (left) => { g.beginPath(); const s = left ? -1 : 1; g.moveTo(s * 32.4, -H); g.lineTo(0, 16.4 - H); g.lineTo(0, 16.4); g.lineTo(s * 32.4, 0); g.closePath(); };
     for (const left of [true, false]) {
       const s = left ? -1 : 1, tone = left ? -0.12 : -0.42;
@@ -87,6 +96,21 @@ export const wallSprite = (style, low, variant) => memo(`w${style}.${low}.${vari
         for (let i = 0; i < 9; i++) { const a = r.next(), z = r.range(0, H), w = r.range(0.1, 0.3), h = r.range(5, 14); g.beginPath(); g.moveTo(...P(a, z)); g.lineTo(...P(a + w, z + r.range(-3, 3))); g.lineTo(...P(a + w * 0.8, z - h)); g.lineTo(...P(a - w * 0.2, z - h * 0.8)); g.closePath(); g.fillStyle = r.chance(0.5) ? rgba(shade(base, tone + 0.2), 0.45) : 'rgba(0,0,0,.22)'; g.fill(); }
         if (style === 2) for (let i = 0; i < 3; i++) { g.strokeStyle = rgba('#c25a78', 0.35); g.lineWidth = r.range(1.5, 3.5); g.lineCap = 'round'; const a = r.next(); g.beginPath(); g.moveTo(...P(a, 0)); g.quadraticCurveTo(...P(a + r.range(-0.4, 0.4), H / 2), ...P(a + r.range(-0.2, 0.2), H)); g.stroke(); }
         if (style === 0 && !low && variant === 2) { g.fillStyle = 'rgba(120,220,255,.75)'; for (let i = 0; i < 4; i++) { const [x, y] = P(r.range(0.2, 0.8), r.range(8, 36)); g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 2, y); g.lineTo(x, y + 3); g.lineTo(x - 2, y); g.fill(); } }
+      } else if (style === 9) { // sheets, bars and boxes, pressed together by their own weight
+        for (let i = 0; i < 22; i++) { const [x, y] = P(r.next(), r.range(0, H)), w = r.range(5, 15), h = r.range(2, 8); g.save(); g.translate(x, y); g.rotate(r.range(-0.9, 0.9)); g.fillStyle = shade(r.pick(['#8b8d90', '#7a4d30', '#4f6a70', '#8a6a34', '#5a5148', '#8c8678', '#6e3530']), tone + r.range(-0.25, 0.05)); g.fillRect(-w / 2, -h / 2, w, h); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.7; g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); }
+        if (!low && variant === 1) { const [x, y] = P(0.5, H * 0.55); g.fillStyle = '#1a1d20'; g.fillRect(x - 5, y - 4, 10, 8); g.fillStyle = '#8fe6ff'; g.fillRect(x - 3.6, y - 2.8, 7.2, 5.6); }
+      } else if (style === 7 || style === 8) {
+        const part = (a0, z0, a1, z1, c) => { g.beginPath(); g.moveTo(...P(a0, z0)); g.lineTo(...P(a1, z0)); g.lineTo(...P(a1, z1)); g.lineTo(...P(a0, z1)); g.closePath(); g.fillStyle = c; g.fill(); }, tall = !low;
+        if (style === 7) { // whatever could be nailed up, with somebody's window in it
+          for (let i = 0; i < 4; i++) { const c = shade(r.pick(['#7a6a52', '#5f6f74', '#7d5038', '#66594a', '#6d7a5c']), tone + r.range(-0.1, 0.06)); part(i / 4, 0, i / 4 + 0.25, H, c); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 0.8; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(...P(i / 4 + k / 16, 0)); g.lineTo(...P(i / 4 + k / 16, H)); g.stroke(); } }
+          part(0, H - 4, 1, H, shade('#4a4038', tone)); if (tall) {
+            if (variant === 0 || variant === 3) { part(0.26, H * 0.4, 0.74, H * 0.76, '#1c1712'); part(0.3, H * 0.43, 0.7, H * 0.73, variant ? '#ff9a4a' : '#ffd58a'); part(0.49, H * 0.43, 0.51, H * 0.73, '#1c1712'); }
+            if (variant === 1 || variant === 4) { const c = variant === 1 ? '#ff4f9a' : '#3fe0ff'; part(0.36, H * 0.2, 0.62, H * 0.9, '#15161a'); for (let i = 0; i < 3; i++) { const z = H * (0.27 + i * 0.21); part(0.41, z, 0.57, z + 1.6, c); part(0.41, z, 0.45, z + 6.5, c); if (i % 2) part(0.41, z + 5, 0.57, z + 6.6, c); else part(0.53, z, 0.57, z + 6.5, c); } }
+          }
+        } else { // poured concrete, with pipes that all go down
+          for (let i = 0; i < 7; i++) { const [x, y] = P(r.next(), r.range(0, H)); g.fillStyle = 'rgba(30,30,26,.22)'; g.fillRect(x, y, r.range(1.5, 4), r.range(6, 18)); }
+          g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; for (const a of [0, 0.5]) { g.beginPath(); g.moveTo(...P(a, 0)); g.lineTo(...P(a, H)); g.stroke(); } if (tall) { part(0, H * 0.7, 1, H * 0.84, shade('#3d5a4a', tone)); part(0, H * 0.79, 1, H * 0.81, shade('#7fa890', tone)); if (variant < 2) part(0.36, H * 0.7, 0.62, H * 0.84, '#7dffa8'); if (variant === 3) { part(0.2, H * 0.36, 0.74, H * 0.6, shade('#d6a028', tone)); part(0.25, H * 0.41, 0.69, H * 0.55, '#1a1d20'); } }
+        }
       } else if (style === 5 || style === 6) {
         const part = (a0, z0, a1, z1, c) => { g.beginPath(); g.moveTo(...P(a0, z0)); g.lineTo(...P(a1, z0)); g.lineTo(...P(a1, z1)); g.lineTo(...P(a0, z1)); g.closePath(); g.fillStyle = c; g.fill(); };
         if (style === 5) { // two tones of paint, a rail to stop chairs, and whatever has been pinned up
@@ -205,6 +229,14 @@ const PROPS = {
   vending(g, r) { const c = r.pick(['#c0402e', '#2f6fa8', '#c0402e']); slab(g, 0.1, 0.14, 0.9, 0.86, 0, 54, c); const F = (a, z) => [pt(0.1 + a * 0.8, 0.86)[0], pt(0.1 + a * 0.8, 0.86)[1] - z]; poly(g, [F(0.08, 16), F(0.68, 16), F(0.68, 49), F(0.08, 49)], '#14262c', DARK); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const [x, y] = F(0.14 + i * 0.14, 20 + j * 7.4); g.fillStyle = r.pick(['#ffd76a', '#7dffb0', '#ff8a7a', '#8fd0ff', '#f2eee0']); g.fillRect(x - 1.4, y - 4, 3, 4.6); } poly(g, [F(0.76, 22), F(0.93, 22), F(0.93, 40), F(0.76, 40)], '#e8e4d2', DARK); poly(g, [F(0.12, 4), F(0.64, 4), F(0.64, 11), F(0.12, 11)], '#14181a', DARK); },
   sofa(g, r, o) { const c = r.pick(['#7a4c3c', '#4c6a68', '#8a7238']), S = lay(g, o.dir); S(0.02, 0.1, 0.98, 0.32, 4, 25, c); S(0.02, 0.3, 0.98, 0.86, 3, 12, shade(c, 0.05)); S(0.02, 0.28, 0.16, 0.88, 3, 18, c); S(0.84, 0.28, 0.98, 0.88, 3, 18, c); },
   table(g) { slab(g, 0.3, 0.36, 0.7, 0.64, 0, 15, '#3a2216'); slab(g, 0, 0.1, 1, 0.9, 15, 19, '#6b3f28', 0.2); const [x, y] = pt(0.5, 0.62); g.fillStyle = '#e8e4d2'; g.beginPath(); g.moveTo(x - 6, y - 19); g.lineTo(x, y - 16); g.lineTo(x + 5, y - 18.5); g.lineTo(x - 1, y - 21.5); g.closePath(); g.fill(); g.fillStyle = '#9fd0e0'; g.fillRect(x + 7, y - 24, 3, 5); },
+  stall(g, r, o) { const S = lay(g, o.dir), c = r.pick(['#a8402e', '#3f7a4c', '#a8402e']); S(0, 0.24, 1, 0.86, 0, 15, '#7a5636'); for (let i = 0; i < 6; i++) { const [x, y] = o.dir ? pt(r.range(0.35, 0.75), 0.1 + i * 0.15) : pt(0.1 + i * 0.15, r.range(0.35, 0.75)); g.fillStyle = r.pick(['#d8402e', '#e8b23a', '#7fae3a', '#e8e0c8']); g.beginPath(); g.arc(x, y - 17, 2.6, 0, 7); g.fill(); } for (const [a, b] of [[0.03, 0.2], [0.97, 0.2], [0.03, 0.9], [0.97, 0.9]]) S(a - 0.02, b - 0.02, a + 0.02, b + 0.02, 0, 40, '#4a3a2a'); for (let i = 0; i < 6; i++) S(i / 6, 0.08, (i + 1) / 6, 1, 40, 43, i % 2 ? '#e2dac4' : c, 0.06); },
+  wagon(g, r, o) { const S = lay(g, o.dir); S(0.02, 0.2, 0.98, 0.8, 2, 7, '#23262a'); S(0, 0.14, 1, 0.86, 7, 27, '#8a4430'); S(0.05, 0.2, 0.95, 0.8, 27, 28, '#17120f', 0); for (let i = 0; i < 7; i++) { const [x, y] = o.dir ? pt(r.range(0.3, 0.7), 0.12 + i * 0.12) : pt(0.12 + i * 0.12, r.range(0.3, 0.7)); g.fillStyle = shade('#3a332d', r.range(-0.3, 0.2)); g.beginPath(); g.arc(x, y - 28, 4, 0, 7); g.fill(); } },
+  conduit(g, r, o) { const S = lay(g, o.dir); S(0, 0.24, 1, 0.76, 4, 27, '#3a5a48', 0.3); for (const a of [0, 0.88]) S(a, 0.18, a + 0.12, 0.82, 0, 30, '#2c3a34'); for (const a of [0.24, 0.62]) S(a, 0.22, a + 0.14, 0.78, 5, 28.5, '#7dffa8', 0.4); },
+  skip(g, r, o) { const S = lay(g, o.dir), c = r.pick(['#a8842e', '#3f6f7a', '#7a3f30']); S(0, 0.1, 1, 0.9, 0, 21, c); S(0.06, 0.16, 0.94, 0.84, 21, 22, '#17130f', 0); for (let i = 0; i < 6; i++) { const [x, y] = pt(r.range(0.2, 0.8), r.range(0.25, 0.75)); g.save(); g.translate(x, y - 23); g.rotate(r.range(-1, 1)); g.fillStyle = r.pick(['#7d8288', '#6a5138', '#1d1f22', '#8c8678']); g.fillRect(-5, -4, 10, 7); g.restore(); } },
+  tyres(g, r) { for (let i = 0; i < 4; i++) { g.save(); g.translate(r.range(-2, 2), 0); cyl(g, 13, 7, '#26282b', 2 - i * 7); g.restore(); } g.fillStyle = '#0b0c0d'; g.beginPath(); g.ellipse(0, -26, 6.5, 3.2, 0, 0, 7); g.fill(); },
+  firedrum(g) { cyl(g, 11, 24, '#8a4028'); g.fillStyle = '#ff8a2c'; g.beginPath(); g.ellipse(0, -24, 9, 4.4, 0, 0, 7); g.fill(); for (const [x, h, c] of [[-5, 12, '#ff6a1c'], [5, 14, '#ff6a1c'], [0, 20, '#ff9a34'], [0, 11, '#ffe08a']]) poly(g, [[x - 4, -23], [x - 2, -24 - h * 0.6], [x, -24 - h], [x + 3, -24 - h * 0.5], [x + 4, -23]], c); for (const [x, y] of [[-6, -10], [-1, -8], [5, -10]]) { g.fillStyle = '#ffb04a'; g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } },
+  neon(g, r, o) { const c = o.hue || '#ff4f9a'; cyl(g, 7, 4, '#3d4247'); g.fillStyle = '#2b2f33'; g.fillRect(-1.6, -44, 3.2, 42); g.fillStyle = '#15161a'; g.fillRect(-10, -66, 20, 30); g.strokeStyle = c; g.lineWidth = 2; g.strokeRect(-8, -64, 16, 26); g.lineWidth = 1.8; g.beginPath(); g.moveTo(-4, -59); g.lineTo(4, -59); g.moveTo(0, -59); g.lineTo(0, -44); g.moveTo(-5, -52); g.lineTo(5, -52); g.moveTo(-4, -44); g.lineTo(4, -44); g.stroke(); },
+  heap(g, r) { g.fillStyle = '#1f1c19'; g.beginPath(); g.ellipse(0, 1, 23, 10, 0, 0, 7); g.fill(); for (let i = 0; i < 17; i++) { const k = i / 17, x = r.range(-20, 20) * (1 - k * 0.75), y = 4 - k * 24 + r.range(-2, 2); g.save(); g.translate(x, y); g.rotate(r.range(-0.8, 0.8)); g.fillStyle = shade(r.pick(['#8b8d90', '#7a4d30', '#4f6a70', '#8a6a34', '#5a5148', '#8c8678']), r.range(-0.4, 0)); const w = r.range(8, 16), h = r.range(5, 10); g.fillRect(-w / 2, -h / 2, w, h); g.strokeStyle = DARK; g.lineWidth = 0.8; g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); } },
   shutter(g, r, o) {
     const at = (a, z) => { const [x, y] = o.dir ? pt(0.5, a) : pt(a, 0.5); return [x, y - z]; }, face = (a0, z0, a1, z1, c) => poly(g, [at(a0, z0), at(a1, z0), at(a1, z1), at(a0, z1)], c), dark = o.dir ? -0.34 : -0.1;
     if (!o.open) { for (let i = 0; i < 10; i++) { face(0, i * 4.4, 1, i * 4.4 + 4.4, shade('#9aa3aa', dark - (i % 2) * 0.12)); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(...at(0, i * 4.4)); g.lineTo(...at(1, i * 4.4)); g.stroke(); } face(0.12, 15, 0.88, 28, shade('#d6a028', dark)); face(0.2, 18, 0.8, 20, 'rgba(20,20,20,.7)'); face(0.2, 23, 0.8, 25, 'rgba(20,20,20,.7)'); }
@@ -224,7 +256,7 @@ export function propSprite(o, zone = 0) {
 }
 export const hasProp = (t) => Boolean(PROPS[t]);
 /** Light given off by props: [colour, radius in tiles, height in pixels]. */
-export const PROP_LIGHT = { lamp: ['#ffd9a0', 4.2, 38], glowsac: ['#ff8a5c', 3, 8], bulb: ['#5fe8cc', 3.4, 26], coral: ['#5fd0be', 1.7, 12], console: ['#5cc8ff', 2, 22], lift: ['#9fe0ff', 3.6, 40], stash: ['#7de0ff', 1.8, 14], board: ['#ffd98a', 1.8, 40], maptable: ['#6fe0ff', 1.6, 18], clockdesk: ['#ffe2a8', 1.8, 34], drillrig: ['#ffb347', 1.8, 60], stove: ['#ff8a3c', 2.2, 12], bench: ['#9dffc8', 1.6, 38], fabricator: ['#ff9d5c', 2.6, 30], up: ['#7dffb0', 2.2, 14], down: ['#ffcf7a', 2.2, 4], sealed: ['#ff5c4a', 2.4, 50], chest: ['#ffcf5a', 1.6, 6], corpse: ['#9fc4ff', 2.6, 6], portal: ['#7fd8ff', 4, 24], vending: ['#ff9a7a', 2, 30] };
+export const PROP_LIGHT = { stall: ['#ffc070', 2, 34], firedrum: ['#ff8a3c', 3.6, 28], conduit: ['#6dff9a', 2.2, 18], lamp: ['#ffd9a0', 4.2, 38], glowsac: ['#ff8a5c', 3, 8], bulb: ['#5fe8cc', 3.4, 26], coral: ['#5fd0be', 1.7, 12], console: ['#5cc8ff', 2, 22], lift: ['#9fe0ff', 3.6, 40], stash: ['#7de0ff', 1.8, 14], board: ['#ffd98a', 1.8, 40], maptable: ['#6fe0ff', 1.6, 18], clockdesk: ['#ffe2a8', 1.8, 34], drillrig: ['#ffb347', 1.8, 60], stove: ['#ff8a3c', 2.2, 12], bench: ['#9dffc8', 1.6, 38], fabricator: ['#ff9d5c', 2.6, 30], up: ['#7dffb0', 2.2, 14], down: ['#ffcf7a', 2.2, 4], sealed: ['#ff5c4a', 2.4, 50], chest: ['#ffcf5a', 1.6, 6], corpse: ['#9fc4ff', 2.6, 6], portal: ['#7fd8ff', 4, 24], vending: ['#ff9a7a', 2, 30] };
 /** A strip light on the face of a wall, half covered when that wall is cut low. on: how bright, from 0 to 1. */
 export function drawStrip(ctx, x, y, dir, low, on) {
   const s = dir ? 1 : -1, z = low ? 13 : 39, P = (a, h) => [x + s * 32 * (1 - a), y + 16 * a - h], face = (a0, z0, a1, z1, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(...P(a0, z0)); ctx.lineTo(...P(a1, z0)); ctx.lineTo(...P(a1, z1)); ctx.lineTo(...P(a0, z1)); ctx.closePath(); ctx.fill(); };

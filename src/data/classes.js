@@ -24,7 +24,7 @@ export const CLASSES = {
   },
   engineer: {
     name: 'Engineer', tag: 'Drones, turrets and traps',
-    blurb: 'Kept the pumps running for eleven years. Now builds things that shoot. Never fights alone, and rarely fights at all.',
+    blurb: 'Kept the pumps running for eleven years. Now builds things that shoot, and can switch off things that bite. Never fights alone, and rarely fights at all.',
     base: { might: 15, reflex: 20, vitality: 20, focus: 25 }, life: 53, lifeLvl: 3.2, energy: 38, energyLvl: 2, color: '#b0752e', trim: '#7fe0c0', visor: '#9dffe0',
     start: ['tool1'], startSkill: 'drone', branches: ['Drones', 'Sentries', 'Demolitions'],
   },

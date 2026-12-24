@@ -12,20 +12,20 @@ import { person } from '../game/folk.js';
 import { bestTricks } from '../game/staff.js';
 import { TRICKS } from '../data/office.js';
 import { SCENERY } from '../data/scenery.js';
-import { KINDS } from '../game/traps.js';
+import { KINDS, SWITCHES } from '../game/traps.js';
 import { stuffOf } from '../game/fx.js';
 import { UNIQUE, SET, SET_PIECE, CHIP, PROTOCOL } from '../data/named.js';
 import { RARITY } from '../game/items.js';
 import { makeMonster } from '../game/monsters.js';
 import { blank } from '../game/mapgen.js';
-import { ARENA, DEEPEST, likeness, floorName, zoneOf } from '../data/depth.js';
+import { ARENA, DEEPEST, likeness, floorName, zoneOf, inSlums } from '../data/depth.js';
 import { CYCLE } from '../data/office.js';
 import { knownDay } from '../data/daily.js';
 import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 6;
+export const VERSION = 7;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -115,7 +115,7 @@ export function heedBody(a, d, due, far) {
 
 // ---------- floors ----------
 
-export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip'];
+export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip', 'stall', 'wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap'];
 const code = (a) => Array.from(a, (v) => v.toString(36)).join('');
 export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, star: m.star || undefined, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), quota: m.quota ? true : undefined, risen: m.risen ? true : undefined, kit: m.kit, copy: m.copy ? true : undefined, up: m.state !== 'sleep' });
 function cleanMonster(d) {
@@ -135,7 +135,7 @@ function cleanTask(d, L) {
 
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off ? [1] : [])])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), water: code(L.water), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
@@ -143,14 +143,14 @@ export function unpackFloor(d, old) {
   const floor = int(d?.floor, 1, DEEPEST); let L = old;
   if (d.tiles) {
     const w = int(d.w, 8, 128), h = int(d.h, 8, 128), n = w * h; if (typeof d.tiles !== 'string' || typeof d.kind !== 'string' || d.tiles.length !== n || d.kind.length !== n || typeof d.water !== 'string' || d.water.length !== n) return null;
-    L = blank(floor, w, h); for (let i = 0; i < n; i++) { L.tiles[i] = d.tiles[i] === '1' ? 1 : 0; L.kind[i] = int(parseInt(d.kind[i], 36), 0, 15); L.water[i] = int(parseInt(d.water[i], 36), 0, 3); }
+    L = blank(floor, w, h); for (let i = 0; i < n; i++) { L.tiles[i] = d.tiles[i] === '1' ? 1 : 0; L.kind[i] = int(parseInt(d.kind[i], 36), 0, 16); L.water[i] = int(parseInt(d.water[i], 36), 0, 3); }
     const spot = (q) => ({ x: num(q?.x, 1, w - 1), y: num(q?.y, 1, h - 1) });
-    Object.assign(L, { floor, like: likeness(floor), zone: zoneOf(floor), name: floorName(floor), start: spot(d.start), exit: d.exit ? spot(d.exit) : undefined, mlvl: int(d.mlvl, 1, 2 * DEEPEST + 99) });
+    Object.assign(L, { floor, like: likeness(floor), zone: zoneOf(floor), slum: inSlums(floor), name: floorName(floor), start: spot(d.start), exit: d.exit ? spot(d.exit) : undefined, mlvl: int(d.mlvl, 1, 2 * DEEPEST + 99) });
   }
   if (!L) return null; L.tide = int(d.tide, 0, 2); L.clock = L.zone === 2 ? num(d.clock, 0, CYCLE - 0.001) : -1; L.held = d.held === true; L.bright = null; if (d.tiles) L.swell = L.tide;
   L.objs = list(d.objs, 600).filter((o) => PROPS.includes(o?.type) && (o.type !== 'npc' || has(FOLK, o.npc))).map((o) => ({ i: int(o.i, 0, 1e4), type: o.type, x: num(o.x, 0, L.w - 0.01), y: num(o.y, 0, L.h - 0.01), r: num(o.r, 0, 3, 0.45), solid: Boolean(o.solid), breakable: Boolean(o.breakable), seed: num(o.seed, 0, 1, 0.5), hue: hue(o.hue, '#6fd8ff'), floor: int(o.floor, 0, DEEPEST), open: Boolean(o.open), hp: has(SCENERY, o.type) && o.hp ? num(o.hp, 0.01, 20) : undefined, was: has(SCENERY, o.was) ? o.was : 'rock', rich: o.rich === true, dir: int(o.dir, 0, 1), on: o.on === true, face: num(o.face, -7, 7), knock: o.knock === true, ...(o.type === 'npc' ? person(o.npc, num(o.x, 0, L.w - 0.01), num(o.y, 0, L.h - 0.01), { lost: true }) : {}) }));
   for (const o of L.objs) if (o.was === 'crack' && o.type === 'rubble') { const i = (o.y | 0) * L.w + (o.x | 0); if (!L.tiles[i]) { L.tiles[i] = 1; if (L.view) L.view.stale = true; } } // broken while you were elsewhere
-  L.traps = list(d.traps, 80).filter((q) => Array.isArray(q) && KINDS[q[0]]).map(([k, x, y, r, beat]) => ({ kind: KINDS[k], x: num(x, 0, L.w), y: num(y, 0, L.h), r: num(r, 0.2, 3, 1), beat: num(beat, 0, 1) }));
+  L.traps = list(d.traps, 80).filter((q) => Array.isArray(q) && KINDS[q[0]]).map(([k, x, y, r, beat, off]) => ({ kind: KINDS[k], off: off === 1 && SWITCHES.includes(KINDS[k]), x: num(x, 0, L.w), y: num(y, 0, L.h), r: num(r, 0.2, 3, 1), beat: num(beat, 0, 1) }));
   L.block.fill(0); for (const o of L.objs) if (o.solid) L.block[(o.y | 0) * L.w + (o.x | 0)] = o.type === 'shutter' ? 2 : 1;
   L.quota = d.quota && typeof d.quota === 'object' ? { n: int(d.quota.n, 0, 1e4), need: int(d.quota.need, 0, 1e4), boss: d.quota.boss === true } : null; const down = L.objs.find((o) => o.type === 'down'); if (down && !L.exit) L.exit = { x: down.x, y: down.y + 1 };
   L.task = cleanTask(d.task, L); L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;

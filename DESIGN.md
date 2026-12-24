@@ -57,6 +57,17 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
   - **What it did.** Before, drone Engineers met about 2 Overtime quotas and sappers 3. The first version of the share (10%, 1% more per level, at most 35%) left Engineers with hardly a death anywhere, so it was lowered. Play-testing still found them a bit too safe, so it is now 5%, 0.5% more per level and at most 20%. The same Engineers lose about 13% more life on Midnight than before. The landing was left alone because people liked it, and without its stun they lose about 40% more.
 - **What the Marine got.** Marines died with an empty tank and the swarm around them. They now gain 1.8 energy a level, up from 1.2, and Hardened Plating gives 11 life a level, up from 7. The same Marines lose about 18% less life on Midnight and meet about 4 Overtime quotas, up from 3. An even bigger tank did not help, and neither did rounds that briefly slow what they hit.
 
+## The Undercity
+
+Zone 1, floors 1 to 4: Lantern Row, the Scrap Market, the Old Railyard and the Foreman's Pit. The company built its city on a steel plate called the Lid, on numbered legs over Cinder Point, and the town lives in its shade. The mine is older than both. Its worked-out top levels became streets, and everything from there down is still called the mine. All names and designs are our own.
+
+- **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are markets, yards, lockups, railyards and nests, joined by streets. Same number of monsters and about as many chests as the old mine floors they replace.
+- **Look** (`src/render/gl/level.js`, `src/render/gl/slums.js`): tin shacks, concrete and piled junk, neon, lanterns, market stalls, fires in oil drums, and daylight through gaps in the Lid. Classic 2D has its own versions.
+- **Lights cost the most.** `fewer()` in `level.js` turns neighbouring lights of about the same colour into one. Stalls and wagons are drawn many times over, so keep their models light too.
+- **The Kettle.** Green pipes run down from the streets to a reactor nobody in town has seen. It is only hinted at. A later zone can go there.
+- **The old mine** look and layouts are still in the game, on Overtime floors shaped like 1 to 4, and are meant for zone 4.
+- **Checked by** `tests/slums.test.mjs`.
+
 ## The Waterworks
 
 Zone 2, floors 5 to 8. The pumps stopped when the shift did, so everything under the Foreman's Pit has flooded. Zones, bosses and floor numbers are in `src/data/depth.js`, the monsters in `src/data/monsters.js`, and the water in `src/game/water.js`.
@@ -189,6 +200,8 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 - **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot, and so do the Replacement and the Board. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
 - **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
 - **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, in the Waterworks live cables and steam, and in Head Office shredders and shutters. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
+- **Disarming** (`disarm()` in `src/game/traps.js`): an Engineer can walk up to spikes, live cables, a steam vent or a shredder and switch it off for good, in about a second. Moving, attacking or a new order stops the work. It gives no XP, and in co-op it is off for everybody. A trap that is off can no longer be used against monsters either.
+- **Supplies you have no room for** say so when you touch them ("Stims full"). After about four seconds beside you they dissolve into the floor, so nothing lies there looking like loot you cannot take.
 - **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): one or two a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
 - **Elite packs** (`ELITE_MODS` in `src/data/monsters.js`): every floor has at least one named leader and one group of champions. Leaders gain an affix with each Threat Level and on the deeper floors, and pass one on to their pack.
 - **Two weapon sets.** Only the set in your hands counts. X swaps them, and a tag on the attack slot says so once both are filled. A two-handed weapon shows in both hands' slots (`filledBy()`), and either one works.
@@ -253,5 +266,6 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
 - Fourth skill tier per branch. The new cap of 45 leaves points for it
-- Zone 4 (floors 13-16), the last one, with a fourth chapter for everyone in town
+- Zone 4 (floors 13-16), with a fourth chapter for everyone in town. It gets the old mine look and layouts that zone 1 used to have
+- The Kettle: a reactor further down, once the story gets there
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people

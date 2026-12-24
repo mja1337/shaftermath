@@ -6,6 +6,7 @@ import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
 import { loudness } from './senses.js';
 import { wetAt, splash, WADE } from './water.js';
 import { burst, smoke } from './fx.js';
+import { FIX, REACH } from './traps.js';
 import { clamp, dist, angleDiff, lerp } from '../core/util.js';
 
 export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face: 0.8, walk: 0, gait: 0, moving: false, act: null, intent: null, path: null, buffs: [], cds: {}, lamp: true, glow: 1, lit: 0, shown: 0, barrier: 0, barrierMax: 1, barrierT: 0, dash: null, hurt: 0, dead: false, safe: 0, stimT: 0, cellT: 0, chill: 0 });
@@ -93,6 +94,8 @@ function walk(G, dt, dx, dy, step) {
 
 /** How fast you can move in the middle of an attack, as a share of walking speed. Slow enough that skitters and stalkers still catch you. */
 export const BRACED = { shoot: 0.45, cast: 0.45, swing: 0.3 };
+/** At the edge of a trap, on the side you are coming from. */
+function besideTrap(L, p, o) { const a = Math.atan2(p.y - o.y, p.x - o.x), d = o.r + REACH * 0.6; return nearestFree(L, o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, p.r); }
 /** Moving while attacking, with the keys or the stick: slower, and still facing the target. gait turns the legs towards where you are going. */
 function shuffle(G, move, dt) {
   const p = G.p, m = move ? Math.min(1, Math.hypot(move.x, move.y)) : 0; if (m <= 0.01 || !p.act) return;
@@ -133,10 +136,14 @@ export function updatePlayer(G, ctl, dt) {
     return;
   }
   if (ctl.order !== undefined) { p.intent = ctl.order; if (!ctl.keepPath) p.path = null; }
+  if (p.act?.fix) { // bent over a trap. Walking off, clicking elsewhere or attacking puts a stop to it
+    const a = p.act, o = a.fix; if (o.off || !G.level.traps.includes(o) || dist(p, o) > o.r + REACH + 0.7 || ctl.order || (a.t > 0.35 && (ctl.move || ctl.held.some(Boolean)))) p.act = null;
+    else { p.face = Math.atan2(o.y - p.y, o.x - p.x); if (Math.floor(a.t * 8) !== Math.floor((a.t + dt) * 8) && a.t < FIX) burst(G, o.x + (p.x - o.x) * 0.45, o.y + (p.y - o.y) * 0.45, '#ffd27a', 3, { glow: true, speed: 1.4 }); }
+  }
   if (p.act) {
     const a = p.act; a.t += dt;
     if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); if (p.act !== a) return; } // your own blast can put you down
-    if (a.t >= a.dur) p.act = null; else { shuffle(G, ctl.move, dt); return; }
+    if (a.t >= a.dur) p.act = null; else { if (!a.fix) shuffle(G, ctl.move, dt); return; }
   }
   if (p.swap) G.swapWeapons();
   for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') { shuffle(G, ctl.move, dt); return; } if (r === 'walk') break; }
@@ -162,8 +169,8 @@ export function updatePlayer(G, ctl, dt) {
   } else if (it.type === 'talk') {
     const o = it.o;
     if (o.gone) { p.intent = null; return; }
-    if (dist(p, o) < 1.5 + (o.r > 0.6 ? 0.3 : 0)) { p.intent = null; p.path = null; p.face = Math.atan2(o.y - p.y, o.x - p.x); G.interact(o); return; }
-    it.to ||= standNear(G.level, p, o);
+    if (dist(p, o) < (o.type ? 1.5 + (o.r > 0.6 ? 0.3 : 0) : o.r + REACH)) { p.intent = null; p.path = null; p.face = Math.atan2(o.y - p.y, o.x - p.x); G.interact(o); return; }
+    it.to ||= o.type ? standNear(G.level, p, o) : besideTrap(G.level, p, o);
     if (!it.to || !follow(G, dt, it.to.x, it.to.y, false)) p.intent = null;
   }
 }
