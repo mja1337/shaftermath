@@ -42,6 +42,7 @@ const walkAll = (zone) => {
 test('75 random mines: every lift, exit, chest, hidden room and monster in the mine can be reached', () => walkAll(0));
 test('75 random mines: the same for the waterworks', () => walkAll(1));
 test('75 random mines: the same for Head Office', () => walkAll(2));
+test('75 random mines: the same for the Deep Seam', () => walkAll(3));
 test('everything in town can be reached', () => {
   const T = buildTown(); for (const o of T.objs.filter((x) => ['npc', 'lift', 'stash', 'fabricator'].includes(x.type))) { const q = nearestFree(T, o.x, o.y, 0.3); assert.ok(findPath(T, T.start.x, T.start.y, q.x, q.y), o.name); }
 });
@@ -95,10 +96,11 @@ test('a recall beacon goes to town and back to the same spot once', () => {
 
 test('each boss opens the way down and pays out once per Threat Level, and the last one opens the next Threat Level', () => {
   const { G } = start(), sp = G.hero.skillPoints, fell = (f) => { G.enter(f, 'start'); const boss = G.level.mons.filter((m) => m.def.boss); assert.ok(boss.length); assert.ok(boss.every((m) => pitOf(m.key) === bossOf(f))); G.p.safe = 1e9; for (const m of boss) hurtMonster(G, m, { phys: 1e7 }, {}); run(G, 3); assert.ok(G.level.items.filter((g) => g.kind === 'item').length >= 6); };
-  G.hero.level = 45; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
+  G.hero.level = 50; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
   G.interact(find(G, 'down')); assert.equal(G.level.floor, 5); assert.ok(find(G, 'lift')); assert.equal(G.reachable(9), false); fell(8); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 4); assert.equal(G.reachable(9), true);
-  G.interact(find(G, 'down')); assert.equal(G.level.floor, 9); assert.ok(find(G, 'lift')); fell(12); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 6); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
-  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5, 9], 'the lifts to the zones below stay open'); assert.ok(G.reachable(5) && G.reachable(9)); fell(4); fell(8); fell(12); assert.equal(G.hero.skillPoints, sp + 6, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 9); assert.ok(find(G, 'lift')); assert.equal(G.reachable(13), false); fell(12); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 6);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 13); assert.ok(find(G, 'lift')); fell(16); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 8); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
+  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5, 9, 13], 'the lifts to the zones below stay open'); assert.ok(G.reachable(5) && G.reachable(13)); fell(4); fell(8); fell(12); fell(16); assert.equal(G.hero.skillPoints, sp + 8, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
 });
 
 test('a boss that calls for help gets it, also when you are alone', () => {

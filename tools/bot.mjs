@@ -14,11 +14,12 @@ import { sellPrice } from '../src/game/items.js';
 import { removeItem, sortGrid } from '../src/game/grid.js';
 import { dist } from '../src/core/util.js';
 import { hire } from '../src/game/star.js';
-import { makeMonster } from '../src/game/monsters.js';
 import { MONSTERS, floorLevel } from '../src/data/monsters.js';
 import { canHold } from '../src/data/star.js';
 import { FIRST, FLOORS, nth } from '../src/data/depth.js';
 import { wetAt } from '../src/game/water.js';
+import { beneath, standing } from '../src/game/seam.js';
+import { makeMonster, under } from '../src/game/monsters.js';
 
 // skills: one point in each, in this order. main: where the rest go, and in what proportion. bar: the five on the action bar, since more than five can be learned
 export const PLAN = {
@@ -55,6 +56,8 @@ export function restock(G) { const h = G.hero, p = 18 * (1 + (h.level - 1) * 0.0
 /** What a sensible player would press now, or null when the floor is clear. st remembers the route between calls. follow: a teammate to stay near. */
 export function think(G, st, dt, follow = null) { const ctl = steer(G, st, dt, follow); if (ctl && !ctl.move && G.level.motion?.k === 'still' && G.level.motion.t > 0) { st.pace = (st.pace || 0) + dt; const a = st.pace * 2.4; if (isFree(G.level, G.p.x + Math.cos(a) * 0.4, G.p.y + Math.sin(a) * 0.4, 0.3)) ctl.move = { x: Math.cos(a), y: Math.sin(a) }; } return ctl; } // looks busy when the Board says so
 function steer(G, st, dt, follow) {
+  // The roof is about to come down, or there is dynamite at its feet: after a moment to notice, walk out of it by the shortest way
+  st.creak = danger(G.level, G.p, 0.35) ? (st.creak || 0) + dt : 0; if (st.creak >= 0.35) { st.out ||= wayOut(G); if (st.out) { const ctl = decide(G, st, dt, follow) || { held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }; while (st.out.length > 1 && dist(st.out[0], G.p) < 0.25) st.out.shift(); const a = Math.atan2(st.out[0].y - G.p.y, st.out[0].x - G.p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.path = null; return ctl; } } else st.out = null;
   // The water is about to go live: after a moment to notice, get out of it, and then stay out until it has gone off
   const L = G.level, p = G.p, live = L.mons.some((m) => m.state === 'surge' && alive(m) && dist(m, p) < 16); st.alarm = live ? (st.alarm || 0) + dt : 0; if (st.alarm < 0.45) { st.shore = null; return decide(G, st, dt, follow); }
   if (!wetAt(L, p.x, p.y)) { const ctl = decide(G, st, dt, follow); if (ctl) ctl.move = null; st.path = null; return ctl; }
@@ -62,7 +65,7 @@ function steer(G, st, dt, follow) {
   while (st.shore.length && dist(st.shore[0], p) < 0.25) st.shore.shift(); const q = st.shore[0]; st.path = null; const a = q ? Math.atan2(q.y - p.y, q.x - p.x) : 0; return { move: q ? { x: Math.cos(a), y: Math.sin(a) } : null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } };
 }
 function decide(G, st, dt, follow) {
-  const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep') && !st.shun?.has(m)), job = L.task && !L.task.done ? L.task : null, call = st.folk && !live.length && !job ? cry(L) : null; if (!live.length && !job && !call) return null;
+  const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep') && !st.shun?.has(m)), up = live.filter((m) => !under(m)), job = L.task && !L.task.done ? L.task : null, call = st.folk && !live.length && !job ? cry(L) : null; if (!live.length && !job && !call) return null;
   if (st.from) { st.stuck += Math.hypot(p.x - st.from.x, p.y - st.from.y) < 0.02 ? 0.2 : 0; st.from = null; }
   if (p.life < G.S.maxLife * 0.45) G.useStim('stim');
   if (p.energy < 9) G.useStim('cell');
@@ -70,7 +73,7 @@ function decide(G, st, dt, follow) {
   if (st.live !== live.length) { st.live = live.length; st.dull = 0; } else st.dull = (st.dull || 0) + dt;
   const leave = job && st.dull > 40 && st.dull % 40 < 25;
   if (L.quota && st.dull > 40) { st.dull = 0; const m = live.filter((o) => o.state !== 'sleep').sort((a, b) => dist(a, p) - dist(b, p))[0]; if (m) (st.shun ||= new Set()).add(m); } // in Overtime it only needs most of them
-  const foe = !leave && live.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  const foe = !leave && up.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
   const blocked = foe && G.S.weapon.ranged && !clearShot(L, p.x, p.y, foe.x, foe.y); // cover in the way: step round it
   if (blocked && foe.def.speed && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it. Something that cannot move has to be walked up to
     st.side = (st.sideT = (st.sideT || 0) - dt) > 0 ? st.side : (st.sideT = 0.7, sidestep(L, p, foe)); if (st.side) { st.path = null; ctl.move = { x: Math.cos(st.side.a), y: Math.sin(st.side.a) }; return ctl; }
@@ -100,10 +103,18 @@ function decide(G, st, dt, follow) {
   const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (job?.on && work === to && work.type === 'haul' && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
-  if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if ((st.gate = shutIn(L, p, to))) return ctl; if (to.def && G.auth) to.life = 0; else L.items = L.items.filter((g) => g !== to); return ctl; } }
+  if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if (L.piles.some(standing)) return ctl; if ((st.gate = shutIn(L, p, to))) return ctl; // stones in the way slump by themselves
+      if (to.def && G.auth) to.life = 0; else L.items = L.items.filter((g) => g !== to); return ctl; } }
   while (st.path.length && dist(st.path[0], p) < 0.25) st.path.shift();
   if (st.path.length) { const a = Math.atan2(st.path[0].y - p.y, st.path[0].x - p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.from = { x: p.x, y: p.y }; }
   return ctl;
+}
+/** Whether the roof is coming down here, or a Shotfirer's dynamite is about to go off. */
+const danger = (L, q, pad) => L.falls.some((f) => beneath(L, f, q, pad)) || (L.zone === 3 && L.areas.some((a) => a.marker && a.team === 'm' && Math.hypot(a.x - q.x, a.y - q.y) < a.r + pad));
+/** The way to the nearest spot that is safe from both. */
+function wayOut(G) {
+  const L = G.level, p = G.p; let best = null, d = 1e9; for (let y = (p.y | 0) - 5; y <= (p.y | 0) + 5; y++) for (let x = (p.x | 0) - 5; x <= (p.x | 0) + 5; x++) { const q = { x: x + 0.5, y: y + 0.5 }, far = dist(q, p); if (far < d && isFree(L, q.x, q.y, 0.3) && !danger(L, q, 0.4)) { const way = findPath(L, p.x, p.y, q.x, q.y); if (way?.length) { d = far; best = way; } } }
+  return best;
 }
 /** The shutter to break when one has come down between the bot and where it is going, and the floor in front of it. */
 function shutIn(L, p, to) {

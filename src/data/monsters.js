@@ -6,16 +6,16 @@ export const scale = (l) => ({ life: TOUGHER * (1.15 + 0.46 * (l - 1) + 0.052 * 
 export const HARDER = 1.15;
 /** Fights last longer and every hit lands harder, and the two multiply. So monsters, bosses and hazards get the square root of it on each. */
 export const TOUGHER = Math.sqrt(HARDER);
-const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19], [0, 16, 17, 19, 20, 22, 23, 25, 26, 28, 29, 30, 32]];
+const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23], [0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]];
 /**
  * Monster level by floor for each Threat Level. The upper two climb evenly. New characters grow fast and then slower, so the first climbs that way too.
  * Checked with npm run bot: heroes should start a Threat Level about nine levels ahead and finish it a few ahead.
  */
-export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 13 : 0) + DEEPER * nth(floor) : 0);
-/** How many levels each floor of Overtime adds. */
+export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 13 : 0) + (nth(floor) && DEEPER * nth(floor) - 1) : 0);
+/** How many levels each floor of Overtime adds. The first adds one less: players still gain a few levels in the Deep Seam, but the items they find there no longer improve. */
 const DEEPER = 2;
 /** Past this level, where Threat Level Midnight begins, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
-export const FIT = 29;
+export const FIT = 33;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
  * bosses and pack leaders, the chance that a waking monster digs up another, and how many more the boss calls.
@@ -37,6 +37,8 @@ export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Lev
  * cap: the most of your life that one hit can take. The staff of Head Office, whose numbers are in office.js: staff: sits at a desk in Office Hours, and goes looking for you After Hours.
  * term: let go a while after it wakes. stamps: its hits mark you. fines: its hits take credits. round: never sits down, and only sees what its torch lights up. prints: makes copies of the dead.
  * delegates: hands its hurt to the staff around it. brings: who comes with it. solo: never leads a pack. seat: what it does on the Board.
+ * The Deep Seam, whose numbers are in seam.js: shrieks: the first of the flock to see you wakes others. digs: clears fallen roof out of its way. throws: dynamite. charges: runs in a straight line.
+ * holds: the roof over it comes down when it dies. burrows: goes under the floor and comes up beside you. drills: the machine that sticks in the rock.
  */
 export const MONSTERS = {
   skitter: { name: 'Skitter', look: 'bug', life: 7, dmg: [1, 3], speed: 3.3, r: 0.28, xp: 6, range: 0.75, wind: 0.22, cd: 0.9, pack: [4, 7], w: 10, floors: [1, 4], res: { heat: -20 }, size: 0.72, color: '#7a4b3a', glow: '#ffb054', blood: '#9bbf3a' },
@@ -68,13 +70,22 @@ export const MONSTERS = {
   chair: { name: 'The Chair', look: 'chair', life: 270, dmg: [13, 20], speed: 1.9, r: 0.56, xp: 420, range: 1.9, wind: 0.62, cd: 1.5, seat: 'gavel', w: 0, floors: [12, 12], res: { phys: 25, volt: 20, cryo: 20, heat: 20 }, size: 1.8, color: '#4a2f3a', glow: '#ffcf6a', blood: '#7c2b2b', boss: true, title: 'Has the Gavel', shout: 'This meeting will come to ORDER.' },
   treasurer: { name: 'The Treasurer', look: 'treasurer', life: 220, dmg: [10, 17], speed: 1.8, r: 0.52, xp: 380, range: 7.5, ranged: true, wind: 0.55, cd: 1.9, seat: 'shield', w: 0, floors: [12, 12], res: { phys: 20, volt: -10, cryo: 20, heat: 20 }, size: 1.65, color: '#3f5a3a', glow: '#ffe27a', blood: '#7c2b2b', boss: true, title: 'Holds the Purse', shout: 'That is coming out of your pay.' },
   secretary: { name: 'The Secretary', look: 'secretary', life: 180, dmg: [9, 15], speed: 2.3, r: 0.46, xp: 360, range: 7, ranged: true, wind: 0.45, cd: 1.6, seat: 'temps', w: 0, floors: [12, 12], res: { volt: 20, cryo: 20, heat: -10 }, size: 1.5, color: '#5a4a72', glow: '#d8b0ff', blood: '#7c2b2b', boss: true, title: 'Takes the Minutes', shout: 'Do you have an appointment?' },
+  // The Deep Seam
+  canary: { name: 'Canary', look: 'canary', life: 9, dmg: [3, 6], speed: 3.5, r: 0.25, xp: 7, range: 0.75, wind: 0.2, cd: 0.9, floats: true, shrieks: true, pack: [5, 7], w: 9, floors: [13, 16], res: { toxin: -40 }, size: 0.72, color: '#d9b52c', glow: '#fff07a', blood: '#e8cf5a' },
+  hewer: { name: 'Hewer', look: 'hewer', life: 36, dmg: [6, 11], speed: 1.75, r: 0.36, xp: 18, range: 1.05, wind: 0.48, cd: 1.3, digs: true, pack: [3, 5], w: 10, floors: [13, 16], res: { phys: 5, toxin: 20 }, size: 1.06, color: '#6a5f50', glow: '#8dffb0', blood: '#7c2b2b' },
+  shotfirer: { name: 'Shotfirer', look: 'shotfirer', life: 25, dmg: [7, 11], el: 'heat', speed: 2.1, r: 0.34, xp: 22, range: 7, ranged: true, throws: true, wind: 0.6, cd: 2.9, pack: [1, 2], w: 5, floors: [13, 16], res: { heat: 40, cryo: -20 }, size: 1, color: '#8a4a34', glow: '#ff9a4c', blood: '#7c2b2b' },
+  birdcage: { name: 'Birdcage', look: 'birdcage', life: 46, dmg: [0, 0], speed: 0, r: 0.42, xp: 18, range: 0, wind: 0, cd: 5, spawns: 'canary', pack: [1, 1], w: 3, floors: [13, 16], res: { toxin: 80, phys: 10, volt: -30 }, size: 1.12, color: '#8c7a4a', glow: '#fff07a', blood: '#33302a', machine: true },
+  pony: { name: 'Pit Pony', look: 'pony', life: 52, dmg: [8, 13], speed: 2.5, r: 0.42, xp: 28, range: 1.1, wind: 0.4, cd: 1.4, charges: true, pack: [1, 3], w: 6, floors: [14, 16], res: { cryo: 20, volt: -15 }, size: 1.15, color: '#5a4638', glow: '#ffb45a', blood: '#7c2b2b' },
+  timberman: { name: 'Timberman', look: 'timberman', life: 84, dmg: [11, 18], speed: 1.15, r: 0.48, xp: 38, range: 1.35, wind: 0.75, cd: 1.9, holds: true, pack: [1, 1], w: 4, floors: [13, 16], res: { phys: 15, heat: -30, toxin: 30 }, size: 1.42, color: '#7a5a34', glow: '#ffd076', blood: '#6b4a2a' },
+  mole: { name: 'The Mole', look: 'mole', life: 255, dmg: [12, 19], speed: 2.7, r: 0.46, xp: 340, range: 1.35, wind: 0.42, cd: 1.1, burrows: true, w: 0, floors: [14, 14], res: { phys: 10, cryo: 20, toxin: 20 }, size: 1.5, color: '#4a4048', glow: '#ff9ab0', blood: '#7c2b2b', unique: true, title: 'Reports Directly to Head Office', shout: 'I KNEW you would come this way. I put it in writing.' },
+  contractor: { name: 'The Contractor', look: 'contractor', life: 560, dmg: [14, 22], speed: 1.9, r: 0.66, xp: 1000, range: 2, wind: 0.6, cd: 1.5, guard: 0.3, turn: 0.42, drills: true, w: 0, floors: [16, 16], res: { phys: 20, heat: 30, toxin: 30, volt: -10 }, size: 2.05, color: '#a8792c', glow: '#ffd04a', blood: '#33302a', boss: true, title: 'Paid by the Metre', shout: 'You are standing on MY NEXT METRE.' },
 };
 /** Who is waiting in each boss room, by the name it goes by in saves (see ZONES in depth.js). */
-export const PITS = { foreman: ['foreman'], officer: ['officer'], board: ['chair', 'treasurer', 'secretary'] };
+export const PITS = { foreman: ['foreman'], officer: ['officer'], board: ['chair', 'treasurer', 'secretary'], contractor: ['contractor'] };
 /** Which boss room a boss belongs to. */
 export const pitOf = (key) => Object.keys(PITS).find((k) => PITS[k].includes(key));
 /** The small biting things of a floor, for whatever calls or breeds them. */
-export const small = (floor) => ['skitter', 'nipper', 'temp'][zoneOf(floor)] || 'skitter';
+export const small = (floor) => ['skitter', 'nipper', 'temp', 'canary'][zoneOf(floor)] || 'skitter';
 
 /**
  * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
@@ -101,7 +112,7 @@ export const ELITE_MODS = {
   chilling: { name: 'Chilling', desc: 'Slows you when you stand close', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
   /** Leaves burning ground behind it. */
   scorching: { name: 'Scorching', desc: 'Leaves burning ground behind it', color: '#ff6a2c', res: { heat: 75 } },
-  /** Bursts into skitters, nippers or Temps when it dies. */
+  /** Bursts into skitters, nippers, Temps or Canaries when it dies. */
   brooding: { name: 'Brooding', desc: 'Bursts into small biting things when it dies', color: '#9bdf3a' },
 };
 /** Whether a kind of monster can have an affix. */

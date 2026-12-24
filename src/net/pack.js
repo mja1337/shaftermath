@@ -25,7 +25,7 @@ import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 7;
+export const VERSION = 8;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -115,7 +115,7 @@ export function heedBody(a, d, due, far) {
 
 // ---------- floors ----------
 
-export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip', 'stall', 'wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap'];
+export const PROPS = ['rock', 'crate', 'barrel', 'cart', 'console', 'spine', 'crystal', 'glowsac', 'lamp', 'chest', 'lift', 'up', 'down', 'sealed', 'rubble', 'crack', 'pump', 'haul', 'box', 'npc', 'valve', 'pipe', 'locker', 'coral', 'bulb', 'desk', 'partition', 'cabinet', 'plant', 'cooler', 'vending', 'sofa', 'table', 'shutter', 'strip', 'stall', 'wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap', 'timber', 'lode', 'main', 'manger'];
 const code = (a) => Array.from(a, (v) => v.toString(36)).join('');
 export const packMonster = (m) => neat({ id: m.id, key: m.key, lvl: m.lvl, x: m.x, y: m.y, face: m.face, elite: m.elite, mods: m.mods, kin: m.kin, star: m.star || undefined, name: m.name, life: m.life, maxLife: m.maxLife, dmgK: m.dmgK, loot: m.loot, xp: m.xp, noLoot: Boolean(m.noLoot), quota: m.quota ? true : undefined, risen: m.risen ? true : undefined, kit: m.kit, copy: m.copy ? true : undefined, up: m.state !== 'sleep' });
 function cleanMonster(d) {
@@ -135,7 +135,7 @@ function cleanTask(d, L) {
 
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off ? [1] : [])])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock })), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off ? [1] : [])])), falls: neat(L.falls.map((f) => [f.x, f.y, f.r, f.t])), piles: neat(L.piles.map((q) => [q.x | 0, q.y | 0, q.t, q.s])), mons: L.mons.map(packMonster), decals: neat(L.decals.slice(-60)) };
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), water: code(L.water), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
@@ -152,6 +152,8 @@ export function unpackFloor(d, old) {
   for (const o of L.objs) if (o.was === 'crack' && o.type === 'rubble') { const i = (o.y | 0) * L.w + (o.x | 0); if (!L.tiles[i]) { L.tiles[i] = 1; if (L.view) L.view.stale = true; } } // broken while you were elsewhere
   L.traps = list(d.traps, 80).filter((q) => Array.isArray(q) && KINDS[q[0]]).map(([k, x, y, r, beat, off]) => ({ kind: KINDS[k], off: off === 1 && SWITCHES.includes(KINDS[k]), x: num(x, 0, L.w), y: num(y, 0, L.h), r: num(r, 0.2, 3, 1), beat: num(beat, 0, 1) }));
   L.block.fill(0); for (const o of L.objs) if (o.solid) L.block[(o.y | 0) * L.w + (o.x | 0)] = o.type === 'shutter' ? 2 : 1;
+  L.falls = list(d.falls, 20).map((f) => ({ x: num(f?.[0], 0, L.w), y: num(f?.[1], 0, L.h), r: num(f?.[2], 0.5, 4, 2), t: num(f?.[3], 0, 5) })); L.piles = [];
+  for (const q of list(d.piles, 200)) { const x = int(q?.[0], 0, L.w - 1), y = int(q?.[1], 0, L.h - 1), i = y * L.w + x, t = num(q?.[2], 0, 30); if (!L.tiles[i] || L.block[i]) continue; if (t > 0) L.block[i] = 2; L.piles.push({ x: x + 0.5, y: y + 0.5, t, s: num(q?.[3], 0, 1) }); }
   L.quota = d.quota && typeof d.quota === 'object' ? { n: int(d.quota.n, 0, 1e4), need: int(d.quota.need, 0, 1e4), boss: d.quota.boss === true } : null; const down = L.objs.find((o) => o.type === 'down'); if (down && !L.exit) L.exit = { x: down.x, y: down.y + 1 };
   L.task = cleanTask(d.task, L); L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;
   L.decals = list(d.decals, 60).map((q) => ({ x: num(q?.x), y: num(q?.y), c: hue(q?.c, '#5e1414'), s: num(q?.s, 0, 4), a: num(q?.a) }));

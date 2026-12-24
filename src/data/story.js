@@ -1,6 +1,6 @@
 // What the people in town tell you the first time you speak to them, a page at a time. Any of it can be heard again from the Story button in their panel.
 // Each person has a list of chapters, told in order, one a visit. zone is how deep you have to have got: 0 the Undercity, 1 the Waterworks, 2 Head Office,
-// 3 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
+// 3 the Deep Seam, 4 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
 //   People can be met in any order, so a chapter may lean on that person's earlier ones, but not on anybody else's, and not on whether the zone's boss is
 //   dead yet. The four who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
@@ -15,6 +15,9 @@
 //   The pump crew, thirty people, went down too, so the pumps stopped. The Safety Officer kept the flood doors shut. The machine runs better for the cold.
 //   All the workers are one mind now, though somebody is still in there between the bells. The machine built Head Office out of what they remember of one,
 //   reads whatever is dropped down the shaft, sends up crates as bait, and is hiring: it wants the people in town, and above all it wants you.
+//   The four hundred are in the Deep Seam, still digging, in a dead straight line towards the Kettle. Whoever holds the Kettle holds the whole city upstairs, clocks and
+//   all, and the next phrase starts ‘everyone, down’. The Contractor drives the big drill that Brannigan turned down. It never clocked in, so it is nobody’s mind but its
+//   own, and it is being paid in city. The Mole told Head Office about you. The drill breaks through beside the Kettle: green light and warm air, and that is all anyone has seen.
 export const STORY = {
   clerk: [{ zone: 0, title: 'The Night Shift', pages: [
     '“Name? {you}. Good, you are on the list. It is a short list. One Tuesday the night shift went down, four hundred strong, and I stamped every card myself.”',
@@ -28,6 +31,10 @@ export const STORY = {
     '“The lift came up at midnight, as usual. Doors open, lights on. Only this time it was not empty. There was one clock card on the floor, clean and dry, face down.”',
     '“It had my name on it, and a job. ‘Head of Time.’ I have always wanted to be head of something. I never told anybody. I wrote it on the back of a spare card once, as a joke, and dropped it down the shaft.”',
     '“That is how it builds, {you}. It reads whatever we drop. The clocks, the rota, the fuss about being late, all of that is me. So watch the time down there. When the lights go out, it is not the end of the shift. It is the start of theirs.”',
+  ] }, { zone: 3, title: 'One Too Many', pages: [
+    '“The lift goes all the way down now. When the doors opened I could hear them, {you}. Four hundred picks, all landing at once. It is the same shift. It has been that Tuesday down there this whole time.”',
+    '“I counted the noise against my rack of cards, because that is the sort of person I am. Four hundred cards. Four hundred and one at work. Somebody down there never clocked in at all. They send an invoice instead. They are paid by the metre.”',
+    '“I do not mind people working late. I mind not knowing what for. So I did the sum. So many metres a night, dead straight, and never once towards the ore. There is something in front of them, and at that rate they will be there by the weekend.”',
   ] }],
   quartermaster: [{ zone: 0, title: 'The Quiet', pages: [
     '“You want to know what happened? I was counting boots. You live under the Lid long enough and you stop hearing it. Trains upstairs, drills downstairs. Then at midnight the drills stopped, and I have never heard anything so loud.”',
@@ -41,6 +48,10 @@ export const STORY = {
     '“I have started getting orders. Proper ones, typed, from Head Office. Four hundred chairs. Four hundred ties. One very long table. I sent a note back to say that I sell guns.”',
     '“The next morning there was a crate of credits beside the lift. Exact change. In all my years, no customer has ever given me exact change. I should have been delighted. I sat up all night with a shotgun.”',
     '“Then came the last order. One pair of boots, your size. One jacket, your size. One of whatever you happen to be carrying. It said ‘for the new starter’. I did not fill it, {you}. But I do not think it was asking.”',
+  ] }, { zone: 3, title: 'Painted Oak', pages: [
+    '“You will want to know about the props. I sold them. Oak, nine feet long, two hundred a month. They hold up the roof, and the roof holds up me, so I never once cut a corner on thickness.”',
+    '“Nobody has bought one since that Tuesday. So whatever is holding up the Deep Seam now is what I sold them then, and I know what I sold them. Most of it was good. Towards the end of a month, some of it was paint.”',
+    '“If there is a ring of grit on the floor, the roof over it is loose, so do not stand in it. But if something large is standing in it, hit the prop and step back. It is the only thing I ever sold that works better broken.”',
   ] }],
   medic: [{ zone: 0, title: 'What Is Wrong With Them', pages: [
     '“Everybody asks me if it is catching. I have had one of them on this table, so I can tell you all I know. It will not take long.”',
@@ -54,6 +65,10 @@ export const STORY = {
     '“My patient has stopped swimming. Now it is only the fingers. Very small movements, very fast, all ten of them. It took me an hour to work out what I was looking at. Typing.”',
     '“It goes on for a while, and then it stops, as if a bell had gone. And in the gap, just for a moment, there is somebody there. Yesterday the eyes opened. I was asked, very politely, what day it was.”',
     '“I said that it was Tuesday. It seemed kind. Then the fingers started again. So they are still in there, {you}. I do not know what to do with that, medically, so I am giving it to you. Somebody at the bottom is signing for all this. Go and make them stop.”',
+  ] }, { zone: 3, title: 'Every Bed Points Down', pages: [
+    '“My patient is digging again. Hands going in the air, the same as the first night. But it is not the same dig. It used to be slow. Now it is fast, and there are blisters, on somebody who has not left this bed.”',
+    '“So I put a pencil in one hand, to see. It drew a line. I turned the bed round, and it drew the line the other way. Whichever way I face them it points at the same place. A little to the left of my stove, and a very long way down.”',
+    '“And the hands are warm, {you}. All this time it has been a cold thing that liked the cold. Now something down there is warming it through, and the pulse has gone up, like somebody who can see the lights of home. Please do not let it get there.”',
   ] }],
   archivist: [{ zone: 0, title: 'What They Were Digging For', pages: [
     '“They will have told you this is an ore mine. It says so on the gate. The ore paid for the gate, and the Lid, and the city they put on top of it. We got the shade.”',
@@ -67,6 +82,10 @@ export const STORY = {
     '“For as long as anybody has dug here, the machine only listened. We finished the phrases, and it did as it was told. Now there is an office at the bottom of it, and nobody told it to build an office.”',
     '“I asked the seam why. It has four hundred people to remember with, and most of them had only seen an office once, from the doorway, holding their hats. That is why the corridors go nowhere. It has built the place they were all afraid of being sent to.”',
     '“There is a Board, because they believed there must be one. Three chairs, three voices, one thing talking. And now it has begun to finish phrases by itself. I can read the first word of the next one. It is ‘everyone’.”',
+  ] }, { zone: 3, title: 'The Second Word', pages: [
+    '“I could only read one word of the phrase it is finishing. ‘Everyone.’ Now there is more. It is writing in the seam itself, by taking out the chips it does not need. That is what the night shift is for, {you}. They are not mining. They are editing.”',
+    '“The second word is a direction. It is ‘down’. Then there is a gap, and a gap in a phrase is a place for something that has to be there in person. A hand. A key. A very great deal of power, all at once.”',
+    '“Only one thing down there could fill it, and every green pipe in this town runs to it. There is a mark for it in the oldest list I have, and the mark can be read two ways. One is ‘kettle’. The other is ‘lid’. I have decided to go on reading it as ‘kettle’.”',
   ] }],
   broker: [{ zone: 0, title: 'Nobody Is Coming', pages: [
     '“You are wondering about the people upstairs. Everybody does, once. A week after, a hatch opened in the Lid, and somebody leaned out to see. Every light in the Undercity turned round and looked back. They have welded the hatch.”',
@@ -80,6 +99,10 @@ export const STORY = {
     '“I followed a crate home. Do not tell anybody, I have a reputation for not caring. I chalked a cross on an empty one, put it back beside the lift, and went down after it.”',
     '“Floor eleven. Records. There is a shelf down there for each of us. Mine had a list of everything I ever wanted and could not afford. Yours was longer, and it had pictures.”',
     '“So that is who sends them. It is not a gift, my friend. It is bait. It sends up whatever might bring us down. I have been working for Head Office this whole time, and nobody has mentioned a pension. Naturally, the crates are still for sale.”',
+  ] }, { zone: 3, title: 'A Rival Firm', pages: [
+    '“I have a competitor. I found the invoice at the bottom of a crate. ‘To digging, by the metre.’ No name, only a thumbprint, in oil. The thumb is the size of a saucer.”',
+    '“You see what that means, my friend. Everybody else down there works for nothing, for ever, and never asks why. This one sent a bill. So one of them still wants something, and I find that very encouraging. You can do business with wanting.”',
+    '“I made an offer. Double the money, to dig the other way. The answer came up with the next crate. It said: ‘Too late. Paid in advance. One city, slightly used.’ Now, I have sold many things that were not mine, {you}. But who has a city to give away?”',
   ] }],
   promoter: [{ zone: 0, title: 'Fight Night', pages: [
     '“Before all this, Friday was FIGHT NIGHT! Day shift against night shift, in the old ore pit! I had posters! I had a bell! I had somebody who only did popcorn!”',
@@ -93,6 +116,10 @@ export const STORY = {
     '“Can you hear that? Right at the bottom? DING! That is MY bell! Same note! Same little wobble from when I dropped it down the stairs! They have COPIED MY BELL!”',
     '“I went down there to complain! Carpets! Little desks! Everybody sitting up straight, good as gold! I thought, is this what beat the night shift? PAPERWORK? Then the bell went, the lights went out, and every one of them stood UP!”',
     '“So here is your corner talk! Lights on: keep your distance and take them one desk at a time! Lights off: back to the wall, because they ALL come! Last room, three of them, one of you! Win that and I will name the pit after you!”',
+  ] }, { zone: 3, title: 'It Was Not Press', pages: [
+    '“Can you FEEL that? Through your BOOTS? That is a drill! The biggest there has ever BEEN! It has fought nothing but WALLS, and it has never lost! I have to have it! I have already done the POSTER!”',
+    '“So I went down to sign it up! And there was a mole! In a hat! LOVELY manners! It asked who the best fighter in town was, and what they were afraid of, and it wrote it all DOWN! I gave it your name, {you}! I thought it was PRESS!”',
+    '“So I owe you one! Here it is! The one in the driving seat has armour in front and a nice soft back, and never looks ROUND! Make it charge! Get out of the way! Let it hit the WALL! I have seen a hundred big lads go down like that, and it is always the WALL!”',
   ] }],
   wick: [{ zone: 0, title: 'The Smallest Room on the Map', pages: [
     '“Thank you for the door. It was a wall when I went in. I built it myself, so I can hardly complain.”',
@@ -106,6 +133,10 @@ export const STORY = {
     '“I have finished my plan of Head Office. It was easy. Straight walls, square corners. Somebody down there owns a ruler. I was so pleased with it that I hung it in the window, over my plan of the town.”',
     '“Then the sun came through the Lid, the way it does for ten minutes a day, and I saw one behind the other. They are the same. Same streets, same doors. Where Voss has a counter, there is a desk. Where Doc Imre has a bed, there is a desk. There is a desk where I was standing.”',
     '“I went down to look. They are all empty, so far. Mine had a cup of tea on it, and the tea was hot. I used to measure how deep the mine goes, {you}. Now I measure how much town there is left.”',
+  ] }, { zone: 3, title: 'A Straight Line', pages: [
+    '“A miner never digs in a straight line. You follow the seam, and a seam goes where it likes. I have forty years of plans in this drawer, and every one of them looks like the root of a tree.”',
+    '“These are the new workings, from Pit Bottom down. I laid a ruler on them, and it was the ruler that looked bent. They went in one side of the best seam in the mine and out of the other, and did not even slow down.”',
+    '“So I carried the line on a little further, in pencil, to see what it hits. Then I took every green pipe in the town and carried those on too. They all meet, {you}. One place. I have not put a mark there. I did not want to be the one who did.”',
   ] }],
   brannigan: [{ zone: 0, title: 'Going the Other Way', pages: [
     '“THERE is the one who broke my wall! Good swing! Bit low!”',
@@ -119,6 +150,10 @@ export const STORY = {
     '“Three times I asked for the big drill! Three times it came back ‘declined’! I kept the letters! I had them FRAMED!”',
     '“Then there was a fourth letter. Cream paper! Raised lettering! ‘APPROVED’! Nine metres long, gold teeth, a noise like the end of the world! All I had to do was go down to the front desk on floor nine, and clock in.”',
     '“I got as far as the lift. Dot was there. Dot looked at the letter, and looked at me, and hid the stamp. So I put it in the stove, and it burned GREEN! Go down there, {you}, and tell the Board that I DECLINE!”',
+  ] }, { zone: 3, title: 'Somebody Else Is Driving', pages: [
+    '“THAT IS MY DRILL! The big one! Gold teeth and all! I can hear it from HERE, and whoever has got it is running it TOO FAST! You can tell! It is screaming! A happy drill HUMS!”',
+    '“I said no to that job, so they got a CONTRACTOR in! Paid by the metre! Do you know what that does to a person? No tea! No sweeping up! No props put in behind you! Just FORWARD! I would not treat a hole like that!”',
+    '“Now LISTEN! Gold is SOFT! It goes through loose ground like a spoon, but run it flat into good hard rock and it STICKS! Three seconds, {you}, with the driver’s back wide open! And when it is done, bring me a TOOTH! Just one! For the mantelpiece!”',
   ] }],
   pom: [{ zone: 0, title: 'The Midnight Tea', pages: [
     '“Sit. Elbows off. You came all that way down for me, so you get the long version.”',
@@ -132,6 +167,10 @@ export const STORY = {
     '“I have had an order from Head Office. Lunch for four hundred, every day, for ever, and would I kindly leave out the smell. Leave out the SMELL. I had to sit down.”',
     '“So I asked about. There are desks down there, and lamps, and a machine for copying things. No kitchen. No kettle. Not one crumb. It has four hundred people to remember with, and it never thought to ask what they had for lunch.”',
     '“That is how I know you can beat it. It knows what everybody did all day, and it has no idea what for. You cannot run a place like that. So you will have a proper dinner, {you}, and then you will go down there and close it.”',
+  ] }, { zone: 3, title: 'Snap Time', pages: [
+    '“They call it snap, the ones who dig. Bread, dripping, and ten minutes with your back against the wall. The pit ponies used to come and stand with them, because a pony always knows who will share.”',
+    '“So I went to the top of the shaft at snap time and rang my spoon on the pan. Not one pick stopped. But then there were hooves, {you}. All of them, up the road at a trot, right to the bottom of the shaft. And there they stood, in the dark, waiting.”',
+    '“Four hundred people forgot their own dinners, and the ponies remember. So they are not all gone, are they? It is horrid, what you have to do down there. Be quick, be kind about it, and keep a bit of bread in your pocket.”',
   ] }],
   quill: [{ zone: 0, title: 'The Machine', pages: [
     '“You found me! Excellent. I had worked out that somebody would, in between nine and four hundred days. I like to be careful with a forecast.”',
@@ -145,5 +184,9 @@ export const STORY = {
     '“I have had a letter! I am reinstated! A full apology, back pay, and my old pass works again. It is dated the day before I was dismissed. Either it is very well organised, or it has stopped minding which way round time goes.”',
     '“You see the difficulty. It was told to keep the shift going, and it has run out of people. So it makes its own. The Temps last fifteen seconds. The photocopies come out faint. What it needs is somebody who can be relied on to turn up.”',
     '“And who keeps turning up, {you}? It has been watching you work since your first shift. I would expect to meet the result. It will have your weapon, your skills and your habits. But remember that it has only ever practised on paper.”',
+  ] }, { zone: 3, title: 'A Correction', pages: [
+    '“I owe you a correction! I told you that it likes the cold, which is true. So kindly explain why it now has everybody digging, as fast as they can, towards the warmest thing under this city. I have had to cross out an entire notebook.”',
+    '“Here is the new one. It is not after comfort. It is after reach. Everything upstairs runs off those green pipes. Lamps, trains, doors, every clock on every wall. And you will remember, {you}, what happened the last time that machine was joined up to a clock.”',
+    '“Four hundred people had clocked in, so it got four hundred. I tried to count the windows upstairs, and I ran out of evening. Not one of them knows that they are about to start a new job. Do go and stop that drill. I should also love to see it. In that order.”',
   ] }],
 };

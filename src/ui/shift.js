@@ -67,7 +67,7 @@ function dailyTab(ui, G) {
 /** Straight to Overtime, for those who have beaten the last boss on Midnight. */
 function overTab(ui, G) {
   const { deep } = G.hero;
-  return { body: `<p class="note">Straight to the bottom of the deep shaft. Every floor is harder than the last, and pays more.</p>${facts([['Job', `Kill ${Math.round(OVER.quota * 100)}% of a floor to open the way down`], ['Ends', 'When you die. Next time starts from the top, and your body is brought up to town'], ['Your best', deep ? `<b style="color:#ffcf8a">Overtime ${deep}</b>` : 'None yet']])}`, start: 'Start Overtime' };
+  return { body: `<p class="note">Straight down the hole that the big drill left. Every floor is harder than the last, and pays more.</p>${facts([['Job', `Kill ${Math.round(OVER.quota * 100)}% of a floor to open the way down`], ['Ends', 'When you die. Next time starts from the top, and your body is brought up to town'], ['Your best', deep ? `<b style="color:#ffcf8a">Overtime ${deep}</b>` : 'None yet']])}`, start: 'Start Overtime' };
 }
 /** What starting a new shift would cost you, if anything. */
 function warning(G) {
@@ -81,6 +81,6 @@ export function deskPanel(ui, G) {
   const tabs = deskTabs(G), at = tabs.includes(ui.desk) ? ui.desk : 'job', tier = ui.tier ?? G.run.tier, T = { job: jobTab, daily: dailyTab, over: overTab }[at](ui, G, tier);
   const bar = `<div class="kinds">${ui.pad ? '<kbd>LB</kbd>' : ''}${tabs.map((k) => btn('tab', TAB[k], { d: { k }, cls: k === at ? 'sel' : '' })).join('')}${ui.pad ? '<kbd>RB</kbd>' : ''}</div>`;
   // Nobody needs to hear about Threat Levels until there is one to choose
-  const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}</small></span>${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? '<small>Beat the Board</small>' : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
+  const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}</small></span>${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? `<small>Beat ${ZONES.at(-1).who.replace('The', 'the')}</small>` : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
   return panel('left desk', 'Dot', `${owed || say}${bar}${levels}<div class="scroll choice">${T.body}</div>${warning(G)}<div class="row">${btn('newshift', T.start, { d: T.plain ? {} : { first: 1 }, cls: 'primary' })}${T.plain ? btn('plainshift', 'No contract') : ''}</div>`, sub);
 }

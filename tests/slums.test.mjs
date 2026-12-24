@@ -29,7 +29,7 @@ test('the first four floors are the slums, joined up from end to end, whatever t
     for (const o of L.objs) { kinds.add(o.type); if (['down', 'lift', 'up', 'sealed'].includes(o.type) || (o.type === 'chest' && !o.rich)) assert.ok(by(o), `seed ${seed} floor ${f}: no way to the ${o.type}`); }
   }
   for (const t of ['wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap', 'cart']) assert.ok(kinds.has(t), t); for (const t of ['stall', 'sofa', 'vending']) assert.ok(!kinds.has(t), `${t} is for the town, not down the mine`);
-  for (const f of [5, 8, 12, 13, 17]) assert.ok(!generateFloor(f, 99).slum, 'the old mine and the rest stay as they were'); assert.ok(inSlums(1) && inSlums(4) && !inSlums(5) && !inSlums(13)); assert.ok(ZONES[0].name && floorName(1));
+  for (const f of [5, 8, 12, 13, 16]) assert.ok(!generateFloor(f, 99).slum, 'the old mine and the rest stay as they were'); assert.ok(generateFloor(17, 99).slum, 'Overtime borrows the streets too'); assert.ok(inSlums(1) && inSlums(4) && !inSlums(5) && !inSlums(13)); assert.ok(ZONES[0].name && floorName(1));
 });
 test('everything in the slums can be drawn, in both kinds of graphics', () => {
   const types = new Set(); for (let s = 1; s <= 30; s++) for (let f = 1; f <= 4; f++) for (const o of generateFloor(f, s * 31).objs) types.add(o.type); for (const o of buildTown().objs) types.add(o.type);

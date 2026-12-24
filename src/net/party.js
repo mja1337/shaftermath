@@ -23,6 +23,7 @@ import { Referee } from './referee.js';
 import { CROWD } from '../data/monsters.js';
 import { SCENERY } from '../data/scenery.js';
 import { HEARD } from '../game/world.js';
+import { creak, land, slump, raise, standing } from '../game/seam.js';
 import { sfx } from '../core/audio.js';
 import { angleDiff, clamp } from '../core/util.js';
 import * as K from './pack.js';
@@ -94,6 +95,10 @@ class Party {
         case 'broke': { const o = L.objs.find((x) => x.i === a[0] && breaks(x)), was = o?.type; if (o) { G.clearProp(o); if (was === 'crate') G.scatter(rollDrops('crate', L.mlvl, G.luck()), o.x, o.y); else G.spoils(was, o); } break; }
         case 'dent': { const o = L.objs.find((x) => x.i === a[0] && SCENERY[x.type]); if (o) { o.hp = K.num(a[1], 0.01, 20, 1); o.hitT = G.time; } break; }
         case 'task': if (!G.auth) heedJob(G, a.map((v) => (typeof v === 'boolean' ? v : K.num(v, 0, 1e3)))); break;
+        case 'creak': if (!G.auth) creak(G, K.num(a[0], 0, 200), K.num(a[1], 0, 200), K.num(a[2], 0.5, 4, 2)); break;
+        case 'fall': if (!G.auth && Array.isArray(a[3])) land(G, { x: K.num(a[0], 0, 200), y: K.num(a[1], 0, 200), r: K.num(a[2], 0.5, 4, 2) }, a[3].slice(0, 40).filter((i) => Number.isInteger(i) && i >= 0 && i < L.w * L.h)); break;
+        case 'slump': { const q = !G.auth && L.piles.find((o) => standing(o) && (o.y | 0) * L.w + (o.x | 0) === a[0]); if (q) slump(G, q); break; }
+        case 'raise': { const o = !G.auth && L.objs.find((x) => x.i === a[0]); if (o) raise(G, o); break; }
         case 'off': if (Number.isInteger(a[0])) switchOff(G, L.traps[a[0]]); break; // an Engineer has seen to a trap
         case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
         default:

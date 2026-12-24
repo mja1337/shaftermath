@@ -18,7 +18,11 @@ const FLOORS = {
   10: { root: 38, scale: AEOLIAN, move: [0, -2, 0, 3], bpm: 98 },
   11: { root: 33, scale: PHRYGIAN, move: [0, 1, 0, -2], bpm: 86 },
   12: { root: 31, scale: HARSH, move: [0, 1, 0, 5], bpm: 100 },
-  13: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
+  13: { root: 38, scale: DORIAN, move: [0, 0, -5, -2], bpm: 76 }, // the Deep Seam: a work song, with the picks landing on the beat
+  14: { root: 36, scale: AEOLIAN, move: [0, 3, 0, -2], bpm: 88 },
+  15: { root: 33, scale: LOCRIAN, move: [0, 0, 1, -1], bpm: 80 },
+  16: { root: 31, scale: HARSH, move: [0, 1, -2, 1], bpm: 104 },
+  17: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
 };
 // The music they play in the lift: a chord a bar over the root, a rhythm to play it to, and a few tunes. It carries on After Hours, though nobody is looking after the tape.
 const EASY = [[0, 16, 19, 23, 26], [-3, 16, 19, 22, 25], [2, 17, 21, 24, 28], [-5, 17, 21, 23, 28], [0, 16, 19, 23, 26], [5, 16, 21, 24, 28], [2, 17, 21, 24, 26], [-5, 17, 20, 23, 27]];
@@ -107,6 +111,7 @@ export class Score {
       this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
     }
     if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1) this.arp(L.bells, root + 24, t, len, 0.05 * (1 - h * 2));
+    if (s.floor > 12 && s.floor < 17 && h < 0.5 && step % 8 === 0 && bar % 8 > 1) this.clank(t, 0.1 * (1 - h * 2)); // four hundred picks, a long way off
     if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {

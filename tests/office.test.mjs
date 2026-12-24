@@ -43,7 +43,7 @@ const joinTo = (H) => { const hero = Object.assign(createHero('Friend', 'psion')
 test('only Head Office has a clock, and every floor of it starts in Office Hours with the lights on', () => {
   let hazards = 0;
   for (let i = 1; i <= 40; i++) for (let f = 1; f <= FLOORS; f++) {
-    const L = generateFloor(f, i * 104729); if (f < 9) { assert.equal(L.clock, -1); assert.ok(!working(L) && !late(L)); assert.equal(clockLine(L), ''); assert.ok(!L.objs.some((o) => ['strip', 'shutter', 'desk'].includes(o.type))); assert.ok(L.traps.every((t) => t.kind !== 'shredder')); continue; }
+    const L = generateFloor(f, i * 104729); if (zoneOf(f) !== 2) { assert.equal(L.clock, -1); assert.ok(!working(L) && !late(L)); assert.equal(clockLine(L), ''); assert.ok(!L.objs.some((o) => ['strip', 'shutter', 'desk'].includes(o.type))); assert.ok(L.traps.every((t) => t.kind !== 'shredder')); continue; }
     assert.ok(working(L)); assert.equal(L.glow, 1); assert.ok(L.objs.filter((o) => o.type === 'strip').length > 8); const br = brightness(L); let open = 0, bright = 0; for (let k = 0; k < L.tiles.length; k++) if (L.tiles[k] && !L.block[k]) { open++; bright += br[k] > 0; } assert.ok(bright / open > 0.55, `floor ${f}: ${bright / open}`);
     hazards += L.traps.length; assert.equal(L.water.some(Boolean), false);
     for (const o of L.objs) assert.ok(K.PROPS.includes(o.type) || ['up', 'down'].includes(o.type), o.type);
@@ -165,7 +165,7 @@ test('each member of the Board that dies leaves its power to the others', () => 
 });
 test('the floor is only won when the last of them is dead, and then the clock starts again', () => {
   const G = start(); G.enter(12); G.p.safe = 1e9; const L = G.level, all = L.mons.filter((m) => m.def.boss); assert.equal(all.length, 3); assert.equal(new Set(all.map((m) => `${m.x},${m.y}`)).size, 3); hurtMonster(G, all[0], { phys: 1 }, { src: 'player' }); run(G, 0.6); assert.ok(all.every((m) => m.state !== 'sleep'), 'they all get up together'); assert.ok(L.held);
-  for (const [i, m] of all.entries()) { assert.equal(G.hero.tierUnlocked, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); assert.equal(Boolean(G.run.cleared.board), i === 2); } assert.equal(G.hero.tierUnlocked, 2); assert.ok(!L.held); run(G, 3); assert.equal(L.mons.filter((m) => alive(m)).length, 0);
+  for (const [i, m] of all.entries()) { assert.equal(G.hero.tierUnlocked, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); assert.equal(Boolean(G.run.cleared.board), i === 2); } assert.equal(G.hero.tierUnlocked, 1, 'there is more mine under it'); assert.ok(G.reachable(13)); assert.ok(!L.held); run(G, 3); assert.equal(L.mons.filter((m) => alive(m)).length, 0);
 });
 
 // ---------- together ----------

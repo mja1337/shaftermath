@@ -52,9 +52,9 @@ const fewer = (lights) => {
     const w = l.i / (l.i + k.i); for (let i = 0; i < 3; i++) k.p[i] = mix(k.p[i], l.p[i], w); k.i = min(3.4, k.i + l.i * 0.55); k.r = min(4, max(k.r, l.r) + 0.12);
   } for (const l of out) { delete l.k; l.r *= 0.88; } return out;
 };
-/** zone: 1 is the waterworks and 2 Head Office, where each kind of floor stands for something else. */
+/** zone: 1 is the waterworks and 2 Head Office, where each kind of floor stands for something else. 3 is the Deep Seam, which is mostly rock with something growing in it. */
 export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, slum, seed, objs }) {
-  const deep = zone === 1, office = zone === 2, busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
+  const deep = zone === 1, office = zone === 2, seam = zone === 3, busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
   const at = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? tiles[y * w + x] : 0), K = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? kind[y * w + x] : 0), L = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? look[y * w + x] : 0), W = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? wall[y * w + x] : 0);
   const floorM = new Mesh(), wallM = new Mesh(), extras = [], lights = [];
   // Which solid tiles are bare rock or hive, how high they stand, and how fleshy they are
@@ -367,7 +367,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, sl
   // Small debris: never in the way, mostly along the walls
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!at(x, y)) { // crystals growing out of the rock face
-      if (!slum && solid[g(x, y)] === 1 && W(x, y) === 1 && F[g(x, y)] < 0.3 && hash(x, y, 41) < (town ? 0.03 : 0.1)) { const d = at(x + 1, y) ? 0 : at(x, y + 1) ? 1 : -1; if (d >= 0) { const hue = (deep ? ['#5fffd8', '#6fd8ff', '#5fffd8', '#9dff9a'] : office ? ['#ffd76a', '#ff9a6a', '#6fd8ff', '#ffd76a'] : ['#6fd8ff', '#6fd8ff', '#c98bff', '#7dffb0'])[floor(hash(x, y, 42) * 4)], p = d ? [x + 0.5, y + 1.0, 0.5 + hash(x, y, 43) * 0.5] : [x + 1.0, y + 0.5, 0.5 + hash(x, y, 43) * 0.5]; extras.push({ m: deep ? 'polyp' : 'crystalS', p, pitch: 1.1, yaw: d ? 1.57 : 0, s: 0.7 + hash(x, y, 44) * 0.5, glow: hue, vis: d ? [x + 0.5, y + 1.3] : [x + 1.3, y + 0.5] }); lights.push({ p: d ? [p[0], p[1] + 0.45, p[2]] : [p[0] + 0.45, p[1], p[2]], c: hue, r: 2.2, i: 1.3 }); } }
+      if (!slum && solid[g(x, y)] === 1 && W(x, y) === 1 && F[g(x, y)] < 0.3 && hash(x, y, 41) < (town ? 0.03 : seam ? 0.2 : 0.1)) { const d = at(x + 1, y) ? 0 : at(x, y + 1) ? 1 : -1; if (d >= 0) { const hue = (deep ? ['#5fffd8', '#6fd8ff', '#5fffd8', '#9dff9a'] : office ? ['#ffd76a', '#ff9a6a', '#6fd8ff', '#ffd76a'] : seam ? ['#8dffb0', '#8dffb0', '#5dff8e', '#ffd76a'] : ['#6fd8ff', '#6fd8ff', '#c98bff', '#7dffb0'])[floor(hash(x, y, 42) * 4)], p = d ? [x + 0.5, y + 1.0, 0.5 + hash(x, y, 43) * 0.5] : [x + 1.0, y + 0.5, 0.5 + hash(x, y, 43) * 0.5]; extras.push({ m: deep ? 'polyp' : 'crystalS', p, pitch: 1.1, yaw: d ? 1.57 : 0, s: 0.7 + hash(x, y, 44) * 0.5, glow: hue, vis: d ? [x + 0.5, y + 1.3] : [x + 1.3, y + 0.5] }); lights.push({ p: d ? [p[0], p[1] + 0.45, p[2]] : [p[0] + 0.45, p[1], p[2]], c: hue, r: 2.2, i: 1.3 }); } }
       continue;
     }
     if (busy.has(`${x},${y}`)) continue; const k = K(x, y); let side = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!at(x + a, y + b)) side++;

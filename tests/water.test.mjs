@@ -132,15 +132,15 @@ test('contracts reach the waterworks once you have, but there is always one that
 test('a character from before there were waterworks loses nothing', () => {
   const old = (more) => { const h = createHero('Old', 'marine'); delete h.zones; Object.assign(h, { level: 25, tierUnlocked: 3 }, more.hero); Object.assign(h.run, more.run); const c = JSON.parse(JSON.stringify(h)); modernise(c); return c; };
   const a = old({ hero: { deep: 6, quests: { foreman1: true, foreman2: true, foreman3: true } }, run: { tier: 3, over: true, lifts: [5, 6, 7], met: 7, cleared: { boss: true }, corpses: [{ floor: 7, x: 4, y: 4, items: {} }, { floor: 2, x: 9, y: 9, items: {} }] } });
-  assert.deepEqual(a.run.lifts, [13, 14, 15]); assert.equal(a.run.met, 15); assert.equal(a.quests.over, true); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 2]);
-  const G = new Game(a, stub()); assert.equal(G.level.floor, 0); assert.ok(G.level.objs.some((o) => o.type === 'corpse')); G.enter(13); assert.equal(G.level.floor, 13);
+  assert.deepEqual(a.run.lifts, [17, 18, 19]); assert.equal(a.run.met, 19); assert.equal(a.quests.over, true); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 2]);
+  const G = new Game(a, stub()); assert.equal(G.level.floor, 0); assert.ok(G.level.objs.some((o) => o.type === 'corpse')); G.enter(17); assert.equal(G.level.floor, 17);
   const b = old({ hero: { quests: { foreman1: true } }, run: { tier: 1, lifts: [1, 3], cleared: {} } }); assert.deepEqual(b.run.lifts, [1, 3, 5]); assert.ok(!b.quests.over); const again = JSON.parse(JSON.stringify(b)); modernise(again); assert.deepEqual(again, b, 'only done once');
 });
 test('a character from before Head Office loses nothing either', () => {
   const old = (more) => { const h = createHero('Old', 'marine'); Object.assign(h, { zones: 2, level: 38, tierUnlocked: 3 }, more.hero); Object.assign(h.run, more.run); const c = JSON.parse(JSON.stringify(h)); modernise(c); return c; };
   // In Overtime, with a body down there
   const a = old({ hero: { deep: 4, quests: { foreman3: true, officer1: true, officer2: true, officer3: true, over: true } }, run: { tier: 3, over: true, lifts: [9, 10, 12], met: 12, cleared: { foreman: true, officer: true }, corpses: [{ floor: 11, x: 4, y: 4, items: {} }, { floor: 7, x: 9, y: 9, items: {} }] } });
-  assert.deepEqual(a.run.lifts, [13, 14, 16]); assert.equal(a.run.met, 16); assert.equal(a.quests.over, true); assert.equal(a.deep, 4); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 7]); const G = new Game(a, stub()); assert.ok(G.reachable(13) && G.reachable(17)); G.enter(14); assert.equal(G.level.floor, 14);
+  assert.deepEqual(a.run.lifts, [17, 18, 20]); assert.equal(a.run.met, 20); assert.equal(a.quests.over, true); assert.equal(a.deep, 4); assert.equal(a.tierUnlocked, 3); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 7]); const G = new Game(a, stub()); assert.ok(G.reachable(17) && G.reachable(21)); G.enter(18); assert.equal(G.level.floor, 18);
   // The Safety Officer was beaten on Midnight, but Overtime was never tried
   const b = old({ hero: { quests: { foreman3: true, officer3: true } }, run: { tier: 3, lifts: [1, 5, 7], cleared: { foreman: true, officer: true } } }); assert.equal(b.quests.over, true); assert.deepEqual(b.run.lifts, [1, 5, 7, 9]); assert.ok(!b.run.cleared.board); assert.ok(new Game(b, stub()).reachable(9));
   // Part way down, having beaten the Safety Officer on an earlier shift, and not

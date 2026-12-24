@@ -10,7 +10,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
 | 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
-| 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. Zones 1 to 3 are built |
+| 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. All four are built |
 | 6 | Loot rate | D2 style: lots of junk, uniques and set items properly rare |
 | 7 | Runewords | "Protocols": data chips socketed in the right order |
 | 8 | Inventory | D2 grid with auto-sort |
@@ -22,7 +22,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 
 - **No build step.** Plain JavaScript modules, no dependencies. GitHub Pages serves the folder as it is.
 - **Saves** live in the browser (localStorage), with export and import to a file.
-- **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, twelve floors would never reach the item levels where the best loot drops.
+- **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, sixteen floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling.
 - **Same mine until you reseed it.** Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
@@ -40,17 +40,18 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 `npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
-- **Last check** (12 floors on all three Threat Levels: 8 runs each for the Marine and the drone Engineer, 4 each for the brawler and the sapper). The Psion has not changed, so its 5 runs are from the check before. With so few runs, a difference of one or two means nothing.
+- **Last check** (16 floors on all three Threat Levels, 3 runs each, and 8 trips into Overtime with two finished characters of each style). With so few runs, a difference of two or three means nothing.
 
   | | Marine | Brawler | Psion | Engineer | Sapper |
   |---|---|---|---|---|---|
-  | Deaths in a whole run | 3.5 | 3.9 | 2.8 | 1.5 | 2.1 |
-  | Of those on Midnight | 1 | 1 | 1 | 0.6 | 0.5 |
-  | Overtime quotas met, fresh from Midnight | 6.5 | 4.6 | 7.8 | 5 | 5 |
+  | Deaths in a whole run | 8.7 | 5 | 5.7 | 4 | 5.7 |
+  | Of those on Midnight | 2.3 | 0.7 | 1.3 | 2 | 4 |
+  | Overtime quotas met, fresh from Midnight | 2.8 | 6.4 | 6.4 | 3.9 | 5.5 |
 
-- **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). Play-testing found the game too easy, so it is now 15% harder on every floor and Threat Level. Life and damage get about 7% each, because the two multiply. Healing and experience stay as they were. The table above is from before.
+- **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). Play-testing found the game too easy, so it is now 15% harder on every floor and Threat Level. Life and damage get about 7% each, because the two multiply. Healing and experience stay as they were.
   - **How it was checked.** The same 81 saved characters played the same floors four times in each version. With 7% on each they lost 15 to 18% more life and died 18% more often. With 15% on each they lost 35 to 50% more and died twice as often, so that was too much. One try per character was far too noisy to tell the two apart.
 - **For a small change, compare the same characters.** Whole runs differ too much to show it. Save some heroes at the start of Midnight, then play them through both versions and count the life they lose on each floor.
+- **What the Deep Seam needed.** Engineers died there three times as often as anyone else, because their bot stood still in the dynamite. It now steps out of a marked ring after a moment, as it does for charged water, and dynamite hurts about 15% less. Overtime came out about one quota shorter than before, so its floors start two monster levels lower than they first did. The same ten characters then met 5 quotas on average, against 5.3 before zone 4.
 - **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
 - **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
 - **What was still missing.** In Overtime the drone Engineer died with every machine standing and a full tank of energy: the swarm walks past machines, and there was nothing left to press. So machines now help the person as well.
@@ -66,8 +67,8 @@ Zone 1, floors 1 to 4: Lantern Row, the Scrapyard, the Old Railyard and the Fore
 - **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are camps, yards, lockups, railyards and nests, joined by streets. Market stalls, sofas and vending machines stand in town only: the floors are underground, so they hold pipes, ore carts, skips, tyres and junk instead. Same number of monsters and about as many chests as the old mine floors they replace.
 - **Look** (`src/render/gl/level.js`, `src/render/gl/slums.js`): tin shacks, concrete and piled junk, neon, lanterns, fires in oil drums, and daylight through gaps in the Lid. Classic 2D has its own versions.
 - **Lights cost the most.** `fewer()` in `level.js` turns neighbouring lights of about the same colour into one. Wagons and stalls are drawn many times over, so keep their models light too.
-- **The Kettle.** Green pipes run down from the streets to a reactor nobody in town has seen. It is only hinted at. A later zone can go there.
-- **The old mine** look and layouts are still in the game, on Overtime floors shaped like 1 to 4, and are meant for zone 4.
+- **The Kettle.** Green pipes run down from the streets to a reactor nobody in town has seen. It is only hinted at. A later zone can go there: the Contractor's drill has made the hole.
+- **The old mine** look and layouts it replaced are now the Deep Seam, floors 13 to 16.
 - **Checked by** `tests/slums.test.mjs`.
 
 ## The Waterworks
@@ -109,8 +110,29 @@ Zone 3, floors 9 to 12. Something under the Settling Tank has been taking in clo
 - **The Board** (floor 12) is three bosses. The Chair shakes the floor, the Treasurer shields whoever is weakest and the Secretary calls in Temps. Each one that dies leaves its power to the others. Every 20 seconds they vote, and the motion is read out three seconds before it applies: lights out, no standing still, or a restructure that shares their life out evenly. The clock stands still meanwhile.
 - **Loot.** Nine uniques and a set, The Night Shift. Its `night` stat adds damage After Hours, and anywhere else while your lamp is out and nothing lights you up (`inDark()`), so it works in every zone.
 - **Contracts** are the same three jobs in other words (`jobText()`): a generator, a post trolley and the lost property box.
-- **The Board opens what the Safety Officer used to:** the next Threat Level, and Overtime on Midnight. Characters from before keep both if they had them. Most levels a character can have went from 40 to 45, and all three Threat Levels were stretched (`CLIMB` in `src/data/monsters.js`): monsters are now 1 to 19, 16 to 32 and 29 to 45.
+- **The Board opens the shaft to the Deep Seam.** It used to open the next Threat Level too. The Contractor does that now.
 - **Checked by** `tests/office.test.mjs`, and by comparing floors 1 to 8 with the version before: rooms, props and monsters are all the same.
+
+## The Deep Seam
+
+Zone 4, floors 13 to 16: Pit Bottom, the Stables, Bad Ground and the Breakthrough. This is the real mine, under Head Office, where the night shift never stopped digging. It has the old mine rooms that zone 1 used to have. The numbers are in `src/data/seam.js`, the roof in `src/game/seam.js`, the monsters in `src/game/crew.js`.
+
+**The rule is what you bring down.** Zone 1 is about light, noise and cover, zone 2 about where you stand, zone 3 about when you act, and zone 4 about what is holding the roof up.
+
+- **Pit props** each hold up a patch of bad roof. Anything that breaks scenery breaks a prop: shots, blades, blasts, a charging pony. The roof creaks for a second or so, with a ring on the floor, and then falls on everything under it. It takes a far bigger share of a monster's life than of yours. Point at a prop and the ring shows first.
+- **The stones** block the way and the view for about 12 seconds, then slump into rubble you can walk over, so nobody is ever shut in for good. They never land on anybody, or on a lift, a chest or a way out. Tests bring down every prop on whole floors to check that.
+- **In co-op** whoever breaks the prop says so once, and every machine works out the same stones from the floor's own numbers. The host decides what happens to monsters, and each player what happens to them. Someone who arrives late is sent the stones that are still standing.
+- **Canary** and **Birdcage:** the first Canary to see you tells everybody near. A Birdcage keeps letting more out, up to a limit.
+- **Hewer:** the ordinary digger. It digs through fallen stones, so a cave-in only holds it up for a moment.
+- **Shotfirer:** throws dynamite that lands with a fuse, hurts its own side as well, and breaks props.
+- **Pit Pony** (from the Stables down): paws the ground, then charges in a straight line. A wall or a prop stops it and leaves it seeing stars.
+- **Timberman:** slow and strong, with a prop on its shoulder. The roof over it falls when it dies.
+- **The Mole** (floor 14, always there) reports on you when it first sees you. It travels under the floor, where nothing can touch it, and a mound shows where it is. A fall of roof throws it out and leaves it helpless.
+- **The Contractor** (floor 16) drives the drill that broke through. Its front is armoured and its back is not. It charges through props and brings the roof down behind it. Solid rock or falling roof jams the drill, and then all of it is soft. As it loses life, its crew comes in and puts broken props back up, so there is always something left to drop on it.
+- **It opens what the Board used to:** the next Threat Level, and Overtime on Midnight. Characters from before keep what they had. Most levels a character can have went from 45 to 50, and the Threat Levels were stretched again (`CLIMB`): monsters are now 1 to 23, 20 to 35 and 33 to 48.
+- **The Kettle** stays a hint. The drill was cutting straight towards it, and all you see of it is a hole with green light and warm air coming out.
+- **Look** (`src/render/gl/seam.js`, `src/render/gl/seambeasts.js`): the old mine, plus timber, seams of glowing chips, stables, and green pipes that get thicker and warmer towards the bottom.
+- **Checked by** `tests/seam.test.mjs`.
 
 ## The lift and Dot
 
@@ -157,19 +179,19 @@ Four people are still alive in the mine, one to a floor, each walled into a hidd
 - **Finding them.** You are told of the knocking when you arrive. Within 13 tiles you hear it and see "knock knock" over the wall, so it works without sound. What was walled in with the treasure is asleep outside instead.
 - **What they bring.** Wick marks hidden rooms and chests on the map for a shift. Brannigan drills sockets: plain items up to their limit, anything better just one. Auntie Pom sells one meal at a time, which lasts until you die or the shift ends. Quill re-rolls the stats of a magic or rare item. A test checks that neither drilling nor re-rolling can be farmed for credits.
 - **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
-- **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. They have a second chapter once the Waterworks is open and a third once Head Office is, one a visit, so nobody has to sit through all of them at once. The label over their head says "Has a story" while there is one you have not heard. **Story**, at the top of their panel, lists what they have told you and plays the one you pick, with the short lines they have said since at the end. Characters from before this hear each story once too.
-  - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, and `zone: 3` once the Board is dead. Nobody has a `zone: 3` chapter yet. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
+- **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. They have a second chapter once the Waterworks is open, a third once Head Office is and a fourth once the Deep Seam is, one a visit, so nobody has to sit through all of them at once. The label over their head says "Has a story" while there is one you have not heard. **Story**, at the top of their panel, lists what they have told you and plays the one you pick, with the short lines they have said since at the end. Characters from before this hear each story once too.
+  - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, and `zone: 3` once the Board is dead and the Deep Seam is open. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
 - **The notice board** lists who is missing, and which floor the knocking is on.
 - **Co-op.** A person is there if anyone in the game still has to find them, and one rescue counts for everyone. The host checks that whoever claims it is standing there.
 - **Checked by** `node tools/bot.mjs 3 1 3 jobs,star,folk`, where the bots break people out.
 
 ## Overtime
 
-Endless floors under the Boardroom, opened by killing the Board on Threat Level Midnight. The numbers are in `src/data/depth.js` and `src/data/overtime.js`, the rules in `src/game/overtime.js`.
+Endless floors under the Breakthrough, opened by killing the Contractor on Threat Level Midnight. The numbers are in `src/data/depth.js` and `src/data/overtime.js`, the rules in `src/game/overtime.js`.
 
-- **Floor numbers.** 1 to 12 are the mine, 13 and up are Overtime 1 and on (`nth()`), and 999 is the arena. Overtime starts right after the last floor of the mine, so it moves down when a zone is added. `modernise` converts saved shifts that were in it.
-- **Shape.** Each floor borrows the layout, look, sounds and clock of one of the twelve above (`likeness()`, kept as `L.like`). Every fifth is a boss floor with a stand-in for the Foreman, the Safety Officer or the Board, in turn. Stand-ins give no skill points and unlock nothing.
-- **Harder.** Two monster levels a floor, and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 29 (`FIT` in `src/data/monsters.js`), because players stop at 45 and Mending leaders could not be killed otherwise.
+- **Floor numbers.** 1 to 16 are the mine, 17 and up are Overtime 1 and on (`nth()`), and 999 is the arena. Overtime starts right after the last floor of the mine, so it moves down when a zone is added. `modernise` converts saved shifts that were in it.
+- **Shape.** Each floor borrows the layout, look, sounds and clock of one of the sixteen above (`likeness()`, kept as `L.like`). Every fifth is a boss floor with a stand-in for the Foreman, the Safety Officer, the Board or the Contractor, in turn. Stand-ins give no skill points and unlock nothing.
+- **Harder.** Two monster levels a floor (one on the first), and special rules of its own: one, then two from the fourth floor, then three from the eighth. Healing stops growing at level 33 (`FIT` in `src/data/monsters.js`), because players stop at 50 and Mending leaders could not be killed otherwise.
 - **The quota.** 60% of a floor's monsters, not counting hidden rooms or anything that turns up later, or just the stand-in on a boss floor. Meeting it opens the way down and pays everyone on the floor, once.
 - **It ends when you die.** The next one is dug afresh from the top (`run.dig`), and bodies are brought up to town. That is settled at the moment of death, so closing the page changes nothing. In co-op it lasts as long as anyone is still down there.
 - **The record** is `hero.deep`, the deepest quota met. After the first time, Dot can start you there (`G.overShift()`).
@@ -201,7 +223,7 @@ The numbers are in `src/data/senses.js`, the rules in `src/game/senses.js`.
 
 - **Cover** (`COVER` in `src/game/path.js`). Rocks, chests, machinery and other solid scenery stop shots, yours and the monsters'. Ranged monsters move until they have a clear shot, and so do the Replacement and the Board. Pierce is a % chance, rolled for each thing a shot meets, and works on enemies and scenery. The mine's own walls always stop a shot.
 - **Breakable scenery** (`src/data/scenery.js`): how many hits each thing takes and what it is made of. Broken things leave rubble you can walk over, and shots leave chips on the floor.
-- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, in the Waterworks live cables and steam, and in Head Office shredders and shutters. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
+- **Hazards** (`src/game/traps.js`): burning vents, drill spikes and coolant leaks, in the Waterworks live cables and steam, in Head Office shredders and shutters, and in the Deep Seam the roof itself. Whatever hurts you there hurts monsters too, bosses included, and takes a bigger share of their life than of yours, so leading a pack through one pays off. The burning trail of a Scorching leader works the same way on every monster outside its own pack. None are placed in the start, Cutter or boss rooms.
 - **Disarming** (`disarm()` in `src/game/traps.js`): an Engineer can walk up to spikes, live cables, a steam vent or a shredder and switch it off for good, in about a second. Moving, attacking or a new order stops the work. It gives no XP, and in co-op it is off for everybody. A trap that is off can no longer be used against monsters either.
 - **Supplies you have no room for** say so when you touch them ("Stims full"). After about four seconds beside you they dissolve into the floor, so nothing lies there looking like loot you cannot take.
 - **Hidden rooms** (`vaults()` in `src/game/mapgen.js`): one or two a floor, behind a cracked wall, with a rich chest and an elite pack that sleeps until the wall comes down. Every other room can be reached without breaking anything, and a test checks that on 300 mines.
@@ -246,9 +268,9 @@ Everything is made by code when the game starts. There are no image or model fil
 
 One bad frame never stops the game (`frame()` in `src/main.js`). If the picture keeps failing for half a second, it saves and switches to Classic 2D. Anything that shows how worn scenery is goes through `wear()`, because rubble has no toughness to look up, and that once froze the game.
 
-- **Models** (`gl/models.js`, enemies in `gl/swarm.js`, the Waterworks in `gl/tide.js`, Head Office in `gl/office.js`) are sculpted from simple solids by `sculpt.js`, in background workers. To add one, add an entry there. `stain` paints blood, rust or grime onto a shape without changing it.
+- **Models** (`gl/models.js`, enemies in `gl/swarm.js`, the Waterworks in `gl/tide.js`, Head Office in `gl/office.js`, the Deep Seam in `gl/seam.js`) are sculpted from simple solids by `sculpt.js`, in background workers. To add one, add an entry there. `stain` paints blood, rust or grime onto a shape without changing it.
 - **Surfaces** (`gl/bake.js`): 30 painted materials, such as rock, plate, shell, flesh, carpet and plaster. Flesh also lets some light through.
-- **Movement.** `gl/rig.js` poses heroes, townsfolk and machines. `gl/beasts.js` moves the enemies: no recorded animation, each one keeps its own speed, recoil and foot positions, so planted feet stay put. It also handles how they fall when killed. A new enemy `look` needs a pose there, or in `gl/officebeasts.js` for the staff.
+- **Movement.** `gl/rig.js` poses heroes, townsfolk and machines. `gl/beasts.js` moves the enemies: no recorded animation, each one keeps its own speed, recoil and foot positions, so planted feet stay put. It also handles how they fall when killed. A new enemy `look` needs a pose there, in `gl/officebeasts.js` for the staff, or in `gl/seambeasts.js` for the night shift.
 - **Water** is part of the floor (`uWater` in `FLOOR_FS`): a small map of what is wet and how deep, with ripples, light patterns, foam at the edge and the glow of a charge. Whoever stands in it is sunk by `DIP` in `renderer.js`, which differs by body so that small ones do not vanish.
 - **Strip lights** are not lights of their own, because a real one for each would be far too slow. The whole floor shares one light level (`L.glow`) and a small map of where the strips shine (`uStrips`).
 - **Smoothness.** Each frame is joined with the ones before it (`JOIN_FS` in `shaders.js`), which smooths edges and adds detail. Anything that moves must be drawn between `own(it)` and `own()` in `renderer.js`, or it will smear.
@@ -267,7 +289,6 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
-- Fourth skill tier per branch. The new cap of 45 leaves points for it
-- Zone 4 (floors 13-16), with a fourth chapter for everyone in town. It gets the old mine look and layouts that zone 1 used to have
-- The Kettle: a reactor further down, once the story gets there
+- Fourth skill tier per branch. The cap of 50 leaves points for it
+- The Kettle: a reactor further down. The Contractor's hole leads towards it
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people

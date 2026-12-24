@@ -30,6 +30,7 @@ import { updatePets } from './skills.js';
 import { spawnFloor, bend, swarm, glideMonsters, deathEffects, risesAgain, walled } from './monsters.js';
 import { setTide, swell } from './water.js';
 import { tickClock, flicker } from './office.js';
+import { propGone, tickRoof } from './seam.js';
 import { fined, refund, kitOf, tickMotion, adjourn } from './staff.js';
 import { hurtMonster, hurtPlayer, hurtPet, explode, foesIn, alive, blastPlayers, runProcs } from './combat.js';
 import { updateFx, burst, flash, ring, float, smoke, chips } from './fx.js';
@@ -47,7 +48,7 @@ const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5]];
 /** Bodies brought up to town, laid out in a row. */
 const broughtUp = (list) => list.map((c, i) => ({ ...c, floor: 0, x: 13.5 + i, y: 19.5 }));
 /** Sounds teammates hear. The rest (menus, loot, your own hits) stay private. */
-export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block|slosh|sluice|chain|zap|shell|stamp|printer|gavel|paper)/;
+export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block|slosh|sluice|chain|zap|shell|stamp|printer|gavel|paper|shriek|fuse|snort|burrow|rumble|drill|prop_up)/;
 /** Seconds a teammate has to stand by you to get you up. */
 export const REVIVE = 2.5;
 
@@ -300,7 +301,7 @@ export class Game {
   shutText(L) {
     const { run } = this, boss = bossOf(L.floor), name = ZONES.find((z) => z.boss === boss)?.who;
     if (L.quota) return L.quota.boss ? `Locked. ${STAND_IN[boss]} has the key.` : `Locked until you meet the quota. ${owing(L)} more to go.`;
-    return !run.cleared[boss] ? `The deep shaft is locked. ${name} ${boss === 'board' ? 'have' : 'has'} the key.` : run.daily ? 'The deep shaft stays shut. The daily shift ends here.' : 'The deep shaft stays shut. It only opens on Threat Level Midnight.';
+    return !run.cleared[boss] ? `The deep shaft is locked. ${name} ${boss === 'board' ? 'have' : 'has'} the key.` : run.daily ? 'The deep shaft stays shut. The daily shift ends here.' : 'The hole is too hot to climb into. Green light, warm air. It only opens on Threat Level Midnight.';
   }
   /** You reached somebody who was walled in. Everyone in the game gets the credit. */
   rescue(o) { this.party?.tell('saved', o.npc); this.message(`${o.name}: ${FOLK[o.npc].hail}`, '#ffe9b0'); this.saved(o.npc); }
@@ -516,12 +517,12 @@ export class Game {
     if (o.type === 'barrel') this.after(0.08, () => { const d = 9 * (1 + L.mlvl * 0.55); explode(this, o.x, o.y, 1.9, { heat: d }, { src: 'env' }); blastPlayers(this, o.x, o.y, 1.7, { heat: d * 0.45 }, null); });
     else this.scatter(rollDrops('crate', L.mlvl, this.luck()), o.x, o.y);
   }
-  /** Crystals are worth a few credits. Everyone on the floor finds their own. */
-  spoils(was, o) { if (was === 'crystal' && rng.chance(0.4)) this.scatter([{ kind: 'credits', n: Math.round((3 + this.level.mlvl * 1.6) * rng.range(0.6, 1.4)) }], o.x, o.y); }
+  /** Crystals and seams of chips are worth a few credits. Everyone on the floor finds their own. */
+  spoils(was, o) { if ((was === 'crystal' || was === 'lode') && rng.chance(0.4)) this.scatter([{ kind: 'credits', n: Math.round((3 + this.level.mlvl * 1.6) * rng.range(0.6, 1.4)) }], o.x, o.y); }
   /** Takes it out of the way. Crates and barrels vanish, other scenery leaves rubble you can walk over. */
   clearProp(o) {
     const L = this.level; L.block[(o.y | 0) * L.w + (o.x | 0)] = 0; this.flowAt = ''; if (o.type === 'strip' || o.type === 'shutter') { L.bright = null; this.sightT = 0; }
-    if (o.type === 'crack') this.breach(o);
+    if (o.type === 'crack') this.breach(o); else if (o.type === 'timber') propGone(this, o);
     if (SCENERY[o.type] && o.type !== 'strip') Object.assign(o, { was: o.type, type: 'rubble', solid: false, hp: undefined }); else { o.gone = true; L.objs = L.objs.filter((x) => x !== o); }
   }
   /** The cracked wall is down, and what was hidden behind it is part of the floor. */
@@ -548,7 +549,7 @@ export class Game {
     const on = p.lamp || L.town || L.arena; p.glow = clamp(p.glow + (on ? dt : -dt) * 4, 0, 1); p.lit = on ? this.lamplight : 0; if (!L.town) p.shown = exposure(L, p); // everyone is lit in town and in the arena
     if ((this.sightT -= dt) <= 0) { this.sightT = 0.12; updateSight(L, p.x, p.y, this.sight(L)); }
     if (L.swell !== L.tide) swell(L, dt); updatePets(this, dt); let step = false;
-    if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { tickClock(this, dt); glideMonsters(L, dt); glideJob(L, dt); }
+    if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { tickClock(this, dt); tickRoof(this, dt); glideMonsters(L, dt); glideJob(L, dt); }
     flicker(L, this.time, dt); tickMotion(this, dt); p.stamped = Math.max(0, (p.stamped || 0) - dt);
     this.spot = p; trapsOnUs(this, dt);
     this.updateProjectiles(dt);

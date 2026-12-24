@@ -12,7 +12,7 @@ Mouse and keyboard: click to move and attack, or walk with **WASD** and attack w
 
 The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off.
 
-Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say once you reach the Waterworks and Head Office. The **Story** button in their panel plays any of it again.
+Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say once you reach the Waterworks, Head Office and the Deep Seam. The **Story** button in their panel plays any of it again.
 
 Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
 
@@ -22,11 +22,13 @@ Four people are still alive down there, walled into hidden rooms. Listen for the
 
 Dot also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
 
-Twelve floors down, three bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
+Sixteen floors down, four bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
 
 Under that is **Head Office**, and it keeps office hours. While the lights are on, the staff stay at their desks as long as you keep your distance. When the bell goes and the lights go out, they come looking for you, but the shutters open too. The time is in the line under the map.
 
-Beat the Board on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
+At the bottom is the **Deep Seam**, the real mine, where the night shift is still digging. Wooden props hold up the roof. Break one and it creaks, then falls on everything under it, you included. It hurts them far more, so choose your moment and step back.
+
+Beat the Contractor on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 
 Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 

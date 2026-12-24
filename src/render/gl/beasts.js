@@ -6,13 +6,14 @@ import { calm } from '../../game/senses.js';
 import { angleDiff } from '../../core/util.js';
 import { TIDE_POSE, TIDE_WALK, TIDE_FALL } from './tidebeasts.js';
 import { OFFICE_POSE, OFFICE_WALK, OFFICE_FALL } from './officebeasts.js';
+import { SEAM_POSE, SEAM_WALK, SEAM_FALL } from './seambeasts.js';
 
 const { sin, cos, PI, abs, max, min, hypot, exp } = Math, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, m3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const stretch = (M, x, y, z) => mul(M, [x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0]), WHITE = [1, 1, 1];
 const mirror = (M) => { M[1] *= -1; M[5] *= -1; M[9] *= -1; return M; };
 
 // ---------- the state behind each pose ----------
-const souls = new WeakMap(), WALK = { bug: 1.1, spitter: 1.1, husk: 0.92, bloater: 0.62, loader: 0.86, stalker: 1.3, sac: 1, cutter: 1.18, foreman: 0.98, ...TIDE_WALK, ...OFFICE_WALK };
+const souls = new WeakMap(), WALK = { bug: 1.1, spitter: 1.1, husk: 0.92, bloater: 0.62, loader: 0.86, stalker: 1.3, sac: 1, cutter: 1.18, foreman: 0.98, ...TIDE_WALK, ...OFFICE_WALK, ...SEAM_WALK };
 function soul(m, time, foe, size) {
   let s = souls.get(m); if (!s) { const r = Math.random; souls.set(m, s = { t: time, x: m.x, y: m.y, pf: m.face, clock: r() * 20, ph: r() * TAU, vf: 0, vs: 0, mv: 0, turn: 0, tilt: 0, tiltV: 0, roll: 0, rollV: 0, look: 0, since: 9, w: 0, was: false, flash: 0, feet: [], seed: r() * 9, big: 0.96 + r() * 0.09, tone: [0.9 + r() * 0.24, 0.9 + r() * 0.2, 0.88 + r() * 0.24] }); }
   const dt = clamp(time - s.t, 0, 0.05); s.t = time; s.dt = m.frozen > 0 ? 0 : dt * (m.slow > 0 ? 0.65 : 1); s.still = m.stun > 0;
@@ -24,7 +25,7 @@ function soul(m, time, foe, size) {
   if (m.flash > s.flash + 0.02 && foe) { const a = Math.atan2(m.y - foe.y, m.x - foe.x) - m.face, k = 5.2 / Math.sqrt(m.def.size); s.tiltV += cos(a) * k; s.rollV -= sin(a) * k + (Math.random() - 0.5) * k; } s.flash = m.flash;
   s.tiltV += (-s.tilt * 130 - s.tiltV * 11) * dt; s.tilt = clamp(s.tilt + s.tiltV * dt, -0.6, 0.6); s.rollV += (-s.roll * 130 - s.rollV * 11) * dt; s.roll = clamp(s.roll + s.rollV * dt, -0.6, 0.6);
   const at = foe && !foe.dead ? clamp(angleDiff(m.face, Math.atan2(foe.y - m.y, foe.x - m.x)), -0.95, 0.95) : 0; s.look += ((calm(m) ? 0 : at) - s.look) * (1 - exp(-dt * 7));
-  if (m.def.lurks) s.up = m.hidden ? 0 : min(1, (s.up ?? 1) + dt * 2.6);
+  if (m.def.lurks || m.def.burrows) s.up = m.hidden ? 0 : min(1, (s.up ?? 1) + dt * 2.6);
   // wind-up and blow
   const wind = m.state === 'wind'; s.since += dt; if (s.was && !wind) s.since = 0; s.was = wind; s.w = wind ? max(s.w * 0.9, sm(m.t / max(0.01, m.def.wind))) : max(0, s.w - dt * 7);
   return s;
@@ -129,20 +130,20 @@ const POSE = {
   },
 };
 
-Object.assign(POSE, TIDE_POSE({ blow, plant, chain, biped, arm, stretch, mix, sm, m3, WHITE }), OFFICE_POSE({ blow, biped, arm, stretch, mix, sm, m3, WHITE }));
+Object.assign(POSE, TIDE_POSE({ blow, plant, chain, biped, arm, stretch, mix, sm, m3, WHITE }), OFFICE_POSE({ blow, biped, arm, stretch, mix, sm, m3, WHITE }), SEAM_POSE({ blow, plant, biped, arm, stretch, mix, sm, m3, WHITE }));
 
 const ELITE = [[1, 1, 1], [0.72, 0.92, 1.5], [1.45, 1.05, 0.6]];
 /** Draws one living creature. foe is who it watches. */
 export function monster(R, m, time, mv, foe) {
   const d = m.def, base = d.size * (m.elite === 2 ? 1.18 : m.elite ? 1.06 : 1), s = soul(m, time, foe, base), k = d.unique ? base : base * s.big, e = ELITE[m.elite || 0], cold = m.frozen > 0 ? 1 : m.slow > 0 ? 0.4 : 0, hop = (m.hop || 0) / 39.2, calm = m.state === 'sleep' ? 0.75 : 1;
-  // It lies where it fell in the water, then gets up. The Angler comes up out of the floor
-  const lie = m.state === 'rise' ? min(sm(m.t / 0.3), 1 - sm((m.t - 0.75) / 0.9)) : 0, rise = d.lurks ? (1 - sm(s.up ?? 1)) * 1.15 : 0;
+  // It lies where it fell in the water, then gets up. The Angler and the Mole come up out of the floor
+  const lie = m.state === 'rise' ? min(sm(m.t / 0.3), 1 - sm((m.t - 0.75) / 0.9)) : 0, rise = d.lurks || d.burrows ? (1 - sm(s.up ?? 1)) * 1.15 : 0;
   R.start(m.x, m.y, hop - rise, m.face, k, { flash: m.flash > 0 ? min(1, m.flash * 7) * 0.3 : 0, rim: m.elite === 2 || d.unique ? [0.42, 0.22, 0.05] : m.elite ? [0.12, 0.26, 0.85] : m.stun > 0 ? [0.8, 0.65, 0.15] : m.copy ? [0.16, 0.3, 0.22] : null, frost: cold, tint: d.unique ? WHITE : s.tone.map((v, i) => v * e[i] * (m.copy ? 1.5 : 1)), glow: lin(d.glow), gk: m.frozen > 0 ? 0.25 : calm * (1 + s.w * 1.3) });
   if (lie > 0) R.root = mul(R.root, place(0, 0, sin(lie * PI / 2) * 0.12, -(PI / 2 - 0.05) * lie));
   POSE[d.look](R, m, { x: m.x, y: m.y, face: m.face, size: k, time: s.clock, die: lie * 0.9, twitch: 0, air: m.state === 'leap' ? min(1, hop * 1.6) : 0 }, s);
 }
 
-const FALL = { bug: 'flip', spitter: 'flip', stalker: 'flip', sac: 'sink', loader: 'sink', ...TIDE_FALL, ...OFFICE_FALL };
+const FALL = { bug: 'flip', spitter: 'flip', stalker: 'flip', sac: 'sink', loader: 'sink', ...TIDE_FALL, ...OFFICE_FALL, ...SEAM_FALL };
 /** Draws one that has just died: it topples, twitches, lies still, then sinks away. Returns false when nothing is left. */
 export function fallen(R, c, dt) {
   const { m } = c, d = m.def, s = souls.get(m); if (!s) return false; c.t += dt; const t = c.t, stay = d.unique ? 60 : 16; if (t > stay + 2.5) return false;
@@ -150,7 +151,7 @@ export function fallen(R, c, dt) {
   s.dt = dt; s.clock += dt * max(0, 1 - t * 0.6); s.mv *= exp(-dt * 7); s.turn *= exp(-dt * 6); s.tilt *= exp(-dt * 5); s.roll *= exp(-dt * 5); s.jump = false;
   const how = FALL[d.look] || 'topple', k = d.unique ? d.size : d.size * (m.elite === 2 ? 1.18 : m.elite ? 1.06 : 1) * s.big, T = d.unique ? 0.95 : 0.52, u = min(1, t / T), over = how === 'topple' ? u ** 2.3 : sm(u), hit = max(0, t - T), rebound = Math.abs(sin(hit * 13)) * exp(-hit * 7) * 0.09, sink = max(0, t - stay) * 0.16, glow = max(0, 1 - t * 0.9) * (t < 0.7 ? 0.7 + 0.3 * sin(t * 60) : 1), e = ELITE[m.elite || 0], dim = mix(1, 0.62, min(1, t * 0.8));
   R.start(m.x, m.y, -sink, m.face + c.spin * over, k, { tint: (d.unique ? WHITE : s.tone.map((v, i) => v * e[i])).map((v) => v * dim), glow: lin(d.glow), gk: glow, frost: m.frozen > 0 ? 1 : 0 });
-  if (how === 'topple') { const a = (PI / 2 - 0.05) * over - rebound; R.root = mul(R.root, place(-c.way * 0.12 * over, 0, sin(a) * (c.way < 0 ? 0.135 : 0.12), c.way * a, 0, c.side * 0.12 * over)); } else if (how === 'flip') { const small = d.look === 'bug' || d.look === 'nipper', z = small ? 0.13 : 0.17, h = small ? 0.2 : d.look === 'gulper' ? 0.24 : 0.33, a = c.side * over * (small ? 2.75 : 1.35); R.root = mul(mul(R.root, place(0, 0, mix(h, z, over) + sin(min(1, u) * PI) * 0.16, 0, 0, a)), place(0, 0, -mix(h, small ? 0.15 : 0.2, over))); }
+  if (how === 'topple') { const a = (PI / 2 - 0.05) * over - rebound; R.root = mul(R.root, place(-c.way * 0.12 * over, 0, sin(a) * (c.way < 0 ? 0.135 : 0.12), c.way * a, 0, c.side * 0.12 * over)); } else if (how === 'flip') { const small = d.look === 'bug' || d.look === 'nipper', z = small ? 0.13 : 0.17, h = small ? 0.2 : d.look === 'gulper' ? 0.24 : d.look === 'pony' ? 0.42 : 0.33, a = c.side * over * (small ? 2.75 : 1.35); R.root = mul(mul(R.root, place(0, 0, mix(h, z, over) + sin(min(1, u) * PI) * 0.16, 0, 0, a)), place(0, 0, -mix(h, small ? 0.15 : 0.2, over))); }
   POSE[d.look](R, m, { x: m.x, y: m.y, face: m.face, size: k, time: s.clock, die: how === 'topple' ? over : sm(t / (how === 'sink' ? 0.9 : 0.45)), twitch: max(0, 1 - t * 0.7), air: 0 }, s); return true;
 }
 export const known = (m) => souls.has(m);

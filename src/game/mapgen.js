@@ -10,7 +10,7 @@ export { FLOORS, ARENA, FLOOR_NAMES };
 
 export function blank(id, w, h) {
   const n = w * h;
-  return { id, w, h, rules: PLAIN, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), water: new Uint8Array(n), tide: 0, swell: 0, clock: -1, glow: 0, zone: 0, slum: false, rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], bits: [], vaults: [], decals: [], mapDirty: true };
+  return { id, w, h, rules: PLAIN, tiles: new Uint8Array(n), kind: new Uint8Array(n), block: new Uint8Array(n), seen: new Uint8Array(n), explored: new Uint8Array(n), water: new Uint8Array(n), tide: 0, swell: 0, clock: -1, glow: 0, zone: 0, slum: false, rooms: [], objs: [], mons: [], items: [], projs: [], areas: [], traps: [], falls: [], piles: [], bits: [], vaults: [], decals: [], mapDirty: true };
 }
 const addObj = (L, type, x, y, o = {}) => {
   const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o };
@@ -32,22 +32,24 @@ const STYLES = [
   (n) => [{ s: 'cave', w: 4 + n }, { s: 'plate', w: 6 - n }, { s: 'store', w: 3 }, { s: 'hive', w: n * 1.2 }],
   (n) => [{ s: 'cistern', w: 2 + n }, { s: 'tiled', w: 7 - n }, { s: 'works', w: n === 2 ? 7 : 3 }, { s: 'bloom', w: n * 1.2 }],
   (n) => [{ s: 'cubes', w: [0, 4, 9, 3, 4][n] }, { s: 'files', w: [0, 2, 2, 9, 3][n] }, { s: 'lounge', w: [0, 6, 2, 2, 3][n] }, { s: 'seep', w: n }],
+  (n) => [{ s: 'cave', w: [0, 6, 3, 6, 5][n] }, { s: 'plate', w: [0, 5, 2, 1, 2][n] }, { s: 'store', w: 2 }, { s: 'stable', w: [0, 1, 9, 1, 1][n] }, { s: 'face', w: [0, 2, 3, 6, 5][n] }, { s: 'hive', w: 1 }],
 ];
-/** The same for the slums, on floors 1 to 4. The mine's own rooms, the first in the list above, are for deeper down: Overtime has them now, and zone 4 will. */
+/** The same for the slums. */
 const SLUMS = (n) => [{ s: 'camp', w: [0, 8, 6, 2, 3][n] }, { s: 'yard', w: [0, 4, 7, 4, 4][n] }, { s: 'railyard', w: [0, 1, 2, 9, 3][n] }, { s: 'lockup', w: 3 }, { s: 'nest', w: n * 1.1 }];
-const GROUND = { camp: 16, yard: 0, railyard: 0, lockup: 1, nest: 3, cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6, cubes: 13, files: 14, lounge: 14, seep: 0, board: 15 };
+const GROUND = { camp: 16, yard: 0, railyard: 0, lockup: 1, nest: 3, cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6, cubes: 13, files: 14, lounge: 14, seep: 0, board: 15, stable: 0, face: 0 };
 /** Rooms with uneven, rounded walls. */
-const ROUND = ['cave', 'hive', 'cistern', 'bloom', 'seep', 'yard', 'nest'];
+const ROUND = ['cave', 'hive', 'cistern', 'bloom', 'seep', 'yard', 'nest', 'face'];
 const FILL = {
   cave: [{ t: 'rock', w: 6 }, { t: 'crate', w: 2 }, { t: 'cart', w: 1 }], plate: [{ t: 'crate', w: 5 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }],
   store: [{ t: 'crate', w: 9 }, { t: 'barrel', w: 3 }], hive: [{ t: 'spine', w: 4 }, { t: 'rock', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'rock', w: 1 }],
   cistern: [{ t: 'rock', w: 4 }, { t: 'pipe', w: 4 }, { t: 'crate', w: 2 }], tiled: [{ t: 'locker', w: 5 }, { t: 'crate', w: 4 }, { t: 'barrel', w: 2 }],
   works: [{ t: 'valve', w: 4 }, { t: 'pipe', w: 2 }, { t: 'crate', w: 4 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }], bloom: [{ t: 'coral', w: 6 }, { t: 'rock', w: 2 }], tank: [{ t: 'pipe', w: 1 }],
+  stable: [{ t: 'crate', w: 4 }, { t: 'manger', w: 2 }, { t: 'barrel', w: 1 }], face: [{ t: 'rock', w: 5 }, { t: 'lode', w: 3 }, { t: 'cart', w: 2 }, { t: 'crate', w: 1 }],
 };
 
 /** depth: the real floor number. floor: which one it is shaped like, which only differs in Overtime. n: how far down its zone that is. */
 function tryFloor(depth, r, rules) {
-  const floor = likeness(depth), zone = zoneOf(depth), deep = zone === 1, office = zone === 2, slum = inSlums(depth), n = floor - ZONES[zone].from + 1, over = nth(depth) > 0, boss = Boolean(bossOf(depth)), W = 60, H = 60, L = blank(depth, W, H);
+  const floor = likeness(depth), zone = zoneOf(depth), deep = zone === 1, office = zone === 2, seam = zone === 3, slum = inSlums(depth), n = floor - ZONES[zone].from + 1, over = nth(depth) > 0, boss = Boolean(bossOf(depth)), W = 60, H = 60, L = blank(depth, W, H);
   const at = (x, y) => y * W + x;
   const carve = (x, y, k) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { L.tiles[at(x, y)] = 1; L.kind[at(x, y)] = k; } };
 
@@ -140,12 +142,13 @@ function tryFloor(depth, r, rules) {
   if (n === 2) { // somebody with a name lives here
     const o = middle.filter((m) => !m.role).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     if (!o) return null;
-    o.role = 'den'; L.den = { key: office ? 'double' : deep ? 'angler' : 'cutter', x: o.cx + 0.5, y: o.cy + 0.5 }; if (deep) reserve(o.cx, o.cy, 1);
-    for (let i = 0; i < (deep || office ? 6 : 16); i++) L.decals.push({ x: r.range(o.x + 1, o.x + o.w - 1), y: r.range(o.y + 1, o.y + o.h - 1), s: r.range(0.5, 1.3), c: office ? '#3a2a1c' : '#5e1414', a: r.next() * 6 });
+    o.role = 'den'; L.den = { key: seam ? 'mole' : office ? 'double' : deep ? 'angler' : 'cutter', x: o.cx + 0.5, y: o.cy + 0.5 }; if (deep) reserve(o.cx, o.cy, 1);
+    for (let i = 0; i < (deep || office || seam ? 6 : 16); i++) L.decals.push({ x: r.range(o.x + 1, o.x + o.w - 1), y: r.range(o.y + 1, o.y + o.h - 1), s: r.range(0.5, 1.3), c: office || seam ? '#3a2a1c' : '#5e1414', a: r.next() * 6 });
   }
 
   if (office) { hazards(L, r, rooms, n, reserved, at, rules.hazards, deep, office); for (const t of L.traps) reserve(t.x | 0, t.y | 0, 2); }
-  if (office) for (const o of rooms) furnish(L, r, o, { at, reserved, reserve, spot }); else if (slum) for (const o of rooms) clutter(L, r, o, { at, reserved, spot }); else for (const o of rooms) {
+  if (seam) shore(L, r, rooms, n, reserved, reserve, at);
+  if (office) for (const o of rooms) furnish(L, r, o, { at, reserved, reserve, spot }); else if (slum) for (const o of rooms) clutter(L, r, o, { at, reserved, spot }); else if (seam) for (const o of rooms) kitOut(L, r, o, n, { at, reserved, spot }); else for (const o of rooms) {
     const area = o.w * o.h, many = Math.round(area / 16), pit = o.style === 'arena' || o.style === 'tank';
     const lamps = ['plate', 'store', 'tiled', 'works'].includes(o.style) ? 2 : pit ? 4 : 1;
     for (let i = 0; i < lamps; i++) { const s = spot(o); if (s) addObj(L, o.style === 'hive' ? 'glowsac' : o.style === 'bloom' || (o.style === 'cistern' && r.chance(0.7)) ? 'bulb' : o.style === 'cave' && r.chance(0.55) ? 'crystal' : 'lamp', ...s, { solid: true, seed: r.next(), hue: r.pick(['#6fd8ff', '#c98bff', '#7dffb0']) }); }
@@ -230,6 +233,31 @@ function clutter(L, r, o, { at, reserved, spot }) {
 /** Whether the next wagon can stand here. The one before it may touch it, and nothing else may. */
 function clearAround(L, reserved, at, x, y, dir, k) {
   if (reserved.has(at(x, y))) return false; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = at(x + a, y + b); if (!L.tiles[q] || (L.block[q] && !(k && (dir ? !a && b === -1 : !b && a === -1)))) return false; } return true;
+}
+
+// ---------- the Deep Seam ----------
+
+/** Fills a room of the real mine: what the night shift left where it was, chips still in the rock, and the green main that gets fatter and warmer all the way down. */
+function kitOut(L, r, o, n, { at, reserved, spot }) {
+  const area = o.w * o.h, pit = o.style === 'arena', add = (type, x, y, dir = 0) => addObj(L, type, x, y, { solid: true, breakable: type === 'crate' || type === 'barrel', seed: r.next(), dir, hue: type === 'crystal' ? r.pick(['#7dffb0', '#7dffb0', '#ffd76a', '#6fd8ff']) : undefined });
+  const group = (cells) => grouped(L, r, o, reserved, at, cells, add), some = (k, list) => { for (let i = 0; i < k; i++) { const s = spot(o); if (s) add(r.weighted(list).t, ...s, r.int(0, 1)); } }, one = (t) => [{ t, w: 1 }];
+  if (o.style === 'stable') { const dir = r.int(0, 1); for (let i = Math.round(area / 22); i > 0; i--) group(run(r.int(2, 3), 'manger', dir)); }
+  if (o.style === 'face') for (let i = Math.round(area / 30); i > 0; i--) group(run(r.int(2, 4), 'lode', r.int(0, 1)));
+  if (!pit && r.chance([0, 0.2, 0.35, 0.5, 0.75][n])) group(run(r.int(2, 4), 'main', r.int(0, 1)));
+  some(pit ? 4 : ['plate', 'store', 'stable'].includes(o.style) ? 2 : 1, one(o.style === 'hive' ? 'glowsac' : o.style === 'cave' && r.chance(0.5) ? 'crystal' : 'lamp'));
+  if (!pit) some(Math.round(area / (o.style === 'cave' || o.style === 'hive' ? 16 : 20)), FILL[o.style]);
+}
+/** Where the props stand in the last room, from its middle. All of them are well clear of the walls, and none of them is in front of the way out. */
+export const STANDS = [[-5, -4], [5, -4], [-5, 0], [5, 0], [-5, 4], [5, 4], [-2, 5], [2, 5]];
+/** Props go in first, and a tile all round each is kept clear, so there is always a way out from under one. The further down, the worse the roof. */
+function shore(L, r, rooms, n, reserved, reserve, at) {
+  const clear = (x, y) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = at(x + i, y + j); if (!L.tiles[k] || L.block[k] || (!i && !j && reserved.has(k))) return false; } return Math.hypot(x + 0.5 - L.start.x, y + 0.5 - L.start.y) > 6 && L.objs.every((o) => o.type !== 'timber' || Math.hypot(o.x - x - 0.5, o.y - y - 0.5) > 4); };
+  const add = (x, y) => { addObj(L, 'timber', x, y, { solid: true, r: 0.3, seed: r.next() }); reserve(x, y); };
+  for (const o of rooms) {
+    if (o.role === 'boss') { for (const [x, y] of STANDS) add(o.cx + x, o.cy + y); continue; } if (o.role === 'start') continue;
+    const want = Math.max(n === 3 ? 1 : 0, Math.round(((o.w * o.h) / 90) * [0, 0.9, 1.1, 2.2, 1.4][n] + r.range(-0.3, 0.6)));
+    for (let i = 0, k = 0; i < 60 && k < want; i++) { const x = r.int(o.x + 1, o.x + o.w - 2), y = r.int(o.y + 1, o.y + o.h - 2); if (clear(x, y)) { add(x, y); k++; } }
+  }
 }
 
 /** Lowers a shutter in a doorway. It counts as wall while it is down, see isRock in path.js. dir: 1 if you walk through it along x. */
@@ -337,6 +365,7 @@ const HAZARD_MIX = {
   cave: [{ k: 'fire', w: 5 }, { k: 'ice', w: 4 }, { k: 'spikes', w: 1 }], plate: [{ k: 'spikes', w: 6 }, { k: 'ice', w: 3 }, { k: 'fire', w: 2 }],
   store: [{ k: 'spikes', w: 5 }, { k: 'ice', w: 4 }], hive: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }], arena: [{ k: 'spikes', w: 1 }],
   cistern: [{ k: 'live', w: 6 }, { k: 'ice', w: 2 }], tiled: [{ k: 'live', w: 4 }, { k: 'steam', w: 5 }], works: [{ k: 'steam', w: 6 }, { k: 'spikes', w: 2 }, { k: 'live', w: 2 }], bloom: [{ k: 'live', w: 4 }, { k: 'ice', w: 2 }],
+  stable: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }], face: [{ k: 'steam', w: 5 }, { k: 'spikes', w: 3 }, { k: 'fire', w: 2 }],
   cubes: [{ k: 'shredder', w: 1 }], files: [{ k: 'shredder', w: 1 }], lounge: [{ k: 'shredder', w: 5 }, { k: 'ice', w: 2 }], seep: [{ k: 'fire', w: 4 }, { k: 'shredder', w: 3 }],
 };
 /** How wide each hazard is. Live cables only do harm in water, so they are never put anywhere else. */

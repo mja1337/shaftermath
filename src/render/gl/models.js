@@ -4,6 +4,7 @@ import { M } from './sculpt.js';
 import { swarm } from './swarm.js';
 import { tideBeasts, tideProps } from './tide.js';
 import { officeStaff, officeProps } from './office.js';
+import { nightShift, seamProps } from './seam.js';
 import { slumProps } from './slums.js';
 
 const steel = M('#a2a7ac', 0.4, 1), mid = M('#70767c', 0.45, 1), dark = M('#3c4147', 0.5, 1), gun = M('#24272b', 0.42, 1), rubber = M('#16181a', 0.75), brass = M('#b98a3e', 0.35, 1), copper = M('#a8623a', 0.4, 1), rusty = M('#8a5a3c', 0.85, 0.3, { tex: 'rust' });
@@ -230,6 +231,6 @@ const ui = {
 };
 
 /** [finest detail, how to sculpt it, how much coarser the version for small and far things is: 2.1 if nothing is said] */
-export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...officeStaff, ...machines, ...props, ...tideProps, ...officeProps, ...slumProps };
+export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...officeStaff, ...machines, ...props, ...tideProps, ...officeProps, ...slumProps, ...nightShift, ...seamProps };
 /** Pictures for the interface. The game does not wait for these. */
 export const UI_MODELS = ui;

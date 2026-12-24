@@ -83,7 +83,7 @@ function step(now) {
   }
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
-  if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
 }

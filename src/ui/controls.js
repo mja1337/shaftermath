@@ -17,13 +17,15 @@ const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 2
 const TAP = 0.3;
 /** Screen directions to ground directions: the world is turned 45 degrees under the camera. */
 const turn = (s) => ({ x: (s.x + s.y) * 0.7071, y: (s.y - s.x) * 0.7071 });
+/** What an attack can be pointed at besides monsters: lights to put out, and props to bring down. */
+const AIMED = (o) => GLOW[o.type] || o.type === 'timber';
 const orderFor = (o) => (o.def ? { type: 'use', slot: 0, target: o } : o.breakable ? { type: 'use', slot: 0, target: o } : o.uidG ? { type: 'pick', g: o } : { type: 'talk', o });
 
 export class Controls {
   constructor(input, renderer) { this.input = input; this.r = renderer; this.focus = null; this.drag = null; this.swallow = false; this.moveT = 0; this.tap = [0, 0, 0, 0, 0, 0]; }
 
   /** Hands off. Used in co-op while a menu is open, because the game does not stop. */
-  none(G) { this.drag = null; this.focus = null; this.tap.fill(0); return { move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }; }
+  none(G) { this.drag = null; this.focus = null; this.eyed = null; this.tap.fill(0); return { move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }; }
   /** @param blocked true while a panel or menu has the pad */
   read(G, dt, blocked) {
     const none = { move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } };
@@ -60,10 +62,10 @@ export class Controls {
     return best;
   }
 
-  /** The mine lamp or other light under the cursor. Its glow stands well above its foot, which is where a shot has to go. */
+  /** The mine lamp, other light or pit prop under the cursor. It stands well above its foot, which is where a shot has to go. */
   light(G) {
     const { x, y } = this.input.mouse, L = G.level, Z = this.r.zoom; if (L.town || L.arena) return null;
-    return L.objs.find((o) => { if (!GLOW[o.type] || !L.seen[(o.y | 0) * L.w + (o.x | 0)]) return false; const q = this.r.toPage(o.x, o.y, o.type === 'lamp' ? 34 : 14); return Math.hypot((x - q.x) / 18, (y - q.y) / (o.type === 'lamp' ? 34 : 22)) < Z; }) || null;
+    return L.objs.find((o) => { if (!AIMED(o) || !L.seen[(o.y | 0) * L.w + (o.x | 0)]) return false; const tall = o.type === 'lamp' || o.type === 'timber', q = this.r.toPage(o.x, o.y, tall ? 34 : 14); return Math.hypot((x - q.x) / 18, (y - q.y) / (tall ? 34 : 22)) < Z; }) || null;
   }
   /**
    * Shift is the second attack. It also goes with a click, to attack without moving, so for people who walk by clicking
@@ -77,7 +79,7 @@ export class Controls {
   readMouse(G, dt, ctl) {
     const { mouse: m, keys, hits } = this.input, w = this.r.toWorld(m.x, m.y);
     const over = this.focus = this.overUi ? null : this.hover(G), walk = this.input.walk();
-    ctl.aim = { x: w.x, y: w.y, target: over?.def ? over : null }; const bulb = !over && !this.overUi && this.light(G); if (bulb) ctl.aim = { x: bulb.x, y: bulb.y, target: null };
+    ctl.aim = { x: w.x, y: w.y, target: over?.def ? over : null }; const bulb = !over && !this.overUi && this.light(G); this.eyed = bulb || null; if (bulb) ctl.aim = { x: bulb.x, y: bulb.y, target: null };
     if (walk) this.byKeys = true; else if (m.leftHit) this.byKeys = false;
     const first = keys.has(' '), second = this.second(dt); if (hits.has(' ')) this.tap[0] = TAP; if (first || second) this.typed = true; else if (m.left || m.right) this.typed = false;
     if (this.byKeys || hits.has('f')) { // the keys do the walking, so what is close by lights up. F uses it
@@ -119,7 +121,7 @@ export class Controls {
       const score = d + off * (free ? 9 : 2.4) + (m.state === 'sleep' ? 2 : 0) - (m === this.last ? 0.8 : 0) + (G.S.weapon.ranged && !clearShot(L, p.x, p.y, m.x, m.y, m) ? 5 : 0); // behind cover comes last
       if (score < best && hasLOS(L, p.x, p.y, m.x, m.y)) { best = score; target = m; }
     }
-    this.last = target; const bulb = !target && free && L.objs.find((o) => GLOW[o.type] && dist(o, p) < 9 && Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))) < 0.2 && hasLOS(L, p.x, p.y, o.x, o.y));
+    this.last = target; const bulb = this.eyed = !target && free && L.objs.find((o) => AIMED(o) && dist(o, p) < 9 && Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))) < 0.2 && hasLOS(L, p.x, p.y, o.x, o.y));
     ctl.aim = target || bulb ? { x: (target || bulb).x, y: (target || bulb).y, target } : { x: p.x + Math.cos(dir) * 4.5, y: p.y + Math.sin(dir) * 4.5, target: null };
 
     const near = this.near(G);

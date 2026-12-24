@@ -142,7 +142,30 @@ export const SOUNDS = {
   step_carpet: [90, (k, v = 0.5) => { k.noise(520, 190, 0.06, 0.2 * v); k.tone(84, 48, 0.05, 0.14 * v); }, { vary: 0.16 }],
   servo: [200, (k, v = 0.5) => k.tone(k.rnd(300, 340), 420, 0.07, 0.022 * v, 'sawtooth', 0, 0.02), { vary: 0.1 }],
 
+  // ---------- the Deep Seam ----------
+  creak: [300, (k) => { k.growl(92, 148, 0.9, 0.3, 13, [620, 1700], 0, 0.15); k.growl(165, 108, 0.5, 0.18, 19, [900, 2300], 0.55, 0.08); for (let i = 0; i < 5; i++) k.noise(k.rnd(1500, 3000), 500, 0.025, 0.2, 'bandpass', 4, k.rnd(0.1, 1.1)); }, { vary: 0.12, wet: 1.6 }],
+  cave_in: [200, (k) => { k.tone(74, 22, 1.1, 0.9); k.noise(1400, 50, 1.3, 0.9, 'lowpass', 1, 0, 0.02); k.noise(240, 60, 1.9, 0.5, 'lowpass', 1, 0.1, 0.2); for (let i = 0; i < 12; i++) k.noise(k.rnd(500, 2400), 240, 0.06, k.rnd(0.1, 0.3), 'bandpass', 2.4, k.rnd(0.02, 1.2)); }, { duck: 0.55, hold: 0.5, wet: 2.2, vary: 0.06 }],
+  slump: [200, (k) => { k.noise(900, 90, 0.7, 0.34, 'lowpass', 1, 0, 0.08); for (let i = 0; i < 6; i++) k.noise(k.rnd(600, 2000), 300, 0.045, 0.16, 'bandpass', 3, k.rnd(0.05, 0.6)); }, { vary: 0.14, wet: 1.6 }],
+  prop_up: [150, (k) => { for (const t of [0, 0.2]) { k.noise(1300, 240, 0.06, 0.4, 'lowpass', 1, t); k.tone(170, 90, 0.08, 0.3, 'triangle', t); } k.growl(120, 150, 0.3, 0.1, 12, [800, 1900], 0.3, 0.08); }, { vary: 0.1, wet: 1.5 }],
+  shriek: [300, (k) => { for (const t of [0, 0.13, 0.27]) { k.tone(2500, 3900, 0.09, 0.16, 'triangle', t, 0.01); k.tone(3900, 2700, 0.06, 0.1, 'sine', t + 0.08); } k.growl(2100, 2900, 0.32, 0.1, 90, [2600, 4200], 0.02, 0.02); }, { vary: 0.1, wet: 2 }],
+  alert_bird: [260, (k) => { for (let i = 0; i < 4; i++) k.tone(k.rnd(2600, 3200), k.rnd(3400, 4300), 0.05, 0.14, 'triangle', i * 0.07, 0.006); k.noise(1800, 700, 0.16, 0.12, 'bandpass', 1.4, 0.02, 0.03); }, { vary: 0.12, wet: 1.6 }],
+  voice_bird: [180, (k) => { const n = 1 + Math.floor(k.rnd(0, 4)), f = k.rnd(2700, 3700); for (let i = 0; i < n; i++) k.tone(f, f * k.rnd(0.8, 1.25), 0.05, 0.1, 'triangle', i * 0.09, 0.008); }, { vary: 0.16, wet: 1.6 }],
+  snort: [200, (k) => { for (const t of [0, 0.17]) { k.noise(900, 380, 0.14, 0.34, 'bandpass', 1.4, t, 0.02); k.growl(95, 70, 0.14, 0.2, 24, [380, 1000], t, 0.01); } }, { vary: 0.14, wet: 1.3 }],
+  alert_pony: [300, (k) => { k.growl(430, 760, 0.16, 0.2, 28, [900, 2200], 0, 0.03); k.growl(760, 260, 0.6, 0.24, 23, [1000, 2300], 0.16, 0.02); }, { vary: 0.12, wet: 1.8 }],
+  voice_pony: [260, (k) => { k.noise(760, 320, 0.16, 0.24, 'bandpass', 1.4, 0, 0.03); for (const t of [0.24, 0.42]) { k.noise(900, 240, 0.04, 0.24, 'lowpass', 2, t); k.tone(190, 90, 0.04, 0.16, 'triangle', t); } }, { vary: 0.16, wet: 1.4 }],
+  alert_crew: [300, (k) => { for (const [f, t] of [[98, 0], [131, 0.02], [147, 0.04]]) k.growl(f, f * 1.12, 0.3, 0.17, 50, [460, 1150], t, 0.03); k.noise(2600, 700, 0.04, 0.2, 'bandpass', 3, 0.28); }, { vary: 0.08, wet: 1.8 }],
+  voice_crew: [260, (k) => { const f = k.rnd(0, 1) < 0.5 ? 98 : 73.4; for (const [t, q] of [[0, 1], [0.34, 1.122]]) for (const w of [1, 1.006]) k.growl(f * q * w, f * q, 0.24, 0.1, 54, [340, 820], t, 0.06); }, { vary: 0.03, wet: 2 }], // two notes of a work song, always the same two
+  fuse: [120, (k) => { k.noise(6200, 4200, 0.85, 0.16, 'bandpass', 1.6, 0, 0.03); for (let i = 0; i < 9; i++) k.noise(k.rnd(3500, 7500), 2500, 0.02, 0.14, 'bandpass', 3, k.rnd(0, 0.85)); }, { vary: 0.1 }],
+  burrow: [110, (k) => { k.noise(360, 900, 0.16, 0.34, 'bandpass', 1.6, 0, 0.04); k.noise(1600, 500, 0.05, 0.14, 'bandpass', 3, 0.06); k.tone(70, 48, 0.14, 0.24); }, { vary: 0.2 }],
+  rumble: [250, (k) => { k.tone(38, 58, 0.75, 0.6, 'sine', 0, 0.3); k.noise(130, 340, 0.75, 0.5, 'lowpass', 1, 0, 0.35); for (let i = 0; i < 6; i++) k.noise(k.rnd(600, 1900), 300, 0.035, 0.16, 'bandpass', 3, k.rnd(0.15, 0.75)); }, { wet: 1.5, vary: 0.08, vol: 0.38 }],
+  drill: [160, (k) => { k.growl(88, 72, 0.5, 0.5, 31, [900, 2600], 0, 0.02); k.metal(310, 1.67, 4, 0.4, 0.16); k.noise(3400, 1500, 0.4, 0.26, 'bandpass', 1.4, 0, 0.02); k.tone(54, 40, 0.4, 0.4, 'sawtooth'); }, { vary: 0.06, wet: 1.5, duck: 0.25 }],
+  drill_up: [400, (k) => { k.tone(46, 210, 0.95, 0.3, 'sawtooth', 0, 0.1); k.growl(60, 190, 0.95, 0.34, 34, [700, 2400], 0, 0.2); k.noise(700, 4200, 0.95, 0.2, 'bandpass', 1.4, 0, 0.3); k.metal(180, 1.67, 3, 0.9, 0.1, 0, 620, 0.3); }, { vary: 0.03, wet: 1.6, duck: 0.3, hold: 0.7 }],
+  drill_jam: [300, (k) => { k.metal(230, 1.67, 5, 0.7, 0.34); k.noise(2600, 120, 0.5, 0.6); k.tone(120, 26, 0.6, 0.7); k.growl(210, 40, 0.9, 0.4, 22, [800, 2000], 0.05, 0.02); for (let i = 0; i < 3; i++) k.metal(k.rnd(300, 520), 1.4, 3, 0.14, 0.14, 0.3 + i * 0.17); }, { duck: 0.45, wet: 2 }],
+
   // ---------- things you hear going on in the dark ----------
+  far_picks: [400, (k) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const t = i * 0.62 + k.rnd(0, 0.03); k.metal(k.rnd(820, 1180), 1.5, 1.2, 0.09, 0.035, t); k.noise(k.rnd(1800, 3000), 700, 0.03, 0.07, 'bandpass', 3, t); } }, { ...FAR, vary: 0.03 }], // all of them at once
+  far_hooves: [400, (k) => { const n = 6 + Math.floor(k.rnd(0, 7)); for (let i = 0; i < n; i++) { const t = i * 0.19 + (i % 2) * 0.05; k.noise(620, 220, 0.045, 0.24, 'lowpass', 2.5, t); k.tone(210, 120, 0.04, 0.1, 'triangle', t); } }, FAR],
+  far_drill: [400, (k) => { k.growl(52, 45, 1.7, 0.3, 27, [240, 700], 0, 0.5); k.noise(430, 300, 1.6, 0.16, 'bandpass', 2, 0, 0.5); }, FAR],
   far_drip: [100, (k) => { const f = k.rnd(900, 1700); k.tone(f, f * 1.7, 0.045, 0.16); k.tone(f * 1.2, f * 1.9, 0.04, 0.07, 'sine', k.rnd(0.12, 0.22)); }, FAR],
   far_creak: [400, (k) => { k.growl(k.rnd(70, 120), k.rnd(60, 150), k.rnd(0.7, 1.5), 0.16, k.rnd(9, 16), [700, 1900], 0, 0.2); k.metal(k.rnd(150, 240), 1.67, 1, 1.2, 0.05, 0.3); }, FAR],
   far_rocks: [400, (k) => { k.noise(300, 70, 1.2, 0.4, 'lowpass', 1, 0, 0.1); for (let i = 0; i < 8; i++) k.noise(k.rnd(400, 1500), 260, 0.05, k.rnd(0.06, 0.2), 'bandpass', 3, k.rnd(0.1, 1.3)); }, FAR],

@@ -11,6 +11,8 @@ import { trapsOnThem, TRAIL } from './traps.js';
 import { tickClock, late } from './office.js';
 import { NIGHT } from '../data/office.js';
 import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
+import { crewAI, contractorAI, shriek, throwStick, letGo } from './crew.js';
+import { tickRoof } from './seam.js';
 import { shoot, area, hurtTarget, blastPlayers, surge, alive, sparks, vary } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal, quake } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -99,7 +101,7 @@ function digUp(G, m) {
 }
 function wake(G, m) {
   digUp(G, m); m.state = 'chase'; if (m.hidden) { m.hidden = false; burst(G, m.x, m.y, '#a8f0ea', 26, { up: 130, speed: 3 }); ring(G, m.x, m.y, 2.2, '#ffb45a', 0.4, { thick: true }); } m.cd = Math.max(m.cd, 0.25); m.alertT = G.time; G.wire?.('alert', m.id);
-  if (m.def.round) caught(G);
+  if (m.def.round) caught(G); if (m.def.shrieks) shriek(G, m);
   if (m.def.shout) { G.shout(m.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.star) { G.shout(m.name, `“${rng.pick(GREETING)}”`, GOLD); sfx('boss'); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
   for (const o of G.level.mons) if (o !== m && calm(o) && !o.hidden && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
 }
@@ -123,7 +125,7 @@ export function swarm(G, dt) {
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
   for (const m of L.mons) toughen(m, n);
-  trapsOnThem(G, dt); updateMonsters(G, dt);
+  trapsOnThem(G, dt); updateMonsters(G, dt); tickRoof(G, dt);
   if (L.born.length) { for (const m of L.born) { m.id = ++G.ids.n; bend(m, L.rules); toughen(m, n); } G.party?.born(L, L.born); L.mons.push(...L.born); L.born = []; }
   applyPush(L);
 }
@@ -161,9 +163,9 @@ function updateMonsters(G, dt) {
     if (m.mods.length) affixes(G, m, dt);
     if (m.state === 'search') { search(G, m, dt * k, walkTo); continue; }
     if (m.state === 'rise') { if ((m.t += dt) > RISE) { m.state = 'chase'; m.cd = 0.5; } continue; }
-    if (m.hidden) m.hidden = false; // up and about, so no more pretending
+    if (m.hidden && !under(m)) m.hidden = false; // up and about, so no more pretending
     if (m.def.boss) { BOSS[m.key](G, m, dt * k, dt); continue; }
-    if (staffAI(G, m, dt * k)) continue;
+    if (staffAI(G, m, dt * k) || crewAI(G, m, dt * k)) continue;
     if (m.def.spawns) { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
     normalAI(G, m, dt * k);
   }
@@ -249,7 +251,7 @@ function normalAI(G, m, dt) {
 function strike(G, m, target, d) {
   const def = m.def, a = Math.atan2(target.y - m.y, target.x - m.x);
   m.state = 'chase'; m.t = 0; m.cd = def.cd * m.cdK * rng.range(0.85, 1.15);
-  if (def.bursts) { m.life = 0; G.killMonster(m, { self: true }); return; }
+  if (def.bursts) { m.life = 0; G.killMonster(m, { self: true }); return; } if (def.throws) { for (let i = m.elite === 2 ? 3 : 1; i > 0; i--) throwStick(G, m, target, i > 1 ? 2.2 : 0.7); return; }
   if (def.ranged) {
     const n = m.elite === 2 ? 3 : 1;
     const volt = def.el === 'volt';
@@ -386,7 +388,7 @@ function officerAI(G, m, dt) {
   if (d < m.def.range) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } return; }
   chase(G, m, target, dt * fury);
 }
-const BOSS = { foreman: bossAI, officer: officerAI, chair: boardAI, treasurer: boardAI, secretary: boardAI };
+const BOSS = { foreman: bossAI, officer: officerAI, chair: boardAI, treasurer: boardAI, secretary: boardAI, contractor: contractorAI };
 
 /** Something killed in water that will not stay down. True if it is only having a rest. Kill it on dry ground, or hit it again while it lies there. */
 export const RISE = 1.7;
@@ -396,7 +398,7 @@ export function risesAgain(G, m) {
 }
 
 function separate(mons) {
-  const awake = mons.filter((m) => m.state !== 'sleep' && m.def.speed && alive(m));
+  const awake = mons.filter((m) => m.state !== 'sleep' && m.def.speed && alive(m) && !m.hidden);
   for (let i = 0; i < awake.length; i++) for (let j = i + 1; j < awake.length; j++) {
     const a = awake[i], b = awake[j], dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.95, q = dx * dx + dy * dy;
     if (q >= min * min || q === 0) continue;
@@ -409,7 +411,9 @@ function applyPush(L) {
   for (const m of L.mons) if (m.px || m.py) { moveBody(L, m, m.px, m.py); m.px = m.py = 0; }
 }
 
-const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise', 'flee', 'print'];
+const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise', 'flee', 'print', 'dig', 'burrow', 'heave', 'stuck'];
+/** Down under the floor, where nothing but the roof can touch it. */
+export const under = (m) => m.state === 'burrow' || m.state === 'heave';
 /** What teammates need to see of each monster that is up, many times a second. */
 export const showMonsters = (L) => L.mons.filter((m) => m.state !== 'sleep' || m.rest > 0).map((m) => [m.id, m.x, m.y, m.face, STATES.indexOf(m.state), m.t, Math.max(0.001, m.life / m.maxLife), (m.frozen > 0 ? 1 : 0) + (m.stun > 0 ? 2 : 0) + (m.slow > 0 ? 4 : 0) + (m.ward > 0 ? 8 : 0)]);
 /** The other end of it. The monster then walks to where the host says it is. */
@@ -418,7 +422,7 @@ export function heedMonster(m, [, x, y, face, st, t, life, bits], due) {
   if (m.state === 'sleep' || Math.hypot(x - m.x, y - m.y) > 3) { m.x = x; m.y = y; m.face = face; }
   Object.assign(m, { tx: x, ty: y, tface: face, due });
   if (state !== m.state || Math.abs(t - m.t) > 0.15) m.t = t;
-  m.state = state; m.hidden = Boolean(m.def.lurks) && state === 'sleep'; if (life * m.maxLife < m.life - 0.01) m.flash = 0.1;
+  m.state = state; m.hidden = (Boolean(m.def.lurks) && state === 'sleep') || under(m); if (life * m.maxLife < m.life - 0.01) m.flash = 0.1;
   m.life = life * m.maxLife; m.frozen = bits & 1 ? 0.3 : 0; m.stun = bits & 2 ? 0.3 : 0; m.slow = bits & 4 ? 0.3 : 0; m.ward = bits & 8 ? 0.3 : 0;
 }
 /** Smooths the steps between two messages from the host. */
@@ -436,7 +440,7 @@ export function glideMonsters(L, dt) {
 export const BUGS = ['bug', 'nipper', 'shellback'];
 /** Everything that happens where a monster dies, apart from rewards. */
 export function deathEffects(G, m) {
-  const def = m.def; noted(G, m);
+  const def = m.def; noted(G, m); letGo(G, m);
   burst(G, m.x, m.y, def.machine ? '#ffc46b' : def.blood, 14 * def.size, { speed: 3.6, up: 90, z: 14, glow: def.machine });
   decal(G, m.x, m.y, def.machine ? '#14120f' : def.blood, 0.55 * def.size + 0.2);
   if (def.machine) smoke(G, m.x, m.y, 6);
