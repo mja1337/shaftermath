@@ -144,8 +144,8 @@ Four people are still alive in the mine, one to a floor, each walled into a hidd
 - **Finding them.** You are told of the knocking when you arrive. Within 13 tiles you hear it and see "knock knock" over the wall, so it works without sound. What was walled in with the treasure is asleep outside instead.
 - **What they bring.** Wick marks hidden rooms and chests on the map for a shift. Brannigan drills sockets: plain items up to their limit, anything better just one. Auntie Pom sells one meal at a time, which lasts until you die or the shift ends. Quill re-rolls the stats of a magic or rare item. A test checks that neither drilling nor re-rolling can be farmed for credits.
 - **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
-- **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. The label over their head says "Has a story" until you have heard it. **Story**, at the top of their panel, plays it again, followed by the short lines they have told you since. Characters from before this hear each story once too.
-  - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, and `zone: 3` once the Board is dead. Only the first chapters are written so far. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
+- **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. They have a second chapter once the Waterworks is open and a third once Head Office is, one a visit, so nobody has to sit through all of them at once. The label over their head says "Has a story" while there is one you have not heard. **Story**, at the top of their panel, lists what they have told you and plays the one you pick, with the short lines they have said since at the end. Characters from before this hear each story once too.
+  - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, and `zone: 3` once the Board is dead. Nobody has a `zone: 3` chapter yet. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
 - **The notice board** lists who is missing, and which floor the knocking is on.
 - **Co-op.** A person is there if anyone in the game still has to find them, and one rescue counts for everyone. The host checks that whoever claims it is standing there.
 - **Checked by** `node tools/bot.mjs 3 1 3 jobs,star,folk`, where the bots break people out.
@@ -253,6 +253,5 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
 - Fourth skill tier per branch. The new cap of 45 leaves points for it
-- Second and third chapters for the people in town, for the Waterworks and Head Office
-- Zone 4 (floors 13-16), the last one
+- Zone 4 (floors 13-16), the last one, with a fourth chapter for everyone in town
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people

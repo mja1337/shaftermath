@@ -269,11 +269,11 @@ export class Game {
 
   interact(o) {
     if (o.lost) this.rescue(o);
-    else if (o.type === 'npc') this.ui.openPanel(o.npc, o);
-    else if (o.type === 'stash' || o.type === 'fabricator' || o.type === 'board') this.ui.openPanel(o.type, o);
+    else if (o.type === 'npc') this.ui.openPanel(o.npc);
+    else if (o.type === 'stash' || o.type === 'fabricator' || o.type === 'board') this.ui.openPanel(o.type);
     else if (o.type === 'lift') {
       if (o.floor && !this.run.lifts.includes(o.floor)) { this.run.lifts.push(o.floor); this.party?.tell('lift', o.floor); this.message('Lift unlocked', '#9fe8ff'); sfx('lift'); this.save(); }
-      this.ui.openPanel('lift', o);
+      this.ui.openPanel('lift');
     } else if (o.type === 'down') { sfx('lift'); this.enter(this.level.floor + 1, 'start'); }
     else if (o.type === 'up') { sfx('lift'); this.enter(this.level.floor - 1, 'exit'); }
     else if (o.type === 'portal') {

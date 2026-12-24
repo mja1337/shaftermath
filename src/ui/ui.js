@@ -3,7 +3,7 @@ import { BTN } from '../core/input.js';
 import { sfx, setVolume, initAudio } from '../core/audio.js';
 import { settings, saveSettings, saveHero, deleteHero, stashFor, saveStash, exportSave, importSave } from '../core/save.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill } from '../game/items.js';
-import { speak, news, hear, retell } from '../game/folk.js';
+import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, respec, xpFor } from '../game/hero.js';
@@ -85,26 +85,29 @@ export class UI {
     }); if (D) this.set('daret', Math.round((D.t / DUEL.ask) * 100), (v) => { const bar = el.querySelector(':scope > i'); if (bar) bar.style.width = `${v}%`; });
   }
   reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
-  openPanel(id) {
+  /** told: they have just told you a story, so the next one waits for another visit. */
+  openPanel(id, told = false) {
     this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     // The first thing anyone does is tell you their story. Their panel opens after it
-    const pages = this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
+    const pages = !told && this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
     const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
     if (id === 'quartermaster' && !this.shop) this.stockShop();
     this.navKey = null; sfx('open'); this.dirty = true;
   }
 
   standing(id) { return this.G.level.objs.find((o) => o.npc === id && !o.lost); }
-  /** pages: what they say. Without it, everything they have told you so far. */
+  /** pages: what they say. Without it, everything they have told you so far, with a list to choose from (at -1) if that is more than one chapter. */
   tellTale(pages) {
-    const { G, left } = this, o = this.standing(left); if (!o) return;
-    this.tale = { who: left, o, pages: pages || retell(G.hero, left), at: 0, again: !pages }; this.navKey = null; sfx('open'); this.dirty = true;
+    const { G, left } = this, o = this.standing(left); if (!o) return; const list = pages ? [] : chapters(G.hero, left), one = list.length < 2;
+    this.tale = { who: left, o, list: one ? [] : list, pages: pages || list[0]?.pages || [], at: one ? 0 : -1, again: !pages }; if (one && !this.tale.pages.length) this.tale = null; this.navKey = null; sfx('open'); this.dirty = true;
   }
-  /** Turns the page. After the last one their panel opens. */
+  /** Plays one from the list. */
+  pickTale(i) { const { tale: T } = this; if (!T?.list[i]) return; Object.assign(T, { pages: T.list[i].pages, at: 0, last: i }); this.navKey = null; this.dirty = true; sfx('ui'); }
+  /** Turns the page. After the last one their panel opens, or the list if it came from there. */
   turnPage(d) {
-    const { tale: T } = this; if (!T) return; const at = T.at + d; if (at < 0) return; this.navKey = null; this.dirty = true; sfx('ui');
-    if (at < T.pages.length) T.at = at; else if (T.again) this.tale = null; else this.openPanel(T.who);
+    const { tale: T } = this; if (!T || T.at < 0) return; const at = T.at + d, list = T.list.length > 0; if (at < 0 && !list) return; this.navKey = null; this.dirty = true; sfx('ui');
+    if (at < T.pages.length && at >= 0) T.at = at; else if (list) T.at = -1; else if (T.again) this.tale = null; else this.openPanel(T.who, true);
   }
 
   stockShop() {
@@ -345,6 +348,8 @@ export class UI {
       case 'menu': this.escape(); break;
       case 'page': this.turnPage(+d.d); break;
       case 'retell': this.tellTale(); break;
+      case 'chapter': this.pickTale(+d.i); break;
+      case 'told': this.tale = null; this.navKey = null; this.dirty = true; sfx('ui'); break;
       case 'supply': { const p = P.supplyPrice(h, d.k); if (h.credits >= p) { h.credits -= p; h[P.SUPPLIES[d.k][3]]++; sfx('credits'); } break; }
       case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) { const p = P.supplyPrice(h, k); while (h[key] < G.S.stimCap && h.credits >= p) { h.credits -= p; h[key]++; } } sfx('credits'); break;
       case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;

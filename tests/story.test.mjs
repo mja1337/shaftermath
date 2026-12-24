@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHero } from '../src/game/hero.js';
-import { cleanFolk, tale, hear, retell, reached, speak } from '../src/game/folk.js';
+import { cleanFolk, tale, hear, retell, chapters, reached, speak } from '../src/game/folk.js';
 import { buildTown } from '../src/game/mapgen.js';
 import { STORY } from '../src/data/story.js';
 import { TALK } from '../src/data/talk.js';
@@ -10,13 +10,13 @@ import { FOLK } from '../src/data/folk.js';
 import { ZONES } from '../src/data/depth.js';
 
 const hero = (more = {}) => Object.assign(createHero('Ilse', 'marine'), more), people = [...buildTown().objs.filter((o) => o.type === 'npc').map((o) => o.npc), 'promoter', ...Object.keys(FOLK)];
-/** Gives somebody more to say for the length of a test. */
-const extra = (t, who, ...chapters) => { const was = STORY[who]; STORY[who] = [...was, ...chapters]; t.after(() => { STORY[who] = was; }); };
+/** Gives somebody these chapters after their first, for the length of a test. */
+const extra = (t, who, ...more) => { const was = STORY[who]; STORY[who] = [was[0], ...more]; t.after(() => { STORY[who] = was; }); };
 
-test('everyone in town has a first story, short enough for its panel', () => {
+test('everyone in town has a story for each zone that is built, short enough for its panel', () => {
   assert.equal(people.length, 10); assert.deepEqual(Object.keys(STORY).sort(), [...people].sort());
   for (const who of people) {
-    let z = 0; assert.equal(STORY[who][0].zone, 0, who); for (const c of STORY[who]) { assert.ok(c.zone >= z && c.zone <= ZONES.length, `${who}: chapters go from the top down`); z = c.zone; assert.ok(c.title && c.pages.length >= 2 && c.pages.length <= 4);
+    let z = 0; assert.deepEqual(STORY[who].slice(0, ZONES.length).map((c) => c.zone), ZONES.map((_, i) => i), who); assert.equal(new Set(STORY[who].map((c) => c.title)).size, STORY[who].length, 'the list to replay from needs different titles'); for (const c of STORY[who]) { assert.ok(c.zone >= z && c.zone <= ZONES.length, `${who}: chapters go from the top down`); z = c.zone; assert.ok(c.title && c.pages.length >= 2 && c.pages.length <= 4);
       for (const p of c.pages) { assert.ok(p.length < 330, `${who}: ${p.length} letters`); assert.ok(/^“.*”$/.test(p), p); assert.ok(!/['"]/.test(p), `straight quotes: ${p}`); assert.deepEqual((p.match(/\{\w+\}/g) || []).filter((v) => v !== '{you}'), []); } }
   }
 });
@@ -45,4 +45,10 @@ test('older characters hear everything once, and a damaged save does no harm', (
   const h = hero({ level: 30 }); delete h.tales; cleanFolk(h); assert.deepEqual(h.tales, {}); assert.ok(people.every((k) => tale(h, k)));
   Object.assign(h, { tales: { clerk: 99, medic: -4, broker: 'x', nobody: 3, quill: 1 } }); cleanFolk(h); assert.deepEqual(h.tales, { clerk: STORY.clerk.length, medic: 0, broker: 0, quill: 1 }); assert.equal(tale(h, 'clerk'), null); assert.ok(retell(h, 'clerk').length);
   h.tales = 'oops'; cleanFolk(h); assert.deepEqual(h.tales, {});
+});
+
+test('what you have heard is sorted into chapters to choose from', () => {
+  const h = hero({ quests: { foreman1: true, officer1: true } }); assert.deepEqual(chapters(h, 'pom'), []); hear(h, 'pom', 1); assert.equal(chapters(h, 'pom').length, 1);
+  hear(h, 'pom', 1); hear(h, 'pom', 1); assert.equal(hear(h, 'pom', 1), null); assert.deepEqual(chapters(h, 'pom').map((c) => c.title), STORY.pom.map((c) => c.title)); assert.deepEqual(chapters(h, 'pom').flatMap((c) => c.pages), retell(h, 'pom'));
+  h.told.pom.n = 2; const last = chapters(h, 'pom').at(-1); assert.equal(last.title, 'Since Then'); assert.equal(last.pages.length, 2);
 });

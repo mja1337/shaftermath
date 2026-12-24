@@ -82,6 +82,8 @@ const named = (s, h) => s.replaceAll('{you}', h.name), sheets = (h, list) => lis
 export function hear(h, who, seed) { const c = tale(h, who); if (!c) return null; (h.tales ||= {})[who] = (h.tales[who] || 0) + 1; if (TALK[who]?.story) (h.told ||= {})[who] = { n: h.told[who]?.n || 0, seed }; return sheets(h, [c]); }
 /** Everything they have told you so far: the chapters, and then the short lines. */
 export const retell = (h, who) => [...sheets(h, (STORY[who] || []).slice(0, h.tales?.[who] || 0)), ...(TALK[who]?.story || []).slice(0, h.told?.[who]?.n || 0).map((s) => ({ title: 'Since Then', text: named(s, h) }))];
+/** The same, sorted into chapters to choose from. */
+export function chapters(h, who) { const out = []; for (const p of retell(h, who)) { if (out.at(-1)?.title !== p.title) out.push({ title: p.title, pages: [] }); out.at(-1).pages.push(p); } return out; }
 
 /** What somebody in town says as you walk up. The text may hold names from the game, so it has to be escaped before it is shown. */
 export function speak(h, who, seed, r = rng) {

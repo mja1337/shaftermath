@@ -69,9 +69,11 @@ export function skillTip(ui, G, id) {
 
 // ---------- town ----------
 /** Somebody in town telling you their story, a page at a time. */
-export function talePanel({ tale: { pages, at, o } }) {
+export function talePanel({ tale: { pages, at, o, list, last: heard = 0 } }) {
+  const face = '<div class="sitter"><canvas data-portrait="folk" width="432" height="240"></canvas></div>';
+  if (at < 0) return panel('left tale', esc(o.name), `${face}<h3 class="sec">Hear it again</h3><div class="chapters">${list.map((c, i) => btn('chapter', esc(c.title), { d: { i, ...(i === heard ? { first: 1 } : {}) } })).join('')}</div><div class="row end">${btn('told', 'Done', { cls: 'primary' })}</div>`, esc(o.title));
   const { title, text } = pages[at], last = at === pages.length - 1;
-  return panel('left tale', esc(o.name), `<div class="sitter"><canvas data-portrait="folk" width="432" height="240"></canvas></div><h3 class="sec">${esc(title)}</h3><p class="tell">${esc(text)}</p><div class="row">${btn('page', 'Back', { d: { d: -1 }, off: !at })}<span class="dots" aria-label="Page ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</span>${btn('page', last ? 'Done' : 'Next', { d: { d: 1, first: 1 }, cls: 'primary' })}</div>`, esc(o.title));
+  return panel('left tale', esc(o.name), `${face}<h3 class="sec">${esc(title)}</h3><p class="tell">${esc(text)}</p><div class="row">${btn('page', 'Back', { d: { d: -1 }, off: !at && !list.length })}<span class="dots" aria-label="Page ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</span>${btn('page', last ? 'Done' : 'Next', { d: { d: 1, first: 1 }, cls: 'primary' })}</div>`, esc(o.title));
 }
 /** Puts the Story button at the top of somebody's panel. */
 export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
