@@ -1,7 +1,7 @@
 // Takes pictures of the real 3D models: item icons, skill icons, class portraits and the metal of the interface.
 import { S_PROGRAM } from './shaders.js';
 import { mat } from './core.js';
-import { Rig, hero, pet } from './rig.js';
+import { Rig, hero, npc, pet } from './rig.js';
 import { monster } from './beasts.js';
 import { makeCanvas } from '../iso.js';
 
@@ -45,6 +45,8 @@ export class Studio {
   portrait(canvas, G, face = 0.35) {
     const list = [], R = new Rig((...a) => list.push(a)); hero(R, { ...G, p: { ...G.p, x: 0, y: 0, face } }, {}); this.print(canvas, this.shoot(list, [1, 0, 0.2], 0, [0, 0, 0.78], 0.95));
   }
+  /** Somebody in town, standing where you can see all of them: up close the faces are too rough. */
+  sitter(canvas, o, face = 0.35) { const list = []; npc(new Rig((...a) => list.push(a)), { ...o, x: 0, y: 0, face }, 1); this.print(canvas, this.shoot(list, [1, 0, 0.24], 0, [0, 0, 0.82], 0.9)); }
   /** One of the swarm, posing for its picture. */
   mugshot(canvas, m, face = 0.5) {
     const k = m.def.size * 1.18, q = { ...m, x: 0, y: 0, face }; let list = []; const R = new Rig((...a) => list.push(a)); for (const t of [5, 5.04, 5.08]) { list = []; monster(R, q, t, 0, null); }

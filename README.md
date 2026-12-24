@@ -10,6 +10,8 @@ Mouse and keyboard: click to move and attack, or walk with **WASD** and attack w
 
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
 
+Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. The **Story** button in their panel plays it again.
+
 Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
 
 Whatever kills you becomes Employee of the Month. It gets a name and a new power, and waits for you in your next mine. Beat it to get your credits back and a bonus. The notice board by the lift says who it is and what it can do.

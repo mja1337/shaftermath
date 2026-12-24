@@ -3,7 +3,7 @@ import { createRenderer } from './render/create.js';
 import { Input } from './core/input.js';
 import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
-import { dress } from './ui/skin.js';
+import { dress, paintIcons } from './ui/skin.js';
 import { initAudio, setVolume, sleep } from './core/audio.js';
 import { Ears } from './ui/ears.js';
 import { loadHeroes, settings } from './core/save.js';
@@ -14,6 +14,8 @@ const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
 const controls = new Controls(input, null);
 let G = null, lobby = null;
+/** The loading screen, which index.html puts up before anything else has arrived. dressed: how much of the interface has its pictures. */
+let boot = globalThis.boot, dressed = 0;
 const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
 const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); expose(); };
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
@@ -37,10 +39,10 @@ const ui = new UI(input, {
   /** The host has gone. Carry on in your own town, with everything you had. */
   alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
   graphics() { setRenderer(); layout(); },
-  portrait(c, look) { if (!renderer.studio) return false; if (look.def) renderer.studio.mugshot(c, look); else renderer.studio.portrait(c, look); return true; },
+  portrait(c, look) { if (!renderer.studio) return false; if (look.def) renderer.studio.mugshot(c, look); else if (look.npc) renderer.studio.sitter(c, look); else renderer.studio.portrait(c, look); return true; },
 });
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
-function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => ui.reskin(), (e) => console.warn('Interface pictures unavailable:', e)); if (globalThis.shaftermath) expose(); }
+function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
 setRenderer();
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
@@ -69,7 +71,7 @@ function stumble(e) {
 }
 function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  input.poll();
+  input.poll(); if (boot) { input.clear(); input.pad.hit.fill(false); }
   if (input.pad.hit.some(Boolean)) wake();
   controls.overUi = Boolean(ui.hover) || ui.screen !== null;
   // Dropping: click the ground while holding an item
@@ -82,9 +84,15 @@ function step(now) {
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
   if (G) { renderer.mapMode = settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
 }
 let tellT = 0;
+/** Moves the loading bar, and lifts it once the first pictures are up. Classic 2D has nothing to wait for. */
+function loading() {
+  const r = renderer, scene = Math.min(1, r.shown / 3); if (r.loading) boot.tell(0.25 + 0.55 * r.progress + 0.1 * scene + 0.1 * dressed, r.ready ? 'Lighting the lamps' : r.stage);
+  if (r.loading && (scene < 1 || dressed < 1)) return; boot.off(); boot = null; document.getElementById('ui').inert = false;
+}
 // A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it
 document.addEventListener('visibilitychange', () => { if (!G?.party) sleep(document.hidden); });
 requestAnimationFrame(frame);

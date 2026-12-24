@@ -11,8 +11,8 @@ import { clamp, lerp, angleDiff } from '../../core/util.js';
 import { jobHue } from '../../game/contract.js';
 import { BASES } from '../../data/bases.js';
 import { CLASSES } from '../../data/classes.js';
-import { GLX, mat, mul, place, bone, lin } from './core.js';
-import { bakeSurfaces, TRI } from './bake.js';
+import { GLX, mat, mul, place, bone, lin, pause } from './core.js';
+import { bakeSurfaces, paintSurfaces, painters, TRI } from './bake.js';
 import { Assets, uploadLevel } from './assets.js';
 import { Rig, hero, npc, pet, gearLook } from './rig.js';
 import { wetAt } from '../../game/water.js';
@@ -59,21 +59,32 @@ export class GLRenderer extends Renderer {
   constructor(canvas, quality = 'high') {
     super(canvas);
     this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
-    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.gpuMs = 0;
+    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.gpuMs = 0;
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
     this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
     this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
     this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
-    this.setQuality(quality); this.loading = this.assets.load((k) => { this.progress = k; }).then(() => { this.ready = true; this.studio = new Studio(this); setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
+    this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
     this.timer = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.queries = []; this.auto = false; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 3; this.calm = 0;
+  }
+  /** Gets everything ready a small piece at a time, so that neither the page nor its loading bar ever freezes. The models are made in the background meanwhile. */
+  async wake() {
+    const { x } = this, part = { build: 0, paint: 0, models: 0 }, tell = (k, v) => { part[k] = v; this.progress = part.build * 0.25 + part.paint * 0.15 + part.models * 0.6; this.stage = part.build < 1 ? 'Waking the graphics card' : part.paint < 1 ? 'Rusting the walls' : 'Waking the monsters'; };
+    const studio = new Studio(this), brushes = painters(x); this.shadowLight(this.Q.taps);
+    const paint = async () => {
+      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values()], (k) => tell('build', k)); let ready = brushes;
+      while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
+      tell('paint', 1);
+    };
+    await Promise.all([paint(), this.assets.load((k) => tell('models', k))]); return studio;
   }
   /** Behind the title screen: the town at night, drifting slowly past. */
   idle(dt) {
     if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
     const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const E = !this.lost && this.ready && this.geometry(G.level); if (!E) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1);
+    const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
   /** Times each frame on the graphics card, and in Auto picks the best quality that stays smooth. */
   measure(start) {
@@ -93,7 +104,7 @@ export class GLRenderer extends Renderer {
   quads(q, data, n) { const { gl } = this; if (!n) return; gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW, 0, (n * q.st) / 4); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
 
   setQuality(q) {
-    this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.tex !== Q.tex) { if (this.surf) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); } this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
+    this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
     if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; this.adapt = 1; this.resize();
   }
   resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (this.Q) this.targets(); }

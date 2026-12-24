@@ -116,19 +116,22 @@ const FINISH = `in vec2 uv; uniform sampler2D uSurf; uniform float uStep,uBump; 
 void main(){ float l=texture(uSurf,uv-vec2(uStep,0)).x,r=texture(uSurf,uv+vec2(uStep,0)).x,d=texture(uSurf,uv-vec2(0,uStep)).x,t=texture(uSurf,uv+vec2(0,uStep)).x; vec4 s=texture(uSurf,uv);
   vec3 n=normalize(vec3((l-r)*uBump,(d-t)*uBump,1.)); o=vec4(n.xy*.5+.5,s.y,s.z); }`;
 
-export function bakeSurfaces(x, size = 512) {
+/** The two programs that paint surfaces, so they can be built ahead of time. */
+export const painters = (x) => [x.program(TRI, PAINT), x.program(TRI, FINISH)];
+/** Paints every surface in small steps, so the page can breathe in between. Each step gives how far along it is, and the last one the surfaces. */
+export function* paintSurfaces(x, size = 512, [paint, fin] = painters(x)) {
   const { gl } = x, N = 30, alb = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true }), nrm = x.texture(size, size, 'rgba8', { layers: N, mips: true, repeat: true });
-  const paint = x.program(TRI, PAINT), fin = x.program(TRI, FINISH), tmpA = x.texture(size, size, 'rgba8'), tmpS = x.texture(size, size, 'rgba16f', { repeat: true }), work = x.target(size, size, [tmpA, tmpS]), out = gl.createFramebuffer();
-  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  const tmpA = x.texture(size, size, 'rgba8'), tmpS = x.texture(size, size, 'rgba16f', { repeat: true }), work = x.target(size, size, [tmpA, tmpS]), out = gl.createFramebuffer();
   const BUMP = [7, 6, 5, 6, 6, 3.5, 8, 5, 6, 5, 2, 2.4, 4, 3, 1.3, 3, 4.5, 5, 3, 2.6, 4, 6, 5.5, 3, 6, 3.4, 1.7, 2.2, 4, 2.2];
   for (let i = 0; i < N; i++) {
+    yield (i / N) * 0.9; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
     x.bind(work); x.use(paint, { uMat: i, uSeed: 3 + i }); x.full();
     // Colour goes straight across; height becomes a normal map
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, work.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, alb.tex); gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 0, 0, size, size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, nrm.tex, 0, i); gl.viewport(0, 0, size, size); x.use(fin, { uSurf: tmpS, uStep: 1 / size, uBump: BUMP[i] * (size / 512) }); x.full();
   }
-  for (const t of [alb, nrm]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
-  gl.deleteFramebuffer(out); x.free(work); gl.deleteTexture(tmpA.tex); gl.deleteTexture(tmpS.tex); gl.deleteProgram(paint.p); gl.deleteProgram(fin.p);
+  for (const t of [alb, nrm]) { yield t === alb ? 0.9 : 0.93; gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+  gl.deleteFramebuffer(out); x.free(work); gl.deleteTexture(tmpA.tex); gl.deleteTexture(tmpS.tex); gl.deleteProgram(paint.p); gl.deleteProgram(fin.p); yield 0.96;
   // A small block of tiling 3D noise for fog, fire and puddles
   const n = 32, d = new Uint8Array(n * n * n * 4), lat = (p) => { const v = new Float32Array(p * p * p); let s = p * 977; for (let i = 0; i < v.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; v[i] = (s >>> 8) / 16777216; } return (a, b, c) => { const A = Math.floor(a), B = Math.floor(b), C = Math.floor(c); let f = a - A, g = b - B, h = c - C; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); h = h * h * (3 - 2 * h); const q = (i, j, k) => v[(((i % p) + p) % p) + p * ((((j % p) + p) % p) + p * (((k % p) + p) % p))]; const m = (u, w, t) => u + (w - u) * t; return m(m(m(q(A, B, C), q(A + 1, B, C), f), m(q(A, B + 1, C), q(A + 1, B + 1, C), f), g), m(m(q(A, B, C + 1), q(A + 1, B, C + 1), f), m(q(A, B + 1, C + 1), q(A + 1, B + 1, C + 1), f), g), h); }; };
   const oct = [4, 8, 16].map(lat); let i = 0;
@@ -136,4 +139,6 @@ export function bakeSurfaces(x, size = 512) {
   const vol = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, vol); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, n, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.REPEAT);
   return { alb, nrm, noise: { tex: vol, target: gl.TEXTURE_3D } };
 }
+/** All of it at once, for when the graphics setting changes. */
+export function bakeSurfaces(x, size) { const g = paintSurfaces(x, size); for (;;) { const s = g.next(); if (s.done) return s.value; } }
 export { TRI };

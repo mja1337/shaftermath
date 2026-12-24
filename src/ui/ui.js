@@ -3,14 +3,14 @@ import { BTN } from '../core/input.js';
 import { sfx, setVolume, initAudio } from '../core/audio.js';
 import { settings, saveSettings, saveHero, deleteHero, stashFor, saveStash, exportSave, importSave } from '../core/save.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill } from '../game/items.js';
-import { speak, news } from '../game/folk.js';
+import { speak, news, hear, retell } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST } from '../data/classes.js';
 import { CHIPS } from '../data/named.js';
 import { itemUrl, glyph, CELL } from '../render/icons.js';
-import { drawHero, drawMonster } from '../render/actors.js';
+import { drawHero, drawMonster, drawNpc } from '../render/actors.js';
 import { makeMonster } from '../game/monsters.js';
 import { TITLE } from '../data/star.js';
 import { Orbs } from './orbs.js';
@@ -37,7 +37,7 @@ const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator']
 
 export class UI {
   constructor(input, hooks) {
-    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set() });
+    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
     this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') };
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
@@ -86,11 +86,25 @@ export class UI {
   }
   reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   openPanel(id) {
-    this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id);
-    const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
+    this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
+    // The first thing anyone does is tell you their story. Their panel opens after it
+    const pages = this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
+    const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
     if (id === 'quartermaster' && !this.shop) this.stockShop();
     this.navKey = null; sfx('open'); this.dirty = true;
+  }
+
+  standing(id) { return this.G.level.objs.find((o) => o.npc === id && !o.lost); }
+  /** pages: what they say. Without it, everything they have told you so far. */
+  tellTale(pages) {
+    const { G, left } = this, o = this.standing(left); if (!o) return;
+    this.tale = { who: left, o, pages: pages || retell(G.hero, left), at: 0, again: !pages }; this.navKey = null; sfx('open'); this.dirty = true;
+  }
+  /** Turns the page. After the last one their panel opens. */
+  turnPage(d) {
+    const { tale: T } = this; if (!T) return; const at = T.at + d; if (at < 0) return; this.navKey = null; this.dirty = true; sfx('ui');
+    if (at < T.pages.length) T.at = at; else if (T.again) this.tale = null; else this.openPanel(T.who);
   }
 
   stockShop() {
@@ -107,7 +121,7 @@ export class UI {
     if (!this.busy) this.dropHeldBack();
     this.navKey = null; sfx((what === 'bag' ? this.bag : this.left) ? 'open' : 'close'); this.dirty = true;
   }
-  closeAll() { this.left = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
+  closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
     if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
@@ -119,6 +133,7 @@ export class UI {
     const { input, G } = this, k = input.hits, pad = input.pad;
     if (k.has('escape')) this.escape();
     if (k.has('enter') && this.screen === 'create') this.run('start');
+    if (this.tale && !this.screen && k.has('enter')) this.turnPage(1);
     if (G && !this.screen) {
       if (k.has('i') || k.has('b')) this.toggle('bag');
       if (k.has('c')) this.toggle('char');
@@ -165,6 +180,7 @@ export class UI {
     else if (h[BTN.X] && this.hover) this.act(this.hover, true);
     else if (h[BTN.Y] && this.G) { if (this.G.hero.held) { this.G.dropItem(this.G.hero.held); this.G.hero.held = null; this.dirty = true; } else if (this.bag) this.run('sort'); }
     else if (h[BTN.B]) { if (this.G?.hero.held) { this.dropHeldBack(); this.dirty = true; } else this.escape(); } else if (h[BTN.MENU] || h[BTN.VIEW]) this.escape();
+    else if (this.tale && (h[BTN.LB] || h[BTN.RB])) this.turnPage(h[BTN.RB] ? 1 : -1);
     else if (this.left === 'clerk' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { // step through the tabs on Dot's desk
       const all = deskTabs(this.G), n = all.length; if (!this.G.guest) { this.desk = all[(all.indexOf(this.desk) + (h[BTN.RB] ? 1 : n - 1)) % n]; this.navKey = null; this.dirty = true; sfx('ui'); }
     } else if (!this.screen && !this.bind && (h[BTN.LB] || h[BTN.RB])) { // step through the main panels
@@ -327,6 +343,8 @@ export class UI {
       case 'bar': this.toggle('skills'); break;
       case 'open': this.toggle(d.p); break;
       case 'menu': this.escape(); break;
+      case 'page': this.turnPage(+d.d); break;
+      case 'retell': this.tellTale(); break;
       case 'supply': { const p = P.supplyPrice(h, d.k); if (h.credits >= p) { h.credits -= p; h[P.SUPPLIES[d.k][3]]++; sfx('credits'); } break; }
       case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) { const p = P.supplyPrice(h, k); while (h[key] < G.S.stimCap && h.credits >= p) { h.credits -= p; h[key]++; } } sfx('credits'); break;
       case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
@@ -403,25 +421,32 @@ export class UI {
     this.dirty = false;
     const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll')].map((s) => s.scrollTop), typing = document.activeElement?.id === 'hero-name';
     this.hover = null;
-    panels.innerHTML = G && !this.screen ? `${this.left ? PANEL[this.left](this, G) : ''}${this.bag ? P.invPanel(this, G) : ''}` : '';
+    if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
+    panels.innerHTML = G && !this.screen ? `${mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : ''}${this.bag ? P.invPanel(this, G) : ''}` : '';
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
     const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen() : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
     modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'death' && this.death.down ? 'dimmed low' : 'dimmed') : '';
-    if (this.screen === 'create' || this.left === 'board') this.portraits();
+    if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing) { const i = $('hero-name'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     this.els.hud.hidden = !G || Boolean(this.screen && this.screen !== 'pause' && this.screen !== 'friends' && this.screen !== 'death');
     this.hudDirty = true;
     // Put the highlight back where it was
-    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || all.find((e) => e.dataset.first) || all.find((e) => e.dataset.act !== 'slot' && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
+    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
     this.showTip();
   }
   portraits() {
     document.querySelectorAll('[data-portrait]').forEach((c) => {
       if (c.dataset.portrait === 'star') { this.mugshot(c); return; }
+      if (c.dataset.portrait === 'folk') { this.sitter(c); return; }
       const g = c.getContext('2d'), cls = c.dataset.portrait, type = { marine: 'rifle', psion: 'focus', engineer: 'tool' }[cls], look = { time: 1, p: { face: 0.1, walk: 0, moving: false, act: null, hurt: 0, barrier: 0 }, hero: { cls, equip: { weapon: { base: `${type}2` }, chest: { base: 'chest2' }, helm: { base: 'helm2' } } }, S: { weapon: { type } } };
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); if (this.hooks.portrait?.(c, look)) return;
       { const k = c.width / 240; g.setTransform(3.6 * k, 0, 0, 3.6 * k, 120 * k, 205 * k); } drawHero(g, 0, 0, look);
     });
+  }
+  /** Whoever is telling you a story. */
+  sitter(c) {
+    const { o } = this.tale; if (this.hooks.portrait?.(c, o)) return; const g = c.getContext('2d'), k = c.height / 66;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, c.width / 2, c.height * 0.9); drawNpc(g, 0, 0, { ...o, face: 0.6 }, 1);
   }
   /** The picture in the frame on the notice board. */
   mugshot(c) {

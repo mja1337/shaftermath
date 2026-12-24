@@ -1,6 +1,8 @@
 // Finding the people walled into the mine, moving them into town, and what everyone there has to say about you.
 import { FOLK, MEALS, due, knownFolk } from '../data/folk.js';
 import { TALK } from '../data/talk.js';
+import { STORY } from '../data/story.js';
+import { ZONES } from '../data/depth.js';
 import { nearestFree, findPath } from './path.js';
 import { burst, flash, float, ring } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -13,7 +15,7 @@ export const person = (id, x, y, more = {}) => { const { name, title, look, face
 export function cleanFolk(h) {
   const num = (v) => Math.max(0, Math.round(v) || 0), own = (o, fn) => Object.fromEntries(Object.keys(TALK).filter((k) => o?.[k] !== undefined).map((k) => [k, fn(o[k])]));
   h.folk = knownFolk(h.folk); h.news = (Array.isArray(h.news) ? h.news : []).filter((e) => e && typeof e.k === 'string').slice(-NEWS).map((e) => ({ n: num(e.n), k: e.k, name: String(e.name ?? '').slice(0, 60), floor: num(e.floor) }));
-  h.heard = own(h.heard, num); h.told = own(h.told, (t) => ({ n: num(t?.n), seed: num(t?.seed) }));
+  h.heard = own(h.heard, num); h.told = own(h.told, (t) => ({ n: num(t?.n), seed: num(t?.seed) })); h.tales = Object.fromEntries(Object.keys(STORY).filter((k) => h.tales?.[k] !== undefined).map((k) => [k, Math.min(STORY[k].length, num(h.tales[k]))]));
   h.search = h.search ? { seed: num(h.search.seed), who: knownFolk(h.search.who) } : null; h.meal = h.meal && Object.hasOwn(MEALS, h.meal.id) ? { id: h.meal.id, seed: num(h.meal.seed) } : null; h.survey = num(h.survey);
 }
 
@@ -69,6 +71,17 @@ export function moveIn(G) {
 
 /** Something for the town to talk about. */
 export function news(h, k, name = '', floor = 0) { const all = h.news ||= []; all.push({ n: (all.at(-1)?.n || 0) + 1, k, name: String(name).slice(0, 60), floor }); if (all.length > NEWS) all.shift(); }
+
+// ---------- the long version, a chapter at a time: see data/story.js ----------
+/** How many zones have opened up below the first, on any Threat Level. */
+export const reached = (h) => { const n = ZONES.findIndex((z) => ![1, 2, 3].some((t) => h.quests?.[z.boss + t])); return n < 0 ? ZONES.length : n; };
+/** The next chapter somebody has for you, or null. */
+export function tale(h, who) { const c = STORY[who]?.[h.tales?.[who] || 0]; return c && c.zone <= reached(h) ? c : null; }
+const named = (s, h) => s.replaceAll('{you}', h.name), sheets = (h, list) => list.flatMap((c) => c.pages.map((text) => ({ title: c.title, text: named(text, h) })));
+/** Hear the next chapter. Whoever tells it has said enough for one shift, so the short story lines of talk.js wait for the next. */
+export function hear(h, who, seed) { const c = tale(h, who); if (!c) return null; (h.tales ||= {})[who] = (h.tales[who] || 0) + 1; if (TALK[who]?.story) (h.told ||= {})[who] = { n: h.told[who]?.n || 0, seed }; return sheets(h, [c]); }
+/** Everything they have told you so far: the chapters, and then the short lines. */
+export const retell = (h, who) => [...sheets(h, (STORY[who] || []).slice(0, h.tales?.[who] || 0)), ...(TALK[who]?.story || []).slice(0, h.told?.[who]?.n || 0).map((s) => ({ title: 'Since Then', text: named(s, h) }))];
 
 /** What somebody in town says as you walk up. The text may hold names from the game, so it has to be escaped before it is shown. */
 export function speak(h, who, seed, r = rng) {

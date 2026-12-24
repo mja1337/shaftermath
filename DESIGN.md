@@ -40,20 +40,22 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 `npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
-- **Last check** (12 floors on all three Threat Levels, 5 runs per style and 8 for each Engineer). With so few runs, a difference of one or two means nothing.
+- **Last check** (12 floors on all three Threat Levels: 8 runs each for the Marine and the drone Engineer, 4 each for the brawler and the sapper). The Psion has not changed, so its 5 runs are from the check before. With so few runs, a difference of one or two means nothing.
 
   | | Marine | Brawler | Psion | Engineer | Sapper |
   |---|---|---|---|---|---|
-  | Deaths in a whole run | 9.6 | 5.6 | 2.8 | 1.5 | 1 |
-  | Of those on Midnight | 5.4 | 1.2 | 1 | 0.5 | 0.3 |
-  | Overtime quotas met, fresh from Midnight | 3.3 | 4.9 | 7.8 | 5.7 | 4.6 |
+  | Deaths in a whole run | 3.5 | 3.9 | 2.8 | 1.5 | 2.1 |
+  | Of those on Midnight | 1 | 1 | 1 | 0.6 | 0.5 |
+  | Overtime quotas met, fresh from Midnight | 6.5 | 4.6 | 7.8 | 5 | 5 |
 
+- **For a small change, compare the same characters.** Whole runs differ too much to show it. Save some heroes at the start of Midnight, then play them through both versions and count the life they lose on each floor.
 - **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
 - **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
 - **What was still missing.** In Overtime the drone Engineer died with every machine standing and a full tank of energy: the swarm walks past machines, and there was nothing left to press. So machines now help the person as well.
   - **They share your damage.** With Repair Swarm, the healthiest drone or Siege Walker within reach takes part of every hit (`SHARE`), and loses as much of its life as you would have lost of yours. Turrets do not count, and it does not work in duels, which were tuned without it.
   - **They land hard.** Every machine but a mine hurts and briefly stuns what it comes down on (`LANDING`), so a turret dropped into a crowd buys a moment. It is not an explosion: scenery is left alone, and only what it lands on wakes up. Leaders shake it off sooner and bosses do not feel the stun.
-  - **What it did.** Before, drone Engineers met about 2 Overtime quotas and sappers 3. The first version of the share (10%, 1% more per level, at most 35%) left Engineers with hardly a death anywhere, so it was lowered.
+  - **What it did.** Before, drone Engineers met about 2 Overtime quotas and sappers 3. The first version of the share (10%, 1% more per level, at most 35%) left Engineers with hardly a death anywhere, so it was lowered. Play-testing still found them a bit too safe, so it is now 5%, 0.5% more per level and at most 20%. The same Engineers lose about 13% more life on Midnight than before. The landing was left alone because people liked it, and without its stun they lose about 40% more.
+- **What the Marine got.** Marines died with an empty tank and the swarm around them. They now gain 1.8 energy a level, up from 1.2, and Hardened Plating gives 11 life a level, up from 7. The same Marines lose about 18% less life on Midnight and meet about 4 Overtime quotas, up from 3. An even bigger tank did not help, and neither did rounds that briefly slow what they hit.
 
 ## The Waterworks
 
@@ -142,6 +144,8 @@ Four people are still alive in the mine, one to a floor, each walled into a hidd
 - **Finding them.** You are told of the knocking when you arrive. Within 13 tiles you hear it and see "knock knock" over the wall, so it works without sound. What was walled in with the treasure is asleep outside instead.
 - **What they bring.** Wick marks hidden rooms and chests on the map for a shift. Brannigan drills sockets: plain items up to their limit, anything better just one. Auntie Pom sells one meal at a time, which lasts until you die or the shift ends. Quill re-rolls the stats of a magic or rare item. A test checks that neither drilling nor re-rolling can be farmed for credits.
 - **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
+- **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. The label over their head says "Has a story" until you have heard it. **Story**, at the top of their panel, plays it again, followed by the short lines they have told you since. Characters from before this hear each story once too.
+  - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, and `zone: 3` once the Board is dead. Only the first chapters are written so far. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
 - **The notice board** lists who is missing, and which floor the knocking is on.
 - **Co-op.** A person is there if anyone in the game still has to find them, and one rescue counts for everyone. The host checks that whoever claims it is standing there.
 - **Checked by** `node tools/bot.mjs 3 1 3 jobs,star,folk`, where the bots break people out.
@@ -235,6 +239,10 @@ One bad frame never stops the game (`frame()` in `src/main.js`). If the picture 
 - **Smoothness.** Each frame is joined with the ones before it (`JOIN_FS` in `shaders.js`), which smooths edges and adds detail. Anything that moves must be drawn between `own(it)` and `own()` in `renderer.js`, or it will smear.
 - **Lighting** (`shaders.js`, `renderer.js`): every lamp, shot and spell casts real light, with a shadow-casting lantern on the hero, fog, glow and reflections.
 - **Fire, smoke, blood and sparks** (`effects.js`) are Gaussian splats: thousands of soft, lit blobs. Solid things stay as models, because those have to move, change colour and take light.
+- **Loading.** `index.html` holds the loading screen itself, so it shows before anything else has arrived. It stays until the first picture is up and the interface and skill icons are painted, so the title screen is smooth from the start.
+  - **Files** used to arrive in six rounds, each asking for the next. Now the page asks for all of them at once, from a list that `npm run files` writes. Run it after adding or removing a file in `src` (a test fails until you do).
+  - **Nothing long in one go.** Building the shaders used to freeze the page, on a first visit for most of a second here and longer on slower computers. `wake()` in the 3D renderer now asks whether the graphics card is done instead of waiting for it, and paints one surface at a time. The bar's shine is a plain CSS shift, which browsers keep moving even while the page is busy.
+  - **If it fails**, a missing file gives a message and a Try again button, and without 3D the game starts in Classic 2D as before.
 - **Quality** is a setting: Auto, Ultra, High, Medium, Low, Classic 2D. Auto lowers itself if frames arrive late. If 3D is missing or fails, the game carries on in Classic 2D.
 - **Interface.** `studio.js` photographs the 3D models. That gives the item icons, the class portraits and the metal of the HUD, panels and buttons (`src/ui/skin.js`). `skillart.js` paints the skill icons, and `src/ui/orbs.js` draws the liquid in the life and energy orbs. Slot positions in `css/style.css` must match `HUD_SLOTS` in `gl/models.js`.
 
@@ -242,9 +250,9 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 ## Next up
 
-- Marines with guns now get the least far in Overtime, and the Replacement ends many of those shifts (see Class balance)
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
 - Fourth skill tier per branch. The new cap of 45 leaves points for it
+- Second and third chapters for the people in town, for the Waterworks and Head Office
 - Zone 4 (floors 13-16), the last one
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people

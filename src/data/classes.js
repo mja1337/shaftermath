@@ -13,7 +13,7 @@ export const CLASSES = {
   marine: {
     name: 'Marine', tag: 'Armoured gun and melee bruiser',
     blurb: 'Colony security, or what is left of it. Takes hits, gives them back, and is equally happy with a rifle or a sledgehammer.',
-    base: { might: 25, reflex: 20, vitality: 25, focus: 10 }, life: 62, lifeLvl: 4, energy: 22, energyLvl: 1.2, color: '#4d7ea8', trim: '#ffb347', visor: '#ffd27a',
+    base: { might: 25, reflex: 20, vitality: 25, focus: 10 }, life: 62, lifeLvl: 4, energy: 22, energyLvl: 1.8, color: '#4d7ea8', trim: '#ffb347', visor: '#ffd27a',
     start: ['pistol1', 'blade1'], startSkill: 'burst', branches: ['Firearms', 'Shock Trooper', 'Tactics'],
   },
   psion: {
@@ -50,7 +50,7 @@ skill('marine', 1, 2, 'slam', 'Seismic Slam', { req: 'charge', needs: 'melee', a
 skill('marine', 2, 0, 'stims', 'Combat Stims', { aim: 'self', cost: () => 8, icon: 'stims', time: 0.3, desc: 'Probably fine. Costs 6% of your life.',
   dur: (l) => 14 + l, buff: (l) => ({ ias: 14 + 2 * l, move: 10 + l, crit: 2 + Math.floor(l / 2) }), info: (l) => [`+${14 + 2 * l}% attack speed`, `+${10 + l}% movement speed`, `+${2 + Math.floor(l / 2)}% critical chance`, `Lasts ${14 + l} seconds`] });
 skill('marine', 2, 1, 'plating', 'Hardened Plating', { req: 'stims', type: 'passive', icon: 'plating', desc: 'Weld on more metal. Always active.',
-  passive: (l) => ({ armourPct: 12 + 8 * l, life: 7 * l, resAll: 2 * l }), info: (l) => [`+${12 + 8 * l}% armour`, `+${7 * l} life`, `+${2 * l}% all resistances`] });
+  passive: (l) => ({ armourPct: 12 + 8 * l, life: 11 * l, resAll: 2 * l }), info: (l) => [`+${12 + 8 * l}% armour`, `+${11 * l} life`, `+${2 * l}% all resistances`] });
 skill('marine', 2, 2, 'rally', 'Hold the Line', { req: 'plating', aim: 'self', cost: () => 12, icon: 'rally', time: 0.45, desc: 'A shout that staggers the swarm and steadies you and any teammates in earshot.',
   dur: () => 20, buff: (l) => ({ allDmg: 18 + 5 * l, lifeRegen: 2 + l }), info: (l) => [`+${18 + 5 * l}% damage`, `Regenerate ${2 + l} life per second`, 'Stuns nearby enemies for 1 second', 'Lasts 20 seconds'] });
 
@@ -83,7 +83,7 @@ export const PYLON_SLOW = 1.2, MINE_STUN = 0.8;
 export const LANDING = { dmg: 5, r: 1.8, stun: 0.35 };
 const landText = (l, s) => `Lands for ${dmgText(LANDING.dmg, l, s, '', true).trim()}, stuns ${LANDING.stun} seconds`;
 /** Repair Swarm: how much of a hit on you a drone or the Siege Walker takes. base and per level, most: the limit, reach: how close it has to be, in tiles. */
-export const SHARE = { base: 0.08, per: 0.008, most: 0.3, reach: 5 };
+export const SHARE = { base: 0.05, per: 0.005, most: 0.2, reach: 5 };
 export const shareOf = (l) => (l > 0 ? Math.min(SHARE.most, SHARE.base + SHARE.per * l) : 0);
 skill('engineer', 0, 0, 'drone', 'Combat Drone', { aim: 'point', range: 6, cost: () => 10, icon: 'drone', el: 'phys', time: 0.5, desc: 'A hovering gun with opinions. Follows you until destroyed.',
   info: (l, s) => [`Up to ${droneCount(l)} drone${droneCount(l) > 1 ? 's' : ''}`, `${dmgText(2.8, l, s, 'damage per shot', true)}`, `${Math.round(machineSd(20, l) * s.minionLifeMult)} life`, landText(l, s)] });

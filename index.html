@@ -6,11 +6,46 @@
 <title>Shaftermath</title>
 <meta name="description" content="A browser action RPG. One town, one mine, a lot of loot.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23101418'/><path d='M16 4l8 12-8 12-8-12z' fill='%23ff9d3c'/><path d='M16 4l3 12-3 12-8-12z' fill='%23ffd27a'/></svg>">
-<link rel="stylesheet" href="css/style.css">
+<style>
+/* The loading screen. It is here and not in style.css so that it shows before anything else has arrived. What moves is only shifted or faded, which browsers keep going even while the page is busy */
+html, body { margin: 0; background: #050608; }
+#boot { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 14px; background: radial-gradient(ellipse at 50% 118%, rgba(255,120,40,.28), transparent 55%), #050608; color: #b3c0c8; font: 15px/1.35 "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif; text-align: center; cursor: default; user-select: none; -webkit-user-select: none; transition: opacity .5s; }
+#boot.off { opacity: 0; pointer-events: none; }
+#boot b { width: max-content; margin-right: -.1em; font-size: clamp(34px, 9vw, 84px); line-height: 1; letter-spacing: .1em; background: linear-gradient(#fff3d6 20%, #ffb347 52%, #a3420f 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#boot div { position: relative; width: min(440px, 80vw); height: 8px; margin-top: 12px; border-radius: 4px; overflow: hidden; background: #1b2127; }
+#boot i { position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, #a3420f, #ffb347); transform: scaleX(.02); transform-origin: 0 0; transition: transform .4s ease-out; }
+#boot div::after { content: ""; position: absolute; inset: 0; width: 35%; background: linear-gradient(90deg, transparent, rgba(255,244,214,.55), transparent); animation: sweep 1.5s linear infinite; will-change: transform; }
+#boot p { margin: 0; min-height: 1.35em; } #boot small { color: #8496a1; font-size: 13px; opacity: 0; animation: later .6s 4s forwards; }
+#boot.bad div, #boot.bad small { display: none; } #boot button { padding: 10px 22px; border: 1px solid #ffb347; border-radius: 4px; background: #2a1c0c; color: #ffe0a8; font: inherit; cursor: pointer; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@keyframes later { to { opacity: 1; } }
+</style>
 </head>
 <body data-device="mouse">
+<div id="boot">
+  <b>SHAFTERMATH</b>
+  <div role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <p role="status">Calling the lift</p>
+  <small>The first visit takes the longest</small>
+  <noscript>Shaftermath needs JavaScript.</noscript>
+</div>
+<script>
+// Fetches every file at once (each one asking for the next is what made it slow) and moves the bar. "npm run files" writes the list, and a test checks it
+(() => {
+  const FILES = 'main game/world render/create core/input ui/controls ui/ui ui/skin core/audio ui/ears core/save net/party net/lobby game/mapgen game/path game/hero data/monsters data/rules data/depth data/overtime data/daily data/contracts game/overtime game/contract data/star game/star data/folk game/folk data/senses game/senses data/scenery game/items game/grid game/loot game/player game/skills game/monsters game/water game/office game/staff game/combat game/fx game/traps game/duel core/util render/renderer render/gl/renderer data/classes data/named render/icons render/actors ui/orbs ui/tooltip ui/shift ui/panels ui/title render/gl/core core/sounds core/music data/office net/referee net/pack net/link data/bases data/stats data/talk data/story data/affixes render/iso render/tiles render/gl/bake render/gl/assets render/gl/rig render/gl/beasts render/gl/effects render/gl/studio render/gl/skillart render/gl/shaders render/gl/models render/gl/tidebeasts render/gl/officebeasts render/gl/sculpt render/gl/swarm render/gl/tide render/gl/office', box = document.getElementById('boot'), bar = box.querySelector('div'), text = box.querySelector('p'); let at = 0, got = 0;
+  const boot = globalThis.boot = {
+    /** k: how far along, from 0 to 1. It never goes backwards. */
+    tell(k, say) { if (k > at) { at = Math.min(1, k); bar.firstChild.style.transform = `scaleX(${Math.max(0.02, at)})`; bar.setAttribute('aria-valuenow', Math.round(at * 100)); } if (say && text.textContent !== say) text.textContent = say; },
+    off() { boot.tell(1); box.classList.add('off'); setTimeout(() => box.remove(), 600); globalThis.boot = null; },
+    fail() { if (!globalThis.boot || globalThis.shaftermath || box.classList.contains('bad')) return; box.classList.add('bad'); text.textContent = 'The game did not finish loading. Check your connection, then try again.'; const b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = () => location.reload(); box.append(b); b.focus(); },
+  };
+  addEventListener('error', () => boot.fail());
+  for (const f of FILES.split(' ')) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `src/${f}.js`; l.onload = () => boot.tell((0.25 * ++got) / FILES.split(' ').length); document.head.append(l); }
+})();
+</script>
+<link rel="stylesheet" href="css/style.css">
 <canvas id="game"></canvas>
-<div id="ui">
+<div id="ui" inert>
   <div id="edges"></div>
   <div id="hud" hidden></div>
   <div id="party" hidden></div>
@@ -25,7 +60,6 @@
   <div id="tooltip" hidden></div>
 </div>
 <input type="file" id="file" accept="application/json,.json" hidden>
-<noscript>Shaftermath needs JavaScript.</noscript>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js" onerror="boot?.fail()"></script>
 </body>
 </html>

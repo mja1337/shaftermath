@@ -1,10 +1,12 @@
 // Thin WebGL2 layer: programs, textures, render targets.
+/** Lets the page draw and answer the mouse before carrying on. A hidden page has its timers slowed to one a second, so there it only waits its turn. */
+export const pause = (ms = 0) => new Promise((ok) => { if (ms || !document.hidden) { setTimeout(ok, ms); return; } const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
 export class GLX {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 is not available');
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No HDR render targets');
-    gl.getExtension('OES_texture_float_linear');
+    gl.getExtension('OES_texture_float_linear'); this.par = gl.getExtension('KHR_parallel_shader_compile');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     this.maxAniso = this.aniso ? gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
     this.empty = gl.createVertexArray();
@@ -24,6 +26,16 @@ export class GLX {
       for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = { at: gl.getUniformLocation(p, a.name), type: a.type, n: a.size }; }
       return u;
     } };
+  }
+
+  /** Waits until the graphics card has built these programs. Using one any sooner freezes the page until it is done, which can take seconds on a first visit. */
+  async settle(list, tell) {
+    const { gl, par } = this, left = new Set(list);
+    while (left.size) {
+      if (gl.isContextLost()) throw new Error('The graphics card stopped responding');
+      for (const p of left) if (p.u || !par || gl.getProgramParameter(p.p, par.COMPLETION_STATUS_KHR)) { p.u ||= p.check(); left.delete(p); tell?.(1 - left.size / list.length); await pause(); }
+      if (left.size) await pause(16);
+    }
   }
 
   /** Bind a program and set uniforms by name. Textures are given as { tex, target }. */

@@ -68,6 +68,13 @@ export function skillTip(ui, G, id) {
 }
 
 // ---------- town ----------
+/** Somebody in town telling you their story, a page at a time. */
+export function talePanel({ tale: { pages, at, o } }) {
+  const { title, text } = pages[at], last = at === pages.length - 1;
+  return panel('left tale', esc(o.name), `<div class="sitter"><canvas data-portrait="folk" width="432" height="240"></canvas></div><h3 class="sec">${esc(title)}</h3><p class="tell">${esc(text)}</p><div class="row">${btn('page', 'Back', { d: { d: -1 }, off: !at })}<span class="dots" aria-label="Page ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</span>${btn('page', last ? 'Done' : 'Next', { d: { d: 1, first: 1 }, cls: 'primary' })}</div>`, esc(o.title));
+}
+/** Puts the Story button at the top of somebody's panel. */
+export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
 export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
 
 export const SUPPLIES = { stim: ['Stim', 'Restores half your life over 2 seconds', 18, 'stims'], cell: ['Energy Cell', 'Restores half your energy', 15, 'cells'], scan: ['Scan Charge', 'Reveals one unscanned item in the field', 20, 'scans'], beacon: ['Recall Beacon', 'Opens a way to town and back', 35, 'beacons'] };

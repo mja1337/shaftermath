@@ -138,6 +138,7 @@ export class Game {
     this.banner(L.name, L.town ? 'Safe ground' : L.arena ? 'Last one standing wins' : [nth(floor) ? '' : `Floor ${floor}`, TIER_NAMES[this.run.tier], ...ruleNames(rulesOn(this.run, floor))].filter(Boolean).join(' · '));
     if (floor === FIRST && !this.run.met) this.message('Overtime has no end. Meet the quota on each floor to open the way down', '#ffcf8a');
     const s = this.hero.star; if (s && L.mons.some((m) => m.star === s.id && alive(m))) this.message(`${s.name} works on this floor now`, GOLD); if (L.objs.some((o) => o.lost)) this.message('Somebody is knocking on a wall down here', '#ffe9b0');
+    if (L.town && !this.hero.kills && !Object.keys(this.hero.tales || {}).length) this.message('Everyone here remembers the night it happened. Go and say hello', '#ffe9b0');
     this.party?.arrived();
     this.save();
   }
