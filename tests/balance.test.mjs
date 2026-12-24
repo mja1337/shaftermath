@@ -6,6 +6,7 @@ import { createHero, computeStats } from '../src/game/hero.js';
 import { EFFECT } from '../src/game/skills.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { hurtMonster, hurtPlayer } from '../src/game/combat.js';
+import { HARDER, TOUGHER, HEARTY, MONSTERS, floorLevel, scale } from '../src/data/monsters.js';
 import { SKILLS, sd, machineSd, PYLON_SLOW, MINE_STUN, LANDING, SHARE, shareOf } from '../src/data/classes.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
@@ -91,4 +92,10 @@ test('the bots have on their bar what they spend their points on, so they measur
     for (const id of Object.keys(plan.main)) { assert.ok(h.skills[id] > 1, `${name} ${id}`); if (SKILLS[id].type !== 'passive') assert.ok(h.slots.includes(id), `${name} never presses ${id}`); }
     assert.equal(h.slots.length, 6); assert.equal(h.slots[0], 'attack'); assert.ok(computeStats(h).maxLife > 100);
   }
+});
+test('one number makes the whole game harder: life and damage share it, on every floor and Threat Level, and heals no faster', () => {
+  const plain = (l) => ({ life: 1.15 + 0.46 * (l - 1) + 0.052 * (l - 1) ** 2, dmg: 1 + 0.23 * (l - 1) + 0.004 * (l - 1) ** 2 }), avg = (f, n = 400) => { let s = 0; for (let i = 0; i < n; i++) s += f(); return s / n; };
+  assert.equal(HARDER, 1.15); near(TOUGHER * TOUGHER, HARDER, 'more life and harder hits multiply');
+  for (const tier of [1, 2, 3]) for (const floor of [1, 4, 8, 12, 25]) { const l = floorLevel(floor, tier), a = scale(l), b = plain(l); near(a.life / b.life, TOUGHER, `life on floor ${floor}`); near(a.dmg / b.dmg, TOUGHER, `damage on floor ${floor}`); assert.equal(a.xp, l ** 1.1, 'experience stays the same'); }
+  for (const key of ['skitter', 'miner', 'foreman', 'officer', 'chair']) { const l = 12, m = makeMonster(key, l, 0, 0); near(m.dmgK, plain(l).dmg * TOUGHER, key); const k = avg(() => makeMonster(key, l, 0, 0).maxLife) / (MONSTERS[key].life * plain(l).life); assert.ok(Math.abs(k - TOUGHER) < 0.03, `${key}: ${k}`); near(m.heal * m.maxLife, (m.maxLife / TOUGHER) * Math.min(1, HEARTY / MONSTERS[key].life), `${key} heals as before`); }
 });

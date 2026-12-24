@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, suits, scale, small } from '../data/monsters.js';
+import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -34,7 +34,7 @@ export function makeMonster(key, lvl, x, y, { elite = 0, mods = [], name, kin = 
     for (const r in e.res) m.res[r] = Math.max(m.res[r] || 0, Math.min(WALL, (m.res[r] || 0) + e.res[r]));
     if (e.add) m.adds.push(e.add);
   }
-  m.heal = (heft / (star ? STAR.life : 1)) * Math.min(1, scale(FIT).life / k.life); m.regen *= m.heal; // more life does not mean more healing
+  m.heal = (heft / (star ? STAR.life : 1)) * Math.min(1, scale(FIT).life / k.life) / TOUGHER; m.regen *= m.heal; // more life does not mean more healing
   return Object.assign(m, { life, maxLife: life, xp });
 }
 

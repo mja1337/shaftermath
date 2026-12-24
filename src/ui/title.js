@@ -1,6 +1,6 @@
 // Title screen, character creation, pause menu, controls list and the death screen.
 import { CLASSES, classSkills } from '../data/classes.js';
-import { loadHeroes, settings } from '../core/save.js';
+import { loadHeroes, settings, canSave } from '../core/save.js';
 import { GRAPHICS, support } from '../render/create.js';
 import { glyph } from '../render/icons.js';
 import { esc } from './tooltip.js';
@@ -13,11 +13,12 @@ const b = (act, label, cls = '', d = '') => `<button class="btn ${cls}" data-nav
 /** The saved characters. fits: which of them can be picked here. */
 const heroList = (ui, heroes, act, fits) => heroes.map((h) => `<div class="hero-row ${h.dead ? 'dead' : ''}"><button class="hero" data-nav data-act="${act}" data-id="${h.id}" ${fits(h) ? '' : 'aria-disabled="true"'}><i style="background:${CLASSES[h.cls].color}"></i><span><b>${esc(h.name)}</b><small>${h.dead ? 'Lost in the mine at' : ''} Level ${h.level} ${CLASSES[h.cls].name}${h.hardcore ? ' · Hardcore' : ''}</small></span></button><button class="del" data-nav data-act="delete" data-id="${h.id}" aria-label="Delete ${esc(h.name)}">${ui.confirm === h.id ? 'Sure?' : '×'}</button></div>`).join('');
 const count = (n) => `${n} of 4 players`;
+const warning = () => (canSave() ? '' : '<p class="problem" role="alert">This browser will not let the game save. You can still play, but use Export save before you close the page. To fix it, allow cookies and site data for this page.</p>');
 
 export function titleScreen(ui) {
   const heroes = loadHeroes(), g = ui.found?.game, list = heroList(ui, heroes, 'play', (h) => !h.dead);
   const friend = g ? `<div class="open-game">${b('joinlist', `Join ${esc(g.name)}’s game<small>${count(g.players)}${g.hardcore ? ' · Hardcore' : ''}</small>`, 'primary wide', g.players >= 4 ? 'aria-disabled="true"' : '')}</div>` : '';
-  return `<div class="title"><div class="logo"><h1>SHAFTERMATH</h1><p>The mine went quiet. Go and find out why.</p></div><div class="title-body">${friend}${heroes.length ? `<div class="heroes">${list}</div>` : ''}${b('create', 'New character', heroes.length || g ? '' : 'primary')}<div class="pair">${b('controls', 'Controls')}${b('import', 'Import save')}${heroes.length ? b('export', 'Export save') : ''}</div>${graphicsRow()}</div><p class="foot">Mouse and keyboard, or an Xbox controller. Press any button to wake the controller.</p></div>`;
+  return `<div class="title"><div class="logo"><h1>SHAFTERMATH</h1><p>The mine went quiet. Go and find out why.</p></div><div class="title-body">${warning()}${friend}${heroes.length ? `<div class="heroes">${list}</div>` : ''}${b('create', 'New character', heroes.length || g ? '' : 'primary')}<div class="pair">${b('controls', 'Controls')}${b('import', 'Import save')}${heroes.length ? b('export', 'Export save') : ''}</div>${graphicsRow()}</div><p class="foot">Mouse and keyboard, or an Xbox controller. Press any button to wake the controller.</p></div>`;
 }
 /** Pick who to bring into someone else's game. */
 export function joinScreen(ui) {
@@ -35,7 +36,7 @@ export function createScreen(ui) {
   const c = ui.create, cls = CLASSES[c.cls];
   return `<div class="title"><div class="logo small"><h1>Sign on</h1></div><div class="classes">${Object.entries(CLASSES).map(([k, v]) => `<button class="class ${k === c.cls ? 'sel' : ''}" data-nav data-act="pickclass" data-k="${k}" style="--cc:${v.color}"><canvas data-portrait="${k}" width="352" height="352"></canvas><b>${v.name}</b><small>${v.tag}</small></button>`).join('')}</div>
     <div class="class-info"><p>${cls.blurb}</p><div class="glyphs">${classSkills(c.cls).map((s) => `<span title="${s.name}">${glyph(s.icon, s.el)}</span>`).join('')}</div></div>
-    <div class="form"><label>Name <input id="hero-name" maxlength="14" value="${esc(c.name)}" autocomplete="off" spellcheck="false"></label>${b('reroll', 'Random name')}${ui.joining ? '' : b('hardcore', `Hardcore: ${c.hardcore ? 'On' : 'Off'}`, c.hardcore ? 'danger' : '')}</div>
+    ${warning()}<div class="form"><label>Name <input id="hero-name" maxlength="14" value="${esc(c.name)}" autocomplete="off" spellcheck="false"></label>${b('reroll', 'Random name')}${ui.joining ? '' : b('hardcore', `Hardcore: ${c.hardcore ? 'On' : 'Off'}`, c.hardcore ? 'danger' : '')}</div>
     ${c.hardcore ? '<p class="note center">One life. When this character dies, they stay dead.</p>' : ''}<div class="pair">${b('back', 'Back')}${b('start', ui.joining ? `Join ${esc(ui.joining.name)}` : 'Go down', 'primary')}</div></div>`;
 }
 export function controlsScreen() {

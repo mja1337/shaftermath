@@ -14,7 +14,7 @@ export const ZONES = [
 export const FIRST = FLOORS + 1, DEEPEST = 900;
 /** The dueling arena's floor number. It is not part of the mine. */
 export const ARENA = 999;
-export const FLOOR_NAMES = { 0: 'Cinder Point', 1: 'Lantern Row', 2: 'The Scrap Market', 3: 'The Old Railyard', 4: "The Foreman's Pit", 5: 'The Waterline', 6: 'Pump Station Nine', 7: 'The Drowned Quarter', 8: 'The Settling Tank', 9: 'Reception', 10: 'The Open Plan', 11: 'Records', 12: 'The Boardroom' };
+export const FLOOR_NAMES = { 0: 'Cinder Point', 1: 'Lantern Row', 2: 'The Scrapyard', 3: 'The Old Railyard', 4: "The Foreman's Pit", 5: 'The Waterline', 6: 'Pump Station Nine', 7: 'The Drowned Quarter', 8: 'The Settling Tank', 9: 'Reception', 10: 'The Open Plan', 11: 'Records', 12: 'The Boardroom' };
 
 /** Which floor of Overtime this is, counting from 1. 0 for anywhere else. */
 export const nth = (floor) => (floor > FLOORS && floor <= DEEPEST ? floor - FLOORS : 0);

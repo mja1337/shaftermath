@@ -48,6 +48,8 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
   | Of those on Midnight | 1 | 1 | 1 | 0.6 | 0.5 |
   | Overtime quotas met, fresh from Midnight | 6.5 | 4.6 | 7.8 | 5 | 5 |
 
+- **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). Play-testing found the game too easy, so it is now 15% harder on every floor and Threat Level. Life and damage get about 7% each, because the two multiply. Healing and experience stay as they were. The table above is from before.
+  - **How it was checked.** The same 81 saved characters played the same floors four times in each version. With 7% on each they lost 15 to 18% more life and died 18% more often. With 15% on each they lost 35 to 50% more and died twice as often, so that was too much. One try per character was far too noisy to tell the two apart.
 - **For a small change, compare the same characters.** Whole runs differ too much to show it. Save some heroes at the start of Midnight, then play them through both versions and count the life they lose on each floor.
 - **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
 - **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
@@ -59,11 +61,11 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 
 ## The Undercity
 
-Zone 1, floors 1 to 4: Lantern Row, the Scrap Market, the Old Railyard and the Foreman's Pit. The company built its city on a steel plate called the Lid, on numbered legs over Cinder Point, and the town lives in its shade. The mine is older than both. Its worked-out top levels became streets, and everything from there down is still called the mine. All names and designs are our own.
+Zone 1, floors 1 to 4: Lantern Row, the Scrapyard, the Old Railyard and the Foreman's Pit. The company built its city on a steel plate called the Lid, on numbered legs over Cinder Point, and the town lives in its shade. The mine is older than both. Its worked-out top levels became streets, and everything from there down is still called the mine. All names and designs are our own.
 
-- **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are markets, yards, lockups, railyards and nests, joined by streets. Same number of monsters and about as many chests as the old mine floors they replace.
-- **Look** (`src/render/gl/level.js`, `src/render/gl/slums.js`): tin shacks, concrete and piled junk, neon, lanterns, market stalls, fires in oil drums, and daylight through gaps in the Lid. Classic 2D has its own versions.
-- **Lights cost the most.** `fewer()` in `level.js` turns neighbouring lights of about the same colour into one. Stalls and wagons are drawn many times over, so keep their models light too.
+- **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are camps, yards, lockups, railyards and nests, joined by streets. Market stalls, sofas and vending machines stand in town only: the floors are underground, so they hold pipes, ore carts, skips, tyres and junk instead. Same number of monsters and about as many chests as the old mine floors they replace.
+- **Look** (`src/render/gl/level.js`, `src/render/gl/slums.js`): tin shacks, concrete and piled junk, neon, lanterns, fires in oil drums, and daylight through gaps in the Lid. Classic 2D has its own versions.
+- **Lights cost the most.** `fewer()` in `level.js` turns neighbouring lights of about the same colour into one. Wagons and stalls are drawn many times over, so keep their models light too.
 - **The Kettle.** Green pipes run down from the streets to a reactor nobody in town has seen. It is only hinted at. A later zone can go there.
 - **The old mine** look and layouts are still in the game, on Overtime floors shaped like 1 to 4, and are meant for zone 4.
 - **Checked by** `tests/slums.test.mjs`.

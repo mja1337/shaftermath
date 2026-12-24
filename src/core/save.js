@@ -6,8 +6,13 @@ const OLD = 'blackseam';
 try { for (const k in K) { const was = localStorage.getItem(`${OLD}.${k}`); if (was !== null && localStorage.getItem(K[k]) === null) localStorage.setItem(K[k], was); } } catch { /* no storage: nothing to bring over */ }
 /** Pierce used to be a number of targets and is now a percentage, so older gear is brought up to date as it is read. */
 const parse = (text) => JSON.parse(text, (k, v) => (k === 'pierce' && v > 0 && v <= 5 ? v * 35 : v));
-const read = (k, d) => { try { return parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+/** What the browser would not store, because it blocks site data or is full. The game carries on with these copies until the page is closed. */
+const unsaved = new Map(); let works = true;
+const read = (k, d) => { try { return parse(unsaved.get(k) ?? localStorage.getItem(k)) ?? d; } catch { return d; } };
+const write = (k, v) => { const text = JSON.stringify(v); try { localStorage.setItem(k, text); unsaved.delete(k); return works = true; } catch { unsaved.set(k, text); return works = false; } };
+try { localStorage.setItem('shaftermath.check', '1'); localStorage.removeItem('shaftermath.check'); } catch { works = false; }
+/** Whether this browser is keeping saves. If not, the title screen says so before anyone makes a character. */
+export const canSave = () => works;
 
 export const loadHeroes = () => Object.values(read(K.heroes, {})).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
 export function saveHero(hero) { const all = read(K.heroes, {}); hero.savedAt = Date.now(); all[hero.id] = hero; return write(K.heroes, all); }

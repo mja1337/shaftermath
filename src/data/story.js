@@ -6,7 +6,7 @@
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
 //   The company built its city on the Lid, a steel plate on numbered legs, straight over the top of Cinder Point. The town lives in its shade: daylight comes
 //   through the gaps, for ten minutes a day, and so does the rubbish. The mine is older than both. Its top levels were worked out long ago, and people moved in:
-//   Lantern Row, the Scrap Market, the Old Railyard. That is the Undercity. Everything from there down is still called the mine.
+//   Lantern Row, the Scrapyard, the Old Railyard. That is the Undercity. Everything from there down is still called the mine.
 //   Green pipes run down every wall to something they call the Kettle, which keeps the lights on upstairs. Nobody in town has ever seen it. It is a long way
 //   further down, and it has not been explained yet: keep it to hints until there is a zone for it.
 //   One Tuesday, four hundred people clocked in for the night shift, and at midnight all of them went down and stayed at work. Everyone in town is somebody

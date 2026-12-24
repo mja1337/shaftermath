@@ -21,7 +21,7 @@ const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); expo
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
 
 const ui = new UI(input, {
-  play(id) { const hero = alive(id); if (hero) start(hero); },
+  play(id) { const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
   quit() { lobby?.close(); lobby = null; G?.party?.close(); G = null; expose(); },
   /** Opens your game to the network. */
   async host() {

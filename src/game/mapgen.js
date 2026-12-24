@@ -34,8 +34,8 @@ const STYLES = [
   (n) => [{ s: 'cubes', w: [0, 4, 9, 3, 4][n] }, { s: 'files', w: [0, 2, 2, 9, 3][n] }, { s: 'lounge', w: [0, 6, 2, 2, 3][n] }, { s: 'seep', w: n }],
 ];
 /** The same for the slums, on floors 1 to 4. The mine's own rooms, the first in the list above, are for deeper down: Overtime has them now, and zone 4 will. */
-const SLUMS = (n) => [{ s: 'market', w: [0, 8, 6, 2, 3][n] }, { s: 'yard', w: [0, 4, 7, 4, 4][n] }, { s: 'railyard', w: [0, 1, 2, 9, 3][n] }, { s: 'lockup', w: 3 }, { s: 'nest', w: n * 1.1 }];
-const GROUND = { market: 16, yard: 0, railyard: 0, lockup: 1, nest: 3, cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6, cubes: 13, files: 14, lounge: 14, seep: 0, board: 15 };
+const SLUMS = (n) => [{ s: 'camp', w: [0, 8, 6, 2, 3][n] }, { s: 'yard', w: [0, 4, 7, 4, 4][n] }, { s: 'railyard', w: [0, 1, 2, 9, 3][n] }, { s: 'lockup', w: 3 }, { s: 'nest', w: n * 1.1 }];
+const GROUND = { camp: 16, yard: 0, railyard: 0, lockup: 1, nest: 3, cave: 0, plate: 1, store: 1, hive: 3, arena: 5, cistern: 8, tiled: 6, works: 7, bloom: 9, tank: 6, cubes: 13, files: 14, lounge: 14, seep: 0, board: 15 };
 /** Rooms with uneven, rounded walls. */
 const ROUND = ['cave', 'hive', 'cistern', 'bloom', 'seep', 'yard', 'nest'];
 const FILL = {
@@ -200,15 +200,17 @@ function furnish(L, r, o, { at, reserved, reserve, spot }) {
 
 // ---------- the slums ----------
 
-/** Somewhere to sit by a fire: the seat faces the drum, with room to get to it. */
-const HEARTHS = [[[0, 0, 'sofa', 0], [0, 2, 'firedrum', 0]], [[0, 0, 'sofa', 1], [2, 0, 'firedrum', 0]], [[0, 0, 'sofa', 0], [1, 0, 'sofa', 0], [0, 2, 'firedrum', 0]], [[0, 0, 'firedrum', 0]]];
+/** Somewhere to sit by a fire: old tyres across from the drum, with room to get to it. */
+const HEARTHS = [[[0, 0, 'tyres', 0], [0, 2, 'firedrum', 0]], [[0, 0, 'tyres', 1], [2, 0, 'firedrum', 0]], [[0, 0, 'tyres', 0], [1, 0, 'tyres', 0], [0, 2, 'firedrum', 0]], [[0, 0, 'firedrum', 0]]];
 const NEON = ['#ff4f9a', '#3fe0ff', '#7dffb0', '#ffb03a'];
 /** What stands about in each kind of place under the Lid, besides what comes in groups. */
 const LITTER = {
-  market: [{ t: 'crate', w: 6 }, { t: 'barrel', w: 2 }, { t: 'vending', w: 2 }, { t: 'tyres', w: 1 }], yard: [{ t: 'heap', w: 6 }, { t: 'tyres', w: 4 }, { t: 'crate', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }], railyard: [{ t: 'crate', w: 5 }, { t: 'heap', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }],
+  camp: [{ t: 'crate', w: 6 }, { t: 'barrel', w: 2 }, { t: 'cart', w: 2 }, { t: 'tyres', w: 1 }], yard: [{ t: 'heap', w: 6 }, { t: 'tyres', w: 4 }, { t: 'crate', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }], railyard: [{ t: 'crate', w: 5 }, { t: 'heap', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }],
   lockup: [{ t: 'crate', w: 8 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }], nest: [{ t: 'spine', w: 4 }, { t: 'heap', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'heap', w: 1 }],
 };
-/** Fills a street market, scrapyard, railyard, lock-up or nest. */
+/** What is left lying in rows in a camp: this is still a mine, whoever moved in. */
+const ROWS = ['conduit', 'cart', 'heap', 'skip', 'conduit', 'heap', 'cart'];
+/** Fills a camp, scrapyard, railyard, lock-up or nest. */
 function clutter(L, r, o, { at, reserved, spot }) {
   const area = o.w * o.h, add = (type, x, y, dir = 0) => addObj(L, type, x, y, { solid: true, breakable: type === 'crate' || type === 'barrel', seed: r.next(), dir, hue: type === 'neon' ? r.pick(NEON) : undefined }), pit = o.style === 'arena';
   const group = (cells) => grouped(L, r, o, reserved, at, cells, add), some = (n, list) => { for (let i = 0; i < n; i++) { const s = spot(o); if (s) add(r.weighted(list).t, ...s, r.int(0, 1)); } }, one = (t) => [{ t, w: 1 }];
@@ -219,11 +221,11 @@ function clutter(L, r, o, { at, reserved, spot }) {
       for (let u = r.int(1, 3); u < long - 3; u += r.int(2, 4)) { const n = r.int(2, 3); let k = 0; while (k < n && u + k < long - 1 && clearAround(L, reserved, at, ...cell(u + k), dir, k)) add('wagon', ...cell(u + k++), dir); u += k; }
     }
   }
-  if (o.style === 'market') { for (let i = Math.round(area / 24); i > 0; i--) group(run(r.int(1, 3), 'stall', r.int(0, 1))); if (r.chance(0.7)) group(r.pick(HEARTHS)); some(r.int(1, 2), one('neon')); }
+  if (o.style === 'camp') { for (let i = Math.round(area / 24); i > 0; i--) group(run(r.int(1, 3), ROWS[(o.x + o.y * 2 + i) % ROWS.length], r.int(0, 1))); if (r.chance(0.7)) group(r.pick(HEARTHS)); some(r.int(1, 2), one('neon')); }
   if (o.style === 'yard') { if (r.chance(0.75)) group(r.pick(HEARTHS)); if (r.chance(0.6)) group(run(r.int(2, 4), 'conduit', r.int(0, 1))); some(1, one(r.chance(0.5) ? 'skip' : 'lamp')); }
   if (o.style === 'lockup') { group(run(r.int(2, 3), 'conduit', r.int(0, 1))); some(1, one('neon')); }
-  some(o.style === 'market' || o.style === 'railyard' || o.style === 'lockup' ? 2 : pit ? 4 : 1, one(o.style === 'nest' ? 'glowsac' : 'lamp'));
-  for (let i = Math.round(area / (o.style === 'railyard' || o.style === 'market' ? 24 : 16)); i > 0; i--) if (!pit || r.chance(0.5)) some(1, LITTER[o.style]);
+  some(o.style === 'camp' || o.style === 'railyard' || o.style === 'lockup' ? 2 : pit ? 4 : 1, one(o.style === 'nest' ? 'glowsac' : 'lamp'));
+  for (let i = Math.round(area / (o.style === 'railyard' || o.style === 'camp' ? 24 : 16)); i > 0; i--) if (!pit || r.chance(0.5)) some(1, LITTER[o.style]);
 }
 /** Whether the next wagon can stand here. The one before it may touch it, and nothing else may. */
 function clearAround(L, reserved, at, x, y, dir, k) {
@@ -331,7 +333,7 @@ function vaults(L, r, rooms, reserved, at, deep, office, slum) {
 }
 
 const HAZARD_MIX = {
-  market: [{ k: 'steam', w: 5 }, { k: 'fire', w: 2 }], yard: [{ k: 'fire', w: 5 }, { k: 'spikes', w: 3 }, { k: 'ice', w: 2 }], railyard: [{ k: 'spikes', w: 4 }, { k: 'steam', w: 3 }, { k: 'fire', w: 2 }], lockup: [{ k: 'spikes', w: 5 }, { k: 'steam', w: 2 }, { k: 'ice', w: 3 }], nest: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }],
+  camp: [{ k: 'steam', w: 5 }, { k: 'fire', w: 2 }], yard: [{ k: 'fire', w: 5 }, { k: 'spikes', w: 3 }, { k: 'ice', w: 2 }], railyard: [{ k: 'spikes', w: 4 }, { k: 'steam', w: 3 }, { k: 'fire', w: 2 }], lockup: [{ k: 'spikes', w: 5 }, { k: 'steam', w: 2 }, { k: 'ice', w: 3 }], nest: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }],
   cave: [{ k: 'fire', w: 5 }, { k: 'ice', w: 4 }, { k: 'spikes', w: 1 }], plate: [{ k: 'spikes', w: 6 }, { k: 'ice', w: 3 }, { k: 'fire', w: 2 }],
   store: [{ k: 'spikes', w: 5 }, { k: 'ice', w: 4 }], hive: [{ k: 'fire', w: 4 }, { k: 'ice', w: 2 }], arena: [{ k: 'spikes', w: 1 }],
   cistern: [{ k: 'live', w: 6 }, { k: 'ice', w: 2 }], tiled: [{ k: 'live', w: 4 }, { k: 'steam', w: 5 }], works: [{ k: 'steam', w: 6 }, { k: 'spikes', w: 2 }, { k: 'live', w: 2 }], bloom: [{ k: 'live', w: 4 }, { k: 'ice', w: 2 }],

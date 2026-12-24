@@ -30,3 +30,11 @@ test('an exported save is named after the local date and time', async () => {
   assert.equal(S.saveName(new Date(2026, 0, 5, 9, 7)), 'shaftermath-2026-01-05-0907.json');
   assert.match(S.saveName(), /^shaftermath-\d{4}-\d\d-\d\d-\d{4}\.json$/);
 });
+test('when the browser refuses to store anything, a new character can still be played, and the title screen says so', async () => {
+  const no = () => { throw new Error('Access is denied for this document.'); };
+  for (const [why, fake] of [['blocked', { getItem: no, setItem: no, removeItem: no }], ['full', { getItem: () => null, setItem: no, removeItem() {} }]]) {
+    globalThis.localStorage = fake; const S = await load(), h = old(); assert.equal(S.canSave(), false, why); assert.equal(S.saveHero(h), false, why);
+    assert.equal(S.loadHeroes().find((x) => x.id === h.id)?.name, 'Vera', `${why}: the character is there to start the game with`); h.level = 10; S.saveHero(h); assert.equal(S.loadHeroes()[0].level, 10, `${why}: and stays up to date`); S.deleteHero(h.id); assert.equal(S.loadHeroes().length, 0, why);
+  }
+  const m = browser(); globalThis.localStorage.removeItem = (k) => m.delete(k); const S = await load(), h = old(); assert.equal(S.canSave(), true); assert.equal(S.saveHero(h), true); assert.deepEqual([...m.keys()], ['shaftermath.heroes'], 'nothing extra is left behind'); globalThis.localStorage.setItem = no; h.level = 20; S.saveHero(h); assert.equal(S.loadHeroes()[0].level, 20, 'a newer copy wins over the stored one'); assert.equal(S.canSave(), false);
+});
