@@ -3,7 +3,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #050608; color: var(--text); font: 14px/1.35 var(--font); user-select: none; -webkit-user-select: none; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button, #ui .cell, #ui .slot, #ui .panel, #modal.full, #modal.dimmed, #ui input { pointer-events: auto; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -195,3 +195,6 @@ i.deep { font-style: normal; color: #7fdccb; }
 .modal .memo { margin: 4px 0 14px; animation: filed .34s cubic-bezier(.2,1.2,.4,1) both; } .modal .memo > i { animation: inked .22s .42s ease-in both; } .memo.thin { margin-bottom: 8px; padding: 8px 12px; font-size: 13px; } .memo.thin > p { margin: 3px 0 5px; }
 @keyframes filed { from { opacity: 0; transform: translateY(18px) rotate(-2deg); } } @keyframes inked { from { opacity: 0; transform: rotate(4deg) scale(2.4); } } @media (prefers-reduced-motion: reduce) { .modal .memo, .modal .memo > i { animation: none; } }
 .modal.small.filed { width: 430px; }
+/* How fast the game runs */
+#perf { position: absolute; z-index: 9; left: max(16px, 50vw - 944px); top: 12px; width: 262px; padding: 8px 12px 10px; background: rgba(5,8,10,.8); border: 1px solid #000; border-radius: 3px; font-size: 12.5px; line-height: 1.4; pointer-events: none; contain: content; } #perf > b { font-size: 26px; line-height: 1; margin-right: 6px; } #perf .good { color: #7fe09a; } #perf .fair { color: #ffc65a; } #perf .poor { color: #ff7a6a; } #perf canvas { display: block; width: 236px; height: 46px; margin: 6px 0 7px; } #perf dl { display: grid; grid-template-columns: 84px 1fr; margin: 0; } #perf dt { color: var(--dim); } #perf dd { margin: 0; overflow-wrap: anywhere; } body:has(#party > *) #perf { top: 170px; }
+.modal.perf .note { margin: -2px 0 10px; } .bench { width: 100%; margin: 4px 0 12px; border-collapse: collapse; } .bench th, .bench td { padding: 3px 4px; text-align: right; } .bench th { color: var(--dim); font-weight: 400; } .bench :first-child { text-align: left; } .bench .sum td { border-top: 1px solid var(--edge); color: #ffe0a8; } .run { height: 6px; margin: 4px 0 12px; background: #0a0d10; border-radius: 3px; overflow: hidden; } .run i { display: block; height: 100%; background: var(--amber); }

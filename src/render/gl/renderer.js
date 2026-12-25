@@ -6,6 +6,7 @@
 //   5 join      the last few frames are lined up and added together, which gives a finer, steadier picture than is drawn
 //   6 finish    bloom, shock waves, tone and sharpening
 import { Renderer } from '../renderer.js';
+import { Pace, RUNGS } from '../pace.js';
 import { isoX, isoY, makeCanvas, hintOf } from '../iso.js';
 import { clamp, lerp, angleDiff } from '../../core/util.js';
 import { jobHue } from '../../game/contract.js';
@@ -73,10 +74,10 @@ const Q90 = -1.5708;
 const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class GLRenderer extends Renderer {
-  constructor(canvas, quality = 'high') {
-    super(canvas);
+  constructor(canvas, quality = 'high', known = {}) {
+    super(canvas); this.known = known; this.full = false;
     this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
-    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.gpuMs = 0;
+    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(); this.script = 0;
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
@@ -84,7 +85,7 @@ export class GLRenderer extends Renderer {
     this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
     this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
     this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
-    this.timer = this.gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.queries = []; this.auto = false; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 3; this.calm = 0;
+    this.auto = false; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 2;
   }
   /** Gets everything ready a small piece at a time, so that neither the page nor its loading bar ever freezes. The models are made in the background meanwhile. */
   async wake() {
@@ -103,18 +104,13 @@ export class GLRenderer extends Renderer {
     const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
-  /** Times each frame on the graphics card, and in Auto picks the best quality that stays smooth. */
-  measure(start) {
-    const { gl, timer: T } = this; if (!T) return; if (start) { if (this.queries.length < 4) { this.q = gl.createQuery(); gl.beginQuery(T.TIME_ELAPSED_EXT, this.q); } return; }
-    if (this.q) { gl.endQuery(T.TIME_ELAPSED_EXT); this.queries.push(this.q); this.q = null; } const q = this.queries[0]; if (!q || !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return; this.queries.shift(); const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); if (gl.getParameter(T.GPU_DISJOINT_EXT) || ms > 400) return;
-    this.gpuMs = this.gpuMs ? lerp(this.gpuMs, ms, 0.08) : ms; (this.times ||= []).push(ms);
+  /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save. */
+  balance() {
+    const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; const d = this.pace.frame(ms, this.script), i = this.steps.indexOf(this.quality);
+    if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
   }
-  balance(dt) {
-    if (!this.auto) return; const F = this.frames ||= []; F.push(dt); this.since = (this.since || 0) + dt; if (this.since < 2 || F.length < 60) return;
-    const mid = (a) => a.sort((p, q) => p - q)[a.length >> 1], wait = mid(F) * 1000, ms = this.times?.length ? mid(this.times) : null, i = this.steps.indexOf(this.quality); this.since = 0; F.length = 0; if (this.times) this.times.length = 0;
-    // Frames are late, and the graphics card is the reason. (Cards slow down when idle, so their own timing alone proves nothing.)
-    if (wait > 19.5 && (ms === null || ms > 9)) { this.calm = 0; if (this.adapt > 0.72) { this.adapt = Math.max(0.7, this.adapt * clamp(Math.sqrt(14 / wait), 0.75, 0.92)); this.targets(); } else if (i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); } } else if (ms !== null && ms < 5 && ++this.calm >= 3) { this.calm = 0; if (this.adapt < 1) { this.adapt = Math.min(1, this.adapt * 1.12); this.targets(); } else if (i < this.cap) this.setQuality(this.steps[i + 1]); }
-  }
+  /** What a remembered size belongs to: this window, on this screen, at this quality. */
+  sizeKey() { return `${this.w}x${this.h}@${this.dpr} ${this.quality}`; }
 
   /** Buffer of small per-copy records, drawn as squares. */
   quadVao(sizes) { const { gl } = this, vao = gl.createVertexArray(), buf = gl.createBuffer(), st = sizes.reduce((a, b) => a + b, 0) * 4; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); let o = 0; sizes.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }); gl.bindVertexArray(null); return { vao, buf, st }; }
@@ -122,14 +118,19 @@ export class GLRenderer extends Renderer {
 
   setQuality(q) {
     this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; this.adapt = 1; this.resize();
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; this.sized = ''; this.resize();
   }
-  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (this.Q) this.targets(); }
+  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; const key = this.sizeKey(), M = (this.w * this.h) / 1e6; if (this.sized !== key) { this.sized = key; this.pace.start(M * Math.min(this.dpr, this.Q.px) ** 2, M * Math.min(this.dpr, this.Q.out) ** 2, this.known?.[key]); this.kept = this.known?.[key]; } this.targets(); }
+  /** The pictures to draw into, at the size the pace asks for. hold: a size that must not change, for the benchmark. full: the player wants every pixel. */
   targets() {
-    const { x } = this, Q = this.Q, s = Math.min(this.dpr, Q.px) * (this.adapt || 1), w = Math.max(320, Math.round(this.w * s)), h = Math.max(200, Math.round(this.h * s)), so = Math.min(this.dpr, Q.out), W = Math.max(w, Math.round(this.w * so)), H = Math.max(h, Math.round(this.h * so));
-    if (!this.J || this.J[0].w !== W || this.J[0].h !== H) { this.J?.forEach((t) => x.free(t)); this.J = [0, 1].map(() => x.target(W, H, ['rgba16f'])); this.keep = false; this.view.width = W; this.view.height = H; }
+    const { x, gl } = this, Q = this.Q, [a, b] = this.hold || RUNGS[this.full ? 0 : this.pace.rung], s = Math.min(this.dpr, Q.px) * a, w = Math.max(320, Math.round(this.w * s)), h = Math.max(200, Math.round(this.h * s)), so = Math.min(this.dpr, Q.out) * b, W = Math.max(w, Math.round(this.w * so)), H = Math.max(h, Math.round(this.h * so));
+    if (!this.J || this.J[0].w !== W || this.J[0].h !== H) {
+      const old = this.J, was = this.keep && old[this.tick & 1]; this.J = [0, 1].map(() => x.target(W, H, ['rgba16f']));
+      if (was) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.J[this.tick & 1].fbo); gl.blitFramebuffer(0, 0, was.w, was.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR); } else this.keep = false; // what has been built up so far moves over, so a change of size does not show
+      old?.forEach((t) => x.free(t)); this.view.width = W; this.view.height = H;
+    }
     if (this.T && this.T.w === w && this.T.h === h) return; if (this.T) for (const t of [this.T.g, this.T.ao, this.T.hdr, ...this.T.bloom]) x.free(t);
-    const g = x.target(w, h, ['rgba8', 'rgba16f', 'rgba8', 'rgba16f'], { depth: 'd24', nearest: true }), bloom = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 6 && b > 6; i++, a >>= 1, b >>= 1) bloom.push(x.target(a, b, ['rgba16f']));
+    const g = x.target(w, h, ['rgba8', 'rgba16f', 'rgba8', 'rg16f'], { depth: 'd24', nearest: true }), bloom = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 6 && b > 6; i++, a >>= 1, b >>= 1) bloom.push(x.target(a, b, [x.thin]));
     this.T = { w, h, g, ao: x.target(w >> 1, h >> 1, ['r8']), hdr: x.target(w, h, ['rgba16f']), bloom };
   }
 
@@ -343,10 +344,10 @@ export class GLRenderer extends Renderer {
   ease(o, on, dt) { const v = lerp(this.smooth.get(o) ?? (on ? 1 : 0), on ? 1 : 0, Math.min(1, dt * 11)); this.smooth.set(o, v); return v; }
 
   scene(G, dt, ui, E, seen) {
-    this.balance(dt); this.measure(true); this.paint(G, dt, ui, E, seen); this.measure(false);
+    this.balance(); for (let i = 0; i < this.times; i++) this.paint(G, i ? 0 : dt, ui, E, seen); // more than once only in the benchmark
   }
   paint(G, dt, ui, E, seen) {
-    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom; this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
+    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom; this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.tris = 0; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
     const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
     this.fog(L, V, E, dt, p, L.town || L.arena || G === this.demo ? 0 : G.sight(L)); this.strips(L, E, p);
     // Creatures, machines, loot
@@ -376,7 +377,7 @@ export class GLRenderer extends Renderer {
     // 1 surfaces
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); x.bind(T.g); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 1, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 3, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
     x.use(this.p.model, { ...cam, ...lv, ...surf }); this.models(buf, !Q.lo);
-    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); }; x.use(this.p.wall, { ...cam, ...lv, ...surf, uDeep: sea[0], uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uWet: L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015, uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5] }); mesh(E.floor);
+    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) { gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); this.tris += c.count / 3; } }; x.use(this.p.wall, { ...cam, ...lv, ...surf, uDeep: sea[0], uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uWet: L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015, uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5] }); mesh(E.floor);
 
     // 2 shadows
     const mid = d0 / 1.22474, all = fx.lights.filter((l) => l.c[0] + l.c[1] + l.c[2] > 0.02 && near(l, l.r * 0.75)), casters = all.filter((l) => l.shadow).sort((a, b) => (b.shadow - a.shadow) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, Q.shadows); this.shadows(casters, E, L);
@@ -405,7 +406,7 @@ export class GLRenderer extends Renderer {
     const B = T.bloom; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = B.length - 1; i > 0; i--) { x.bind(B[i - 1]); x.use(this.p.up, { uT: B[i].tex[0], uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.95 }); x.full(); } gl.disable(gl.BLEND);
     const sk = new Float32Array(24); fx.shocks.slice(0, 6).forEach((s, i) => { const q = this.toPage(s.x, s.y, 10), k = s.t / 0.45; sk.set([q.x / this.w, 1 - q.y / this.h, (k * s.r * 1.3 * U * Z) / this.h, (1 - k) * s.r * 0.6], i * 4); }); const demo = G === this.demo, hurt = demo ? 0 : p.dead ? 0.5 : clamp(p.hurt * 2, 0, 1);
-    x.bind(null, this.view.width, this.view.height); x.use(this.p.final, { uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uB: B[0].tex[0], uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full(); gl.depthMask(true);
+    x.bind(null, this.view.width, this.view.height); x.use(this.p.final, { uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55 + 0.9 * (1 - Math.min(1, out.w / (this.w * Math.min(this.dpr, Q.out)))), uB: B[0].tex[0], uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full(); gl.depthMask(true);
   }
 
   /** What the player can see, softened at the edges and remembered dimly. */
@@ -434,7 +435,7 @@ export class GLRenderer extends Renderer {
   }
   /** Copies every placed model to the card in one go. */
   upload() { const { gl } = this; let n = 0; for (const l of this.inst.values()) n += l.n; if (!this.big || this.big.length < n * NF) this.big = new Float32Array(Math.max(4096, n * NF * 1.5 | 0)); let o = 0; const at = []; for (const [k, l] of this.inst) if (l.n) { this.big.set(l.a.subarray(0, l.n * NF), o * NF); at.push([k, o, l.n]); o += l.n; } gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); gl.bufferData(gl.ARRAY_BUFFER, this.big, gl.STREAM_DRAW, 0, Math.max(NF, n * NF)); this.count = n; return at; }
-  drawOne(m, first, n) { const { gl } = this; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); for (let i = 0; i < 9; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, STRIDE, first * STRIDE + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); }
+  drawOne(m, first, n) { const { gl } = this; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); for (let i = 0; i < 9; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, STRIDE, first * STRIDE + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); this.tris += (m.count / 3) * n; }
   models(at, all) { for (const [k, o, n] of at) { const m = this.assets.m[k]; if (m) this.drawOne(all && !DEBRIS.has(k) ? m.hi : m.lo, o, n); } }
 
   shadows(list, E, L) {

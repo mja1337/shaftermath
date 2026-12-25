@@ -38,7 +38,7 @@ export class Renderer {
     this.resize();
   }
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1), w = window.innerWidth, h = window.innerHeight;
+    const [w, h, dpr] = this.fixed || [window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1)]; // fixed: a size that is the same on every computer, for the benchmark
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
     this.zoom = clamp(Math.min(w / 1080, h / 640), 0.8, 2.4);

@@ -12,11 +12,13 @@ import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
 import { machine } from './net/journal.js';
 import { VERSION } from './net/pack.js';
+import { Perf, Bench } from './ui/perf.js';
 
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
 const controls = new Controls(input, null);
-let G = null, lobby = null;
+let G = null, lobby = null, bench = null;
+const perf = new Perf();
 /** The loading screen, which index.html puts up before anything else has arrived. dressed: how much of the interface has its pictures. */
 let boot = globalThis.boot, dressed = 0;
 const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
@@ -43,8 +45,12 @@ const ui = new UI(input, {
   /** The host has gone. Carry on in your own town, with everything you had. */
   alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
   graphics() { setRenderer(); layout(); },
+  /** Plays the benchmark, while your own game waits. */
+  bench() { if (G?.party || bench || !renderer.T) return; setVolume(0, true); bench = new Bench(renderer, (what, at) => { ui.benchAt = { what, at }; ui.dirty = true; }, benched); },
+  benchStop() { bench?.end(false); },
   portrait(c, look) { if (!renderer.studio) return false; if (look.def) renderer.studio.mugshot(c, look); else if (look.npc) renderer.studio.sitter(c, look); else renderer.studio.portrait(c, look); return true; },
 });
+const benched = (R) => { bench = null; volume(); layout(); ui.benched(R); };
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
 function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
 setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
@@ -75,9 +81,10 @@ function stumble(e) {
 }
 function step(now) {
   if (G?.party) { const q = G.pace ||= { n: 0, sum: 0, worst: 0 }, ms = now - last; q.n++; q.sum += ms; q.worst = Math.max(q.worst, ms); }
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const ms = now - last, dt = Math.min(0.05, ms / 1000), began = performance.now(); last = now;
   input.poll(); if (boot) { input.clear(); input.pad.hit.fill(false); }
   if (input.pad.hit.some(Boolean)) wake();
+  renderer.at = now; if (bench) { if (bench.r !== renderer) benched(null); else bench.frame(ms); ui.update(dt); return; }
   controls.overUi = Boolean(ui.hover) || ui.screen !== null;
   // Dropping: click the ground while holding an item
   if (G?.hero.held && input.mouse.leftHit) { G.dropItem(G.hero.held); G.hero.held = null; input.mouse.leftHit = input.mouse.left = false; ui.dirty = true; }
@@ -88,7 +95,8 @@ function step(now) {
   }
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
   ui.update(dt);
-  if (G) { renderer.mapMode = settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  const ruled = performance.now(); if (G) { renderer.mapMode = settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
 }
@@ -109,5 +117,5 @@ new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmes
 };
 
 /** Handy in the browser console, and for tests. */
-function expose() { globalThis.shaftermath = { get G() { return G; }, ui, input, renderer, controls }; }
+function expose() { globalThis.shaftermath = { get G() { return G; }, ui, input, renderer, controls, perf, get bench() { return bench; } }; }
 expose();

@@ -56,7 +56,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
   | Of those on Midnight | 2.3 | 0.7 | 1.3 | 2 | 4 |
   | Overtime quotas met, fresh from Midnight | 2.8 | 6.4 | 6.4 | 3.9 | 5.5 |
 
-- **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). Play-testing found the game too easy, so it is now 15% harder on every floor and Threat Level. Life and damage get about 7% each, because the two multiply. Healing and experience stay as they were.
+- **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). It is at 1, which changes nothing. Play-testing first found the game too easy, so for a while it was 1.15: 15% harder on every floor and Threat Level, with about 7% more life and 7% more damage, because the two multiply. Then the swarm learned to keep pace with you (below), which was the better answer, and the flat 15% was taken back. Healing and experience are not touched by it.
   - **How it was checked.** The same 81 saved characters played the same floors four times in each version. With 7% on each they lost 15 to 18% more life and died 18% more often. With 15% on each they lost 35 to 50% more and died twice as often, so that was too much. One try per character was far too noisy to tell the two apart.
 - **The swarm keeps pace with you** (`PACE` and `pace()` in `src/data/monsters.js`). Play-testing still found the game too easy, and more so with every level. The same saved heroes, played on their next floor, showed why: gear and skills multiply, so the life lost on a floor stayed flat on Threat Level 1 and then fell. Now monsters gain strength for every level you are ahead of the floor beyond a few, and for every level you have past 18. It is damage more than life, so fights get more dangerous rather than longer. Bosses get half of the extra damage. What monsters are worth does not change.
 
@@ -70,6 +70,14 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
   - **In Overtime** only 30% of your level counts, because it gets harder with every floor as it is. Finished heroes meet about 4 quotas, down from 6.5. The table above is from before this.
 - **For a small change, compare the same characters.** Whole runs differ too much to show it. Save some heroes at the start of Midnight, then play them through both versions and count the life they lose on each floor.
 - **What the Deep Seam needed.** Engineers died there three times as often as anyone else, because their bot stood still in the dynamite. It now steps out of a marked ring after a moment, as it does for charged water, and dynamite hurts about 15% less. Overtime came out about one quota shorter than before, so its floors start two monster levels lower than they first did. The same ten characters then met 5 quotas on average, against 5.3 before zone 4.
+- **Midnight, with saved characters** (December 2026, after the flat 15% went). Heroes were saved at the start of Midnight and played all twenty floors, once or twice each. Two full playthroughs had suggested that the Marine was the weakest. This showed that it is not, so nothing was changed.
+
+  | | Marine | Brawler | Psion | Engineer | Sapper |
+  |---|---|---|---|---|---|
+  | Runs | 8 | 16 | 8 | 8 | 8 |
+  | Deaths on Midnight | 12 | 26 | 9 | 28 | 25 |
+
+  Two bosses, the Contractor and the Regulator, account for four in ten of the Brawler's deaths. If melee needs help one day, start there.
 - **What to watch.** One bad floor can add ten deaths, so look at how many floors had one as well. The Psion bot runs out of its ten minutes on about one floor in fifteen, mostly against a pack leader that heals faster than it can hurt it.
 - **What the Engineer got.** Every other class can stop a crowd, so Tesla Pylons now slow and mines stun (`PYLON_SLOW`, `MINE_STUN`). Machines also grow faster per point and take less extra damage. More life, more armour or simply more machine damage did not help.
 - **What was still missing.** In Overtime the drone Engineer died with every machine standing and a full tank of energy: the swarm walks past machines, and there was nothing left to press. So machines now help the person as well.
@@ -303,7 +311,7 @@ The list under the map (`src/game/goals.js`) says what to do in plain words: the
 | `src/render/gl` | The 3D engine: models, shaders, lighting, effects, and the pictures made from the models |
 | `src/net` | Co-op: finding a game (`lobby.js`), the direct link (`link.js`), who decides what (`party.js`), and checks on everything received (`pack.js`) |
 | `src/ui` | HUD, panels, title screen, controller menu navigation. The lift and Dot's desk are in `shift.js` |
-| `src/core` | Input, sound, saves, helpers |
+| `src/core` | Input, sound, music, saves, helpers |
 | `tests` | Rule tests, run with `npm test` |
 | `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
 | `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four. `tools/photos` makes the pictures of items |
@@ -348,11 +356,25 @@ One bad frame never stops the game (`frame()` in `src/main.js`). If the picture 
   - **Files** used to arrive in six rounds, each asking for the next. Now the page asks for all of them at once, from a list that `npm run files` writes. Run it after adding or removing a file in `src` (a test fails until you do).
   - **Nothing long in one go.** Building the shaders used to freeze the page, on a first visit for most of a second here and longer on slower computers. `wake()` in the 3D renderer now asks whether the graphics card is done instead of waiting for it, and paints one surface at a time. The bar's shine is a plain CSS shift, which browsers keep moving even while the page is busy.
   - **If it fails**, a missing file gives a message and a Try again button, and without 3D the game starts in Classic 2D as before.
-- **Quality** is a setting: Auto, Ultra, High, Medium, Low, Classic 2D. Auto lowers itself if frames arrive late. If 3D is missing or fails, the game carries on in Classic 2D.
+- **Quality** is a setting: Auto, Ultra, High, Medium, Low, Classic 2D. If 3D is missing or fails, the game carries on in Classic 2D.
+- **Sixty frames a second** (`src/render/pace.js`). At 5120 x 1440 the picture has 7.4 million pixels, and just finishing those took half of the time there is. So both sizes now change with the load: the picture as it is drawn, and the finished one that several of those are joined into (`RUNGS`, eight steps). Names, numbers and the HUD are a separate layer and always sharp.
+  - **How it decides.** It goes by the screen's own clock, because the graphics card's timer is far off on a Mac. Late frames mean fewer pixels within half a second. A quiet spell means a step up, and a step that turns out too much is taken back within a fifth of a second and tried again later and later. Slow script or a screen that only shows 30 a second is recognised, since fewer pixels would not help. In Auto, the quality goes down only when there are no steps left.
+  - **What was measured** (M4 MacBook Air, High, one picture at 5120 x 1440): floor and walls 3.4 ms, joining 2.8, models 1.8, finishing 1.2, lights 0.9, glow 0.8, shading 0.2, shadows 0.2. Simpler models and reused shadows would save too little to be worth it. The interface cost 1.5 ms, nearly all of it the liquid in the orbs, which now moves on every second frame.
+- **Measuring** (`src/ui/perf.js`). **P** shows frames a second, the slowest hundredth, script time, sizes and the graphics card. Menu, Performance has a benchmark: four fixed places on High, at 1920 x 1080 and at the size of the window. It draws each picture several times per frame, because a screen hides anything quicker than its own beat. A laptop without a fan loses about a fifth once it is warm, so compare cold with cold.
 - **Pictures of items** come from `tools/photos`, a studio that only runs when they need to be made again. `gear.js` sculpts every item, each tier with its own shape, plus versions for sets and uniques. `camera.js` traces them with soft shadows and reflections. After changing one, run `npm start`, open `/tools/photos/`, and save the two files it makes over `img/items.webp` and `src/data/pictures.js`. The sheet loads in the background, and until it is there, or without it, items are drawn the old way.
 - **Interface.** `studio.js` photographs the 3D models. That gives the class portraits and the metal of the HUD, panels and buttons (`src/ui/skin.js`). `skillart.js` paints the skill icons, and `src/ui/orbs.js` draws the liquid in the life and energy orbs. Slot positions in `css/style.css` must match `HUD_SLOTS` in `gl/models.js`.
 
 When testing, don't draw hundreds of frames back to back: call `gl.finish()` after each one. Without that, a test filled the graphics memory and macOS had to restart the graphics chip.
+
+## Music
+
+Everything you hear is made by code as well (`src/core/music.js`). Town has plucked strings. The mine has layers that come and go with how much trouble you are in: drone and bells, then bass, drums and brass. Lift music, the nursery tune of the Kettle and its ticking gauge play over that. A louder version with a half-speed dubstep band was tried in December 2026 and taken out again: the score should stay small.
+
+- **The pieces** (`src/data/songs.js`). Each zone has one, so have bosses, and the main theme belongs to the title screen, town and Overtime. A piece is a ground, as around 1700: four bars of bass that go round, and three strains (tune, answer, running notes) that all fit over it. The score plays one strain, or two, or lets the place speak for itself. `PASSES` says when, and about four bars in ten are left empty.
+- **In a fight** the ground carries on under the drums, the organ takes the tune and the harpsichord the running notes. So trouble can start on any bar line without the music jumping. During Office Hours only the lift music plays until then.
+- **The eerie part.** `ghosts` is a far-off choir, recorded once in the background when sound starts. `halo` is a high note, slightly out of tune with itself, that slides a half step away and comes back. Everything except the harpsichord runs through `wow`, a tape that does not run straight. It gets worse with depth and After Hours.
+- **Writing one.** Notes are steps from the key note with a length. The tests check that bars are full, that voices land on their chords, and that no two of them rub or march in fifths. Tunes must be our own.
+- **Loudness.** About -35 dB in peace and -32 dB in a fight, the same as before the pieces, so that shots and warnings stay on top. Measure a change by rendering it (`parts()` in `src/core/audio.js` gives the pieces to a test). The whole score needs less than 1 ms of script a second.
 
 ## Next up
 

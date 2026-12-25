@@ -60,7 +60,7 @@ export class Ears {
   /** @param G the game, or null on the title screen @param still true while a menu holds the game */
   update(G, dt, still) {
     this.pulse = Math.max(0, this.pulse - dt * 2.6);
-    if (!G) { this.level = null; setRoom('town'); setMuffle(0); this.quiet(); mood({ place: 'town', floor: 0, tier: 1, danger: 0, boss: 0 }, dt); return; }
+    if (!G) { this.level = null; setRoom('town'); setMuffle(0); this.quiet(); mood({ place: 'town', title: true, floor: 0, tier: 1, danger: 0, boss: 0 }, dt); return; }
     const { p, level: L } = G, low = peril(G);
     ear.x = p.x; ear.y = p.y; ear.wall = this.blocked ||= (x, y) => !hasLOS(this.G.level, this.G.p.x, this.G.p.y, x, y); this.G = G;
     if (L !== this.level) this.arrive(G, L);

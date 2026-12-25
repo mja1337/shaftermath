@@ -22,6 +22,8 @@ import { MEMOS } from '../data/memos.js';
 import { peril } from './ears.js';
 import * as P from './panels.js';
 import * as T from './title.js';
+import { report } from './perf.js';
+import { machine } from '../net/journal.js';
 import { CLASSES } from '../data/classes.js';
 import { findGames } from '../net/lobby.js';
 import { ARENA, floorLabel } from '../data/depth.js';
@@ -62,7 +64,7 @@ export class UI {
   get pad() { return this.input.device === 'pad'; }
   /** Never in co-op: the others are still playing. */
   get paused() { return !this.G?.party && this.screenStops; }
-  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || (this.screen === 'controls' && this.back !== null); }
+  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
   get stash() { return stashFor(this.G.hero); }
@@ -146,14 +148,14 @@ export class UI {
   closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
-    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
+    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
     else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); }
   }
 
   // ---------- every frame ----------
   update(dt) {
     const { input, G } = this, k = input.hits, pad = input.pad;
-    if (k.has('escape')) this.escape();
+    if (k.has('escape')) this.escape(); if (k.has('p') && this.screen !== 'create') this.run('perfshow');
     if (k.has('enter') && this.screen === 'create') this.run('start');
     if (this.tale && !this.screen && k.has('enter')) this.turnPage(1);
     if (G && !this.screen) {
@@ -415,6 +417,13 @@ export class UI {
       case 'vol': if (settings.muted) settings.muted = false; settings.volume = clamp(Math.round(settings.volume * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.volume === 0); saveSettings(); click(); break;
       case 'music': settings.music = clamp(Math.round(settings.music * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.muted, settings.music); saveSettings(); click(); break;
       case 'graphics': { const all = ['classic', 'low', 'medium', 'high', 'ultra', 'auto'], i = Math.max(0, all.indexOf(settings.graphics)); settings.graphics = all[clamp(i + +d.d, 0, all.length - 1)]; saveSettings(); this.hooks.graphics?.(); click(); break; }
+      case 'perf': this.perfBack = this.screen; this.screen = 'perf'; click(); break;
+      case 'perfback': this.screen = this.perfBack; click(); break;
+      case 'perfshow': settings.perf = !settings.perf; saveSettings(); click(); break;
+      case 'pixels': settings.pixels = settings.pixels === 'full' ? 'auto' : 'full'; saveSettings(); this.hooks.graphics?.(); click(); break;
+      case 'bench': if (G?.party) break; click(); this.screen = 'bench'; this.hooks.bench(); break;
+      case 'benchstop': this.hooks.benchStop(); break;
+      case 'benchcopy': { const text = report(this.bench, machine().replace(/, window.*/, '')), said = () => this.toast('Copied', '#9fe8ff'), not = () => this.toast('The browser would not copy it', '#ff9a8a'); click(); navigator.clipboard?.writeText(text).then(said, not) ?? not(); break; }
       case 'numbers': settings.numbers = !settings.numbers; saveSettings(); click(); break;
       case 'export': if (G) G.save(); exportSave(); break;
       case 'import': $('file').click(); break;
@@ -440,10 +449,12 @@ export class UI {
       case 'start': { const c = this.create, hero = createHero(c.name.trim() || T.randomName(), c.cls, c.hardcore); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
       default: return;
     }
-    if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'unhost', 'joinlist', 'title', 'join', 'joincancel'].includes(d.act)) this.navKey = null;
+    if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'join', 'joincancel'].includes(d.act)) this.navKey = null;
     this.dirty = true;
   }
 
+  /** The benchmark is over. R: what it found, or nothing if it was stopped. */
+  benched(R) { if (R) this.bench = R; this.screen = 'perf'; this.navKey = null; this.dirty = true; }
   leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = null; this.death = null; this.screen = 'title'; this.lookT = 0; }
   /** Goes into a friend's game with this character. */
   connect(id) {
@@ -459,11 +470,11 @@ export class UI {
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
     panels.innerHTML = G && !this.screen ? `${mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : ''}${this.bag ? P.invPanel(this, G) : ''}` : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen() : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
-    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'death' && this.death.down ? 'dimmed low' : 'dimmed') : '';
+    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen() : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
+    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing) { const i = $('hero-name'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-    this.els.hud.hidden = !G || Boolean(this.screen && this.screen !== 'pause' && this.screen !== 'friends' && this.screen !== 'death');
+    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'death'].includes(this.screen));
     this.hudDirty = true;
     // Put the highlight back where it was
     if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }

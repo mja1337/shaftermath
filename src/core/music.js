@@ -1,6 +1,8 @@
 // The score and the background of each place, written as it plays. Town has plucked strings. The mine has separate
 // layers (drone, bells, bass, drums, brass) that come and go with how much trouble you are in.
+// Now and then a harpsichord or an organ plays the small piece that goes with the place (src/data/songs.js), with ghosts behind it.
 import { clamp } from './util.js';
+import { chordAt, songFor, sounding } from '../data/songs.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), odds = (p) => Math.random() < p;
 const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], LYDIAN = [0, 2, 4, 6, 7, 9, 11], MIXO = [0, 2, 4, 5, 7, 9, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
@@ -40,12 +42,19 @@ const PHRASES = [[[0, 24], [6, 26], [8, 27], [14, 26]], [[4, 31], [8, 29], [12, 
 /** Bass figures over a bar of sixteenths: a scale step, or null to rest. Later ones are busier. */
 const BASS = [[0, null, null, null, null, null, 0, null, null, null, 0, null, null, null, null, null], [0, null, 0, null, null, 0, null, 0, null, null, 0, null, 1, null, 0, null], [0, 0, null, 0, 0, null, 0, 0, null, 0, 0, null, 1, 1, 0, null]];
 
+/** Four bars at a time: which strains of the piece are heard. Nothing is the place on its own. */
+const PASSES = ['', 'a', 'ab', 'b', '', '', 'c', 'ac', 'ab', ''], TITLE = ['', 'c', 'ac', 'ab', 'bc', 'b', ''], TROUBLE = ['c', 'ac', 'bc', 'ab'];
+/** Voices recorded once at three heights and then held for as long as needed: the pitches that ring in the mouth, as [pitch, how narrow, how loud]. */
+const MOUTHS = { choir: [[640, 5, 1], [1080, 7, 0.5], [2650, 9, 0.16]], voice: [[430, 5, 1], [780, 6, 0.5], [2500, 9, 0.08]] }, HEIGHTS = [45, 57, 69], HELD = 2.4, SEAM = 0.5;
+
 export class Score {
   constructor(ctx, B) {
     this.ctx = ctx; this.B = B; this.step = 0; this.bar = 0; this.next = 0; this.heat = 0; this.strings = {}; this.s = {}; this.voices = 0;
     const layer = (send) => { const g = B.gain(0, B.music); g.connect(B.gain(send, B.musicSend)); return g; };
-    this.L = { drone: layer(0.4), bells: layer(1.6), bass: layer(0.15), drums: layer(0.45), brass: layer(0.9), town: layer(0.55), lift: layer(0.7) };
-    this.bed();
+    this.L = { drone: layer(0.4), bells: layer(1.6), bass: layer(0.15), drums: layer(0.45), brass: layer(0.9), town: layer(0.55), lift: layer(0.7), keys: layer(0.75), ghost: layer(1.5) };
+    this.pipes = ctx.createPeriodicWave(new Float32Array(17), Float32Array.from([0, 1, 0.8, 0.55, 0.6, 0, 0.32, 0, 0.4, 0, 0.12, 0, 0.16, 0, 0, 0, 0.14])); this.tapes = {}; this.slack = []; this.part = '';
+    this.wow = B.gain(8, ctx.createGain()); for (const [f, v] of [[0.23, 1], [0.61, 0.5]]) { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(B.gain(v, this.wow)); o.start(); } // the tape everything but the harpsichord is on does not run straight
+    this.ready = this.record(); this.bed();
   }
 
   /** The air of a place: rumble and wind, both slowly wandering, and the loops of things close by. */
@@ -74,17 +83,19 @@ export class Score {
 
   /**
    * Call every frame.
-   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, slum: true under the Lid, psi: the Kettle's pressure from 0 to 100, or -1, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
+   * @param s { title: true behind the title screen, office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, slum: true under the Lid, psi: the Kettle's pressure from 0 to 100, or -1, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
    */
   set(s, dt) {
     const t = this.ctx.currentTime;
-    if (s.place !== this.s.place || s.floor !== this.s.floor || s.tier !== this.s.tier) { this.step = 0; this.bar = 0; this.next = t + (this.s.place === undefined ? 0.15 : 1.1); this.heat = 0; }
+    if (s.place !== this.s.place || s.floor !== this.s.floor || s.tier !== this.s.tier || s.title !== this.s.title) { this.part = ''; this.drift = 0; this.stringUp(s); this.step = 0; this.bar = 0; this.next = t + (this.s.place === undefined ? 0.15 : 1.1); this.heat = 0; }
     this.s = s; const want = s.boss ? 1 : s.danger || 0;
     this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 0.9 : 5.5)));
     const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
-    fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? 0.42 + h * 0.2 : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
+    fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? (this.part && this.drift ? 0.1 : 0.42 + h * 0.2) : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
     fade(L.lift, mine && s.office ? (s.office === 2 ? 0.75 : 1) * (1 - up(0.3, 0.75)) * (s.boss ? 0 : 1) : 0, 0.8);
     fade(L.bass, mine ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine ? up(0.2, 0.62) : 0); fade(L.brass, mine ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
+    fade(L.keys, s.place ? (mine ? 1.45 + up(0.3, 0.8) * 0.35 : s.title ? 1.25 : 2) : 0, 0.4); fade(L.ghost, s.place ? (mine ? 1.3 - up(0.3, 0.8) * 0.6 : 1.2) : 0, 1); this.wow.gain.setTargetAtTime(mine ? 7 + Math.min(deep, 20) * 0.8 + (s.office === 2 ? 14 : 0) : 6, t, 2);
+    if (this.slack.length) this.harp(this.slack.pop()); // one string a frame
     fade(this.rumble, mine ? 0.42 + Math.min(deep, 5) * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
     const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
     if (!s.place) return;
@@ -93,13 +104,18 @@ export class Score {
   }
   /** The length of one sixteenth. Tempo only changes at the start of a bar. */
   beat() {
-    const { s } = this; if (this.step === 0 || !this.len) { const f = FLOORS[s.floor] || FLOORS[1]; this.len = 15 / (s.place === 'town' ? 68 : (s.boss ? 118 + s.boss * 7 : f.bpm + this.heat * 26) + ((s.tier || 1) - 1) * 4); }
+    const { s } = this; if (this.step === 0 || !this.len) { const f = FLOORS[s.floor] || FLOORS[1]; this.len = 15 / (s.place === 'town' ? (s.title ? 76 : 68) : (s.boss ? 118 + s.boss * 7 : f.bpm + this.heat * 26) + ((s.tier || 1) - 1) * 4); }
     return this.len;
   }
 
   // ---------- town ----------
   town(t, len) {
-    const { step, bar } = this, chord = CHORDS[(bar + (bar >> 3)) % CHORDS.length], late = () => rnd(0, 0.018);
+    const { step, bar, s } = this, chord = CHORDS[(bar + (bar >> 3)) % CHORDS.length], late = () => rnd(0, 0.018), song = songFor(s);
+    if (step === 0) this.part = s.title ? TITLE[(bar >> 2) % TITLE.length] : bar % 24 > 15 ? (bar % 24 > 19 ? 'ab' : 'a') : ''; // in town, somebody plays the whole thing once in a while
+    if (step === 0 && bar % 4 === 0 && (s.title || odds(0.5))) this.halo(t, 38 + 36 + pick([0, 3, 7]), len * 60, s.title ? 0.05 : 0.025);
+    if (s.title && step === 0 && bar % 4 === 0) { this.pad(this.L.town, [38, 45, 50], t, len * 65, 0.05, 420); if (!this.part) this.ghosts(t, [38, 45, 53], len * 62, 0.16); }
+    if (this.part) { this.piece(t, len, song, 38, false); if (!s.title && step % 2 === 0) this.arp(this.L.town, 50 + chordAt(song, bar, step)[0] % 12, t, len, 0.014); }
+    if (this.part || s.title) return;
     if (step % 2 === 0) this.arp(this.L.town, 50 + chord[0], t, len, 0.028); // the signs, buzzing along
     if (step === 0) { this.line = PICKING[(bar >> 1) % 4 === 3 ? 4 : Math.floor(Math.random() * 4)]; this.tune = bar % 8 < 2 ? [] : pick(PHRASES); this.pad(this.L.town, chord.slice(0, 3).map((n) => 50 + n), t, len * 16.5, 0.045, 620); this.pluck(this.L.town, 38 + chord[0], t, 0.34); }
     if (step % 2 === 0) { const i = this.line[step / 2]; if (i !== null && !odds(0.08)) { const n = 50 + chord[i], v = (step === 0 ? 0.3 : 0.2) * rnd(0.75, 1.1), at = t + late(); this.pluck(this.L.town, n, at, v); this.pluck(this.L.town, n + 12, at + 0.012, v * 0.3); } } // two strings to a note, like a twelve-string
@@ -111,19 +127,22 @@ export class Score {
 
   // ---------- the mine ----------
   mine(t, len) {
-    const { step, bar, s, heat: h, L } = this, F = FLOORS[s.floor] || FLOORS[1], move = F.move[(bar >> 2) % 4], root = F.root + move, deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
-    if (s.office && !s.boss && h < 0.75) this.easy(t, len);
+    const { step, bar, s, heat: h, L } = this, F = FLOORS[s.floor] || FLOORS[1], move = F.move[(bar >> 2) % 4], song = songFor(s), deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    if (step === 0) this.part = h > 0.4 || s.boss ? TROUBLE[(bar >> 2) % 4] : s.office === 1 ? '' : PASSES[(bar >> 2) % PASSES.length]; // it can only change its mind at a bar line, and the ground is the same either way
+    const { part } = this, hot = h > 0.4 || s.boss, chord = chordAt(song, bar, step), low = F.root + (part ? sounding(song.bass, bar, step).n : move), root = low < 26 ? low + 12 : low;
+    if (s.office && !s.boss && h < 0.75 && !part) this.easy(t, len);
     if (step === 0) {
-      if (bar % 4 === 0) { this.pad(L.drone, [root, root + 7, root + 12, ...(odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
-      this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
+      if (bar % 4 === 0) { const root = F.root + (part ? 0 : move); this.drift = part ? 0 : move; if (!part && odds(0.7)) this.halo(t + len * pick([0, 8, 16]), F.root + 36 + deg(pick([0, 2, 4])), len * 44, 0.05); this.pad(L.drone, [root, root + 7, root + 12, ...(!part && odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
+      this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(part ? 0.2 : 0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
     }
-    if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1) this.arp(L.bells, root + 24, t, len, 0.05 * (1 - h * 2));
+    if (part) this.piece(t, len, song, F.root, hot);
+    if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1 && !part.includes('c')) this.arp(L.bells, F.root + 24 + (part ? chord[0] % 12 : move), t, len, (part ? 0.022 : 0.05) * (1 - h * 2));
     if (s.floor > 12 && s.floor < 17 && h < 0.5 && step % 8 === 0 && bar % 8 > 1) this.clank(t, 0.1 * (1 - h * 2)); // four hundred picks, a long way off
     if (s.psi >= 0) { // the gauge, whatever else is going on, and the tune, until there is trouble
-      const every = s.psi > 85 ? 1 : s.psi >= 68 ? 2 : s.psi >= 35 ? 4 : 8; if (step % every === 0) this.vibe(t, root + 48 + (step % 8 ? 0 : 7) + Math.floor(s.psi / 25), 0.018 + s.psi * 0.0003, 0.07, L.bells);
-      if (step === 0) this.hush = bar % 8 < 6 ? LULLABY[bar % 8 < 4 ? bar % 4 : bar % 2] : []; if (h < 0.55) for (const [at, d] of this.hush || []) if (at === step) this.vibe(t + rnd(0, 0.015), root + 36 + deg(d) + (s.psi > 60 ? (s.psi - 60) * 0.012 : 0), 0.07 * (1 - h), 1.6, L.bells);
+      const root = F.root + (part ? 0 : move), every = s.psi > 85 ? 1 : s.psi >= 68 ? 2 : s.psi >= 35 ? 4 : 8; if (step % every === 0) this.vibe(t, root + 48 + (step % 8 ? 0 : 7) + Math.floor(s.psi / 25), 0.018 + s.psi * 0.0003, 0.07, L.bells);
+      if (step === 0) this.hush = !part && bar % 8 < 6 ? LULLABY[bar % 8 < 4 ? bar % 4 : bar % 2] : []; if (h < 0.55) for (const [at, d] of this.hush || []) if (at === step) this.vibe(t + rnd(0, 0.015), root + 36 + deg(d) + (s.psi > 60 ? (s.psi - 60) * 0.012 : 0), 0.07 * (1 - h), 1.6, L.bells);
     }
-    if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
+    if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + (part ? pick(chord) % 12 : deg(pick([0, 1, 2, 4, 6, 7]))); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {
       const hard = h > 0.72 || s.boss, kick = hard ? [0, 3, 6, 8, 11, 14] : h > 0.45 ? [0, 6, 10] : [0, 8];
@@ -132,7 +151,28 @@ export class Score {
       if (h > 0.5 && (hard || step % 2 === 0)) this.tick(t, step % 4 === 2 ? 0.09 : 0.05);
       if (this.fill && step > 11) this.tom(t, 50 - (step - 12) * 3, 0.45);
     }
-    if ((h > 0.62 || s.boss) && (step === 0 || (step === 10 && bar % 2) || (s.boss > 1 && step === 6))) { const n = root + 12 + deg([0, 1, 0, 4][bar % 4]); for (const q of [n, n + 7, n + (s.boss ? 13 : 12)]) this.note(L.brass, hz(q) * rnd(0.996, 1.004), t, len * (step ? 1.6 : 5), 0.26, 'sawtooth', 1500, 0.8, 0.03); }
+    if ((h > 0.62 || s.boss) && (step === 0 || (step === 10 && bar % 2) || (s.boss > 1 && step === 6))) { const n = F.root + 12 + (chord[0] > 7 ? chord[0] - 12 : chord[0]); for (const q of [n, n + 7, n + (s.boss ? 13 : 12)]) this.note(L.brass, hz(q) * rnd(0.996, 1.004), t, len * (step ? 1.6 : 5), 0.26, 'sawtooth', 1500, 0.8, 0.03); }
+  }
+
+  /** One step of the written piece: the strains in `part`, the ground under them, and the ghosts behind. hot: in a fight, when the organ takes over and the running notes double. */
+  piece(t, len, song, root, hot) {
+    const { step, bar, part, heat } = this, { L } = this, chord = chordAt(song, bar, step), low = sounding(song.bass, bar, step), top = root + 24, hard = hot && (heat > 0.7 || this.s.boss);
+    for (const v of part) {
+      const q = sounding(song[v], bar, step); if (q.n === null) continue; const run = v === 'c', who = hot ? (run ? 'keys' : 'organ') : song.who[v], loud = (run ? 0.55 : v === 'b' ? 0.7 : 1) * (step % 8 ? 0.85 : 1);
+      if (q.at === step) this.say(who, t + (hot ? 0 : rnd(0, 0.014)), top + q.n, len * q.len, loud, !hot && !run); else if (hard && run && step % 2) this.say(who, t, top + (chord[2] % 12), len, loud * 0.6);
+    }
+    if (hot) return; if (low.at === step) this.pluck(L.keys, root + low.n + (root + low.n < 34 ? 12 : 0), t, 0.3);
+    if (step === 0 || (step === 8 && chordAt(song, bar, 0) !== chord)) { const whole = step === 0 && chordAt(song, bar, 8) === chord; this.ghosts(t, chord.map((n) => root + 12 + (n % 12)), len * (whole ? 16 : 8), part.length > 1 ? 0.1 : 0.14); }
+  }
+  /** Whoever has a line plays one note of it. fancy: long notes on the harpsichord may get a little turn. */
+  say(who, t, n, d, v, fancy) {
+    const to = this.L.keys;
+    if (who === 'keys') { const turn = fancy && d > 0.9 && odds(0.4); this.key(n, t, v * 0.34); if (turn) { this.key(n - 1, t + 0.075, v * 0.2); this.key(n, t + 0.15, v * 0.3); } }
+    else if (who === 'string') this.pluck(to, n - 12, t, v * 0.42);
+    else if (who === 'box') this.vibe(t, n + 12, v * 0.14, 1.5, to);
+    else if (who === 'glass') this.glass(t, n, v * 0.12, Math.max(1.6, d * 1.3));
+    else if (who === 'voice') this.hold('voice', t, n - 12, d, v * 0.33, this.L.ghost, 2400, 0.07);
+    else this.pipe(t, n, d, v * (who === 'organ' ? 0.085 : 0.11), who === 'organ' ? this.pipes : null);
   }
 
   /** Lift music. After Hours the tape runs slow, wanders off the note, and sometimes plays the wrong one. */
@@ -146,6 +186,36 @@ export class Score {
   }
 
   // ---------- instruments ----------
+  /** A harpsichord: two strings to a key, the second an octave up. */
+  key(n, t, v) { for (const [m, k] of [[n, 1], [n + 12, 0.3]]) { const s = this.ctx.createBufferSource(), { buf, f } = this.harp(m); s.buffer = buf; s.playbackRate.value = hz(m) / f; s.connect(this.B.gain(v * k, this.L.keys)); s.start(t); } }
+  harp(n) { return (this.strings[`k${n}`] ||= this.string(hz(n), true)); }
+  /** Making a string takes a moment, so the harpsichord is strung while the place is still quiet. */
+  stringUp(s) { this.slack = []; if (!s.place) return; const song = songFor(s), root = s.place === 'town' ? 38 : (FLOORS[s.floor] || FLOORS[1]).root, all = new Set(); for (const v of ['a', 'c']) if (song.who[v] === 'keys' || v === 'c') for (const q of song[v].flat()) if (q.n !== null) all.add(root + 24 + q.n).add(root + 36 + q.n); this.slack = [...all].filter((n) => !this.strings[`k${n}`]); }
+  /** An organ pipe, or a flute if no wave is given. The wind behind it shakes a little. */
+  pipe(t, n, d, v, wave) { const o = this.ctx.createOscillator(), g = this.B.gain(0, this.L.keys), p = g.gain, end = t + d; if (wave) o.setPeriodicWave(wave); else o.type = 'triangle'; o.frequency.value = hz(n); this.wow.connect(o.detune); o.connect(g); const a = wave ? 0.02 : 0.09; p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + a); p.setValueAtTime(v, Math.max(t + a, end - 0.05)); p.setTargetAtTime(0, Math.max(t + a, end - 0.05), wave ? 0.05 : 0.12); this.play(o, t, end + 0.6); }
+  /** A wet finger on the rim of a glass. */
+  glass(t, n, v, d) { const g = this.B.gain(0, this.L.keys), p = g.gain; p.setValueAtTime(0.0001, t); p.exponentialRampToValueAtTime(v, t + 0.05); p.exponentialRampToValueAtTime(0.0001, t + d); for (const [m, k] of [[0, 1], [0.08, 0.7], [12.03, 0.22], [27.9, 0.05]]) { const o = this.ctx.createOscillator(); o.frequency.value = hz(n + m); this.wow.connect(o.detune); o.connect(this.B.gain(k, g)); this.play(o, t, t + d + 0.05); } }
+  /** One high note, not quite in tune with itself, that slides a half step away and comes back. */
+  halo(t, n, d, v) { const g = this.B.gain(0, this.L.ghost), p = g.gain, off = pick([-1, 1, -1]); p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + d * 0.35); p.setValueAtTime(v, t + d * 0.6); p.linearRampToValueAtTime(0, t + d); for (const [m, k] of [[0, 1], [0.13, 0.8], [-11.94, 0.5]]) { const o = this.ctx.createOscillator(), f = o.frequency; f.setValueAtTime(hz(n + m), t); f.setTargetAtTime(hz(n + m + off), t + d * 0.42, 0.5); f.setTargetAtTime(hz(n + m), t + d * 0.66, 0.7); this.wow.connect(o.detune); o.connect(this.B.gain(k, g)); this.play(o, t, t + d + 0.1); } }
+  /** A choir a long way off that breathes in and out of a chord. */
+  ghosts(t, notes, d, v) { for (const n of notes) this.hold('choir', t, n, d, v, this.L.ghost, 1100, Math.min(1.1, d * 0.4)); }
+  /** One held voice from the recordings, a seconds to come up. */
+  hold(name, t, n, d, v, to, cut, a) {
+    const at = HEIGHTS.reduce((p, q) => (Math.abs(q - n) < Math.abs(p - n) ? q : p)), b = this.tapes[name + at]; if (!b) return; const s = this.ctx.createBufferSource(), g = this.B.gain(0, to), p = g.gain, down = t + Math.max(a, d - 0.15); s.buffer = b; s.loop = true; s.loopEnd = HELD; s.playbackRate.value = 2 ** ((n - at) / 12); if (s.detune) this.wow.connect(s.detune); s.connect(this.B.filter('lowpass', cut, 0.6, g));
+    p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + a); p.setValueAtTime(v, down); p.setTargetAtTime(0, down, Math.min(0.5, d * 0.2)); this.play(s, t, t + d + 1.8, Math.random() * 1.5);
+  }
+  /** Makes the recordings, one after the other. Whatever is not ready yet is simply not played. */
+  async record() {
+    const rate = this.ctx.sampleRate, Off = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, many = 6; if (!Off) return;
+    try {
+      for (const k in MOUTHS) for (const n of HEIGHTS) {
+        const x = new Off(1, Math.ceil((HELD + SEAM) * rate), rate), gain = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; }, throat = x.createGain(); for (const [f, q, v] of MOUTHS[k]) { const b = x.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; throat.connect(b); b.connect(gain(v, x.destination)); }
+        for (let i = 0; i < many; i++) { const o = x.createOscillator(), v = x.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + (i / (many - 1) - 0.5) * 0.36); v.frequency.value = 4.6 + i * 0.27; v.connect(gain(14, o.detune)); o.connect(gain(0.3, throat)); o.start(); v.start(); }
+        const buf = await x.startRendering(), d = buf.getChannelData(0), seam = Math.floor(SEAM * rate), end = Math.floor(HELD * rate); let top = 0; for (let i = 0; i < seam && end + i < d.length; i++) { const q = i / seam; d[i] = d[i] * Math.sqrt(q) + d[end + i] * Math.sqrt(1 - q); } // the end runs into the beginning, so it can go round for as long as it likes
+        for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= 0.6 / (top || 1); this.tapes[k + n] = buf;
+      }
+    } catch (e) { console.warn('Some of the music cannot be played here:', e); }
+  }
   /** A soft struck bar with a slow shake to it. */
   vibe(t, n, v, d, to = this.L.lift) { const { ctx, B } = this, f = hz(n), g = B.gain(0, to), a = ctx.createOscillator(), b = ctx.createOscillator(), bg = B.gain(0.16, g); a.frequency.value = f; b.frequency.value = f * 3.98; a.connect(g); b.connect(bg); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(v * 0.45, t + d * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + d); this.play(a, t, t + d + 0.05); this.play(b, t, t + d * 0.5); }
   brush(t, v) { const s = this.ctx.createBufferSource(), g = this.B.gain(0, this.L.lift), c = this.B.filter('highpass', 6200, 0.6, g); s.buffer = this.B.noise; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); s.connect(c); this.play(s, t, t + 0.12, Math.random()); }
@@ -171,11 +241,12 @@ export class Score {
   pluck(to, n, t, v) {
     const key = Math.round(n), s = this.ctx.createBufferSource(), g = this.B.gain(v * 1.5, to), { buf, f } = (this.strings[key] ||= this.string(hz(key))); s.buffer = buf; s.playbackRate.value = hz(n) / f; s.connect(g); s.start(t);
   }
-  string(f) {
-    const rate = this.ctx.sampleRate, n = Math.max(2, Math.floor(rate / f - 0.5)), len = Math.floor(rate * 2.6), buf = this.ctx.createBuffer(1, len, rate), d = buf.getChannelData(0), keep = 0.001 ** (1 / (f * clamp(5.2 - f / 260, 1.6, 4.6)));
-    let lp = 0, top = 0; for (let i = 0; i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.45; d[i] = lp; } let mean = 0; for (let i = 0; i < n; i++) mean += d[i] / n; for (let i = 0; i < n; i++) d[i] -= mean;
-    for (let i = n; i < len; i++) d[i] = keep * 0.5 * (d[i - n] + (i > n ? d[i - n - 1] : d[0]));
+  /** bright: plucked with a quill, near the end of the string. */
+  string(f, bright) {
+    const rate = this.ctx.sampleRate, w = bright ? 0.22 : 0.5, n = Math.max(2, Math.floor(rate / f - w)), len = Math.floor(rate * (bright ? 1.9 : 2.6)), buf = this.ctx.createBuffer(1, len, rate), d = buf.getChannelData(0), keep = 0.001 ** (1 / (f * clamp(5.2 - f / 260, 1.6, 4.6)));
+    let lp = 0, top = 0; for (let i = 0; i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * (bright ? 0.7 : 0.45); d[i] = lp; } if (bright) { const at = Math.max(1, Math.floor(n * 0.13)), was = d.slice(0, n); for (let i = 0; i < n; i++) d[i] = was[i] - 0.8 * was[(i + n - at) % n]; } let mean = 0; for (let i = 0; i < n; i++) mean += d[i] / n; for (let i = 0; i < n; i++) d[i] -= mean;
+    for (let i = n; i < len; i++) d[i] = keep * ((1 - w) * d[i - n] + w * (i > n ? d[i - n - 1] : d[0])); // w: how much edge it loses each time round
     for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(d[i])); const end = rate * 0.4; for (let i = 0; i < len; i++) d[i] = (d[i] / top) * 0.5 * Math.min(1, i / 60) * Math.min(1, (len - i) / end);
-    return { buf, f: rate / (n + 0.5) };
+    return { buf, f: rate / (n + w) };
   }
 }

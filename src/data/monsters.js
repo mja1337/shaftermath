@@ -3,7 +3,7 @@ import { FLOORS, nth, zoneOf } from './depth.js';
 // The swarm. Numbers are for level 1 and grow with monster level (see scale()).
 export const scale = (l) => ({ life: TOUGHER * (1.15 + 0.46 * (l - 1) + 0.052 * (l - 1) ** 2), dmg: TOUGHER * (1 + 0.23 * (l - 1) + 0.004 * (l - 1) ** 2), xp: l ** 1.1 });
 /** The one dial for the whole game, on every floor and Threat Level: how much more it costs you than the numbers below say. 1.15 is 15% harder. */
-export const HARDER = 1.15;
+export const HARDER = 1;
 /** Fights last longer and every hit lands harder, and the two multiply. So monsters, bosses and hazards get the square root of it on each. */
 export const TOUGHER = Math.sqrt(HARDER);
 const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27], [0, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]];

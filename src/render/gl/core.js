@@ -5,7 +5,7 @@ export class GLX {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 is not available');
-    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No HDR render targets');
+    this.thin = gl.getExtension('EXT_color_buffer_float') ? 'r11' : 'rgba16f'; if (this.thin !== 'r11' && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No HDR render targets'); // half the memory traffic, where the card can draw into it
     gl.getExtension('OES_texture_float_linear'); this.par = gl.getExtension('KHR_parallel_shader_compile');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     this.maxAniso = this.aniso ? gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
