@@ -13,6 +13,9 @@ import { POWERS } from '../data/office.js';
 import { team } from './staff.js';
 import { wetAt, CONDUCT } from './water.js';
 import { SHARE, shareOf } from '../data/classes.js';
+import { eased, foamed, hatted, snag, soothed, tally, warm } from './memos.js';
+import { MEMOS } from '../data/memos.js';
+import { temper } from './kettle.js';
 import { edge, finish, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
@@ -60,7 +63,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
-  if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
+  if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; total *= temper(G.level, m); const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
   if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o);
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
@@ -178,7 +181,8 @@ export function chainArc(G, x, y, jumps, dmg, o = {}) {
 export function cloud(G, x, y, r, dps, t, kind, o = {}) { area(G, { x, y, r, t, dps, el: kind, team: 'p', ...o }); }
 /** A patch of ground: something burning there, or a warning that something is about to land. */
 export function area(G, a) {
-  G.wire?.('area', { x: a.x, y: a.y, r: a.r, t: a.t, el: a.el, marker: a.marker, color: a.color, meteor: a.meteor, harm: a.harm });
+  if (a.harm && a.el === 'heat') { if (foamed(G.level, a.x, a.y)) return; const k = snag(G.level, 'heat'); if (k) a = { ...a, t: a.t * MEMOS.heat.last(k.rev) }; } // cheap flooring
+  G.wire?.('area', { x: a.x, y: a.y, r: a.r, t: a.t, el: a.el, marker: a.marker, color: a.color, meteor: a.meteor, harm: a.harm, foe: a.foe });
   G.level.areas.push({ life: a.t, dps: 0, harm: 0, tick: 0, ...a });
 }
 
@@ -202,13 +206,13 @@ export function sparks(G, m, n) {
 
 export function hurtPlayer(G, dmg, m, o = {}) {
   const p = G.p, S = G.S;
-  if (p.dead || G.level.town || p.safe > 0) return;
+  if (p.dead || G.level.town || p.safe > 0 || hatted(G, m)) return; { const all = dmg; dmg = eased(G, dmg); if (dmg !== all && !(TOTAL(dmg) > 0)) return; }
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
-  let total = 0; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
-  if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 };
-  for (const e in dmg) total += e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
+  let total = 0; const parts = {}; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
+  if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 }; if (o.dot && S.knack?.oven && dmg.heat) dmg = { ...dmg, heat: 0 };
+  for (const e in dmg) total += parts[e] = e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
   if (!o.dot) total = Math.max(1, total - (S.dr || 0)); { const cap = o.cap || m?.def?.cap; if (cap) total = Math.min(total, S.maxLife * cap); }
-  total = soften(G, shielded(G, total, o)); const was = p.life;
+  total = soften(G, shielded(G, total, o), m) * soothed(G); const was = p.life;
   if (p.barrier > 0) {
     const soak = Math.min(p.barrier, total);
     p.barrier -= soak; total -= soak;
@@ -216,8 +220,8 @@ export function hurtPlayer(G, dmg, m, o = {}) {
     if (p.barrier <= 0) { burst(G, p.x, p.y, '#c8f2ff', 20, { glow: true }); sfx('ice'); }
   }
   // Cold slows you, unless a barrier took it. The more Cryo Resistance, the shorter.
-  if (dmg.cryo && !(p.barrier > 0)) { const t = 1.5 * (1 - Math.max(0, S.res.cryo || 0) / 100); if (!(p.chill > 0)) { float(G, p.x, p.y, 'Chilled', '#9be4ff', 12); sfx('chill'); } p.chill = Math.max(p.chill || 0, t); }
-  p.life -= total;
+  if (dmg.cryo && !(p.barrier > 0) && !warm(G.level, p)) { const t = 1.5 * (1 - Math.max(0, S.res.cryo || 0) / 100); if (!(p.chill > 0)) { float(G, p.x, p.y, 'Chilled', '#9be4ff', 12); sfx('chill'); } p.chill = Math.max(p.chill || 0, t); }
+  tally(G, parts, total, m, o); p.life -= total;
   if (total > 0 && o.dot && dmg.heat) { sfx('burn'); p.hurt = Math.max(p.hurt, 0.1); burst(G, p.x, p.y, '#ff8a3c', 2, { glow: true, up: 70, speed: 0.8, z: 6 }); }
   if (total > 0 && !o.dot) {
     p.hurt = 0.18; sfx('hurt');
@@ -235,6 +239,7 @@ function shielded(G, total, o) {
   return total * (1 - k);
 }
 export function hurtPet(G, t, dmg) {
+  if (dmg.volt && G.level.fuse > 0) dmg = { ...dmg, volt: 0 };
   t.life -= TOTAL(dmg) * LURE.hurt * (1 - (G.S.knack?.ghost || 0) / 100); t.flash = 0.1;
   burst(G, t.x, t.y, '#ffc46b', 3, { glow: true });
 }

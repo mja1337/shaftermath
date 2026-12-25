@@ -7,6 +7,7 @@ import { HOLD_TEXT, progress } from './contract.js';
 import { overLine } from './overtime.js';
 import { clockLine } from './office.js';
 import { motionLine } from './staff.js';
+import { gaugeLine } from './kettle.js';
 
 const lower = (who) => who.replace(/^The /, 'the '), have = (z) => (z.boss === 'board' ? 'have' : 'has');
 /** The reason you are here: find the next boss, and kill them. */
@@ -37,7 +38,7 @@ export function goals(G) {
   const { run, level: L } = G, out = [], put = (k, e) => { if (e) out.push({ k, ...e }); }; if (L.arena) return out;
   if (nth(L.floor)) { const [name, say] = overLine(L).split(' · '); put('over', { name, say }); } else { put('job', contract(G)); if (!L.town) put('lost', rescue(L)); if (!run.over) put('story', story(G)); else if (L.town) put('story', { name: 'Overtime', say: 'Take the Mine Lift down' }); }
   if (run.daily) put('daily', { name: 'Daily shift', say: run.finish ? `Done in ${clockText(run.finish)}` : clockText(run.clock) });
-  put('clock', motionLine(L) || clockLine(L));
+  put('clock', motionLine(L) || clockLine(L) || gaugeLine(L));
   return out;
 }
 /** The same in one line. */

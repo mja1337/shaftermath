@@ -17,6 +17,8 @@ import { Orbs } from './orbs.js';
 import { slotNames } from './controls.js';
 import { itemTip, esc } from './tooltip.js';
 import { liftPanel, deskPanel, deskTabs } from './shift.js';
+import { noticePanel } from './book.js';
+import { MEMOS } from '../data/memos.js';
 import { peril } from './ears.js';
 import * as P from './panels.js';
 import * as T from './title.js';
@@ -35,7 +37,7 @@ import { rng, clamp } from '../core/util.js';
 const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const KIT = { lamp: svg('<path d="M9 18h6M10 21h4M8.2 14.2a5.6 5.6 0 1 1 7.6 0c-.8.7-1 1.3-1 1.8H9.2c0-.5-.2-1.1-1-1.8z"/>'), noise: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>'), beacon: svg('<path d="M12 11v10M8 21h8M8.5 14.5a5 5 0 1 1 7 0M5.6 17.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>'), scan: svg('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/><path d="M8 9h8v6H8z" stroke-width="1.6"/>') };
-const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, char: P.charPanel, skills: P.skillsPanel };
+const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, notice: noticePanel, char: P.charPanel, skills: P.skillsPanel };
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 export class UI {
@@ -89,7 +91,7 @@ export class UI {
   rumble(a, b, c) { this.input.rumble(a, b, c); }
   save(hero) { if (!saveHero(hero) && !this.saveWarned) { this.saveWarned = true; this.toast('This browser is blocking saves. Export yours from the menu.', '#ff9a8a'); } }
   /** down: teammates can still help. The button waits a moment, so a press meant for the fight does not give up. */
-  died(info) { this.closeAll(); this.death = { ...info, wait: info.down }; this.screen = null; setTimeout(() => { if (!this.G?.p.dead) return; this.screen = 'death'; this.navKey = null; this.dirty = true; }, 1100); setTimeout(() => { if (this.death) this.death.wait = false; this.dirty = true; }, 3500); }
+  died(info) { this.closeAll(); this.death = { ...info, wait: info.down }; this.screen = null; setTimeout(() => { if (!this.G?.p.dead) return; this.screen = 'death'; this.navKey = null; this.dirty = true; }, 1100); setTimeout(() => { if (this.death?.wait) { this.death.wait = false; this.dirty = true; } }, 3500); /* only then: drawing it again would file the memo twice */ }
   revived() { if (this.screen === 'death') this.screen = null; this.death = null; this.confirm = null; this.toast('You are back on your feet', '#7dffb0'); this.dirty = true; }
   hostGone(why) { this.hooks.alone(why); }
   /** News about a duel. When one starts, whatever you had open closes. */
@@ -109,7 +111,7 @@ export class UI {
     // The first thing anyone does is tell you their story. Their panel opens after it
     const pages = !told && this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
     const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
-    if (id === 'quartermaster' && !this.shop) this.stockShop();
+    if (id === 'quartermaster' && !this.shop) this.stockShop(); if (id === 'clerk') { const m = [...this.G.hero.book].sort((a, b) => b.at - a.at)[0]; this.dot = m ? MEMOS[m.id].dot : ''; }
     this.navKey = null; sfx('open'); this.dirty = true;
   }
 
@@ -207,7 +209,7 @@ export class UI {
     else if (h[BTN.B]) { if (this.G?.hero.held) { this.dropHeldBack(); this.dirty = true; } else this.escape(); } else if (h[BTN.MENU] || h[BTN.VIEW]) this.escape();
     else if (this.tale && (h[BTN.LB] || h[BTN.RB])) this.turnPage(h[BTN.RB] ? 1 : -1);
     else if (this.left === 'clerk' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { // step through the tabs on Dot's desk
-      const all = deskTabs(this.G), n = all.length; if (!this.G.guest) { this.desk = all[(all.indexOf(this.desk) + (h[BTN.RB] ? 1 : n - 1)) % n]; this.navKey = null; this.dirty = true; sfx('ui'); }
+      const all = deskTabs(this.G), n = all.length; if (!this.G.guest && n) { this.desk = all[(all.indexOf(this.desk) + (h[BTN.RB] ? 1 : n - 1)) % n]; this.navKey = null; this.dirty = true; sfx('ui'); }
     } else if (!this.screen && !this.bind && (h[BTN.LB] || h[BTN.RB])) { // step through the main panels
       const order = ['char', 'skills', 'bag'], at = this.left === 'char' ? 0 : this.left === 'skills' ? 1 : 2, to = order[(at + (h[BTN.RB] ? 1 : 2)) % 3];
       this.dropHeldBack(); this.left = to === 'bag' ? null : to; this.bag = to === 'bag'; this.navKey = null; this.dirty = true; sfx('ui');
@@ -585,6 +587,6 @@ export class UI {
     const f = this.focus, m = f?.def && f.life > 0 ? f : G.level.mons.find((o) => o.def.boss && o.state !== 'sleep' && o.life > 0) || G.lastHit?.m;
     this.set('tn', m ? `${m.name}|${m.mods}|${m.lvl}` : '', (v) => { E.target.hidden = !v; if (!m) return; E.target.className = m.def.boss || m.def.unique ? 'boss' : m.star ? 'leader star' : m.elite === 2 ? 'leader' : m.elite ? 'champ' : ''; E.target.querySelector('b').textContent = m.name; E.target.querySelector('small').textContent = [m.star ? TITLE : m.def.title, ...m.mods.map((x) => x[0].toUpperCase() + x.slice(1)), m.elite === 2 ? m.def.name : '', `Level ${m.lvl}`].filter(Boolean).join(' · '); });
     if (m) this.set('tl', Math.round((m.life / m.maxLife) * 200) / 2, (v) => { for (const e of E.target.querySelectorAll('i, u')) e.style.width = `${clamp(v, 0, 100)}%`; });
-    this.set('bf', p.buffs.map((b) => `${b.id}${Math.ceil(b.t)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${Math.ceil(b.t)}</b></div>`; }).join(''); });
+    this.set('bf', p.buffs.map((b) => `${b.id}${Math.ceil(b.t)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge', mask: 'gas' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${Math.ceil(b.t)}</b></div>`; }).join(''); });
   }
 }

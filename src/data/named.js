@@ -51,6 +51,14 @@ export const UNIQUES = [
   { id: 'moleskin', name: 'Moleskin', base: 'chest3', lvl: 22, w: 5, stats: { defPct: [105, 145], life: [45, 65], reflex: [12, 18], night: [12, 18] }, knack: ['mole', 35], flavour: 'The previous owner was still in it.' },
   { id: 'goldtooth', name: 'Gold Tooth', base: 'module1', lvl: 23, w: 3, stats: { cf: [120, 180], mf: [22, 34], critDmg: [25, 40], attrs: [4, 7] }, knack: ['tooth', 4], flavour: 'Nine metres of drill, and one of them was loose.' },
   { id: 'paidmetre', name: 'Paid by the Metre', base: 'hammer4', lvl: 24, w: 4, stats: { dmgPct: [165, 225], might: [18, 26], ias: [10, 15], critDmg: [40, 60] }, procs: [proc('hit', 16, 'blast', 1.5)], flavour: 'Invoice enclosed.' },
+  // From the Kettle
+  { id: 'ovengloves', name: 'Oven Gloves', base: 'gloves4', lvl: 24, w: 5, stats: { defPct: [100, 140], heat: [18, 30], ias: [15, 20], resHeat: [30, 45] }, knack: ['oven'], flavour: 'Quilted. One of them says HOT. The other one says HOTTER.' },
+  { id: 'mindthestep', name: 'Mind the Step', base: 'boots4', lvl: 24, w: 5, stats: { defPct: [100, 140], move: [26, 30], life: [35, 50], resAll: [8, 12] }, knack: ['tread', 50], flavour: 'There is a sign. There are eleven signs. There is still a step.' },
+  { id: 'headofsteam', name: 'Head of Steam', base: 'helm4', lvl: 25, w: 5, stats: { defPct: [110, 150], attrs: [7, 11], move: [6, 9], life: [40, 60] }, knack: ['momentum', 40], flavour: 'Do not stop. Do not ask what happens if you stop.' },
+  { id: 'oldpoker', name: 'The Old Poker', base: 'blade4', lvl: 25, w: 4, stats: { dmgPct: [165, 220], heat: [28, 44], crit: [6, 10], lifeSteal: [3, 5] }, procs: [proc('crit', 28, 'blast', 1.4)], flavour: 'Nine stokers have owned it. The fire has owned nine stokers.' },
+  { id: 'boilingpoint', name: 'Boiling Point', base: 'pistol4', lvl: 25, w: 4, stats: { dmgPct: [150, 200], heat: [24, 38], ias: [25, 30], pierce: [30, 45] }, knack: ['boil', 12], flavour: 'It was calm. It was very calm. Then it was not.' },
+  { id: 'kettlelogic', name: 'Kettle Logic', base: 'focus4', lvl: 26, w: 4, stats: { spell: [70, 95], heat: [26, 40], skillPsion: [2, 2], energyRegen: [35, 50] }, procs: [proc('hit', 14, 'blast', 1.3), proc('struck', 12, 'frostNova', 1.3)], flavour: 'I never borrowed it, I gave it back whole, and it had a hole in it when I got it.' },
+  { id: 'hotwork', name: 'Hot Work Permit', base: 'tool4', lvl: 26, w: 4, stats: { minionDmg: [70, 95], minionLife: [40, 60], skillEngineer: [2, 2], heat: [24, 38] }, procs: [proc('hit', 14, 'blast', 1.3)], flavour: 'Valid for one day, one fire and one person. The date has been changed forty times.' },
   { id: 'faultline', name: 'Faultline', base: 'hammer3', lvl: 16, w: 5, stats: { dmgPct: [120, 170], might: [15, 22], critDmg: [30, 50] }, procs: [proc('hit', 15, 'blast', 1.5)], flavour: 'It was always going to open here.' },
   { id: 'thirdeye', name: 'Third Eye Open', base: 'helm3', lvl: 16, w: 5, stats: { defPct: [80, 120], skillAll: [1, 1], focus: [12, 18], energyRegen: [40, 60], resAll: [10, 15] }, knack: ['eye'], flavour: 'It does not blink.' },
   { id: 'longnight', name: 'The Long Night', base: 'rifle3', lvl: 18, w: 5, stats: { dmgPct: [120, 170], cryo: [15, 28], pierce: [40, 60], light: [-1, -1], reflex: [14, 20] }, procs: [proc('kill', 15, 'frostNova', 1.5)], flavour: 'Sixty-one days without the sun lamps.' },
@@ -74,6 +82,8 @@ export const UNIQUES = [
   { id: 'skeletoncrew', name: 'Skeleton Crew', base: 'relay4', lvl: 24, w: 10, corker: true, stats: { skillEngineer: [2, 2], minionDmg: [40, 60], minionLife: [40, 60], energyRegen: [40, 60] }, knack: ['crew', 1], flavour: 'Fewer people. Same work. More metal.' },
   { id: 'bonus', name: 'Performance Bonus', base: 'blade4', lvl: 24, w: 10, corker: true, stats: { dmgPct: [160, 210], ias: [20, 25], lifeSteal: [4, 6], critDmg: [30, 50] }, knack: ['streak', 4], flavour: 'Based on results. There have been a lot of results.' },
   { id: 'actofgod', name: 'Act of God', base: 'hammer4', lvl: 26, w: 10, corker: true, stats: { dmgPct: [190, 250], might: [20, 28], volt: [30, 50], ias: [15, 20] }, knack: ['act'], flavour: 'Not covered by your policy.' },
+  { id: 'underpressure', name: 'Under Pressure', base: 'chest4', lvl: 26, w: 10, corker: true, stats: { defPct: [140, 180], life: [70, 100], dr: [5, 8], resHeat: [30, 40] }, knack: ['pressure', 50], flavour: 'Rated to one hundred. The needle has a bend in it at one hundred.' },
+  { id: 'donotpress', name: 'Do Not Press', base: 'module1', lvl: 25, w: 10, corker: true, stats: { skillAll: [1, 1], energy: [40, 60], mf: [20, 30], attrs: [8, 12] }, knack: ['button'], flavour: 'It is red, it is round, and it is exactly the size of a thumb.' },
 ];
 
 export const SETS = [
@@ -130,6 +140,15 @@ export const SETS = [
     ],
     knack: ['ambush', 60],
     bonus: { 2: { night: 25, lifeRegen: 4 }, 3: { night: 30, resAll: 15 }, 4: { skillAll: 1, night: 50, move: 10, life: 40 } } },
+  { id: 'fullppe', name: 'Full PPE', lvl: 24, w: 5,
+    pieces: [
+      { id: 'ppe_helm', name: 'Full PPE Hard Hat', base: 'helm4', stats: { defPct: [100, 140], life: [35, 50], resVolt: [20, 30] } },
+      { id: 'ppe_chest', name: 'Full PPE Hi-Vis Vest', base: 'chest4', stats: { defPct: [100, 140], dr: [4, 6], light: [2, 2] } },
+      { id: 'ppe_gloves', name: 'Full PPE Gauntlets', base: 'gloves4', stats: { defPct: [90, 130], ias: [10, 15], fcr: [10, 15], resHeat: [20, 30] } },
+      { id: 'ppe_boots', name: 'Full PPE Toecaps', base: 'boots4', stats: { defPct: [90, 130], move: [20, 24], resCryo: [20, 30] } },
+    ],
+    knack: ['ppe', 8],
+    bonus: { 2: { resAll: 12, life: 40 }, 3: { dr: 4, attrs: 10 }, 4: { skillAll: 1, allDmg: 45, spell: 40, minionDmg: 45, resAll: 13 } } },
   { id: 'sovereign', name: "Sovereign's Descent", lvl: 24, w: 2,
     pieces: [
       { id: 'sov_helm', name: "Sovereign's Crown", base: 'helm4', stats: { defPct: [100, 140], skillAll: [1, 1], resAll: [10, 15] } },

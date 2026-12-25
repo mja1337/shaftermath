@@ -109,5 +109,5 @@ S.attack = { id: 'attack', name: 'Attack', cls: null, aim: 'weapon', cost: () =>
 
 export const SKILLS = S;
 export const classSkills = (cls) => Object.values(S).filter((s) => s.cls === cls);
-export const MAX_LEVEL = 50;
+export const MAX_LEVEL = 54;
 export const RESPEC_COST = (lvl) => 100 * lvl;

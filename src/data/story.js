@@ -1,14 +1,13 @@
 // What the people in town tell you the first time you speak to them, a page at a time. Any of it can be heard again from the Story button in their panel.
 // Each person has a list of chapters, told in order, one a visit. zone is how deep you have to have got: 0 the Undercity, 1 the Waterworks, 2 Head Office,
-// 3 the Deep Seam, 4 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
+// 3 the Deep Seam, 4 the Kettle, 5 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
 //   People can be met in any order, so a chapter may lean on that person's earlier ones, but not on anybody else's, and not on whether the zone's boss is
 //   dead yet. The four who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
 //   The company built its city on the Lid, a steel plate on numbered legs, straight over the top of Cinder Point. The town lives in its shade: daylight comes
 //   through the gaps, for ten minutes a day, and so does the rubbish. The mine is older than both. Its top levels were worked out long ago, and people moved in:
 //   Lantern Row, the Scrapyard, the Old Railyard. That is the Undercity. Everything from there down is still called the mine.
-//   Green pipes run down every wall to something they call the Kettle, which keeps the lights on upstairs. Nobody in town has ever seen it. It is a long way
-//   further down, and it has not been explained yet: keep it to hints until there is a zone for it.
+//   Green pipes run down every wall to something they call the Kettle, which keeps the lights on upstairs. Until the drill broke through, nobody in town had seen it.
 //   One Tuesday, four hundred people clocked in for the night shift, and at midnight all of them went down and stayed at work. Everyone in town is somebody
 //   who never clocked in. The chips and the machine were there first, and the machine was joined up to the time clock.
 //   The Foreman finished a phrase from Sable's second list, for a shift without end. The slip says Head Office asked for it, long before there was one.
@@ -17,7 +16,12 @@
 //   reads whatever is dropped down the shaft, sends up crates as bait, and is hiring: it wants the people in town, and above all it wants you.
 //   The four hundred are in the Deep Seam, still digging, in a dead straight line towards the Kettle. Whoever holds the Kettle holds the whole city upstairs, clocks and
 //   all, and the next phrase starts ‘everyone, down’. The Contractor drives the big drill that Brannigan turned down. It never clocked in, so it is nobody’s mind but its
-//   own, and it is being paid in city. The Mole told Head Office about you. The drill breaks through beside the Kettle: green light and warm air, and that is all anyone has seen.
+//   own, and it is being paid in city. The Mole told Head Office about you. The drill breaks through beside the Kettle: green light and warm air.
+//   The Kettle heats, lights and times the city. It was hot before there was a mine: the Lid was laid to hold it down, and the city to hold down the Lid. It is spotless,
+//   and there is a sign on everything, in the same hand as the safety memos, which have always come up from here and not from upstairs. The Regulator writes them. Its only
+//   job is that nothing goes wrong, so it means well. The machine asked it when people are safest, and it worked out the answer: at work, for ever. So it is letting the
+//   machine join the city’s clocks to its own. The phrase will be spoken when the Kettle is full, through every pipe and every clock at once. Steam let out as a whistle is
+//   steam that is not a word. Its hands have been there so long that nobody knows who they were. Under the fire there is another floor, and that is all anyone has seen of it.
 export const STORY = {
   clerk: [{ zone: 0, title: 'The Night Shift', pages: [
     '“Name? {you}. Good, you are on the list. It is a short list. One Tuesday the night shift went down, four hundred strong, and I stamped every card myself.”',
@@ -35,6 +39,10 @@ export const STORY = {
     '“The lift goes all the way down now. When the doors opened I could hear them, {you}. Four hundred picks, all landing at once. It is the same shift. It has been that Tuesday down there this whole time.”',
     '“I counted the noise against my rack of cards, because that is the sort of person I am. Four hundred cards. Four hundred and one at work. Somebody down there never clocked in at all. They send an invoice instead. They are paid by the metre.”',
     '“I do not mind people working late. I mind not knowing what for. So I did the sum. So many metres a night, dead straight, and never once towards the ore. There is something in front of them, and at that rate they will be there by the weekend.”',
+  ] }, { zone: 4, title: 'In the Same Hand', pages: [
+    '“You know the memos that I file, {you}. Every time you have an accident, one comes back in the tube, typed and stamped, with a word of advice at the bottom. I always took it that they came from upstairs. I never looked at which way the tube goes.”',
+    '“It goes down. The signs in the Kettle are in the same hand. ‘Mind the step.’ ‘Do not touch.’ There are thousands of them, and some are older than the town. Somebody has been reading accident forms for a very long time, and it signs itself ‘the Regulator’.”',
+    '“And this morning my clock was one second slow. It is never slow. So I stood under a gap in the Lid and listened to the city strike the hour. It was one second slow as well. Those two have never agreed before. Somebody is setting both of them.”',
   ] }],
   quartermaster: [{ zone: 0, title: 'The Quiet', pages: [
     '“You want to know what happened? I was counting boots. You live under the Lid long enough and you stop hearing it. Trains upstairs, drills downstairs. Then at midnight the drills stopped, and I have never heard anything so loud.”',
@@ -52,6 +60,10 @@ export const STORY = {
     '“You will want to know about the props. I sold them. Oak, nine feet long, two hundred a month. They hold up the roof, and the roof holds up me, so I never once cut a corner on thickness.”',
     '“Nobody has bought one since that Tuesday. So whatever is holding up the Deep Seam now is what I sold them then, and I know what I sold them. Most of it was good. Towards the end of a month, some of it was paint.”',
     '“If there is a ring of grit on the floor, the roof over it is loose, so do not stand in it. But if something large is standing in it, hit the prop and step back. It is the only thing I ever sold that works better broken.”',
+  ] }, { zone: 4, title: 'Forty Pairs of Gloves', pages: [
+    '“I have been selling to the Kettle for twenty years, and I never knew. One order a month, in a tin, up a pipe. Gloves, polish, green paint, eleven hundred signs. It paid on the day, and nothing ever came back. I thought it was a hospital.”',
+    '“So I went through the old orders. Gloves, forty pairs. The same forty sizes, every month, for twenty years. Nobody left. Nobody new. Nobody got any fatter. And in all that time, {you}, not one pair of boots to walk home in.”',
+    '“Here is some advice, then. The floor down there is grating, and the grating is over the fire. When the whistle goes, get off it. Stand on anything painted green and white. I sold them that paint, and for once in my life I did not water it down.”',
   ] }],
   medic: [{ zone: 0, title: 'What Is Wrong With Them', pages: [
     '“Everybody asks me if it is catching. I have had one of them on this table, so I can tell you all I know. It will not take long.”',
@@ -69,6 +81,10 @@ export const STORY = {
     '“My patient is digging again. Hands going in the air, the same as the first night. But it is not the same dig. It used to be slow. Now it is fast, and there are blisters, on somebody who has not left this bed.”',
     '“So I put a pencil in one hand, to see. It drew a line. I turned the bed round, and it drew the line the other way. Whichever way I face them it points at the same place. A little to the left of my stove, and a very long way down.”',
     '“And the hands are warm, {you}. All this time it has been a cold thing that liked the cold. Now something down there is warming it through, and the pulse has gone up, like somebody who can see the lights of home. Please do not let it get there.”',
+  ] }, { zone: 4, title: 'A Temperature', pages: [
+    '“My patient has stopped digging. Both hands on the blanket, quite still, for the first time since that Tuesday. I was so pleased that I sat down. Then I took the temperature, and the thermometer went all the way to the top and tried to keep going.”',
+    '“It is not a fever. A fever wanders. This climbs, very slowly, and at the top there is one long breath out, and it starts again from the bottom. I have seen that before, {you}. I have it on my stove every morning. It is how you boil water.”',
+    '“On the way down, yesterday, my patient spoke. Quite clearly. ‘Is it time?’ I said, time for what. ‘For everybody,’ they said, and then the heat came up again and there was nobody there. So whatever is on that stove is nearly ready. Do be quick.”',
   ] }],
   archivist: [{ zone: 0, title: 'What They Were Digging For', pages: [
     '“They will have told you this is an ore mine. It says so on the gate. The ore paid for the gate, and the Lid, and the city they put on top of it. We got the shade.”',
@@ -86,6 +102,10 @@ export const STORY = {
     '“I could only read one word of the phrase it is finishing. ‘Everyone.’ Now there is more. It is writing in the seam itself, by taking out the chips it does not need. That is what the night shift is for, {you}. They are not mining. They are editing.”',
     '“The second word is a direction. It is ‘down’. Then there is a gap, and a gap in a phrase is a place for something that has to be there in person. A hand. A key. A very great deal of power, all at once.”',
     '“Only one thing down there could fill it, and every green pipe in this town runs to it. There is a mark for it in the oldest list I have, and the mark can be read two ways. One is ‘kettle’. The other is ‘lid’. I have decided to go on reading it as ‘kettle’.”',
+  ] }, { zone: 4, title: 'A Breath Behind It', pages: [
+    '“There is a mark in my oldest list that can be read two ways. ‘Kettle’ or ‘lid’. I chose ‘kettle’, because it was the kinder one. I have been a coward about it. You cannot have the one without the other.”',
+    '“They did not build a city and then look for something to heat it. It was hot first. It was hot before there was a mine. So somebody laid a great steel plate over the top, and to hold the plate down they used the heaviest thing they could think of. People.”',
+    '“Now the machine wants to say its phrase, and it wants a whole city to hear. For that you need a breath, {you}. That is what the pressure is. When the Kettle is full, it will speak. So make it whistle. A whistle is only steam that never got to be a word.”',
   ] }],
   broker: [{ zone: 0, title: 'Nobody Is Coming', pages: [
     '“You are wondering about the people upstairs. Everybody does, once. A week after, a hatch opened in the Lid, and somebody leaned out to see. Every light in the Undercity turned round and looked back. They have welded the hatch.”',
@@ -103,6 +123,10 @@ export const STORY = {
     '“I have a competitor. I found the invoice at the bottom of a crate. ‘To digging, by the metre.’ No name, only a thumbprint, in oil. The thumb is the size of a saucer.”',
     '“You see what that means, my friend. Everybody else down there works for nothing, for ever, and never asks why. This one sent a bill. So one of them still wants something, and I find that very encouraging. You can do business with wanting.”',
     '“I made an offer. Double the money, to dig the other way. The answer came up with the next crate. It said: ‘Too late. Paid in advance. One city, slightly used.’ Now, I have sold many things that were not mine, {you}. But who has a city to give away?”',
+  ] }, { zone: 4, title: 'Nothing for Sale', pages: [
+    '“I went to see it. Naturally I went to see it, my friend. A place that heats a whole city and has never sent out a bill! And do you know what I found? Nothing. Not a crumb, not a screw, not one thing lying about. I have never felt so unwell.”',
+    '“There is a sign on everything. ‘Do not lean.’ So I asked one of the hands who it all belongs to. To the Kettle, they said. And who does the Kettle belong to? They stopped polishing. I think it was the first time in years. Then they asked me to wipe my feet.”',
+    '“So I have nothing to sell you, {you}, and I hope you know what that costs me. Only this. The higher the needle goes, the more falls out of their pockets. Let it climb. Let it climb a good long way. Just be standing somewhere else when it gets to the top.”',
   ] }],
   promoter: [{ zone: 0, title: 'Fight Night', pages: [
     '“Before all this, Friday was FIGHT NIGHT! Day shift against night shift, in the old ore pit! I had posters! I had a bell! I had somebody who only did popcorn!”',
@@ -120,6 +144,10 @@ export const STORY = {
     '“Can you FEEL that? Through your BOOTS? That is a drill! The biggest there has ever BEEN! It has fought nothing but WALLS, and it has never lost! I have to have it! I have already done the POSTER!”',
     '“So I went down to sign it up! And there was a mole! In a hat! LOVELY manners! It asked who the best fighter in town was, and what they were afraid of, and it wrote it all DOWN! I gave it your name, {you}! I thought it was PRESS!”',
     '“So I owe you one! Here it is! The one in the driving seat has armour in front and a nice soft back, and never looks ROUND! Make it charge! Get out of the way! Let it hit the WALL! I have seen a hundred big lads go down like that, and it is always the WALL!”',
+  ] }, { zone: 4, title: 'Six of You in Wax', pages: [
+    '“Have you HEARD it? That WHISTLE? I have rung a bell in this pit for years, and they have got one down there the size of a HOUSE! I asked what it means! They said it means GET OFF THE FLOOR! That is the best opening bell in the WORLD!”',
+    '“And there is a MUSEUM! Of YOU! Little stuffed {you}s, getting blown up! Getting squashed! Getting eaten by something with a HAT on! I laughed, I cried, I asked who does the faces! Then I saw they had left a space at the end! With no label on it YET!”',
+    '“So here is your corner talk! The big one at the bottom has got your whole RECORD in a book! Every time you went down, and what did it! And it will try them ALL! But it only ever wrote down the ones you LOST! There is not one word in there about you getting UP!”',
   ] }],
   wick: [{ zone: 0, title: 'The Smallest Room on the Map', pages: [
     '“Thank you for the door. It was a wall when I went in. I built it myself, so I can hardly complain.”',
@@ -137,6 +165,10 @@ export const STORY = {
     '“A miner never digs in a straight line. You follow the seam, and a seam goes where it likes. I have forty years of plans in this drawer, and every one of them looks like the root of a tree.”',
     '“These are the new workings, from Pit Bottom down. I laid a ruler on them, and it was the ruler that looked bent. They went in one side of the best seam in the mine and out of the other, and did not even slow down.”',
     '“So I carried the line on a little further, in pencil, to see what it hits. Then I took every green pipe in the town and carried those on too. They all meet, {you}. One place. I have not put a mark there. I did not want to be the one who did.”',
+  ] }, { zone: 4, title: 'Finished', pages: [
+    '“I have put the mark on the map. Somebody had to. It is where the pencil line stops and where the green pipes stop. Then I took a reading, straight up, through the mine and the town and the Lid. It comes out under the big clock in the middle of the city. I checked that part four times.”',
+    '“Everything I ever surveyed has a crack in it, or a damp patch, or a corner where somebody gave up and went home. The Kettle does not. Four floors, and not one line out of true. It is the only place in this mine that anybody ever finished. I did not know that would frighten me.”',
+    '“There is one thing I have left off, {you}. The floor is a grating, so you can see the fire. I lay down and looked past the fire, for as long as I could stand the heat. There is another floor under it. I had only brought the one pencil.”',
   ] }],
   brannigan: [{ zone: 0, title: 'Going the Other Way', pages: [
     '“THERE is the one who broke my wall! Good swing! Bit low!”',
@@ -154,6 +186,10 @@ export const STORY = {
     '“THAT IS MY DRILL! The big one! Gold teeth and all! I can hear it from HERE, and whoever has got it is running it TOO FAST! You can tell! It is screaming! A happy drill HUMS!”',
     '“I said no to that job, so they got a CONTRACTOR in! Paid by the metre! Do you know what that does to a person? No tea! No sweeping up! No props put in behind you! Just FORWARD! I would not treat a hole like that!”',
     '“Now LISTEN! Gold is SOFT! It goes through loose ground like a spoon, but run it flat into good hard rock and it STICKS! Three seconds, {you}, with the driver’s back wide open! And when it is done, bring me a TOOTH! Just one! For the mantelpiece!”',
+  ] }, { zone: 4, title: 'No Drilling', pages: [
+    '“THAT is what they were digging for? A KETTLE? Nine metres of gold teeth, all for a cup of TEA? Go on, {you}, put your ear on it! It is not humming! It is not screaming! It is holding its BREATH!”',
+    '“I went down to put a hole in it! Just a small one! And there was a sign on the wall. ‘No drilling’! With a PICTURE! Of ME! My hat, my chin, my drill! And the paint had FADED, {you}! That sign is older than I AM!”',
+    '“So no holes! I never thought I would say it! Put one hole in that and the whole city goes up, and then it comes DOWN! But there are VALVES! Big red wheels! Give one a turn, and it blows out along the wall, BOTH ways, and cooks whatever is standing there! It is NEARLY as good!”',
   ] }],
   pom: [{ zone: 0, title: 'The Midnight Tea', pages: [
     '“Sit. Elbows off. You came all that way down for me, so you get the long version.”',
@@ -171,6 +207,10 @@ export const STORY = {
     '“They call it snap, the ones who dig. Bread, dripping, and ten minutes with your back against the wall. The pit ponies used to come and stand with them, because a pony always knows who will share.”',
     '“So I went to the top of the shaft at snap time and rang my spoon on the pan. Not one pick stopped. But then there were hooves, {you}. All of them, up the road at a trot, right to the bottom of the shaft. And there they stood, in the dark, waiting.”',
     '“Four hundred people forgot their own dinners, and the ponies remember. So they are not all gone, are they? It is horrid, what you have to do down there. Be quick, be kind about it, and keep a bit of bread in your pocket.”',
+  ] }, { zone: 4, title: 'Contains Nuts', pages: [
+    '“Twenty years I have boiled a kettle for this town, and nobody told me that I was borrowing the heat. I put my hand on the pipe behind my stove this morning. Warm, then hot, then a sort of a sigh, and then cool again. I have been making gravy on that.”',
+    '“So I sent them down a cake. Well, somebody should. The tin came back washed, with a note in it. ‘Thank you. Contains nuts.’ There was one slice gone, cut dead straight, and the crumbs were in an envelope. Somebody brought that one up very nicely, {you}.”',
+    '“Then I turned the note over. ‘Do not come down, it is not safe. Do not go up, it is not safe.’ All the way to the bottom, smaller and smaller. That is not wicked. That is somebody so frightened for everybody that they have locked all the doors. So go and open one. And wear a vest.”',
   ] }],
   quill: [{ zone: 0, title: 'The Machine', pages: [
     '“You found me! Excellent. I had worked out that somebody would, in between nine and four hundred days. I like to be careful with a forecast.”',
@@ -188,5 +228,9 @@ export const STORY = {
     '“I owe you a correction! I told you that it likes the cold, which is true. So kindly explain why it now has everybody digging, as fast as they can, towards the warmest thing under this city. I have had to cross out an entire notebook.”',
     '“Here is the new one. It is not after comfort. It is after reach. Everything upstairs runs off those green pipes. Lamps, trains, doors, every clock on every wall. And you will remember, {you}, what happened the last time that machine was joined up to a clock.”',
     '“Four hundred people had clocked in, so it got four hundred. I tried to count the windows upstairs, and I ran out of evening. Not one of them knows that they are about to start a new job. Do go and stop that drill. I should also love to see it. In that order.”',
+  ] }, { zone: 4, title: 'A Very Good Question', pages: [
+    '“I have been writing to the Kettle! I sent it a few short questions, forty pages or so, and it answered by return. With corrections! In the margin! I have not been so happy since I was dismissed.”',
+    '“It is run by something called the Regulator, whose only job is that nothing should go wrong. It keeps the pressure even and the city warm, and it writes down every accident so that nobody has it twice. Then the machine got through to it, and asked it one very good question. ‘When are people safest?’”',
+    '“It has worked out the answer, {you}. At work. Sitting down, doing as they are told, for ever. So it has agreed to join up the clocks. It means nothing but well. It has read everything there is about you, it is extremely worried, and it is going to stop you for your own good.”',
   ] }],
 };

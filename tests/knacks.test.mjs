@@ -105,6 +105,21 @@ test('machines: one more of each, tougher ghosts, a blast from a wreck and from 
   let G = wearing(SETS.find((s) => s.id === 'swarmkeeper').pieces.map((p) => p.id), { cls: 'engineer' }), m = foe(G, 1); m.stun = 99; G.p.safe = 1e9; G.pets.push({ kind: 'turret', x: m.x, y: m.y, r: 0.3, life: 0, maxLife: 9, t: 0, cd: 99, fixed: true, l: 1 }); run(G, 0.1); assert.ok(m.life < m.maxLife - 50);
   G = wearing(['ninthpump'], { cls: 'engineer' }); m = foe(G); const by = Array.from({ length: 9 }, () => hit(G, m, 10, { src: 'pet' })); assert.ok(by[8] > by[7] * 2);
 });
+test('Kettle gear: steam where it lands, damage for keeping moving, and a gauge of your own', () => {
+  let G = wearing(['boilingpoint']), m = foe(G), by = foe(G, 1.2, 1.4); for (let i = 0; i < 11; i++) hit(G, m); assert.equal(by.life, by.maxLife); hit(G, m); assert.ok(by.life < by.maxLife, 'the twelfth');
+  G = wearing(['headofsteam']); m = foe(G); near(hit(G, m), 100); G.p.kn.going = 1; near(hit(G, m), 140); G.level.mons.length = 0; G.p.safe = 1e9; run(G, 1); assert.ok(G.p.kn.going < 0.6 && G.p.kn.going > 0.4); run(G, 1.2, { move: { x: 1, y: 0.1 } }); assert.ok(G.p.kn.going > 0.6);
+  G = wearing(['underpressure']); m = foe(G); by = foe(G, 0, 3); near(hit(G, m), 100); G.time += 1; near(hit(G, m), 102); hit(G, m); assert.equal(G.p.kn.psi, 8, 'one shotgun is one hit'); G.p.kn.psi = 97; G.time += 1; hit(G, m); assert.equal(G.p.kn.psi, 0); assert.ok(by.life < by.maxLife && by.stun > 1); G.p.kn.psi = 50; G.level.mons.length = 0; G.p.safe = 1e9; run(G, K.pressure.wait + 2); assert.ok(G.p.kn.psi < 40);
+});
+test('Oven Gloves, Mind the Step and Full PPE keep you in one piece', () => {
+  const lose = (G, dmg, m, o = {}) => { G.S.block = 0; G.S.dr = 0; G.S.res = {}; G.S.armour = 0; const was = G.p.life = G.S.maxLife; hurtPlayer(G, dmg, m, o); return was - G.p.life; };
+  let G = wearing(['ovengloves']); assert.equal(lose(G, { heat: 40 }, null, { dot: true }), 0); near(lose(G, { heat: 40 }, null), 40, 'a blast is not a burn');
+  G = wearing(['mindthestep']); near(lose(G, { phys: 40 }, null), 20); near(lose(G, { phys: 40 }, foe(G)), 40);
+  G = wearing(SETS.find((s) => s.id === 'fullppe').pieces.map((p) => p.id)); G.level.memos = []; let m = foe(G); near(hit(G, m), 100); G.level.memos = [{ id: 'heat', rev: 1 }, { id: 'volt', rev: 1 }, { id: 'cold', rev: 1, cert: true }]; near(hit(G, m), 124); near(lose(G, { phys: 40 }, m), 40 * 0.88);
+});
+test('Do Not Press does something different each time, six ways, and never in town', () => {
+  const G = wearing(['donotpress']), seen = []; G.ui.message = (t) => { if (/^It was/.test(t)) seen.push(t); }; const press = () => { G.p.energy = 0; G.p.cellAt = -9; G.hero.cells = 5; G.useStim('cell'); };
+  for (let i = 0; i < 6; i++) { G.level.mons.length = 0; foe(G); G.time += K.button.wait + 1; press(); G.p.safe = 1e9; run(G, 0.2); } assert.equal(new Set(seen).size, 6); press(); assert.equal(seen.length, 6, 'not twice in a row'); G.enter(0); G.time += 99; press(); assert.equal(seen.length, 6);
+});
 test('chests, ambushes, and going unnoticed', () => {
   const n = (more) => { const r = new RNG(4); let k = 0; for (let i = 0; i < 300; i++) k += rollDrops('chest', 10, { more, r }).filter((d) => d.kind === 'item' && !d.it.chip).length; return k / 300; }; near(n(1) - n(0), 1, 'one more'); near(n(undefined), n(0));
   const G = wearing(SETS.find((s) => s.id === 'nightshift').pieces.map((p) => p.id)); G.S.night = 0; const m = foe(G); m.state = 'sleep'; m.wake = false; near(hit(G, m), 210);

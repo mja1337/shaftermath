@@ -66,7 +66,7 @@ test('bosses, uniques and things without legs do not come to look', () => { cons
 test('shooting is heard, a blade hardly, and everything loud has a size', () => {
   for (const [cls, reach] of [['marine', 6], ['psion', 4]]) { const G = hall(cls); lamp(G, false); run(G, 0.4); const m = put(G, 'miner', 10, 16 + reach); for (let i = 0; i < 12; i++) G.update(D, { ...idle(G), held: [true, false, false, false, false, false], aim: { x: 30, y: 10, target: null } }); assert.notEqual(m.state, 'sleep', cls); assert.ok(G.loud > 0); }
   assert.ok(WEAPON_NOISE.blade < WEAPON_NOISE.pistol && WEAPON_NOISE.pistol < WEAPON_NOISE.shotgun); assert.equal(loudness('attack', { weapon: { type: 'blade' } }), WEAPON_NOISE.blade);
-  for (const k in SKILL_NOISE) assert.ok(SKILLS[k], k); for (const k in BREAK_NOISE) assert.ok(k === 'crate' || SCENERY[k], k);
+  for (const k in SKILL_NOISE) assert.ok(SKILLS[k], k); for (const k in BREAK_NOISE) assert.ok(k === 'crate' || k === 'extinguisher' || SCENERY[k], k);
   for (const n of [...Object.values(WEAPON_NOISE), ...Object.values(SKILL_NOISE), ...Object.values(BREAK_NOISE), ...Object.values(MACHINE_NOISE), blastNoise(20)]) assert.ok(n > 0 && n <= LOUDEST);
 });
 test('an explosion wakes what is near it, but a hazard does not tell a searching monster where you are', () => {

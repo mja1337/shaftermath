@@ -6,15 +6,18 @@ import { ZONES } from './depth.js';
 
 /**
  * floors: where there is something to do, counting from the top of the zone. One thing on each. {floors} in the text becomes the real ones.
- * find: what to do next. thing: what the progress is called. begin: the banner when it starts. office: the same job in Head Office, see jobText.
+ * find: what to do next. thing: what the progress is called. begin: the banner when it starts. office, kettle: the same job in the words of Head Office and of the Kettle, see jobText.
  */
 export const JOBS = {
   pumps: { name: 'Restart the Pumps', short: 'Pumps', floors: [1, 2, 3], desc: 'Start one pump on each of floors {floors}, and guard it while it gets going. The whole floor will hear it.', find: 'Find the pump and start it', thing: 'Pump', begin: 'Pump Starting',
-    office: { name: 'Keep the Lights On', short: 'Generators', desc: 'Start one generator on each of floors {floors}, and guard it while it warms up. The whole floor will hear it.', find: 'Find the generator and start it', thing: 'Generator', begin: 'Generator Starting' } },
+    office: { name: 'Keep the Lights On', short: 'Generators', desc: 'Start one generator on each of floors {floors}, and guard it while it warms up. The whole floor will hear it.', find: 'Find the generator and start it', thing: 'Generator', begin: 'Generator Starting' },
+    kettle: { name: 'Let Some Air In', short: 'Fans', desc: 'Start one extractor fan on each of floors {floors}, and guard it while it gets going. The whole floor will hear it.', find: 'Find the extractor fan and start it', thing: 'Fan', begin: 'Fan Starting' } },
   cart: { name: 'Bring Up the Ore', short: 'Ore carts', floors: [2, 3], desc: 'Walk a loaded cart to the lift on floors {floors}. It rolls while you are beside it and nothing is attacking.', find: 'Find the cart and stand beside it', thing: 'Cart', begin: 'Cart Rolling',
-    office: { name: 'The Last Post', short: 'Post trolleys', desc: 'Walk the post trolley to the lift on floors {floors}. It rolls while you are beside it and nothing is attacking.', find: 'Find the post trolley and stand beside it', thing: 'Trolley', begin: 'Trolley Rolling' } },
+    office: { name: 'The Last Post', short: 'Post trolleys', desc: 'Walk the post trolley to the lift on floors {floors}. It rolls while you are beside it and nothing is attacking.', find: 'Find the post trolley and stand beside it', thing: 'Trolley', begin: 'Trolley Rolling' },
+    kettle: { name: 'Take Out the Ash', short: 'Ash trolleys', desc: 'Walk the ash trolley to the lift on floors {floors}. It rolls while you are beside it and nothing is attacking. It does not like steam any more than you do.', find: 'Find the ash trolley and stand beside it', thing: 'Trolley', begin: 'Trolley Rolling' } },
   boxes: { name: 'Lost Property', short: 'Black boxes', floors: [1, 2, 3], desc: 'Fetch the black box from floors {floors}. Its guards are asleep. Leave them that way and there is a bonus on the spot.', find: 'Find the black box', thing: 'Black Box',
-    office: { short: 'Lost property', desc: 'Fetch the lost property box from floors {floors}. Its guards are asleep. Leave them that way and there is a bonus on the spot.', find: 'Find the lost property box', thing: 'Lost Property Box' } },
+    office: { short: 'Lost property', desc: 'Fetch the lost property box from floors {floors}. Its guards are asleep. Leave them that way and there is a bonus on the spot.', find: 'Find the lost property box', thing: 'Lost Property Box' },
+    kettle: { name: 'Personnel Files', short: 'Personnel files', desc: 'Fetch the box of personnel files from floors {floors}. Its guards are asleep. Leave them that way and there is a bonus on the spot. One of the files is yours.', find: 'Find the box of files', thing: 'Box of Files' } },
 };
 /** What a finished contract pays. Each player gets their own. */
 export const PAY = {
@@ -32,10 +35,10 @@ export const CART = { speed: 1.5, extra: 0.25, near: 2.6, clear: 3, noise: 7, wa
 /** gap: how far the guards sleep from the box, which is more than they can see you from in the dark. */
 export const BOX = { gap: 3.6 };
 
-/** The floors a contract sends you to. zone: 0 for the mine, 1 for the waterworks, 2 for Head Office, 3 for the Deep Seam. */
+/** The floors a contract sends you to. zone: 0 for the mine, 1 for the waterworks, 2 for Head Office, 3 for the Deep Seam, 4 for the Kettle. */
 export const jobFloors = ({ id, zone = 0 }) => JOBS[id].floors.map((f) => f + ZONES[zone].from - 1);
 /** A job in the words of its zone: a pump in the mine is a generator in an office. */
-export const jobText = ({ id, zone = 0 }) => (zone === 2 ? { ...JOBS[id], ...JOBS[id].office } : JOBS[id]);
+export const jobText = ({ id, zone = 0 }) => ({ ...JOBS[id], ...(zone === 2 ? JOBS[id].office : zone === 4 ? JOBS[id].kettle : {}) });
 /** What it asks of you. */
 export const jobDesc = (o) => { const f = jobFloors(o); return jobText(o).desc.replace('{floors}', `${f[0]} ${f.length > 2 ? 'to' : 'and'} ${f.at(-1)}`); };
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);

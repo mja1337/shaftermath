@@ -19,6 +19,7 @@ import { canHold } from '../src/data/star.js';
 import { FIRST, FLOORS, nth } from '../src/data/depth.js';
 import { wetAt } from '../src/game/water.js';
 import { beneath, standing } from '../src/game/seam.js';
+import { grated } from '../src/game/kettle.js';
 import { makeMonster, under } from '../src/game/monsters.js';
 
 // skills: one point in each, in this order. main: where the rest go, and in what proportion. bar: the five on the action bar, since more than five can be learned
@@ -56,6 +57,11 @@ export function restock(G) { const h = G.hero, p = 18 * (1 + (h.level - 1) * 0.0
 /** What a sensible player would press now, or null when the floor is clear. st remembers the route between calls. follow: a teammate to stay near. */
 export function think(G, st, dt, follow = null) { const ctl = steer(G, st, dt, follow); if (ctl && !ctl.move && G.level.motion?.k === 'still' && G.level.motion.t > 0) { st.pace = (st.pace || 0) + dt; const a = st.pace * 2.4; if (isFree(G.level, G.p.x + Math.cos(a) * 0.4, G.p.y + Math.sin(a) * 0.4, 0.3)) ctl.move = { x: Math.cos(a), y: Math.sin(a) }; } return ctl; } // looks busy when the Board says so
 function steer(G, st, dt, follow) {
+  // The whistle: after a moment to notice, get onto solid floor by the shortest way, and stay on it until the steam is over
+  { const L = G.level, p = G.p; st.hot = L.whistle > 0 || L.steam > 0 ? (st.hot || 0) + dt : 0; if (st.hot > 0.5) { const idle = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }; st.path = null;
+    if (!grated(L, p.x, p.y)) { st.dry = null; const ctl = decide(G, st, dt, follow) || idle; if (ctl.move && grated(L, p.x + ctl.move.x * 0.6, p.y + ctl.move.y * 0.6)) ctl.move = null; st.path = null; return ctl; }
+    if (!st.dry) { let best = null, n = 1e9; for (let y = (p.y | 0) - 9; y <= (p.y | 0) + 9; y++) for (let x = (p.x | 0) - 9; x <= (p.x | 0) + 9; x++) if (x > 0 && y > 0 && x < L.w && y < L.h && Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < Math.min(n, 9) && isFree(L, x + 0.5, y + 0.5, 0.3) && !grated(L, x, y)) { const w = findPath(L, p.x, p.y, x + 0.5, y + 0.5); if (w?.length) { let d = 0, a = p; for (const q of w) { d += dist(a, q); a = q; } if (d < n) { n = d; best = w; } } } st.dry = best || []; }
+    while (st.dry.length > 1 && dist(st.dry[0], p) < 0.25) st.dry.shift(); const q = st.dry[0]; if (q) { const a = Math.atan2(q.y - p.y, q.x - p.x); idle.move = { x: Math.cos(a), y: Math.sin(a) }; } if (p.life < G.S.maxLife * 0.45) G.useStim('stim'); return idle; } st.dry = null; }
   // The roof is about to come down, or there is dynamite at its feet: after a moment to notice, walk out of it by the shortest way
   st.creak = danger(G.level, G.p, 0.35) ? (st.creak || 0) + dt : 0; if (st.creak >= 0.35) { st.out ||= wayOut(G); if (st.out) { const ctl = decide(G, st, dt, follow) || { held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }; while (st.out.length > 1 && dist(st.out[0], G.p) < 0.25) st.out.shift(); const a = Math.atan2(st.out[0].y - G.p.y, st.out[0].x - G.p.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; st.path = null; return ctl; } } else st.out = null;
   // The water is about to go live: after a moment to notice, get out of it, and then stay out until it has gone off
@@ -97,11 +103,12 @@ function decide(G, st, dt, follow) {
   const goal = L.items.filter((g) => g.kind === 'item' && dist(g, p) < 14).sort((a, b) => dist(a, p) - dist(b, p))[0] || L.objs.filter((o) => o.type === 'chest' && !o.open && !o.rich).sort((a, b) => dist(a, p) - dist(b, p))[0];
   if (goal?.type === 'chest' && dist(goal, p) < 1.8) G.interact(goal);
   const holy = L.objs.find((o) => o.type === 'shrine' && !o.open && dist(o, p) < 9); if (holy && dist(holy, p) < 1.9) G.interact(holy);
+  const valve = L.psi > 72 && L.objs.filter((o) => o.type === 'relief' && !(o.cool > 0) && dist(o, p) < 13).sort((a, b) => dist(a, p) - dist(b, p))[0]; if (valve && dist(valve, p) < 1.7) { G.interact(valve); st.path = null; } // lets some steam out before it is let out for it
   // A contract's job is done when the bot comes across it, or once the floor is clear. While it is going, it stays with it
   const work = job && !follow?.dead && (job.on || leave || !live.length || dist(job.at, p) < 14) ? job.at : null;
   if (work && !job.on && work.type !== 'haul' && dist(work, p) < 1.9) G.interact(work);
   if (work && dist(work, p) < (work.type === 'haul' ? 1.7 : job.on ? 3 : 1.6)) { st.path = null; return ctl; }
-  const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : holy && !holy.open ? holy : goal && dist(goal, p) < 14 ? goal : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
+  const to = st.gate ? st.gate.front : follow?.dead || (follow && dist(follow, p) > 5) ? follow : work ? work : holy && !holy.open ? holy : goal && dist(goal, p) < 14 ? goal : valve && !(valve.cool > 0) ? valve : follow && dist(follow, p) > 2.5 ? follow : live.sort((a, b) => dist(a, p) - dist(b, p))[0] || (call.lost ? call : call.front);
   if (follow && to === follow && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (job?.on && work === to && work.type === 'haul' && (st.again = (st.again || 0) - dt) <= 0) { st.again = 0.5; st.path = null; }
   if (!st.path?.length || st.stuck > 1) { const n = nearestFree(L, to.x, to.y, 0.3); st.path = n && findPath(L, p.x, p.y, n.x, n.y); st.stuck = 0; if (!st.path) { if (L.piles.some(standing)) return ctl; if ((st.gate = shutIn(L, p, to))) return ctl; // stones in the way slump by themselves
@@ -111,7 +118,7 @@ function decide(G, st, dt, follow) {
   return ctl;
 }
 /** Whether the roof is coming down here, or a Shotfirer's dynamite is about to go off. */
-const danger = (L, q, pad) => L.falls.some((f) => beneath(L, f, q, pad)) || (L.zone === 3 && L.areas.some((a) => a.marker && a.team === 'm' && Math.hypot(a.x - q.x, a.y - q.y) < a.r + pad));
+const danger = (L, q, pad) => L.falls.some((f) => beneath(L, f, q, pad)) || (L.zone > 2 && L.areas.some((a) => a.marker && a.team === 'm' && Math.hypot(a.x - q.x, a.y - q.y) < a.r + pad));
 /** The way to the nearest spot that is safe from both. */
 function wayOut(G) {
   const L = G.level, p = G.p; let best = null, d = 1e9; for (let y = (p.y | 0) - 5; y <= (p.y | 0) + 5; y++) for (let x = (p.x | 0) - 5; x <= (p.x | 0) + 5; x++) { const q = { x: x + 0.5, y: y + 0.5 }, far = dist(q, p); if (far < d && isFree(L, q.x, q.y, 0.3) && !danger(L, q, 0.4)) { const way = findPath(L, p.x, p.y, q.x, q.y); if (way?.length) { d = far; best = way; } } }
@@ -200,7 +207,7 @@ if (process.argv[1].endsWith('bot.mjs')) {
   const [, file, a, b, c, d, e] = process.argv;
   if (a === '--one') console.log(JSON.stringify(oneRun(b, +c, +d, e))); else {
     // Every run is its own process, so a batch takes about as long as its slowest run. Two cores stay free.
-    const runs = +a || 3, from = +b || 1, tiers = +c || 1, opts = /jobs|star|over/.test(d) ? d : e || '', classes = d && d !== opts ? [d] : Object.keys(PLAN), exec = promisify(execFile);
+    const runs = +a || 3, from = +b || 1, tiers = +c || 1, opts = /jobs|star|over|folk/.test(d) ? d : e || '', classes = d && d !== opts ? [d] : Object.keys(PLAN), exec = promisify(execFile);
     const jobs = classes.flatMap((cls) => Array.from({ length: runs }, () => ({ cls }))), queue = [...jobs];
     await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, async () => { for (let j; (j = queue.shift());) j.out = JSON.parse((await exec(process.execPath, [file, '--one', j.cls, from, tiers, opts], { maxBuffer: 1e8 })).stdout); }));
     for (const cls of classes) {

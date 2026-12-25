@@ -33,7 +33,7 @@ const withShrine = (G) => { for (let i = 0; i < 80; i++) { G.newShift(1); for (c
 // ---------- grades ----------
 test('better stims and cells give more, faster, and never take longer to come round', () => {
   for (const k of ['stim', 'cell']) { assert.equal(GRADES[k].length, TOP_GRADE); for (let i = 1; i < TOP_GRADE; i++) { const a = GRADES[k][i - 1], b = GRADES[k][i]; assert.ok(b.pct > a.pct && b.secs < a.secs && b.price > a.price); } assert.equal(gradeName(k, 1).includes('I'), false); }
-  assert.deepEqual([1, 4, 5, 9, 13, 16, 17].map(gradeAt), [1, 1, 2, 3, 4, 4, 4]);
+  assert.deepEqual([1, 4, 5, 9, 13, 16, 17, 20, 21, 400].map(gradeAt), [1, 1, 2, 3, 4, 4, 5, 5, 5, 5]);
 });
 test('a better one lifts all you carry, and a worse one never lowers them', () => {
   const G = start(); G.enter(1); const h = G.hero; h.stims = 3; G.takeSupply({ kind: 'stim', grade: 3, x: G.p.x, y: G.p.y, t: 9 }); assert.equal(h.grades.stim, 3); assert.equal(h.stims, 4); assert.equal(h.grades.cell, 1);
@@ -108,5 +108,5 @@ test('there is a picture of everything, and the sheet is the size the list says'
   for (const [type, l] of Object.entries(tiers)) for (let t = 1; t <= l.length; t++) for (const look of BASES[`${type}${t}`].jewel ? ['.normal', '.magic', '.rare', '.set', '.unique'] : ['', '.s', '.u']) assert.ok(PICTURES[`${type}${t}${look}`], `${type}${t}${look}`);
   for (const k of ['stim', 'cell']) for (let n = 1; n <= TOP_GRADE; n++) assert.ok(PICTURES[k + n]);
   const f = readFileSync(new URL(`../${SHEET.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(SHEET.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one');
-  for (const [x, y] of Object.values(PICTURES)) assert.ok(x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3300); assert.ok(FLOORS === 16);
+  for (const [x, y] of Object.values(PICTURES)) assert.ok(x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3300); assert.ok(FLOORS === 20);
 });

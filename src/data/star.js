@@ -15,6 +15,7 @@ export const WHY = {
   nipper: 'Small. Keen. Has bitten everybody in Accounts.', drowned: 'Came back to work the same afternoon. Twice.', jolter: 'Lights up any room. Then the room above it.', gulper: 'Took a big bite out of the backlog, and out of Trevor.', shellback: 'Takes criticism very well, as long as it comes from the front.',
   temp: 'Here for one day, and made it count.', clerk: 'Processed you ahead of schedule.', auditor: 'Found a discrepancy in you, and corrected it.', security: 'Saw something. Said something. Did something.',
   canary: 'First to raise the alarm. First to raise it again.', hewer: 'Hit the target. Kept hitting it.', shotfirer: 'Explosive results. Two fingers short of perfect.', pony: 'Charges ahead, and will not be told.', timberman: 'Held the whole place up for years. Would like that noted.',
+  clinker: 'Always warm. Sometimes a little too warm.', boilerhand: 'Lets off steam in a healthy way. Not healthy for you.', whistler: 'Whistles while it works. Works while you scream.', lagger: 'Thick-skinned. Takes feedback in layers.',
 };
 /** Who can hold the job: anything that can lead a pack. The Foreman and the Cutter are back every shift anyway. */
 export const canHold = (key) => Object.hasOwn(MONSTERS, key) && MONSTERS[key].w > 0 && MONSTERS[key].speed > 0 && !MONSTERS[key].solo;

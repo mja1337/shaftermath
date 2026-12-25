@@ -6,6 +6,8 @@ import { tideBeasts, tideProps } from './tide.js';
 import { officeStaff, officeProps } from './office.js';
 import { nightShift, seamProps } from './seam.js';
 import { slumProps } from './slums.js';
+import { fittings } from './fittings.js';
+import { kettleHands, kettleProps } from './kettle.js';
 
 const steel = M('#a2a7ac', 0.4, 1), mid = M('#70767c', 0.45, 1), dark = M('#3c4147', 0.5, 1), gun = M('#24272b', 0.42, 1), rubber = M('#16181a', 0.75), brass = M('#b98a3e', 0.35, 1), copper = M('#a8623a', 0.4, 1), rusty = M('#8a5a3c', 0.85, 0.3, { tex: 'rust' });
 const T = M('#f2f2f2', 0.42, 0.25, { tint: 1 }), TM = M('#e8e8e8', 0.36, 1, { tint: 1 }), TD = M('#9a9a9a', 0.5, 0.2, { tint: 1 }), TC = M('#d8d8d8', 0.95, 0, { tint: 1, tex: 'cloth' }), TCD = M('#8c8c8c', 0.95, 0, { tint: 1, tex: 'cloth' }), G = M('#ffffff', 0.3, 0, { glow: 0.9, tint: 1 }), Gs = M('#ffffff', 0.3, 0, { glow: 0.45, tint: 1 }), Gd = M('#ffffff', 0.35, 0, { glow: 0.2, tint: 1, tex: 'skin' });
@@ -234,6 +236,6 @@ const ui = {
 };
 
 /** [finest detail, how to sculpt it, how much coarser the version for small and far things is: 2.1 if nothing is said] */
-export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...officeStaff, ...machines, ...props, ...tideProps, ...officeProps, ...slumProps, ...nightShift, ...seamProps };
+export const MODELS = { ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...officeStaff, ...machines, ...props, ...tideProps, ...officeProps, ...slumProps, ...nightShift, ...seamProps, ...fittings, ...kettleHands, ...kettleProps };
 /** Pictures for the interface. The game does not wait for these. */
 export const UI_MODELS = ui;

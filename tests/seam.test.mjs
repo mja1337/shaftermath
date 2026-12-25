@@ -38,7 +38,7 @@ const NEW = ['canary', 'birdcage', 'hewer', 'shotfirer', 'pony', 'timberman', 'm
 
 // ---------- the floors ----------
 test('four floors of the old mine, every one of them held up by props, and all of it can be drawn', () => {
-  assert.equal(FLOORS, 16); assert.equal(FIRST, 17); assert.equal(zoneOf(13), 3); assert.equal(ZONES[3].boss, 'contractor'); const types = new Set(), props = {};
+  assert.equal(FLOORS, 20); assert.equal(FIRST, 21); assert.equal(zoneOf(13), 3); assert.equal(ZONES[3].boss, 'contractor'); const types = new Set(), props = {};
   for (let s = 1; s <= 30; s++) for (let f = 13; f <= 16; f++) {
     const L = generateFloor(f, s * 7919), all = L.objs.filter((o) => o.type === 'timber'); (props[f] ||= []).push(all.length); for (const o of L.objs) types.add(o.type); assert.equal(L.zone, 3); assert.ok(!L.slum && L.clock === -1 && !L.water.some(Boolean));
     for (const o of all) { assert.equal(L.block[(o.y | 0) * L.w + (o.x | 0)], 1); assert.ok(Math.hypot(o.x - L.start.x, o.y - L.start.y) > span(o), 'you never arrive under loose roof'); }
@@ -49,20 +49,20 @@ test('four floors of the old mine, every one of them held up by props, and all o
 });
 test('Overtime moved down, and never borrows the look of the Deep Seam without its props', () => {
   for (let f = FIRST; f < FIRST + 20; f++) if (zoneOf(f) === 3) assert.ok(generateFloor(f, 11).objs.some((o) => o.type === 'timber'), `Overtime ${nth(f)}, shaped like ${likeness(f)}`);
-  assert.equal(new Set(Array.from({ length: 20 }, (_, i) => zoneOf(FIRST + i))).size, 4, 'all four zones take a turn');
+  assert.equal(new Set(Array.from({ length: 20 }, (_, i) => zoneOf(FIRST + i))).size, 5, 'all five zones take a turn');
 });
 test('a character from before the Deep Seam loses nothing', () => {
   const old = (more) => { const h = createHero('Old', 'marine'); Object.assign(h, { zones: 3, level: 45, tierUnlocked: 3 }, more.hero); Object.assign(h.run, more.run); const c = JSON.parse(JSON.stringify(h)); modernise(c); return c; }, all = { foreman3: true, officer3: true, board3: true };
   // In Overtime, with a body down there
   const a = old({ hero: { deep: 6, quests: { ...all, over: true } }, run: { tier: 3, over: true, lifts: [13, 14, 17], met: 17, cleared: { foreman: true, officer: true, board: true }, corpses: [{ floor: 14, x: 4, y: 4, items: {} }, { floor: 12, x: 9, y: 9, items: {} }] } });
-  assert.deepEqual(a.run.lifts, [17, 18, 21]); assert.equal(a.run.met, 21); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.equal(a.quests.over, true); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 12]); const G = new Game(a, stub()); assert.ok(G.reachable(17) && G.reachable(21)); G.enter(18); assert.equal(G.level.floor, 18);
+  assert.deepEqual(a.run.lifts, [21, 22, 25]); assert.equal(a.run.met, 25); assert.equal(a.deep, 6); assert.equal(a.tierUnlocked, 3); assert.equal(a.quests.over, true); assert.deepEqual(a.run.corpses.map((c) => c.floor), [0, 12]); const G = new Game(a, stub()); assert.ok(G.reachable(21) && G.reachable(25)); G.enter(22); assert.equal(G.level.floor, 22);
   // The Board was beaten on Midnight: Overtime stays open, and the new floors are open too
   const b = old({ hero: { quests: all }, run: { tier: 3, lifts: [1, 5, 9, 11], cleared: { foreman: true, officer: true, board: true } } }); assert.equal(b.quests.over, true); assert.deepEqual(b.run.lifts, [1, 5, 9, 11, 13]); const H = new Game(b, stub()); assert.ok(H.reachable(13)); assert.ok(!H.reachable(FIRST), 'but this shaft still has the Contractor on it'); assert.equal(H.worked, undefined);
   // The Board was beaten on Threat Level 1: the second one stays unlocked
   const c = old({ hero: { tierUnlocked: 2, quests: { foreman1: true, officer1: true, board1: true } }, run: { tier: 2, lifts: [1], cleared: {} } }); assert.equal(c.tierUnlocked, 2); assert.ok(!c.quests.over); assert.deepEqual(c.run.lifts, [1]); const again = JSON.parse(JSON.stringify(c)); modernise(again); assert.deepEqual(again, c, 'only done once');
 });
 test('you are the right level for it on the way down, and there is room to grow into it', () => {
-  assert.equal(MAX_LEVEL, 50); for (let f = 13; f <= 16; f++) { assert.ok(floorLevel(f, 1) >= 19 && floorLevel(f, 1) <= 24); assert.ok(locals(f).length >= 5, `floor ${f}`); } assert.ok(locals(13).every((e) => e.key !== 'pony'), 'the ponies start at the Stables');
+  assert.equal(MAX_LEVEL, 54); for (let f = 13; f <= 16; f++) { assert.ok(floorLevel(f, 1) >= 19 && floorLevel(f, 1) <= 24); assert.ok(locals(f).length >= 5, `floor ${f}`); } assert.ok(locals(13).every((e) => e.key !== 'pony'), 'the ponies start at the Stables');
 });
 
 // ---------- the roof ----------
@@ -130,8 +130,8 @@ test('a fall of roof jams it, and its crew puts props back up while there is any
   const all = [24, 26, 28].map((x) => prop(G, x, 24)); for (const o of all) G.dent(o, 99); run(G, 16, () => { heal(G)(); G.p.safe = 9; m.special = 9; m.life = m.maxLife; }); assert.ok(all.every((o) => o.type === 'rubble')); m.stun = 0; m.state = 'chase'; m.life = m.maxLife * 0.6; run(G, 3, () => { heal(G)(); G.p.safe = 9; }); assert.ok(m.phase >= 1); assert.ok(all.some((o) => o.type === 'timber'), 'they put some back'); assert.ok(L.mons.length > 2, 'the night shift came with them');
   const p = all.find((o) => o.type === 'timber'); assert.equal(L.block[(p.y | 0) * L.w + (p.x | 0)], 1); assert.equal(raise(G, p), false, 'it is already up');
 });
-test('Tools Down: the last boss opens the next Threat Level, and you are only shown a green light', () => {
-  const G = start(); G.enter(16); G.p.safe = 1e9; const m = G.level.mons.find((q) => q.def.boss); assert.equal(m.key, 'contractor'); assert.equal(guise(G.level.objs.find((o) => o.type === 'sealed'), G), 'sealed'); assert.equal(G.hero.tierUnlocked, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); run(G, 1); assert.equal(G.hero.tierUnlocked, 2); assert.ok(G.run.cleared.contractor); assert.ok(G.ui.log.said.some((s) => /^Tools Down/.test(s))); const door = G.level.objs.find((o) => o.type === 'sealed'); assert.equal(guise(door, G), 'breach', 'the door has gone, and there is a hole'); assert.ok(hasProp('breach')); G.interact(door); assert.ok(G.ui.log.said.some((s) => /Green light, warm air/.test(s)));
+test('Tools Down: the drill leaves a hole where the door was, and it leads somewhere warm', () => {
+  const G = start(); G.enter(16); G.p.safe = 1e9; const m = G.level.mons.find((q) => q.def.boss); assert.equal(m.key, 'contractor'); assert.equal(guise(G.level.objs.find((o) => o.type === 'sealed'), G), 'sealed'); assert.equal(G.hero.tierUnlocked, 1); hurtMonster(G, m, { phys: 1e9 }, { src: 'player' }); run(G, 1); assert.equal(G.hero.tierUnlocked, 1, 'there is one more boss now'); assert.ok(G.run.cleared.contractor); assert.ok(G.ui.log.said.some((s) => /^Tools Down/.test(s))); const door = G.level.objs.find((o) => o.type === 'down'); assert.equal(guise(door, G), 'breach', 'the door has gone, and there is a hole'); assert.ok(hasProp('breach')); assert.ok(G.ui.log.said.some((s) => /warm down there/.test(s))); G.interact(door); assert.equal(G.level.floor, 17);
 });
 
 // ---------- what you see and hear, and friends ----------

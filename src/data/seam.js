@@ -1,5 +1,4 @@
 // The Deep Seam: the real mine, under Head Office. Its rule is what you bring down. Times are in seconds, distances in tiles.
-import { FLOORS } from './depth.js';
 /**
  * Pit props hold up patches of bad roof. Break one and the roof over it falls.
  * reach: how wide the smallest patch is, and how much wider the largest. warn: how long it creaks first. hit: to you, foe: to a monster, both at level 1.
@@ -24,5 +23,5 @@ export const HOLDS_UP = 2.3;
 export const MOLE = { speed: 5.4, up: 5.5, least: 1.1, most: 4, warn: 0.7, r: 1.45, tell: 13, flushed: 2.6 };
 /** The Contractor and its drill. stuck: how long it is wedged in the rock. jam: how long a fall stops it. props: how many its crew puts back. */
 export const DRILL = { aim: 0.95, speed: 12.5, time: 1.25, stuck: 3.2, jam: 1.6, hit: 1.45, slam: 3.2, props: 4 };
-/** What a piece of scenery is drawn as. Once the Contractor is dead there is no door on the last floor, only the hole the drill was cutting. */
-export const guise = (o, G) => ((o.type === 'sealed' || o.type === 'down') && G.level.floor === FLOORS && G.run?.cleared?.contractor ? 'breach' : o.type);
+/** What a piece of scenery is drawn as. Once the Contractor is dead there is no door on floor 16, only the hole the drill was cutting. */
+export const guise = (o, G) => ((o.type === 'sealed' || o.type === 'down') && G.level.floor === 16 && G.run?.cleared?.contractor ? 'breach' : o.type);

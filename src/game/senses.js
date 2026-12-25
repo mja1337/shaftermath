@@ -3,6 +3,7 @@
 import { NOTICE, GLOW, MUFFLE, WEAPON_NOISE, SKILL_NOISE } from '../data/senses.js';
 import { SKILLS } from '../data/classes.js';
 import { hasLOS, findPath, nearestFree } from './path.js';
+import { rule } from './memos.js';
 import { lit as underStrip, working, late } from './office.js';
 import { STRIP, TORCH, STAMP, NIGHT } from '../data/office.js';
 import { rng, dist, angleDiff } from '../core/util.js';
@@ -19,7 +20,7 @@ function plain(L, p) {
   if (underStrip(L, p)) return Math.max(STRIP.seen, NOTICE.lamp + NOTICE.perLight * (p.lit || 0));
   const own = p.lit > 0 ? NOTICE.lamp + NOTICE.perLight * p.lit : NOTICE.dark; if (own >= NOTICE.glow) return own;
   const lit = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) < r && hasLOS(L, o.x, o.y, p.x, p.y);
-  return L.objs.some((o) => GLOW[o.type] && lit(o, GLOW[o.type])) || L.traps.some((o) => o.kind === 'fire' && lit(o, o.r + 1.5)) ? NOTICE.glow : own;
+  const shaded = rule(L, 'cold')?.cert; return L.objs.some((o) => GLOW[o.type] && !(shaded && o.type === 'heater') && lit(o, GLOW[o.type])) || L.traps.some((o) => o.kind === 'fire' && lit(o, o.r + 1.5)) ? NOTICE.glow : own;
 }
 /** True After Hours, and wherever you stand with your lamp out and nothing else lighting you up. */
 export const inDark = (G) => late(G.level) || (!G.p.lamp && G.p.shown <= NOTICE.dark);

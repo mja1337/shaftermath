@@ -5,6 +5,7 @@ import { GRAPHICS, support } from '../render/create.js';
 import { glyph } from '../render/icons.js';
 import { esc } from './tooltip.js';
 import { nth } from '../data/depth.js';
+import { memoSheet } from './book.js';
 
 const NAMES = ['Rook', 'Tamsin', 'Brandt', 'Ilse', 'Kovac', 'Mercer', 'Odell', 'Pike', 'Sabine', 'Teague', 'Vance', 'Wren', 'Ash', 'Cole', 'Dara', 'Finn'];
 export const randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)];
@@ -51,5 +52,5 @@ export function pauseScreen(ui) {
 export function deathScreen(ui) {
   const d = ui.death;
   if (d.down) return `<div class="modal small death down"><h2>You are down</h2><p>A teammate can get you up by standing next to you.</p><div class="help"><i></i></div>${b('giveup', ui.confirm === 'giveup' ? 'Sure? This is final' : d.hardcore ? 'Give up. This character dies for good' : 'Give up and wake in town', d.hardcore ? 'danger wide' : 'wide', d.wait ? 'aria-disabled="true"' : '')}<p class="note center">${d.hardcore ? 'Hardcore characters do not come back.' : `Giving up costs ${d.lost} credits and leaves your gear on your body.`}</p></div>`;
-  return `<div class="modal small death"><h2>${d.hardcore ? 'Lost to the mine' : 'You died'}</h2><p>${d.killer ? `Killed by ${esc(d.killer)}.` : 'The mine got you.'}</p>${d.hardcore ? `<p>Hardcore characters do not come back.${d.best ? ` Deepest quota met: Overtime ${d.best}.` : ''}</p>` : `<p>You lost ${d.lost} credits. ${d.over ? `Overtime is over, and your body is on its way up to town.${d.best ? ` Your record is Overtime ${d.best}.` : ''}` : 'Your equipped gear is on your body, where you fell.'}</p>${d.star ? `<p class="star">${esc(d.star)}</p>` : ''}`}${d.hardcore ? b('quit', 'To the title screen', 'primary wide') : b('respawn', 'Wake up in town', 'primary wide')}</div>`;
+  return `<div class="modal small death ${d.memo ? 'filed' : ''}"><h2>${d.hardcore ? 'Lost to the mine' : 'You died'}</h2><p>${d.killer ? `Killed by ${esc(d.killer)}.` : 'The mine got you.'}</p>${d.hardcore ? `<p>Hardcore characters do not come back.${d.best ? ` Deepest quota met: Overtime ${d.best}.` : ''}</p>` : `<p>You lost ${d.lost} credits. ${d.over ? `Overtime is over, and your body is on its way up to town.${d.best ? ` Your record is Overtime ${d.best}.` : ''}` : 'Your equipped gear is on your body, where you fell.'}</p>${d.star ? `<p class="star">${esc(d.star)}</p>` : ''}${d.memo ? memoSheet(d.memo, ui.G.hero.name) : ''}`}${d.hardcore ? b('quit', 'To the title screen', 'primary wide') : b('respawn', 'Wake up in town', 'primary wide')}</div>`;
 }

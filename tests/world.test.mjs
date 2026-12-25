@@ -99,8 +99,9 @@ test('each boss opens the way down and pays out once per Threat Level, and the l
   G.hero.level = 50; assert.equal(G.reachable(5), false); assert.deepEqual(G.run.lifts, [1]); fell(4); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 2); assert.equal(G.reachable(5), true);
   G.interact(find(G, 'down')); assert.equal(G.level.floor, 5); assert.ok(find(G, 'lift')); assert.equal(G.reachable(9), false); fell(8); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 4); assert.equal(G.reachable(9), true);
   G.interact(find(G, 'down')); assert.equal(G.level.floor, 9); assert.ok(find(G, 'lift')); assert.equal(G.reachable(13), false); fell(12); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 6);
-  G.interact(find(G, 'down')); assert.equal(G.level.floor, 13); assert.ok(find(G, 'lift')); fell(16); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 8); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
-  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5, 9, 13], 'the lifts to the zones below stay open'); assert.ok(G.reachable(5) && G.reachable(13)); fell(4); fell(8); fell(12); fell(16); assert.equal(G.hero.skillPoints, sp + 8, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 13); assert.ok(find(G, 'lift')); assert.equal(G.reachable(17), false); fell(16); assert.equal(G.hero.tierUnlocked, 1); assert.equal(G.hero.skillPoints, sp + 8);
+  G.interact(find(G, 'down')); assert.equal(G.level.floor, 17); assert.ok(find(G, 'lift')); fell(20); assert.equal(G.hero.tierUnlocked, 2); assert.equal(G.hero.skillPoints, sp + 10); assert.equal(find(G, 'down'), undefined, 'Overtime is for Midnight only');
+  G.newShift(1); assert.deepEqual(G.run.lifts, [1, 5, 9, 13, 17], 'the lifts to the zones below stay open'); assert.ok(G.reachable(5) && G.reachable(17)); fell(4); fell(8); fell(12); fell(16); fell(20); assert.equal(G.hero.skillPoints, sp + 10, 'reward is not repeatable'); G.newShift(2); assert.deepEqual(G.run.lifts, [1]);
 });
 
 test('a boss that calls for help gets it, also when you are alone', () => {

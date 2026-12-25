@@ -6,6 +6,7 @@ export const K = {
   notice: { wait: 120, life: 0.4, reach: 4.5, freeze: 3 }, teabreak: { reach: 6 }, second: { gap: 0.22 }, surface: { reach: 3.4, dps: 1 }, trail: { gap: 0.75, r: 0.8, dps: 1.1, t: 2.5 },
   streak: { most: 10, t: 5 }, act: { every: 4, reach: 8, most: 10, dmg: 1.6 }, punch: { every: 5 }, ninth: { every: 9 }, tremor: { gap: 5, reach: 2.4, dmg: 0.8, stun: 0.5 },
   flare: { wait: 30, reach: 6, stun: 2.5 }, tank: { wait: 45, life: 0.35 }, low: 0.34, brace: { t: 1 }, untouched: { t: 5 }, kneel: { reach: 4.5 }, bolt: { t: 2 }, prey: { most: 50 }, seam: { most: 60 }, stimrage: { t: 8 },
+  boil: { reach: 2.6, dmg: 1.6 }, momentum: { up: 3, down: 2 }, pressure: { hit: 4, machine: 2, gap: 0.1, wait: 4, cool: 12, reach: 4, dmg: 4.5, stun: 1.5 }, button: { wait: 12, reach: 6, freeze: 3, t: 8, speed: 50, r: 3.4, dmg: 3 }, ppe: { most: 4 },
 };
 
 export const KNACKS = {
@@ -20,6 +21,8 @@ export const KNACKS = {
   streak: (v) => `Each kill makes you attack, cast and run ${v}% faster for ${K.streak.t} seconds, up to ${v * K.streak.most}%`,
   act: () => 'Every fourth hit brings lightning down on everything you can see',
   double: () => 'Every shot is fired twice',
+  pressure: (v) => `Every hit builds up your pressure, for up to ${v}% more damage. When it is full it bursts, and scalds and stuns everything near you`,
+  button: () => `Using an energy cell presses the button. It does something different each time. Once every ${K.button.wait} seconds`,
   // The rest of the uniques
   punch: () => 'Every fifth hit does double damage',
   canary: () => 'Toxic clouds and toxin burns cannot hurt you',
@@ -46,7 +49,12 @@ export const KNACKS = {
   seam: (v) => `${v}% more damage for every floor you are below the surface, up to ${K.seam.most}%`,
   overtime: (v) => `Time and a half: ${v}% more damage to bosses, pack leaders and anything with a name`,
   ghost: (v) => `Your machines take ${v}% less damage`,
+  oven: () => 'Fire on the ground and burns cannot hurt you',
+  tread: (v) => `Traps, steam and whatever is on the ground do you ${v}% less harm`,
+  momentum: (v) => `Keep moving and your damage builds up, to ${v}% more after ${K.momentum.up} seconds`,
+  boil: (v) => `Every ${v}th hit lets off a burst of steam where it lands`,
   // Full sets
+  ppe: (v) => `${v}% more damage and ${v / 2}% less harm to you for every safety memo in force on the floor`,
   luck: (v) => `Every chest holds ${v === 1 ? 'one more item' : `${v} more items`}`,
   prey: (v) => `Each hit on the same monster does ${v}% more damage than the last, up to ${K.prey.most}%`,
   free: (v) => `${v}% of your skills cost no energy`,

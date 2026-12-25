@@ -27,6 +27,11 @@ import { nearestFree } from '../game/path.js';
 import { HEARD } from '../game/world.js';
 import { creak, land, slump, raise, standing } from '../game/seam.js';
 import { bless } from '../game/shrines.js';
+import { blow, pull } from '../game/memos.js';
+import { boils, heedSteam, passed, vent } from '../game/kettle.js';
+import { VALVE } from '../data/kettle.js';
+import { KINDS } from '../game/traps.js';
+import { fitted } from '../game/stokers.js';
 import { sfx } from '../core/audio.js';
 import { angleDiff, clamp } from '../core/util.js';
 import * as K from './pack.js';
@@ -43,7 +48,7 @@ const lower = (f) => (nth(f) ? floorLabel(f) : `floor ${f}`);
 /** Scenery that a teammate's shots can break. */
 const breaks = (o) => o.breakable || Boolean(SCENERY[o.type]);
 /** What a player does to a floor that stays done. */
-const LASTING = ['broke', 'opened', 'shrine', 'off'];
+const LASTING = ['broke', 'opened', 'shrine', 'off', 'fuse', 'valve'];
 
 const step = (o, dt) => {
   if (o.tx === undefined) return;
@@ -113,6 +118,11 @@ class Party {
         case 'off': if (Number.isInteger(a[0])) switchOff(G, L.traps[a[0]]); break; // an Engineer has seen to a trap
         case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
         case 'shrine': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'shrine'); if (o) bless(G, o); break; }
+        case 'psi': if (!G.auth) heedSteam(G, K.num(a[0], 0, 100), K.num(a[1], 0, 60), K.num(a[2], 0, 60)); break;
+        case 'valve': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'relief'); if (o) vent(G, o); break; }
+        case 'show': if (!G.auth && Number.isInteger(a[0])) passed(G, a[0]); break;
+        case 'fitted': if (!G.auth && boils(L)) for (const q of Array.isArray(a[0]) ? a[0].slice(0, 12) : []) if (Array.isArray(q) && KINDS[q[0]] && L.traps.length < 80) fitted(G, { kind: KINDS[q[0]], x: K.num(q[1], 0, L.w), y: K.num(q[2], 0, L.h), r: K.num(q[3], 0.2, 3, 1), beat: K.num(q[4], 0, 1), read: true }); break;
+        case 'fuse': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'fusebox'); if (o) pull(G, o); break; }
         default:
       }
     }
@@ -194,7 +204,7 @@ export class Host extends Party {
         this.say(a, 'floor', f && f !== ARENA ? K.packFloor(L, d[1] === true) : { floor: 0 }, [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y])); break; }
       case 'fx': {
         const batch = Array.isArray(d[0]) ? d[0] : [];
-        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && LASTING.includes(e[0])) { const v = this.view(a.sub); if (e[0] === 'off') { const q = Number.isInteger(e[1]) && v.level.traps[e[1]]; if (q && SWITCHES.includes(q.kind)) q.off = true; continue; } const o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'chest' || o?.type === 'shrine') o.open = true; }
+        if (a.sub === G.level.floor) this.play(batch); else for (const e of batch) if (Array.isArray(e) && e[0] === 'area' && e[1]?.foe > 0) this.view(a.sub).level.areas.push(K.cleanArea(e[1])); /* fire that burns monsters */ else if (Array.isArray(e) && LASTING.includes(e[0])) { const v = this.view(a.sub); if (e[0] === 'off') { const q = Number.isInteger(e[1]) && v.level.traps[e[1]]; if (q && SWITCHES.includes(q.kind)) q.off = true; continue; } const o = v.level.objs.find((x) => x.i === e[1]); if (o && e[0] === 'broke' && breaks(o)) v.clearProp(o); else if (o?.type === 'fusebox') pull(v, o); else if (o?.type === 'relief') vent(v, o); /* and everybody there hears what it did to the pressure */ else if (o?.type === 'chest' || o?.type === 'shrine') o.open = true; }
         this.on(a.sub, ['fx', batch], a); break;
       }
       case 'hurt': {
@@ -276,7 +286,7 @@ export class Host extends Party {
     for (const [f, allies] of floors) {
       const v = this.view(f); v.allies = allies; let step = false;
       this.within(v, () => { for (const t of v.timers) if ((t.t -= dt) <= 0) t.fn(); v.timers = v.timers.filter((t) => t.t > 0); swarm(v, dt); step = tickJob(v, dt); }); if (step) G.jobDone(f); if (v.level.quota && !owing(v.level)) G.quotaMet(f);
-      v.fx = []; v.floats = []; v.level.projs = []; v.level.areas = v.level.areas.filter((a) => a.foe && (a.t -= dt) > 0); // burning trails stay, because monsters walk into them
+      v.fx = []; v.floats = []; v.level.projs = []; v.level.areas = v.level.areas.filter((a) => (a.foe || a.foam) && (a.t -= dt) > 0); // burning trails stay, because monsters walk into them, and so does foam, because nothing burns in it
     }
     for (const [f, v] of this.views) if (v.stream.length) { this.on(f, ['fx', v.stream]); v.stream = []; }
     this.leaving();
@@ -286,13 +296,15 @@ export class Host extends Party {
       this.clock %= TICK; this.n = (this.n || 0) + 1; const mine = [0, G.level.floor, K.packBody(G)], seen = new Map();
       for (const a of this.team.values()) {
         if (a.sub && a.sub !== ARENA && !seen.has(a.sub)) seen.set(a.sub, K.neat(showMonsters(this.view(a.sub).level)));
-        a.link.fast({ n: this.n, f: a.sub, b: [mine, ...[...this.team.values()].filter((o) => o !== a && o.body).map((o) => [o.seat, o.floor, o.body])], m: seen.get(a.sub) || [], t: this.timeOn(a.sub), c: G.run.daily ? K.neat(G.run.clock) : undefined });
+        a.link.fast({ n: this.n, f: a.sub, b: [mine, ...[...this.team.values()].filter((o) => o !== a && o.body).map((o) => [o.seat, o.floor, o.body])], m: seen.get(a.sub) || [], t: this.timeOn(a.sub), p: this.steamOn(a.sub), c: G.run.daily ? K.neat(G.run.clock) : undefined });
       }
     }
     for (const a of this.team.values()) if (a.q.length) { a.link.send(a.q); a.q = []; }
   }
   /** The office clock on a floor, for those who fell behind. */
   timeOn(floor) { const c = floor && floor !== ARENA ? this.view(floor).level.clock : -1; return c >= 0 ? K.neat(c) : undefined; }
+  /** The same for the pressure. */
+  steamOn(floor) { const L = floor && floor !== ARENA && this.view(floor).level; return L && boils(L) && !(L.whistle > 0) && !(L.steam > 0) ? K.neat(L.psi) : undefined; }
   /** Stops sharing the game. You carry on alone from where you stand. */
   close() {
     this.note('The host closed the game'); if (this.G.duel) goHome(this.G); this.G.dare = this.G.wait = null; this.ref.bout = null;
@@ -328,7 +340,7 @@ export class Guest extends Party {
   /** A repaired floor is how the host had it when it was sent. What you did here since then may not have reached them yet, so it is done again. */
   redo() {
     const { G } = this, L = G.level;
-    for (const { k, i } of this.did) { if (k === 'off') { if (L.traps[i]) L.traps[i].off = true; continue; } const o = L.objs.find((q) => q.i === i); if (!o) continue; if (k !== 'broke') o.open = true; else if (breaks(o)) G.clearProp(o); }
+    for (const { t, k, i } of this.did) { if (k === 'off') { if (L.traps[i]) L.traps[i].off = true; continue; } const o = L.objs.find((q) => q.i === i); if (!o) continue; if (k === 'fuse') { if (!o.open) blow(L, o); } else if (k === 'valve') o.cool = Math.max(o.cool || 0, VALVE.cool - (G.time - t)); else if (k !== 'broke') o.open = true; else if (breaks(o)) G.clearProp(o); }
   }
   drop(it, x, y) { this.thrown.push(it); this.q.push(['drop', it, ...K.neat([x, y]), this.G.level.floor]); }
   claim(g) { if (g.asked && this.G.time - g.asked < 1) return; g.asked = this.G.time; this.q.push(['claim', g.sid]); }
@@ -357,7 +369,7 @@ export class Guest extends Party {
         for (const e of Array.isArray(s.b) ? s.b.slice(0, 4) : []) { const a = Array.isArray(e) && this.team.get(e[0]); if (!a || !Array.isArray(e[2])) continue; const f = e[1] === ARENA ? ARENA : K.int(e[1], -1, DEEPEST), far = a.floor !== f; a.floor = f; K.heedBody(a, e[2], GLIDE, far); }
         if (this.run.daily && !this.run.finish && s.c) this.run.clock = K.num(s.c, 0, 1e6);
         if (s.f === L.floor && !this.asked && Array.isArray(s.m)) {
-          if (L.clock >= 0 && typeof s.t === 'number') keepTime(L, K.num(s.t, 0, CYCLE - 0.001));
+          if (L.clock >= 0 && typeof s.t === 'number') keepTime(L, K.num(s.t, 0, CYCLE - 0.001)); if (boils(L) && typeof s.p === 'number' && !(L.whistle > 0) && !(L.steam > 0)) L.psi = K.num(s.p, 0, 100);
            const by = new Map(L.mons.map((m) => [m.id, m])); for (const e of s.m) { const m = Array.isArray(e) && by.get(e[0]); if (m && e.every((v) => typeof v === 'number')) heedMonster(m, e, GLIDE); } }
         break;
       }

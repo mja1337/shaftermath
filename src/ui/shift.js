@@ -6,6 +6,7 @@ import { FLOOR_NAMES, FLOORS, ZONES, FIRST, nth, floorLabel, floorName } from '.
 import { OVER, rulesOn } from '../data/overtime.js';
 import { dayKey, dayName, dailyShift, clockText, howDone } from '../data/daily.js';
 import { btn, panel } from './panels.js';
+import { bookTab } from './book.js';
 
 const ruleName = (id) => `<b style="color:${RULES[id].color}">${RULES[id].name}</b>`;
 const lower = (f) => floorLabel(f).replace('Floor', 'floor');
@@ -44,9 +45,9 @@ export function liftPanel(ui, G) {
 }
 
 // ---------- Dot's desk ----------
-const TAB = { job: 'Contracts', daily: 'Daily shift', over: 'Overtime' };
-/** What there is to choose from. Overtime once it has been earned. */
-export const deskTabs = (G) => ['job', 'daily', ...(G.hero.quests.over ? ['over'] : [])];
+const TAB = { job: 'Contracts', daily: 'Daily shift', over: 'Overtime', book: 'Accident Book' };
+/** What there is to choose from. Overtime once it has been earned, and the Accident Book once there is something in it. In someone else's mine, only the book is yours. */
+export const deskTabs = (G) => [...(G.guest ? [] : ['job', 'daily', ...(G.hero.quests.over ? ['over'] : [])]), ...(G.hero.book.length ? ['book'] : [])];
 const facts = (rows, cls = '') => `<dl class="facts ${cls}">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const twists = (ids) => [ids.length > 1 ? 'Twists' : 'Twist', ids.map((id) => `<div>${ruleName(id)}. ${RULES[id].desc}</div>`).join('')];
 const payFact = (pay, more) => ['Pay', `<b style="color:${PAY[pay].color}">${PAY[pay].name}</b>. ${PAY[pay].desc}${more ? `. ${more}` : ''}`];
@@ -77,9 +78,10 @@ function warning(G) {
 export function deskPanel(ui, G) {
   const h = G.hero, say = `<p class="say">${ui.line}</p>`, sub = 'Shift Clerk';
   const owed = h.owed?.length ? `<div class="offer paid"><div><b>Contract done</b><small>${h.owed.map((e) => `${PAY[e.pay]?.name || 'Pay'}${e.big ? ' +' : ''}`).join(', ')}</small></div>${btn('collect', 'Collect your pay', { d: { first: 1 }, cls: 'primary' })}</div>` : '';
-  if (G.guest) return panel('left', 'Dot', `${say}${owed}<div class="note">This is the host’s mine. Only they can start a new shift.</div>`, sub);
-  const tabs = deskTabs(G), at = tabs.includes(ui.desk) ? ui.desk : 'job', tier = ui.tier ?? G.run.tier, T = { job: jobTab, daily: dailyTab, over: overTab }[at](ui, G, tier);
+  if (G.guest) return panel(`left ${h.book.length ? 'desk' : ''}`, 'Dot', `${say}${owed}<div class="note">This is the host’s mine. Only they can start a new shift.</div>${h.book.length ? `<h3 class="sec">Your Accident Book</h3><div class="scroll choice">${bookTab(ui, G).body}</div>` : ''}`, sub);
+  const tabs = deskTabs(G), at = tabs.includes(ui.desk) ? ui.desk : 'job', tier = ui.tier ?? G.run.tier, T = { job: jobTab, daily: dailyTab, over: overTab, book: bookTab }[at](ui, G, tier);
   const bar = `<div class="kinds">${ui.pad ? '<kbd>LB</kbd>' : ''}${tabs.map((k) => btn('tab', TAB[k], { d: { k }, cls: k === at ? 'sel' : '' })).join('')}${ui.pad ? '<kbd>RB</kbd>' : ''}</div>`;
+  if (at === 'book') return panel('left desk', 'Dot', `${owed || `<p class="say">${ui.dot || ui.line}</p>`}${bar}<div class="scroll choice">${T.body}</div>`, sub);
   // Nobody needs to hear about Threat Levels until there is one to choose
   const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}, tougher as you level up</small></span>${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? `<small>Beat ${ZONES.at(-1).who.replace('The', 'the')}</small>` : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
   return panel('left desk', 'Dot', `${owed || say}${bar}${levels}<div class="scroll choice">${T.body}</div>${warning(G)}<div class="row">${btn('newshift', T.start, { d: T.plain ? {} : { first: 1 }, cls: 'primary' })}${T.plain ? btn('plainshift', 'No contract') : ''}</div>`, sub);

@@ -48,7 +48,7 @@ test('older characters hear everything once, and a damaged save does no harm', (
 });
 
 test('what you have heard is sorted into chapters to choose from', () => {
-  const h = hero({ quests: { foreman1: true, officer1: true, board1: true } }); assert.deepEqual(chapters(h, 'pom'), []); hear(h, 'pom', 1); assert.equal(chapters(h, 'pom').length, 1);
-  for (let i = 0; i < 3; i++) hear(h, 'pom', 1); assert.equal(hear(h, 'pom', 1), null); assert.deepEqual(chapters(h, 'pom').map((c) => c.title), STORY.pom.map((c) => c.title)); assert.deepEqual(chapters(h, 'pom').flatMap((c) => c.pages), retell(h, 'pom'));
+  const h = hero({ quests: { foreman1: true, officer1: true, board1: true, contractor1: true } }); assert.deepEqual(chapters(h, 'pom'), []); hear(h, 'pom', 1); assert.equal(chapters(h, 'pom').length, 1);
+  for (let i = 1; i < STORY.pom.length; i++) hear(h, 'pom', 1); assert.equal(hear(h, 'pom', 1), null); assert.deepEqual(chapters(h, 'pom').map((c) => c.title), STORY.pom.map((c) => c.title)); assert.deepEqual(chapters(h, 'pom').flatMap((c) => c.pages), retell(h, 'pom'));
   h.told.pom.n = 2; const last = chapters(h, 'pom').at(-1); assert.equal(last.title, 'Since Then'); assert.equal(last.pages.length, 2);
 });

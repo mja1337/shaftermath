@@ -38,7 +38,7 @@ const shape = (L) => ({ tiles: [...L.tiles].join(''), objs: L.objs.map((o) => [o
 
 test('floors go on for ever, get harder every time, and have a way in, a way out and monsters to match', () => {
   assert.ok(ARENA > DEEPEST); let last = floorLevel(FLOORS, 3); const names = new Set();
-  for (let f = FIRST; f < FIRST + 60; f++) { const l = floorLevel(f, 3); assert.ok(l > last, `floor ${f}`); last = l; names.add(floorName(f)); assert.equal(Boolean(bossOf(f)), nth(f) % 5 === 0); assert.equal(bossOf(f), nth(f) % 5 ? null : ['contractor', 'foreman', 'officer', 'board'][(nth(f) / 5) % 4]); assert.ok(locals(f).length >= 5); }
+  for (let f = FIRST; f < FIRST + 60; f++) { const l = floorLevel(f, 3); assert.ok(l > last, `floor ${f}`); last = l; names.add(floorName(f)); assert.equal(Boolean(bossOf(f)), nth(f) % 5 === 0); assert.equal(bossOf(f), nth(f) % 5 ? null : ['regulator', 'foreman', 'officer', 'board', 'contractor'][(nth(f) / 5) % 5]); assert.ok(locals(f).length >= 5); }
   assert.equal(names.size, 60); assert.equal(nth(FLOORS), 0); assert.equal(nth(ARENA), 0); assert.ok(Number.isFinite(floorLevel(DEEPEST, 3)));
   for (let i = 0; i < 40; i++) {
     const f = FIRST + (i % 12) + (i > 35 ? 700 : 0), L = generateFloor(f, i * 7919 + 5, ruleSum(overRules(i, 0, nth(f)))); assert.equal(L.floor, f); assert.equal(L.like, likeness(f)); assert.equal(shaft(L, 'sealed').length, 1); assert.equal(shaft(L, 'down').length, 0);
@@ -64,10 +64,10 @@ test('each floor of Overtime has its own rules, more of them deeper down, and be
   for (const n of [1, 2, 5, 40, 800]) for (let i = 0; i < 20; i++) { const pay = overPay(n, floorLevel(FLOORS + n, 3)), items = pay.filter((d) => d.kind === 'item'); assert.equal(items.length, n % 2 ? 1 : 2); for (const d of items) assert.ok(d.it.ilvl <= TOP_ITEM); assert.ok(pay.filter((d) => d.kind === 'credits').every((d) => d.n > 0 && Number.isInteger(d.n))); }
 });
 
-test('the last shaft opens when the Contractor is dead on Threat Level Midnight, and on no other', () => {
+test('the last shaft opens when the Regulator is dead on Threat Level Midnight, and on no other', () => {
   for (const tier of [1, 2, 3]) {
-    const G = start(); G.newShift(tier); G.run.lifts.push(13); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /The Contractor has the key/)); assert.equal(G.reachable(FIRST), false);
-    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.contractor, true); assert.equal(door.type, tier === 3 ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === 3); assert.equal(Boolean(G.hero.quests.over), tier === 3);
+    const G = start(); G.newShift(tier); G.run.lifts.push(17); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /The Regulator has the key/)); assert.equal(G.reachable(FIRST), false);
+    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.regulator, true); assert.equal(door.type, tier === 3 ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === 3); assert.equal(Boolean(G.hero.quests.over), tier === 3);
     if (tier < 3) { G.interact(door); assert.ok(said(G, /only opens on Threat Level Midnight/)); assert.equal(G.level.floor, FLOORS); continue; }
     G.interact(door); assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, 'Overtime 1'); assert.ok(G.level.mons.length > 20); assert.ok(G.level.mons.every((m) => m.lvl >= floorLevel(FIRST, 3)));
     G.levels = { 0: G.levels[0] }; G.enter(FLOORS); assert.equal(shaft(G.level, 'down').length, 1, 'still open after a reload');

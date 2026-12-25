@@ -8,7 +8,7 @@ import { makeMonster } from '../src/game/monsters.js';
 import { isFree } from '../src/game/path.js';
 import { MODELS } from '../src/render/gl/models.js';
 import { hasProp, floorSprite } from '../src/render/tiles.js';
-import { floorName, zoneOf, inSlums, ZONES } from '../src/data/depth.js';
+import { FIRST, floorName, zoneOf, inSlums, ZONES } from '../src/data/depth.js';
 import { Controls } from '../src/ui/controls.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
@@ -29,7 +29,7 @@ test('the first four floors are the slums, joined up from end to end, whatever t
     for (const o of L.objs) { kinds.add(o.type); if (['down', 'lift', 'up', 'sealed'].includes(o.type) || (o.type === 'chest' && !o.rich)) assert.ok(by(o), `seed ${seed} floor ${f}: no way to the ${o.type}`); }
   }
   for (const t of ['wagon', 'conduit', 'skip', 'tyres', 'firedrum', 'neon', 'heap', 'cart']) assert.ok(kinds.has(t), t); for (const t of ['stall', 'sofa', 'vending']) assert.ok(!kinds.has(t), `${t} is for the town, not down the mine`);
-  for (const f of [5, 8, 12, 13, 16]) assert.ok(!generateFloor(f, 99).slum, 'the old mine and the rest stay as they were'); assert.ok(generateFloor(17, 99).slum, 'Overtime borrows the streets too'); assert.ok(inSlums(1) && inSlums(4) && !inSlums(5) && !inSlums(13)); assert.ok(ZONES[0].name && floorName(1));
+  for (const f of [5, 8, 12, 13, 16, 17, 20]) assert.ok(!generateFloor(f, 99).slum, 'the old mine and the rest stay as they were'); assert.ok(generateFloor(FIRST, 99).slum, 'Overtime borrows the streets too'); assert.ok(inSlums(1) && inSlums(4) && !inSlums(5) && !inSlums(13)); assert.ok(ZONES[0].name && floorName(1));
 });
 test('everything in the slums can be drawn, in both kinds of graphics', () => {
   const types = new Set(); for (let s = 1; s <= 30; s++) for (let f = 1; f <= 4; f++) for (const o of generateFloor(f, s * 31).objs) types.add(o.type); for (const o of buildTown().objs) types.add(o.type);
@@ -55,7 +55,7 @@ test('walking off, clicking elsewhere or attacking puts the tools away again', (
 test('only Engineers can, and not fires, ice, or anything in the duelling arena', () => {
   for (const cls of ['marine', 'psion']) { const G = field(cls), o = trap(G, 'spikes', 1.6); assert.ok(!canDisarm(G, o)); G.interact(o); run(G, 2); assert.ok(!o.off); }
   const G = field('engineer'); for (const kind of ['fire', 'ice']) { const o = trap(G, kind, 1.6); G.interact(o); run(G, 2); assert.ok(!o.off); } const o = trap(G, 'spikes', 1.6); G.level.arena = true; assert.ok(!canDisarm(G, o)); G.level.arena = false;
-  assert.deepEqual(Object.keys(HAZARDS).filter((k) => !SWITCHES.includes(k)).sort(), ['fire', 'ice']); assert.ok(!pulse({ kind: 'spikes', off: true, beat: 0.5 }, 2.8).out);
+  assert.deepEqual(Object.keys(HAZARDS).filter((k) => !SWITCHES.includes(k)).sort(), ['fire', 'gas', 'ice']); assert.ok(!pulse({ kind: 'spikes', off: true, beat: 0.5 }, 2.8).out);
 });
 test('the trap lights up for an Engineer in reach, but loot and lifts come first, and you can still shoot across one', () => {
   const G = field('engineer'), o = trap(G, 'steam', 1.6), page = { zoom: 1, labels: [], toPage: (x, y, z) => ({ x: (x - y) * 32, y: (x + y) * 16 - z }) }, c = new Controls({ mouse: {} }, page); G.level.seen.fill(1);

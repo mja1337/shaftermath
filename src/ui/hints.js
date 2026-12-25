@@ -4,6 +4,7 @@
 import { canDisarm } from '../game/traps.js';
 import { spareEmpty } from '../game/hero.js';
 import { working } from '../game/office.js';
+import { boils } from '../game/kettle.js';
 import { dist } from '../core/util.js';
 
 const seen = (G, o) => G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)], awake = (m) => m.life > 0 && !m.hidden && !['sleep', 'dead'].includes(m.state);
@@ -16,7 +17,11 @@ export const HINTS = [
   { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad) => (pad ? '[A] attacks, and [X] uses your skill' : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
   { id: 'traps', keep: 'hero', now: true, when: (G) => G.level.traps.some((o) => canDisarm(G, o) && dist(o, G.p) < 5 && seen(G, o)), say: (G, pad) => `You can disarm that trap: ${pad ? 'walk up to it and press [A]' : 'click it, or walk up and press [F]'}. Or leave it on, for them` },
   { id: 'shrine', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'shrine' && !o.open && dist(o, G.p) < 7 && seen(G, o)), say: (G, pad) => `That is a shrine. ${pad ? 'Stand by it and press [A]' : 'Click it'} for a boost that lasts a minute${G.party?.size > 1 ? '. Everyone nearby gets it too' : ''}` },
+  { id: 'notice', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'notice' && dist(o, G.p) < 6 && seen(G, o)), say: (G, pad) => `Your accident has been written up. The board says what is different down here now: ${pad ? 'stand by it and press [A]' : 'click it'}` },
   { id: 'office', keep: 'browser', when: (G) => G.level.clock >= 0 && !G.level.held && working(G.level), say: () => 'While the lights are on, staff stay at their desks unless you come close. When the clock on the right runs out it goes dark, and they come looking for you' },
+  { id: 'pressure', keep: 'browser', when: (G) => boils(G.level) && G.level.psi > 34 && !(G.level.whistle > 0) && !(G.level.steam > 0), say: () => 'The pressure is rising: see the list on the right. The higher it gets, the more monsters drop. At 100% steam comes up through the grating, so know where the solid floor is' },
+  { id: 'valve', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'relief' && dist(o, G.p) < 6 && seen(G, o)), say: (G, pad) => `That is a relief valve. ${pad ? 'Stand by it and press [A]' : 'Click it'} to let some pressure out. Steam goes both ways along the wall, but not where you stand, so wait until they are close` },
+  { id: 'exhibit', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'placard' && dist(o, G.p) < 6 && seen(G, o)), say: () => 'The Training Wing shows people what not to do, and most of it is you. Beat an exhibit about your own accident to certify that memo: you keep what helps and lose the catch' },
   { id: 'move', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && ui.still > 4, say: (G, pad) => (pad ? 'Walk with the left stick' : 'Click the ground to walk there, or use [W] [A] [S] [D]') },
   { id: 'lift', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && G.level.town && ui.here > 30, say: () => 'When you are ready, the Mine Lift takes you down' },
   { id: 'points', keep: 'browser', basic: true, when: (G) => G.hero.level > 1 && (G.hero.attrPoints || G.hero.skillPoints), say: (G, pad) => `You have points to spend: [${pad ? 'D-pad left' : 'C'}] makes you stronger, [${pad ? 'D-pad right' : 'K'}] is for skills. It gets harder every floor, so do not save them` },

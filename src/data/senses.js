@@ -12,7 +12,7 @@ export const NOTICE = {
 /** What your lamp still shows when it is out: enough to find your feet. */
 export const DIM = 2.2;
 /** Things in the mine that light you up, and how close you have to stand. */
-export const GLOW = { lamp: 3, crystal: 2.2, lode: 1.6, glowsac: 2.2, bulb: 2.2, console: 1.6, vending: 1.8, firedrum: 2.4, neon: 2 };
+export const GLOW = { lamp: 3, crystal: 2.2, lode: 1.6, glowsac: 2.2, bulb: 2.2, console: 1.6, vending: 1.8, firedrum: 2.4, neon: 2, heater: 3 };
 /** Extra damage for the first hit on something that has not noticed you. */
 export const AMBUSH = 1.5;
 
@@ -30,6 +30,6 @@ export const SKILL_NOISE = {
 };
 export const MACHINE_NOISE = { drone: 4.5, turret: 5.5, flamer: 4.5, pylon: 4.5 };
 /** Scenery coming apart. A fuel barrel is as loud as its blast. */
-export const BREAK_NOISE = { crack: 13, crate: 3.5, lamp: 3.5, crystal: 5, console: 6, cart: 7, rock: 6, spine: 5, glowsac: 3, bulb: 3, coral: 5, pipe: 7, valve: 7, locker: 6, strip: 3.5, shutter: 12, desk: 5, partition: 4, cabinet: 6.5, plant: 3, cooler: 5, vending: 8, sofa: 3.5, table: 6, stall: 5, wagon: 9, conduit: 8, skip: 8, tyres: 3, firedrum: 6, neon: 4, heap: 6, timber: 6, lode: 6, main: 8, manger: 4 };
+export const BREAK_NOISE = { crack: 13, crate: 3.5, lamp: 3.5, crystal: 5, console: 6, cart: 7, rock: 6, spine: 5, glowsac: 3, bulb: 3, coral: 5, pipe: 7, valve: 7, locker: 6, strip: 3.5, shutter: 12, desk: 5, partition: 4, cabinet: 6.5, plant: 3, cooler: 5, vending: 8, sofa: 3.5, table: 6, stall: 5, wagon: 9, conduit: 8, skip: 8, tyres: 3, firedrum: 6, neon: 4, heap: 6, timber: 6, lode: 6, main: 8, manger: 4, sandbag: 3.5, heater: 6, extinguisher: 7 };
 /** A blast of this radius. */
 export const blastNoise = (r) => Math.min(LOUDEST, 7 + r * 1.6);

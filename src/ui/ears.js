@@ -8,9 +8,10 @@ import { pulse, HAZARDS } from '../game/traps.js';
 import { BUGS } from '../game/monsters.js';
 import { wetAt } from '../game/water.js';
 import { working, late } from '../game/office.js';
+import { GRATE } from '../data/kettle.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
-const FLOOR = { 1: 'metal', 2: 'metal', 3: 'flesh', 5: 'metal', 6: 'tile', 7: 'metal', 9: 'flesh', 13: 'carpet', 14: 'tile', 15: 'tile' };
+const FLOOR = { 1: 'metal', 2: 'metal', 3: 'flesh', 5: 'metal', 6: 'tile', 7: 'metal', 9: 'flesh', 13: 'carpet', 14: 'tile', 15: 'tile', 17: 'tile', 18: 'tile', 19: 'metal' };
 /** The same under the Lid: 0 is the town. Trains overhead, and somebody else's radio. */
 const UNDER = {
   0: ['far_train', 'far_train', 'far_radio', 'far_tannoy', 'far_clang', 'far_drip'],
@@ -38,12 +39,16 @@ const DISTANT = {
   14: ['far_hooves', 'far_hooves', 'far_picks', 'far_creak', 'far_drip', 'far_gust'],
   15: ['far_creak', 'far_creak', 'far_rocks', 'far_rocks', 'far_picks', 'far_drill'],
   16: ['far_drill', 'far_drill', 'far_picks', 'far_steam', 'far_heave', 'far_rocks'],
+  17: ['far_kettle', 'far_mop', 'far_mop', 'far_steam', 'far_tannoy', 'far_furnace'],
+  18: ['far_turbine', 'far_turbine', 'far_turbine', 'far_furnace', 'far_steam', 'far_clang'],
+  19: ['far_mop', 'far_tannoy', 'far_kettle', 'far_door', 'far_cough', 'far_steam'],
+  20: ['far_kettle', 'far_kettle', 'far_heave', 'far_furnace', 'far_steam', 'far_turbine'],
 };
 /** Head Office once everyone should have gone home. */
 const AFTER = ['far_hum', 'far_door', 'far_door', 'far_creak', 'far_cough', 'far_phone', 'far_howl'];
-const HEAVY = { loader: 0.8, cutter: 0.7, foreman: 1, shellback: 0.7, angler: 0.6, officer: 1, guard: 0.42, chair: 0.9, treasurer: 0.6, pony: 0.32, timberman: 0.8 };
-const LOOPS = ['portal', 'fire', 'gas', 'sac', 'machine', 'water', 'boss'];
-export const kin = (m) => (m.def.shrieks || m.def.spawns === 'canary' ? 'bird' : m.def.charges ? 'pony' : m.def.machine ? 'machine' : BUGS.includes(m.def.look) || m.def.look === 'stalker' ? 'bug' : m.def.floats ? 'jelly' : m.def.floors[0] > 12 && !m.def.unique && !m.def.boss ? 'crew' : m.def.floors[0] > 8 ? 'staff' : m.def.floors[0] > 4 ? 'wet' : 'flesh');
+const HEAVY = { loader: 0.8, cutter: 0.7, foreman: 1, shellback: 0.7, angler: 0.6, officer: 1, guard: 0.42, chair: 0.9, treasurer: 0.6, pony: 0.32, timberman: 0.8, lagger: 0.72, stoker: 0.8, regulator: 1 };
+const LOOPS = ['portal', 'fire', 'gas', 'sac', 'machine', 'water', 'boss', 'boil'];
+export const kin = (m) => (m.def.governs ? 'machine' : m.def.brittle ? 'cinder' : m.def.floors[0] > 16 && !m.def.machine ? 'stoke' : m.def.shrieks || m.def.spawns === 'canary' ? 'bird' : m.def.charges ? 'pony' : m.def.machine ? 'machine' : BUGS.includes(m.def.look) || m.def.look === 'stalker' ? 'bug' : m.def.floats ? 'jelly' : m.def.floors[0] > 12 && !m.def.unique && !m.def.boss ? 'crew' : m.def.floors[0] > 8 ? 'staff' : m.def.floors[0] > 4 ? 'wet' : 'flesh');
 const REACH = 13;
 
 /** How much life is worth worrying about: 0 from 40% up, 1 at 8%. */
@@ -60,7 +65,7 @@ export class Ears {
     ear.x = p.x; ear.y = p.y; ear.wall = this.blocked ||= (x, y) => !hasLOS(this.G.level, this.G.p.x, this.G.p.y, x, y); this.G = G;
     if (L !== this.level) this.arrive(G, L);
     const t = this.threat(G);
-    mood({ place: L.town ? 'town' : 'mine', slum: L.slum, floor: nth(L.floor) ? FIRST : L.like, tier: G.run.tier, office: L.clock < 0 ? 0 : late(L) ? 2 : 1, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
+    mood({ place: L.town ? 'town' : 'mine', slum: L.slum, floor: nth(L.floor) ? FIRST : L.like, tier: G.run.tier, psi: L.psi, office: L.clock < 0 ? 0 : late(L) ? 2 : 1, danger: p.dead ? 0 : t.danger, boss: p.dead ? 0 : t.boss, calm: still || p.dead }, dt);
     setMuffle(p.dead ? 0.8 : low * 0.42);
     if (still) return;
     if (low > 0) { if ((this.beat -= dt) <= 0) { this.beat = lerp(1.05, 0.52, low); this.pulse = 1; sfx('heart', low, 0.35 + low * 0.65); } } else this.beat = 0;
@@ -92,7 +97,7 @@ export class Ears {
     const d = Math.hypot(o.x - f.x, o.y - f.y); f.x = o.x; f.y = o.y; if (d > 1.5) return false; f.d += d; if (f.d < stride) return false; f.d -= stride; return true;
   }
   steps(G) {
-    const L = G.level, wet = (o) => wetAt(L, o.x, o.y), on = (o) => `step_${FLOOR[L.kind[(o.y | 0) * L.w + (o.x | 0)]] || 'rock'}`;
+    const L = G.level, wet = (o) => wetAt(L, o.x, o.y), on = (o) => { const k = L.kind[(o.y | 0) * L.w + (o.x | 0)]; return `step_${(k === GRATE && L.zone === 4 && 'grate') || FLOOR[k] || 'rock'}`; };
     const tread = (p, cls, k) => { if (p.dead || p.dash || !this.walked(p, 0.95)) return; const v = cls === 'marine' ? 0.75 : cls === 'psion' ? 0.4 : 0.55; if (!wet(p)) sfx(on(p), v, k, p); if (cls === 'marine') sfx('servo', v, k, p); };
     tread(G.p, G.hero.cls, 1); for (const a of G.allies) tread(a.p, a.hero.cls, 0.7);
   }
@@ -119,11 +124,12 @@ export class Ears {
   /** Loops for things that keep making a noise. Only the nearest of each kind is heard. */
   nearby(G) {
     const { level: L, p } = G, best = {}, add = (k, o, reach, loud) => { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < reach && d < (best[k]?.d ?? Infinity)) best[k] = { o, d, k: loud * (1 - d / reach) ** 1.4 }; };
-    for (const o of L.objs) if (o.type === 'firedrum') add('fire', o, 6, 0.16); else if (o.type === 'conduit' || o.type === 'main') add('machine', o, 5, 0.09); else if (o.type === 'portal') add('portal', o, 9, 0.2); else if (o.type === 'lift' && !L.town) add('machine', o, 6, 0.1);
+    for (const o of L.objs) if (o.type === 'firedrum') add('fire', o, 6, 0.16); else if (o.type === 'conduit' || o.type === 'main') add('machine', o, 5, 0.09); else if (o.type === 'furnace') add('fire', o, 8, 0.42); else if (o.type === 'boiler' || o.type === 'turbine') add('machine', o, 7, o.type === 'boiler' ? 0.14 : 0.24); else if (o.type === 'portal') add('portal', o, 9, 0.2); else if (o.type === 'lift' && !L.town) add('machine', o, 6, 0.1);
     for (const o of L.traps) if (o.off) continue; else if (HAZARDS[o.kind].hours) { if (working(L)) add('machine', o, 8, 0.32); } else if (!HAZARDS[o.kind].beat) add(o.kind === 'fire' ? 'fire' : 'gas', o, 9, o.kind === 'fire' ? 0.45 : 0.1);
     for (const a of L.areas) if (a.dps || a.harm) add(a.el === 'heat' ? 'fire' : 'gas', a, 12, a.el === 'heat' ? 0.55 : 0.2);
     for (const m of L.mons) if (m.life > 0) { if (m.def.boss) { add('boss', m, 15, 0.6); if (m.def.drills && m.state !== 'sleep') add('machine', m, 16, 0.5); } else if (m.def.spawns) { if (!m.def.machine) add('sac', m, 7, 0.5); } else if (m.def.machine && m.rival === undefined && m.state !== 'sleep') add('machine', m, 9, 0.2); }
     if (L.zone === 1) for (let y = (p.y | 0) - 5; y <= (p.y | 0) + 5; y++) for (let x = (p.x | 0) - 5; x <= (p.x | 0) + 5; x++) if (x > 0 && y > 0 && x < L.w && y < L.h && wetAt(L, x, y)) add('water', { x: x + 0.5, y: y + 0.5 }, 6, 0.24);
+    if (L.psi >= 0) best.boil = { o: p, d: 0, k: L.steam > 0 ? 0.5 : L.whistle > 0 ? 0.3 : 0.02 + (L.psi / 100) ** 2 * 0.2 }; // in every pipe of the floor, louder as it fills
     for (const k of LOOPS) { const b = best[k]; loops(k, b ? b.k : 0, b ? heard(b.o).pan : 0); }
   }
 }

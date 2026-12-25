@@ -3,7 +3,7 @@
 import { clamp } from './util.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), odds = (p) => Math.random() < p;
-const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
+const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], LYDIAN = [0, 2, 4, 6, 7, 9, 11], MIXO = [0, 2, 4, 5, 7, 9, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
 /** Deeper floors are lower and sourer. `move` is where the bass goes, four bars at a time. */
 const FLOORS = {
   1: { root: 38, scale: AEOLIAN, move: [0, 0, -4, -2], bpm: 84 },
@@ -22,8 +22,14 @@ const FLOORS = {
   14: { root: 36, scale: AEOLIAN, move: [0, 3, 0, -2], bpm: 88 },
   15: { root: 33, scale: LOCRIAN, move: [0, 0, 1, -1], bpm: 80 },
   16: { root: 31, scale: HARSH, move: [0, 1, -2, 1], bpm: 104 },
-  17: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
+  17: { root: 41, scale: LYDIAN, move: [0, 0, 2, -3], bpm: 72 }, // the Kettle: the only place down here that sounds pleased to see you. A gauge ticks through all of it, faster as the pressure climbs
+  18: { root: 38, scale: MIXO, move: [0, -2, 0, 5], bpm: 96 },
+  19: { root: 36, scale: LYDIAN, move: [0, 2, 0, -1], bpm: 80 },
+  20: { root: 34, scale: HARSH, move: [0, 1, 0, 6], bpm: 106 },
+  21: { root: 31, scale: PHRYGIAN, move: [0, 0, 1, -1], bpm: 98 }, // Overtime
 };
+/** A nursery tune for a place that only wants what is good for you: sixteenths and scale steps, two bars at a time. */
+const LULLABY = [[[0, 4], [4, 2], [8, 4], [12, 7]], [[0, 6], [6, 4], [8, 2]], [[0, 1], [4, 2], [8, 4], [12, 2]], [[0, 0]], [], []];
 // The music they play in the lift: a chord a bar over the root, a rhythm to play it to, and a few tunes. It carries on After Hours, though nobody is looking after the tape.
 const EASY = [[0, 16, 19, 23, 26], [-3, 16, 19, 22, 25], [2, 17, 21, 24, 28], [-5, 17, 21, 23, 28], [0, 16, 19, 23, 26], [5, 16, 21, 24, 28], [2, 17, 21, 24, 26], [-5, 17, 20, 23, 27]];
 const COMP = [[0, 3, 6, 10, 13], [0, 4, 7, 10, 14], [2, 5, 8, 12]], TUNES = [[[0, 31], [3, 28], [6, 31], [10, 33]], [[2, 36], [6, 35], [8, 31]], [[4, 28], [6, 31], [8, 33], [12, 31]], [[0, 38], [6, 36], [12, 33]], [], []];
@@ -59,6 +65,7 @@ export class Score {
       sac: near((g) => { const a = B.gain(0.25, g), f = B.filter('lowpass', 210, 3, a); loop().connect(f); osc('sine', 52, a); wander(a.gain, 1.15, 0.5); }),
       machine: near((g) => { const f = B.filter('lowpass', 420, 2, g); osc('sawtooth', 58, f); osc('square', 87.4, f); wander(f.frequency, 5.2, 130); }),
       water: near((g) => { const a = B.gain(0.5, g), f = B.filter('bandpass', 520, 0.9, a); loop().connect(f); wander(f.frequency, 0.31, 230); wander(f.frequency, 0.83, 120); wander(a.gain, 0.47, 0.3); }),
+      boil: near((g) => { const a = B.gain(0.6, g), f = B.filter('bandpass', 900, 0.8, a), h = B.filter('highpass', 4200, 0.6, B.gain(0.35, a)); loop().connect(f); loop().connect(h); wander(f.frequency, 0.23, 320); wander(a.gain, 1.7, 0.16); }),
       boss: near((g) => { const a = B.gain(0.35, g), f = B.filter('bandpass', 190, 2.2, a); loop().connect(f); osc('sawtooth', 37, f); wander(a.gain, 0.42, 0.6); }),
     };
   }
@@ -67,7 +74,7 @@ export class Score {
 
   /**
    * Call every frame.
-   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, slum: true under the Lid, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
+   * @param s { office: 0, 1 in Office Hours or 2 After Hours, place: 'town' | 'mine' | null, slum: true under the Lid, psi: the Kettle's pressure from 0 to 100, or -1, floor, tier, danger 0 to 1, boss 0 (none) or its phase, calm: true while a menu holds the game }
    */
   set(s, dt) {
     const t = this.ctx.currentTime;
@@ -112,6 +119,10 @@ export class Score {
     }
     if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1) this.arp(L.bells, root + 24, t, len, 0.05 * (1 - h * 2));
     if (s.floor > 12 && s.floor < 17 && h < 0.5 && step % 8 === 0 && bar % 8 > 1) this.clank(t, 0.1 * (1 - h * 2)); // four hundred picks, a long way off
+    if (s.psi >= 0) { // the gauge, whatever else is going on, and the tune, until there is trouble
+      const every = s.psi > 85 ? 1 : s.psi >= 68 ? 2 : s.psi >= 35 ? 4 : 8; if (step % every === 0) this.vibe(t, root + 48 + (step % 8 ? 0 : 7) + Math.floor(s.psi / 25), 0.018 + s.psi * 0.0003, 0.07, L.bells);
+      if (step === 0) this.hush = bar % 8 < 6 ? LULLABY[bar % 8 < 4 ? bar % 4 : bar % 2] : []; if (h < 0.55) for (const [at, d] of this.hush || []) if (at === step) this.vibe(t + rnd(0, 0.015), root + 36 + deg(d) + (s.psi > 60 ? (s.psi - 60) * 0.012 : 0), 0.07 * (1 - h), 1.6, L.bells);
+    }
     if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + deg(pick([0, 1, 2, 4, 6, 7])); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {
@@ -136,7 +147,7 @@ export class Score {
 
   // ---------- instruments ----------
   /** A soft struck bar with a slow shake to it. */
-  vibe(t, n, v, d) { const { ctx, B } = this, f = hz(n), g = B.gain(0, this.L.lift), a = ctx.createOscillator(), b = ctx.createOscillator(), bg = B.gain(0.16, g); a.frequency.value = f; b.frequency.value = f * 3.98; a.connect(g); b.connect(bg); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(v * 0.45, t + d * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + d); this.play(a, t, t + d + 0.05); this.play(b, t, t + d * 0.5); }
+  vibe(t, n, v, d, to = this.L.lift) { const { ctx, B } = this, f = hz(n), g = B.gain(0, to), a = ctx.createOscillator(), b = ctx.createOscillator(), bg = B.gain(0.16, g); a.frequency.value = f; b.frequency.value = f * 3.98; a.connect(g); b.connect(bg); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(v * 0.45, t + d * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + d); this.play(a, t, t + d + 0.05); this.play(b, t, t + d * 0.5); }
   brush(t, v) { const s = this.ctx.createBufferSource(), g = this.B.gain(0, this.L.lift), c = this.B.filter('highpass', 6200, 0.6, g); s.buffer = this.B.noise; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); s.connect(c); this.play(s, t, t + 0.12, Math.random()); }
   play(n, t, end, off) { n.start(t, off); n.stop(end); }
   note(to, f, t, d, v, type, cut, q = 1, a = 0.006) {

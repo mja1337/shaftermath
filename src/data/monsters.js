@@ -6,13 +6,13 @@ export const scale = (l) => ({ life: TOUGHER * (1.15 + 0.46 * (l - 1) + 0.052 * 
 export const HARDER = 1.15;
 /** Fights last longer and every hit lands harder, and the two multiply. So monsters, bosses and hazards get the square root of it on each. */
 export const TOUGHER = Math.sqrt(HARDER);
-const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23], [0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]];
+const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27], [0, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]];
 /**
  * Monster level by floor for each Threat Level. The upper two climb evenly. New characters grow fast and then slower, so the first climbs that way too.
  * Checked with npm run bot: heroes should start a Threat Level about nine levels ahead and finish it a few ahead.
  */
-export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 13 : 0) + (nth(floor) && DEEPER * nth(floor) - 1) : 0);
-/** How many levels each floor of Overtime adds. The first adds one less: players still gain a few levels in the Deep Seam, but the items they find there no longer improve. */
+export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 15 : 0) + (nth(floor) && DEEPER * nth(floor) - 1) : 0);
+/** How many levels each floor of Overtime adds. The first adds one less: players still gain a few levels in the Kettle, but the items they find there no longer improve. */
 const DEEPER = 2;
 /** Past this level, where Threat Level Midnight begins, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
 export const FIT = 33;
@@ -54,6 +54,8 @@ export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Lev
  * delegates: hands its hurt to the staff around it. brings: who comes with it. solo: never leads a pack. seat: what it does on the Board.
  * The Deep Seam, whose numbers are in seam.js: shrieks: the first of the flock to see you wakes others. digs: clears fallen roof out of its way. throws: dynamite. charges: runs in a straight line.
  * holds: the roof over it comes down when it dies. burrows: goes under the floor and comes up beside you. drills: the machine that sticks in the rock.
+ * The Kettle, whose numbers are in kettle.js: brittle: pressure changes it more than the rest. scalds: leaves a cloud of steam. whistles: each shot adds pressure. lagged: insulated, until steam gets at it.
+ * assembles: blows a whistle that everything hurries to. stokes: runs from furnace to furnace. governs: its plates open only at high pressure.
  */
 export const MONSTERS = {
   skitter: { name: 'Skitter', look: 'bug', life: 7, dmg: [1, 3], speed: 3.3, r: 0.28, xp: 6, range: 0.75, wind: 0.22, cd: 0.9, pack: [4, 7], w: 10, floors: [1, 4], res: { heat: -20 }, size: 0.72, color: '#7a4b3a', glow: '#ffb054', blood: '#9bbf3a' },
@@ -94,13 +96,22 @@ export const MONSTERS = {
   timberman: { name: 'Timberman', look: 'timberman', life: 84, dmg: [11, 18], speed: 1.15, r: 0.48, xp: 38, range: 1.35, wind: 0.75, cd: 1.9, holds: true, pack: [1, 1], w: 4, floors: [13, 16], res: { phys: 15, heat: -30, toxin: 30 }, size: 1.42, color: '#7a5a34', glow: '#ffd076', blood: '#6b4a2a' },
   mole: { name: 'The Mole', look: 'mole', life: 255, dmg: [12, 19], speed: 2.7, r: 0.46, xp: 340, range: 1.35, wind: 0.42, cd: 1.1, burrows: true, w: 0, floors: [14, 14], res: { phys: 10, cryo: 20, toxin: 20 }, size: 1.5, color: '#4a4048', glow: '#ff9ab0', blood: '#7c2b2b', unique: true, title: 'Reports Directly to Head Office', shout: 'I KNEW you would come this way. I put it in writing.' },
   contractor: { name: 'The Contractor', look: 'contractor', life: 560, dmg: [14, 22], speed: 1.9, r: 0.66, xp: 1000, range: 2, wind: 0.6, cd: 1.5, guard: 0.3, turn: 0.42, drills: true, w: 0, floors: [16, 16], res: { phys: 20, heat: 30, toxin: 30, volt: -10 }, size: 2.05, color: '#a8792c', glow: '#ffd04a', blood: '#33302a', boss: true, title: 'Paid by the Metre', shout: 'You are standing on MY NEXT METRE.' },
+  // The Kettle
+  clinker: { name: 'Clinker', look: 'clinker', life: 17, dmg: [4, 8], speed: 2.75, r: 0.3, xp: 10, range: 0.8, wind: 0.26, cd: 1, brittle: true, pack: [4, 6], w: 10, floors: [17, 20], res: { heat: 35, cryo: -30 }, size: 0.8, color: '#3c3634', glow: '#ff7a2c', blood: '#ff8a3c' },
+  boilerhand: { name: 'Boilerhand', look: 'boilerhand', life: 46, dmg: [8, 13], speed: 1.7, r: 0.38, xp: 23, range: 1.05, wind: 0.5, cd: 1.35, scalds: true, pack: [2, 4], w: 9, floors: [17, 20], res: { heat: 25, cryo: -15 }, size: 1.12, color: '#7a5648', glow: '#ffd0a0', blood: '#7c2b2b' },
+  whistler: { name: 'Whistler', look: 'whistler', life: 29, dmg: [6, 10], el: 'heat', speed: 2.1, r: 0.34, xp: 23, range: 7, ranged: true, whistles: true, wind: 0.55, cd: 2.2, pack: [1, 3], w: 6, floors: [17, 20], res: { heat: 25, volt: -20 }, size: 1.02, color: '#b87a3c', glow: '#e8f4f2', blood: '#33302a', machine: true },
+  lagger: { name: 'Lagger', look: 'lagger', life: 86, dmg: [12, 18], speed: 1.25, r: 0.5, xp: 42, range: 1.4, wind: 0.75, cd: 1.9, lagged: true, pack: [1, 1], w: 4, floors: [17, 20], res: { heat: 10, cryo: 30, volt: 20 }, size: 1.45, color: '#cfc4a4', glow: '#ff9a5c', blood: '#7c2b2b' },
+  warden: { name: 'Fire Warden', look: 'warden', life: 42, dmg: [7, 12], speed: 2.2, r: 0.36, xp: 30, range: 1.05, wind: 0.4, cd: 1.3, assembles: true, solo: true, brings: ['clinker', 3, 4], pack: [1, 1], w: 3, floors: [17, 20], res: { heat: 35 }, size: 1.06, color: '#d8c02c', glow: '#ffe45c', blood: '#7c2b2b' },
+  leak: { name: 'Slow Leak', look: 'leak', life: 54, dmg: [0, 0], speed: 0, r: 0.45, xp: 20, range: 0, wind: 0, cd: 5, spawns: 'clinker', pack: [1, 1], w: 3, floors: [18, 20], res: { heat: 50, phys: 10, cryo: -30 }, size: 1.12, color: '#5f8a6c', glow: '#ff9a4c', blood: '#ff8a3c', machine: true },
+  stoker: { name: 'The Stoker', look: 'stoker', life: 300, dmg: [13, 20], speed: 2.55, r: 0.48, xp: 420, range: 1.45, wind: 0.42, cd: 1.1, stokes: true, w: 0, floors: [18, 18], res: { heat: 35, phys: 10, cryo: -10 }, size: 1.5, color: '#4a3630', glow: '#ff7a2c', blood: '#7c2b2b', unique: true, title: 'Has Never Once Let It Go Out', shout: 'NOT NOW. Can you not see I am WORKING?' },
+  regulator: { name: 'The Regulator', look: 'regulator', life: 520, dmg: [14, 21], speed: 1.8, r: 0.68, xp: 1300, range: 2, wind: 0.62, cd: 1.5, governs: true, w: 0, floors: [20, 20], res: { phys: 10, heat: 45, volt: 10, toxin: 30 }, size: 2.1, color: '#4f7a62', glow: '#7dffb0', blood: '#33302a', boss: true, title: 'Has Read Your File', shout: 'THIS IS FOR YOUR OWN GOOD.' },
 };
 /** Who is waiting in each boss room, by the name it goes by in saves (see ZONES in depth.js). */
-export const PITS = { foreman: ['foreman'], officer: ['officer'], board: ['chair', 'treasurer', 'secretary'], contractor: ['contractor'] };
+export const PITS = { foreman: ['foreman'], officer: ['officer'], board: ['chair', 'treasurer', 'secretary'], contractor: ['contractor'], regulator: ['regulator'] };
 /** Which boss room a boss belongs to. */
 export const pitOf = (key) => Object.keys(PITS).find((k) => PITS[k].includes(key));
 /** The small biting things of a floor, for whatever calls or breeds them. */
-export const small = (floor) => ['skitter', 'nipper', 'temp', 'canary'][zoneOf(floor)] || 'skitter';
+export const small = (floor) => ['skitter', 'nipper', 'temp', 'canary', 'clinker'][zoneOf(floor)] || 'skitter';
 
 /**
  * Affixes for champions and pack leaders. color marks them in the game. share: a leader's whole pack has it. aura: how far it reaches.
@@ -127,7 +138,7 @@ export const ELITE_MODS = {
   chilling: { name: 'Chilling', desc: 'Slows you when you stand close', color: '#5fa8ff', aura: 2.6, res: { cryo: 50 } },
   /** Leaves burning ground behind it. */
   scorching: { name: 'Scorching', desc: 'Leaves burning ground behind it', color: '#ff6a2c', res: { heat: 75 } },
-  /** Bursts into skitters, nippers, Temps or Canaries when it dies. */
+  /** Bursts into the small biting things of its floor when it dies. */
   brooding: { name: 'Brooding', desc: 'Bursts into small biting things when it dies', color: '#9bdf3a' },
 };
 /** Whether a kind of monster can have an affix. */

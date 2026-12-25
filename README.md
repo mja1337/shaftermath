@@ -12,23 +12,27 @@ Mouse and keyboard: click to move and attack, or walk with **WASD** and attack w
 
 The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off.
 
-Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say once you reach the Waterworks, Head Office and the Deep Seam. The **Story** button in their panel plays any of it again.
+Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say each time you reach somewhere new. The **Story** button in their panel plays any of it again.
 
 Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
 
 Whatever kills you becomes Employee of the Month. It gets a name and a new power, and waits for you in your next mine. Beat it to get your credits back and a bonus. The notice board by the lift says who it is and what it can do.
 
+Dying teaches the mine something too. Each new way to go puts a **safety memo** in your Accident Book, and later floors are fitted out to match: masks where there was gas, a first-aid box outside the boss's door. Every memo helps, and every memo has a catch. Dot keeps the book.
+
 Four people are still alive down there, walled into hidden rooms. Listen for the knocking, break the wall and send them home. Each one opens something new in town: a survey of the mine, a drill for sockets, hot meals, or new stats on old gear.
 
 Dot also has a **daily shift**: the same mine, monsters and contract for everyone that day, against the clock. Copy your time from the notice board and send it to a friend.
 
-Sixteen floors down, four bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
+Twenty floors down, five bosses. Under the Foreman's Pit is the **Waterworks**, which flooded when the pumps stopped. Water slows you down, gives you away and carries a current, so mind where you stand. Do not pick up anything that looks too good.
 
 Under that is **Head Office**, and it keeps office hours. While the lights are on, the staff stay at their desks as long as you keep your distance. When the bell goes and the lights go out, they come looking for you, but the shutters open too. The time is in the list under the map.
 
-At the bottom is the **Deep Seam**, the real mine, where the night shift is still digging. Wooden props hold up the roof. Break one and it creaks, then falls on everything under it, you included. It hurts them far more, so choose your moment and step back.
+Under that is the **Deep Seam**, the real mine, where the night shift is still digging. Wooden props hold up the roof. Break one and it creaks, then falls on everything under it, you included. It hurts them far more, so choose your moment and step back.
 
-Beat the Contractor on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
+At the bottom is the **Kettle**, which every green pipe in the town leads to. The pressure climbs all the time. The higher it is, the faster the monsters and the better the loot. When the whistle goes you have four seconds to get off the grating before the steam comes up. A relief valve lets some out, along the wall and over anyone standing there.
+
+Beat the Regulator on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 
 If you see a **shrine**, a standing stone with candles round it, touch it. You and everyone near you get a boost for a minute. They are rare, so save it for something worth killing.
 
