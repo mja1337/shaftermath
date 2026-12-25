@@ -5,7 +5,7 @@ import { Score } from './music.js';
 import { clamp } from './util.js';
 
 let ctx = null, B = null, noiseBuf = null, score = null, voices = 0, cur = null;
-export const audio = { volume: 0.5, music: 0.6, muted: false };
+export const audio = { volume: 0.5, music: 0.6, muted: false, score: 'heavy' };
 /** Set while the rules run: `on` lets teammates hear what happens near them, `at` is where it is happening. */
 export const tap = { on: null, mute: false, at: null };
 /** Where the player is standing, and whether rock is between them and a place. */
@@ -20,7 +20,7 @@ export function initAudio(given) {
   if (!ctx || given) {
     ctx = given || new AC(); voices = 0; for (const k in last) delete last[k];
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    B = desk(); score = new Score(ctx, B); setVolume(audio.volume, audio.muted);
+    B = desk(); score = new Score(ctx, B); score.style(audio.score); setVolume(audio.volume, audio.muted);
   }
   if (!given && ctx.state === 'suspended') ctx.resume();
 }
@@ -55,6 +55,8 @@ export function setVolume(v, muted = audio.muted, music = audio.music) {
   audio.volume = v; audio.muted = muted; audio.music = music; if (!ctx) return;
   B.master.gain.setTargetAtTime(muted ? 0 : v * v * 0.55, ctx.currentTime, 0.02); B.music.gain.setTargetAtTime(music * music * 1.6, ctx.currentTime, 0.05);
 }
+/** Which soundtrack to play: 'heavy' or 'baroque'. */
+export function setScore(name) { if (audio.score === name) return; audio.score = name; score?.style(name); }
 /** Holds the music and ambience down for a moment, so something big has room. */
 function duck(depth, hold) { const g = B.quiet.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(1 - depth, t, 0.015); g.setTargetAtTime(1, t + hold, 0.4); }
 /** 0 is clear, 1 is barely conscious. */

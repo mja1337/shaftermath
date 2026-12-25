@@ -3,6 +3,8 @@
 // Now and then a harpsichord or an organ plays the small piece that goes with the place (src/data/songs.js), with ghosts behind it.
 import { clamp } from './util.js';
 import { chordAt, songFor, sounding } from '../data/songs.js';
+import { tuning } from '../data/riffs.js';
+import { Heavy } from './heavy.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), odds = (p) => Math.random() < p;
 const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], LYDIAN = [0, 2, 4, 6, 7, 9, 11], MIXO = [0, 2, 4, 5, 7, 9, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
@@ -56,6 +58,8 @@ export class Score {
     this.wow = B.gain(8, ctx.createGain()); for (const [f, v] of [[0.23, 1], [0.61, 0.5]]) { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(B.gain(v, this.wow)); o.start(); } // the tape everything but the harpsichord is on does not run straight
     this.ready = this.record(); this.bed();
   }
+  /** name: 'heavy' or 'baroque'. The guitars are only made if somebody wants to hear them. */
+  style(name) { this.metal = name === 'heavy'; if (!this.metal) return this.heavy?.hush(); this.heavy ||= new Heavy(this.ctx, this.B, this); this.heavy.record(); }
 
   /** The air of a place: rumble and wind, both slowly wandering, and the loops of things close by. */
   bed() {
@@ -91,11 +95,12 @@ export class Score {
     this.s = s; const want = s.boss ? 1 : s.danger || 0;
     this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 0.9 : 5.5)));
     const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
-    fade(L.town, s.place === 'town' ? 1.8 : 0, 0.9); fade(L.drone, mine ? (this.part && this.drift ? 0.1 : 0.42 + h * 0.2) : 0, 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
+    const { metal } = this, tape = s.office === 1 && !s.boss && h < 0.45; if (metal) this.heavy.set(s, h, !tape); // in Office Hours there is only the lift music, until there is trouble
+    fade(L.town, s.place === 'town' && !metal ? 1.8 : 0, 0.9); fade(L.drone, mine ? (metal ? (this.heavy.hot ? 0.06 : 0.3) : this.part && this.drift ? 0.1 : 0.42 + h * 0.2) : 0, metal && h > 0.4 ? 0.2 : 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
     fade(L.lift, mine && s.office ? (s.office === 2 ? 0.75 : 1) * (1 - up(0.3, 0.75)) * (s.boss ? 0 : 1) : 0, 0.8);
-    fade(L.bass, mine ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine ? up(0.2, 0.62) : 0); fade(L.brass, mine ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
-    fade(L.keys, s.place ? (mine ? 1.45 + up(0.3, 0.8) * 0.35 : s.title ? 1.25 : 2) : 0, 0.4); fade(L.ghost, s.place ? (mine ? 1.3 - up(0.3, 0.8) * 0.6 : 1.2) : 0, 1); this.wow.gain.setTargetAtTime(mine ? 7 + Math.min(deep, 20) * 0.8 + (s.office === 2 ? 14 : 0) : 6, t, 2);
-    if (this.slack.length) this.harp(this.slack.pop()); // one string a frame
+    fade(L.bass, mine && !metal ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine && !metal ? up(0.2, 0.62) : 0); fade(L.brass, mine && !metal ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
+    fade(L.keys, s.place && !metal ? (mine ? 1.45 + up(0.3, 0.8) * 0.35 : s.title ? 1.25 : 2) : 0, 0.4); fade(L.ghost, s.place ? (metal ? 1.1 : mine ? 1.3 - up(0.3, 0.8) * 0.6 : 1.2) : 0, 1); this.wow.gain.setTargetAtTime(mine ? 7 + Math.min(deep, 20) * 0.8 + (s.office === 2 ? 14 : 0) : 6, t, 2);
+    if (this.slack.length && !metal) this.harp(this.slack.pop()); // one string a frame
     fade(this.rumble, mine ? 0.42 + Math.min(deep, 5) * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
     const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
     if (!s.place) return;
@@ -111,6 +116,7 @@ export class Score {
   // ---------- town ----------
   town(t, len) {
     const { step, bar, s } = this, chord = CHORDS[(bar + (bar >> 3)) % CHORDS.length], late = () => rnd(0, 0.018), song = songFor(s);
+    if (this.metal) { if (step === 0 && bar % 4 === 0 && odds(0.5)) this.halo(t, tuning(s) + 36 + pick([0, 3, 7]), len * 60, 0.03); return; }
     if (step === 0) this.part = s.title ? TITLE[(bar >> 2) % TITLE.length] : bar % 24 > 15 ? (bar % 24 > 19 ? 'ab' : 'a') : ''; // in town, somebody plays the whole thing once in a while
     if (step === 0 && bar % 4 === 0 && (s.title || odds(0.5))) this.halo(t, 38 + 36 + pick([0, 3, 7]), len * 60, s.title ? 0.05 : 0.025);
     if (s.title && step === 0 && bar % 4 === 0) { this.pad(this.L.town, [38, 45, 50], t, len * 65, 0.05, 420); if (!this.part) this.ghosts(t, [38, 45, 53], len * 62, 0.16); }
@@ -127,22 +133,23 @@ export class Score {
 
   // ---------- the mine ----------
   mine(t, len) {
-    const { step, bar, s, heat: h, L } = this, F = FLOORS[s.floor] || FLOORS[1], move = F.move[(bar >> 2) % 4], song = songFor(s), deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
-    if (step === 0) this.part = h > 0.4 || s.boss ? TROUBLE[(bar >> 2) % 4] : s.office === 1 ? '' : PASSES[(bar >> 2) % PASSES.length]; // it can only change its mind at a bar line, and the ground is the same either way
+    const { step, bar, s, heat: h, L } = this, { metal } = this, home = FLOORS[s.floor] || FLOORS[1], F = (this.F = metal ? { ...home, root: tuning(s) + 12, move: [0, 0, 0, 0] } : home), alone = !metal || this.heavy.kind === 'rest', move = F.move[(bar >> 2) % 4], song = songFor(s), deg = (d) => F.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    if (step === 0) this.part = metal ? '' : h > 0.4 || s.boss ? TROUBLE[(bar >> 2) % 4] : s.office === 1 ? '' : PASSES[(bar >> 2) % PASSES.length]; // it can only change its mind at a bar line, and the ground is the same either way
     const { part } = this, hot = h > 0.4 || s.boss, chord = chordAt(song, bar, step), low = F.root + (part ? sounding(song.bass, bar, step).n : move), root = low < 26 ? low + 12 : low;
-    if (s.office && !s.boss && h < 0.75 && !part) this.easy(t, len);
+    if (s.office && !s.boss && h < 0.75 && !part && (alone || s.office === 1)) this.easy(t, len);
     if (step === 0) {
-      if (bar % 4 === 0) { const root = F.root + (part ? 0 : move); this.drift = part ? 0 : move; if (!part && odds(0.7)) this.halo(t + len * pick([0, 8, 16]), F.root + 36 + deg(pick([0, 2, 4])), len * 44, 0.05); this.pad(L.drone, [root, root + 7, root + 12, ...(!part && odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
+      if (bar % 4 === 0) { const root = F.root + (part ? 0 : move); this.drift = part ? 0 : move; if (!part && odds(metal ? 0.4 : 0.7)) this.halo(t + len * pick([0, 8, 16]), F.root + 36 + deg(pick([0, 2, 4])), len * 44, 0.05); this.pad(L.drone, [root, root + 7, root + 12, ...(!part && odds(0.5) ? [root + 12 + pick([1, 3, 6])] : [])], t, len * 66, 0.09, 420 + h * 520); this.sub(t, root, len * 60); }
       this.fig = BASS[s.boss ? 2 : h > 0.7 ? 2 : h > 0.4 ? 1 : 0]; this.fill = bar % 4 === 3; this.ring = odds(part ? 0.2 : 0.55) ? [pick([0, 3, 6]), pick([8, 10, 13])] : [];
     }
     if (part) this.piece(t, len, song, F.root, hot);
-    if (s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1 && !part.includes('c')) this.arp(L.bells, F.root + 24 + (part ? chord[0] % 12 : move), t, len, (part ? 0.022 : 0.05) * (1 - h * 2));
-    if (s.floor > 12 && s.floor < 17 && h < 0.5 && step % 8 === 0 && bar % 8 > 1) this.clank(t, 0.1 * (1 - h * 2)); // four hundred picks, a long way off
-    if (s.psi >= 0) { // the gauge, whatever else is going on, and the tune, until there is trouble
-      const root = F.root + (part ? 0 : move), every = s.psi > 85 ? 1 : s.psi >= 68 ? 2 : s.psi >= 35 ? 4 : 8; if (step % every === 0) this.vibe(t, root + 48 + (step % 8 ? 0 : 7) + Math.floor(s.psi / 25), 0.018 + s.psi * 0.0003, 0.07, L.bells);
+    if (alone && s.slum && h < 0.5 && step % 2 === 0 && bar % 8 > 1 && !part.includes('c')) this.arp(L.bells, F.root + 24 + (part ? chord[0] % 12 : move), t, len, (part ? 0.022 : 0.05) * (1 - h * 2));
+    if (alone && s.floor > 12 && s.floor < 17 && h < 0.5 && step % 8 === 0 && bar % 8 > 1) this.clank(t, 0.1 * (1 - h * 2)); // four hundred picks, a long way off
+    if (s.psi >= 0 && alone) { // the gauge, whatever else is going on, and the tune, until there is trouble
+      const root = F.root + (part ? 0 : move); if (!metal) this.gauge(t, step, root);
       if (step === 0) this.hush = !part && bar % 8 < 6 ? LULLABY[bar % 8 < 4 ? bar % 4 : bar % 2] : []; if (h < 0.55) for (const [at, d] of this.hush || []) if (at === step) this.vibe(t + rnd(0, 0.015), root + 36 + deg(d) + (s.psi > 60 ? (s.psi - 60) * 0.012 : 0), 0.07 * (1 - h), 1.6, L.bells);
     }
-    if (h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + (part ? pick(chord) % 12 : deg(pick([0, 1, 2, 4, 6, 7]))); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
+    if (alone && h < 0.6 && s.office !== 1 && this.ring.includes(step)) { const n = F.root + 36 + (part ? pick(chord) % 12 : deg(pick([0, 1, 2, 4, 6, 7]))); odds(0.5) ? this.bell(t, n, 0.11) : this.pluck(L.bells, n - 12, t, 0.3); }
+    if (metal) return; // the rest is the guitars' business
     if (h > 0.1) { const d = this.fig[step]; if (d !== null) this.note(L.bass, hz(root + deg(d)), t, len * 1.5, 0.3 * (step % 4 ? 0.8 : 1), 'sawtooth', 200 + h * 1100, 4); }
     if (h > 0.22) {
       const hard = h > 0.72 || s.boss, kick = hard ? [0, 3, 6, 8, 11, 14] : h > 0.45 ? [0, 6, 10] : [0, 8];
@@ -154,6 +161,8 @@ export class Score {
     if ((h > 0.62 || s.boss) && (step === 0 || (step === 10 && bar % 2) || (s.boss > 1 && step === 6))) { const n = F.root + 12 + (chord[0] > 7 ? chord[0] - 12 : chord[0]); for (const q of [n, n + 7, n + (s.boss ? 13 : 12)]) this.note(L.brass, hz(q) * rnd(0.996, 1.004), t, len * (step ? 1.6 : 5), 0.26, 'sawtooth', 1500, 0.8, 0.03); }
   }
 
+  /** The Kettle's pressure, ticking: faster and higher as it climbs. */
+  gauge(t, step, root) { const { psi } = this.s, every = psi > 85 ? 1 : psi >= 68 ? 2 : psi >= 35 ? 4 : 8; if (step % every === 0) this.vibe(t, root + 48 + (step % 8 ? 0 : 7) + Math.floor(psi / 25), 0.018 + psi * 0.0003, 0.07, this.L.bells); }
   /** One step of the written piece: the strains in `part`, the ground under them, and the ghosts behind. hot: in a fight, when the organ takes over and the running notes double. */
   piece(t, len, song, root, hot) {
     const { step, bar, part, heat } = this, { L } = this, chord = chordAt(song, bar, step), low = sounding(song.bass, bar, step), top = root + 24, hard = hot && (heat > 0.7 || this.s.boss);
@@ -177,7 +186,7 @@ export class Score {
 
   /** Lift music. After Hours the tape runs slow, wanders off the note, and sometimes plays the wrong one. */
   easy(t, len) {
-    const { step, bar, s, L } = this, off = s.office === 2, F = FLOORS[s.floor] || FLOORS[9], chord = EASY[bar % 8], bend = off ? -0.55 + Math.sin(t * 0.7) * 0.35 : 0, slip = () => (off && odds(0.16) ? pick([-1, 1]) : 0);
+    const { step, bar, s, L } = this, off = s.office === 2, { F } = this, chord = EASY[bar % 8], bend = off ? -0.55 + Math.sin(t * 0.7) * 0.35 : 0, slip = () => (off && odds(0.16) ? pick([-1, 1]) : 0);
     if (step === 0) { this.comp = pick(COMP); this.air = bar % 2 ? this.air : pick(TUNES); }
     if (step % 8 === 0) this.note(L.lift, hz(F.root + 12 + chord[0] + (step ? 7 : 0) + bend), t, len * 5, 0.2, 'triangle', 700, 0.7, 0.02);
     if (this.comp.includes(step)) for (const n of chord.slice(1)) this.vibe(t + rnd(0, 0.012), F.root + 12 + n + bend + slip(), step ? 0.045 : 0.06, 0.9);

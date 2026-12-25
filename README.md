@@ -36,7 +36,7 @@ Beat the Regulator on Threat Level Midnight and the deep shaft opens. Below it i
 
 If you see a **shrine**, a standing stone with candles round it, touch it. You and everyone near you get a boost for a minute. They are rare, so save it for something worth killing.
 
-Every zone has its own small piece of music for harpsichord, organ or music box, with something eerie behind it. Sound and music have their own volume in the menu.
+There are two soundtracks. **Heavy** has clean guitars in odd time while you explore, and low riffs and breakdowns when a fight starts. **Baroque** plays the same tunes on harpsichord, organ or music box, with something eerie behind them. Switch in the menu. Sound and music have their own volume in the menu.
 
 The game keeps itself at 60 frames a second by drawing fewer pixels when a fight gets heavy. **P** shows how fast it runs, and Menu, Performance has a two-size benchmark for comparing computers.
 

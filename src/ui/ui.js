@@ -1,6 +1,6 @@
 // The interface: HUD, panels, held item, tooltips, and moving around menus with a pad.
 import { BTN } from '../core/input.js';
-import { sfx, setVolume, initAudio } from '../core/audio.js';
+import { sfx, setVolume, setScore, initAudio } from '../core/audio.js';
 import { settings, saveSettings, saveHero, deleteHero, stashFor, saveStash, exportSave, importSave } from '../core/save.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
@@ -416,6 +416,7 @@ export class UI {
       case 'controlsback': this.screen = this.back; click(); break;
       case 'vol': if (settings.muted) settings.muted = false; settings.volume = clamp(Math.round(settings.volume * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.volume === 0); saveSettings(); click(); break;
       case 'music': settings.music = clamp(Math.round(settings.music * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.muted, settings.music); saveSettings(); click(); break;
+      case 'score': settings.score = settings.score === 'heavy' ? 'baroque' : 'heavy'; setScore(settings.score); saveSettings(); click(); break;
       case 'graphics': { const all = ['classic', 'low', 'medium', 'high', 'ultra', 'auto'], i = Math.max(0, all.indexOf(settings.graphics)); settings.graphics = all[clamp(i + +d.d, 0, all.length - 1)]; saveSettings(); this.hooks.graphics?.(); click(); break; }
       case 'perf': this.perfBack = this.screen; this.screen = 'perf'; click(); break;
       case 'perfback': this.screen = this.perfBack; click(); break;

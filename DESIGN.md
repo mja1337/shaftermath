@@ -368,13 +368,28 @@ When testing, don't draw hundreds of frames back to back: call `gl.finish()` aft
 
 ## Music
 
-Everything you hear is made by code as well (`src/core/music.js`). Town has plucked strings. The mine has layers that come and go with how much trouble you are in: drone and bells, then bass, drums and brass. Lift music, the nursery tune of the Kettle and its ticking gauge play over that. A louder version with a half-speed dubstep band was tried in December 2026 and taken out again: the score should stay small.
+Everything you hear is made by code as well. There are two soundtracks, and the menu switches between them (`settings.score`): Heavy, which is what a new player gets, and Baroque, the original score. Both use the same tunes, at the same loudness.
+
+### Baroque
+
+`src/core/music.js`. Town has plucked strings. The mine has layers that come and go with how much trouble you are in: drone and bells, then bass, drums and brass. Lift music, the nursery tune of the Kettle and its ticking gauge play over that. A dubstep version of this one was tried in December 2026 and taken out again: this score should stay small.
 
 - **The pieces** (`src/data/songs.js`). Each zone has one, so have bosses, and the main theme belongs to the title screen, town and Overtime. A piece is a ground, as around 1700: four bars of bass that go round, and three strains (tune, answer, running notes) that all fit over it. The score plays one strain, or two, or lets the place speak for itself. `PASSES` says when, and about four bars in ten are left empty.
 - **In a fight** the ground carries on under the drums, the organ takes the tune and the harpsichord the running notes. So trouble can start on any bar line without the music jumping. During Office Hours only the lift music plays until then.
 - **The eerie part.** `ghosts` is a far-off choir, recorded once in the background when sound starts. `halo` is a high note, slightly out of tune with itself, that slides a half step away and comes back. Everything except the harpsichord runs through `wow`, a tape that does not run straight. It gets worse with depth and After Hours.
 - **Writing one.** Notes are steps from the key note with a length. The tests check that bars are full, that voices land on their chords, and that no two of them rub or march in fifths. Tunes must be our own.
 - **Loudness.** About -35 dB in peace and -32 dB in a fight, the same as before the pieces, so that shots and warnings stay on top. Measure a change by rendering it (`parts()` in `src/core/audio.js` gives the pieces to a test). The whole score needs less than 1 ms of script a second.
+
+### Heavy
+
+Progressive metal with room in it. `src/data/riffs.js` holds the parts, `src/core/heavy.js` makes the sounds and decides what comes when. Real-sounding drums and guitars, no machine noise.
+
+- **While nothing is wrong** clean guitars pick through four chords in odd time: 15/8, 7/8, 5/4, 11/8, 9/8 or 15/16, one for each zone. The second time round they get a bass, a light drummer and a voice. In between, the place speaks for itself. As trouble comes nearer, the low guitars can be heard behind a wall.
+- **In a fight** there are four parts. The `riff` is in odd time and the drums go with it. The `groove` is short and stuttering over a straight four. The `chorus` is the baroque tune of the zone on a lead guitar, over its own bass line. The `drop` is a breakdown, always 4/4 at half speed. A fight starts on the next beat, not the next bar, and carries on in the list where the last one stopped. A boss that changes goes straight into the drop.
+- **Writing one.** One letter is a sixteenth, so the length of a line is the time it is in. The kick drum follows the low string by itself. The tests count every bar, and play every floor without sound.
+- **The sounds.** Each is recorded once, in the background: a string, through an amplifier and a loudspeaker. The low end is taken off before the distortion and put back after it, which keeps a string this low tight. The two guitars play different takes, which makes them wide. 59 recordings take about a third of a second, and the busiest riff then needs less than 1 ms of script a second.
+- **Room for the game.** Cymbals and guitars are held back between 1500 and 6000 Hz, where shots and warnings are heard. Measure that again after changing a sound: the first version was 9 dB too loud there.
+- The Kettle's gauge ticks in both, and Office Hours keep their lift music in both.
 
 ## Next up
 
