@@ -7,7 +7,8 @@ import { EFFECT } from '../src/game/skills.js';
 import { makeMonster } from '../src/game/monsters.js';
 import { hurtMonster, hurtPlayer } from '../src/game/combat.js';
 import { HARDER, TOUGHER, HEARTY, MONSTERS, floorLevel, scale } from '../src/data/monsters.js';
-import { SKILLS, sd, machineSd, PYLON_SLOW, MINE_STUN, LANDING, SHARE, shareOf } from '../src/data/classes.js';
+import { SKILLS, sd, machineSd, PYLON_SLOW, MINE_STUN, LANDING, SHARE, shareOf, recharge, setupTime, MAX_LEVEL } from '../src/data/classes.js';
+import { disarm, FIX_XP } from '../src/game/traps.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
 import * as K from '../src/net/pack.js';
@@ -98,4 +99,41 @@ test('one number makes the whole game harder or easier: life and damage share it
   assert.equal(HARDER, 1, 'play-testing asked for 15% more, and later for it back'); near(TOUGHER * TOUGHER, HARDER, 'more life and harder hits multiply');
   for (const tier of [1, 2, 3]) for (const floor of [1, 4, 8, 12, 25]) { const l = floorLevel(floor, tier), a = scale(l), b = plain(l); near(a.life / b.life, TOUGHER, `life on floor ${floor}`); near(a.dmg / b.dmg, TOUGHER, `damage on floor ${floor}`); assert.equal(a.xp, l ** 1.1, 'experience stays the same'); }
   for (const key of ['skitter', 'miner', 'foreman', 'officer', 'chair']) { const l = 12, m = makeMonster(key, l, 0, 0); near(m.dmgK, plain(l).dmg * TOUGHER, key); const k = avg(() => makeMonster(key, l, 0, 0).maxLife) / (MONSTERS[key].life * plain(l).life); assert.ok(Math.abs(k - TOUGHER) < 0.03, `${key}: ${k}`); near(m.heal * m.maxLife, (m.maxLife / TOUGHER) * Math.min(1, HEARTY / MONSTERS[key].life), `${key} heals as before`); }
+});
+
+// ---------- recharging ----------
+test('skills that hit hard have to recharge, the plain ones never do, and the hardest hitters take longest', () => {
+  for (const id of ['burst', 'strike', 'ember', 'shard', 'spark', 'attack']) assert.ok(!SKILLS[id].cd, `${id} is always there`); for (const id of ['grenade', 'rail', 'slam', 'charge', 'immolate', 'flare', 'nova', 'chain', 'mine', 'gas']) assert.ok(SKILLS[id].cd >= 1, id);
+  assert.ok(SKILLS.flare.cd > SKILLS.immolate.cd && SKILLS.immolate.cd > SKILLS.chain.cd); assert.equal(recharge(SKILLS.immolate, { castMult: 1 }), SKILLS.immolate.cd); assert.equal(recharge(SKILLS.flare, { castMult: 2 }), SKILLS.flare.cd / 1.5, 'cast speed helps at half its strength'); assert.equal(recharge(SKILLS.ember, { castMult: 1 }), 0);
+});
+test('holding the button down uses a skill again as soon as it is ready, and not before', () => {
+  const h = createHero('T', 'marine'); Object.assign(h, { level: 20, skills: { grenade: 5 } }); h.slots[1] = 'grenade'; const G = new Game(h, { died() {}, openPanel() {}, banner() {}, message() {} }); G.enter(1); G.level.mons = []; G.p.safe = 1e9; const uses = []; let was = 0;
+  for (let t = 0; t < 9; t += 1 / 30) { G.p.energy = G.S.maxEnergy; G.update(1 / 30, { move: null, held: [false, true], aim: { x: G.p.x + 2, y: G.p.y, target: null } }); const left = G.p.cds.grenade || 0; if (left > was) uses.push(t); was = left; } const gap = recharge(SKILLS.grenade, G.S); const most = Math.floor(9 / gap) + 1; assert.ok(uses.length >= most - 1 && uses.length <= most, `${uses.length} of ${most}`); for (let i = 1; i < uses.length; i++) assert.ok(uses[i] - uses[i - 1] >= gap - 0.05 && uses[i] - uses[i - 1] < gap + 0.15, `${uses[i] - uses[i - 1]} s`);
+});
+test('an Engineer learns something from a trap made safe, once, and somebody else’s Engineer does not', () => {
+  const { G } = pit(), o = { kind: 'spikes', x: G.p.x + 1, y: G.p.y, r: 1, beat: 0 }, h = G.hero; h.level = 3; G.refresh(); G.level.mons = []; G.level.traps = [o]; const was = h.xp; disarm(G, o); for (let i = 0; i < 90 && !o.off; i++) G.update(1 / 30, quiet); assert.ok(o.off); const got = h.xp - was, mob = makeMonster('loader', G.level.mlvl, 0, 0).xp; assert.equal(got, Math.round(FIX_XP * scale(G.level.mlvl).xp)); assert.ok(got > 0 && got < mob * 3, `${got}, and a loader is ${mob}`);
+  disarm(G, o); for (let i = 0; i < 60; i++) G.update(1 / 30, quiet); assert.equal(h.xp - was, got, 'only the once'); h.level = MAX_LEVEL; h.xp = 0; o.off = false; disarm(G, o); for (let i = 0; i < 60; i++) G.update(1 / 30, quiet); assert.equal(h.xp, 0);
+});
+
+// ---------- setting machines up ----------
+const builder = () => { const h = createHero('T', 'engineer'); Object.assign(h, { level: 20, skills: { drone: 5, walker: 5 } }); Object.assign(h.slots, { 1: 'drone', 2: 'walker' }); const G = new Game(h, { died() {}, openPanel() {}, banner() {}, message() {} }); G.enter(1); G.level.mons = []; G.level.traps = []; G.p.safe = 1e9; G.S.energyRegen = 0; return G; };
+const press = (G, slot, s, more = {}) => { for (let t = 0; t < s; t += 1 / 30) G.update(1 / 30, { move: null, held: [0, 1, 2, 3, 4, 5].map((i) => i === slot), aim: { x: G.p.x + 1.5, y: G.p.y, target: null }, ...more }); };
+test('a drone takes a moment to set up and a Siege Walker a good deal longer, and neither is there before it is done', () => {
+  for (const [id, slot] of [['drone', 1], ['walker', 2]]) {
+    const G = builder(), need = setupTime(SKILLS[id], G.S), full = G.p.energy = G.S.maxEnergy; press(G, slot, 0.05); assert.ok(G.p.act?.set, id); press(G, -1, need - 0.25); assert.equal(G.pets.length, 0, `${id}: not yet`); assert.equal(G.p.energy, full, 'and not paid for either'); press(G, -1, 0.4); assert.deepEqual(G.pets.map((t) => t.kind), [id]); assert.ok(Math.abs(G.p.energy - (full - SKILLS[id].cost(5))) < 0.01);
+  }
+  assert.ok(SKILLS.drone.setup >= 0.6 && SKILLS.walker.setup >= SKILLS.drone.setup * 2); assert.equal(setupTime(SKILLS.walker, { castMult: 2 }), SKILLS.walker.setup / 2); for (const id of ['turret', 'flamer', 'pylon', 'mine']) assert.ok(!SKILLS[id].setup, `${id} is dropped, not built`);
+});
+test('walking off, or doing something else, stops the work and costs nothing, but keys that were already down get a moment to come up', () => {
+  const G = builder(), full = G.p.energy = G.S.maxEnergy, go = { move: { x: 1, y: 0 } }; press(G, 2, 0.6); press(G, -1, 0.1, go); assert.ok(!G.p.act?.set); assert.equal(G.p.energy, full); press(G, -1, 3); assert.equal(G.pets.length, 0);
+  press(G, 1, 0.3, go); press(G, -1, 1.4); assert.equal(G.pets.length, 1, 'still running when the key went down'); press(G, 2, 0.6); press(G, 0, 0.1); assert.ok(!G.p.act?.set, 'firing stops it too');
+});
+test('canisters come from the drones, one each, and more drones cover more ground without hitting harder', () => {
+  const thrown = (drones) => { const G = builder(); G.hero.skills.gas = 5; const out = [], lay = []; for (let i = 0; i < drones; i++) G.pets.push({ kind: 'drone', pid: 50 + i, x: G.p.x + 1, y: G.p.y + i * 0.6, r: 0.3, life: 50, maxLife: 50, t: 0, walk: 0, cd: 99, l: 5, face: 0 }); EFFECT.gas(G, { l: 5, S: G.S, p: G.p, x: G.p.x + 3, y: G.p.y, dir: 0, target: null }); for (const b of G.level.projs) if (b.lob) out.push([b.x, b.y]); for (let i = 0; i < 60; i++) { G.update(1 / 30, quiet); } for (const a of G.level.areas) if (a.team === 'p' && a.dps > 0) lay.push(a); return { G, n: out.length, own: out.some(([x, y]) => x === G.p.x && y === G.p.y), dps: lay.reduce((q, a) => q + a.dps, 0), lay }; };
+  const none = thrown(0), three = thrown(3); assert.equal(none.n, 1); assert.ok(none.own, 'you throw it when you have no drones'); assert.equal(three.n, 3); assert.ok(!three.own, 'and keep your hands free when you do'); assert.ok(Math.abs(three.dps - none.dps) < 0.01 && none.dps > 0, `${three.dps} and ${none.dps}`); assert.ok(Math.hypot(three.lay[0].x - three.lay[1].x, three.lay[0].y - three.lay[1].y) > 0.5);
+});
+test('a wrench is swung, not shot: it hits what is in front, sparks to one more, and can block', async () => {
+  const { meleeSwing } = await import('../src/game/skills.js'), { rollItem } = await import('../src/game/items.js'), { makeMonster } = await import('../src/game/monsters.js'), G = builder(), it = rollItem({ ilvl: 3, type: 'tool', rarity: 'normal' }); it.known = true; G.hero.equip.weapon = it; G.hero.equip.offhand = null; G.refresh();
+  assert.ok(!G.S.weapon.gun && G.S.weapon.arc && G.S.weapon.range < 2.5, 'no longer a gun'); assert.ok(G.S.block > 0, `${G.S.block}`); const put = (dx, dy) => { const m = makeMonster('skitter', 5, G.p.x + dx, G.p.y + dy); m.life = m.maxLife = 1e6; m.dodge = 0; G.level.mons.push(m); return m; }, near = put(1.1, 0), next = put(3.4, 0), other = put(3.6, 1), behind = put(-1.1, 0), lost = (m) => 1e6 - m.life;
+  G.level.projs = []; meleeSwing(G, 0); assert.ok(lost(near) > 0, 'the swing lands'); assert.equal(lost(behind), 0, 'not behind you'); assert.equal([next, other].filter((m) => lost(m) > 0).length, 1, 'one spark, one enemy'); assert.ok(lost(next) > 0 && lost(next) < lost(near) * 1.6); assert.equal(G.level.projs.length, 0, 'and nothing is fired');
 });

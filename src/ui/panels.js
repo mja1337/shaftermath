@@ -1,17 +1,19 @@
 // HTML for each panel. Anything clickable has data-act, and data-nav lets the pad reach it.
-import { CLASSES, SKILLS, classSkills, RESPEC_COST } from '../data/classes.js';
+import { fmtKnack } from '../data/knacks.js';
+import { CLASSES, SKILLS, classSkills, RESPEC_COST, recharge, setupTime } from '../data/classes.js';
 import { SLOT_NAME, TYPE_WEIGHT, BASES } from '../data/bases.js';
 import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
 import { STAR, TITLE, WHY } from '../data/star.js';
 import { fmtStat, fmtProc } from '../data/stats.js';
-import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker } from '../game/items.js';
+import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker, openTo } from '../game/items.js';
 import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
 import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
 import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, CELL } from '../render/icons.js';
+import { tabsOf, tabPrice, TAB_PRICES } from '../core/save.js';
 import { slotNames } from './controls.js';
 import { GRADES, gradeName, gradeText, soldGrade } from '../data/supplies.js';
 import { esc, linesHtml } from './tooltip.js';
@@ -38,7 +40,13 @@ export function invPanel(ui, G) {
   return panel('right', 'Inventory', `<div class="doll">${doll}${sets}</div>${gridHtml(G, 'inv', h.inv)}
     <div class="row money"><span class="cr">${h.credits.toLocaleString()} cr</span><span title="Scan charges">Scans <b>${h.scans}</b></span><span title="Recall beacons">Beacons <b>${h.beacons}</b></span>${btn('sort', ui.pad ? 'Sort (Y)' : 'Sort')}</div>`);
 }
-export function stashPanel(ui, G) { return panel('left', 'Stash Locker', `${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters</span>${btn('sortstash', 'Sort')}</div>`); }
+/** Up to five tabs. The one after the last you own shows what it costs instead of what is in it. */
+export function stashPanel(ui, G) {
+  const own = tabsOf(G.hero).length, price = tabPrice(G.hero), at = ui.tab, short = price - G.hero.credits, n = TAB_PRICES.length + 1;
+  const tabs = `<div class="stabs">${Array.from({ length: n }, (_, i) => `<button data-nav data-act="stab" data-i="${i}" class="${i === at ? 'on' : ''} ${i >= own ? 'shut' : ''}" ${i > own ? 'aria-disabled="true"' : ''} aria-label="${i < own ? `Tab ${i + 1}` : `Tab ${i + 1}, not bought yet`}">${i < own ? i + 1 : i === own ? `${i + 1} · ${TAB_PRICES[i - 1] / 1000}k` : i + 1}</button>`).join('')}</div>`;
+  if (at >= own) return panel('left', 'Stash Locker', `${tabs}<div class="newtab"><h3 class="sec">Tab ${at + 1}</h3><p>Another 100 squares, for all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters, for good.</p><p class="cost">${price.toLocaleString()} credits</p>${btn('buytab', 'Buy it', { cls: 'primary', off: short > 0 })}<p class="note">${short > 0 ? `You are ${short.toLocaleString()} credits short` : `You have ${G.hero.credits.toLocaleString()}`}</p></div>`);
+  return panel('left', 'Stash Locker', `${tabs}${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters${ui.pad ? ' · LB and RB change tab' : ''}</span>${btn('sortstash', 'Sort')}</div>`);
+}
 
 export function charPanel(ui, G) {
   const h = G.hero, S = G.S, c = CLASSES[h.cls], r = (k, v, cls = '') => `<div class="kv ${cls}"><span>${k}</span><b>${v}</b></div>`;
@@ -64,8 +72,8 @@ export function skillsPanel(ui, G) {
 }
 export function skillTip(ui, G, id) {
   const s = SKILLS[id], h = G.hero, pts = h.skills[id] || 0, l = pts ? G.S.skill(id) : 0, bonus = G.S.skillBonus, lock = skillLock(h, id);
-  const block = (lv, t) => `<div class="t-hint">${t}</div>${s.info(lv, G.S).map((x) => `<div class="t-stat">${esc(x)}</div>`).join('')}${s.type === 'passive' ? '' : `<div class="t-dim">Energy: ${Math.round(s.cost(lv))}</div>`}`;
-  return `<div class="card"><div style="color:#ffe0a0">${s.name}</div><div class="t-dim">${s.type === 'passive' ? 'Passive' : s.needs === 'gun' ? 'Needs a gun' : s.needs === 'melee' ? 'Needs a melee weapon' : 'Active'}</div><div class="t-flavour">${esc(s.desc)}</div>${l ? block(l, `Level ${l}${bonus ? ` (${pts} + ${bonus})` : ''}`) : ''}${pts < s.max ? block((pts ? l : bonus) + 1, 'Next level') : ''}${lock ? `<div class="t-bad">${lock}</div>` : ''}</div>`;
+  const out = G.pets.filter((t) => t.kind === id && t.life > 0).length, block = (lv, t, later) => `<div class="t-hint">${t}</div>${s.info(lv, G.S).map((x, i) => `<div class="${later ? 't-dim' : 't-stat'}">${esc(x)}${!later && !i && out && /^Up to/.test(x) ? `, ${out} out now` : ''}</div>`).join('')}${s.type === 'passive' ? '' : `<div class="t-dim">Energy: ${Math.round(s.cost(lv))}</div>${s.setup ? `<div class="t-dim">Takes ${Math.round(setupTime(s, G.S) * 10) / 10} seconds to set up, standing still</div>` : ''}${s.cd ? `<div class="t-dim">Recharges in ${Math.round(recharge(s, G.S) * 10) / 10} seconds</div>` : ''}`}`;
+  return `<div class="card"><div style="color:#ffe0a0">${s.name}</div><div class="t-dim">${s.type === 'passive' ? 'Passive' : s.needs === 'gun' ? 'Needs a gun' : s.needs === 'melee' ? 'Needs a melee weapon' : 'Active'}</div><div class="t-flavour">${esc(s.desc)}</div>${l ? block(l, `Level ${l}${bonus ? ` (${pts} + ${bonus})` : ''}`) : ''}${pts < s.max ? block((pts ? l : bonus) + 1, pts ? 'With one more point' : 'With your first point', pts > 0) : ''}${lock ? `<div class="t-bad">${lock}</div>` : ''}</div>`;
 }
 
 // ---------- town ----------
@@ -89,10 +97,20 @@ export function medicPanel(ui, G) {
   return panel('left', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer"><div><b>Fill Everything</b><small>Tops up stims and cells, all of the best grade</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
     <div class="offer"><div><b>Neural Reset</b><small>Refunds every skill and attribute point</small></div>${btn('respec', ui.confirm === 'respec' ? 'Sure?' : `${cost} cr`, { off: h.credits < cost })}</div>`, 'Medic');
 }
+/** The kinds of item each class gets the most from. Anybody can wear a helmet or body armour. */
+const SUITS = { marine: [...['pistol', 'rifle', 'shotgun', 'blade', 'hammer'], 'shield'], psion: ['focus', 'relay', 'shield'], engineer: ['tool', 'relay', 'shield'] };
+const CODEX = [['you', 'For You', (p, h) => p.types.some((t) => [...SUITS[h.cls], 'helm', 'chest'].includes(t))], ['weapon', 'Weapons', (p) => p.types.some((t) => BASES[`${t}1`].slot === 'weapon')], ['offhand', 'Off-Hand', (p) => p.types.some((t) => BASES[`${t}1`].slot === 'offhand')], ['armour', 'Armour', (p) => p.types.some((t) => t === 'helm' || t === 'chest')], ['all', 'All', () => true]];
+/** Everything you own: worn, carried or put away. */
+const owned = (h) => [...h.inv.items.map((e) => e.it), ...tabsOf(h).flatMap((g) => g.items.map((e) => e.it)), ...Object.values(h.equip), ...Object.values(h.alt || {}), h.held].filter(Boolean);
+/** The chips you own, { id: how many }. */
+export const chipsOf = (h) => { const n = {}; for (const it of owned(h)) if (it.chip) n[it.chip] = (n[it.chip] || 0) + 1; return n; };
 export function codexPanel(ui, G) {
-  const un = G.hero.inv.items.filter((e) => !e.it.known).length + [...Object.values(G.hero.equip), ...Object.values(G.hero.alt || {})].filter((i) => i && !i.known).length, lvl = G.hero.level;
-  const rows = PROTOCOLS.map((p) => { const top = Math.max(...p.chips.map((c) => CHIP[c].lvl)), known = top <= lvl + 7; return `<div class="proto ${known ? '' : 'hidden-p'}" data-nav data-act="none" tabindex="-1"><div class="ph"><b>${known ? p.name : 'Encrypted'}</b><span>${p.chips.map((c) => `<i class="chip">${known ? c : '???'}</i>`).join('')}</span></div>${known ? `<small>${p.where}, exactly ${p.chips.length} sockets</small><small class="stats">${[...Object.entries(p.stats).map(([k, v]) => fmtStat(k, v)), ...(p.procs || []).map(fmtProc)].join(' · ')}</small>` : `<small>Decrypts at level ${top - 7}</small>`}</div>`; }).join('');
-  return panel('left', 'Sable', `<p class="say">${ui.line}</p><div class="row">${btn('scanall', un ? `Scan ${un} item${un > 1 ? 's' : ''}, free` : 'Nothing to scan', { off: !un, cls: 'wide' })}</div><h3 class="sec">Protocols</h3><div class="note">Only plain items work, not magic, rare, set or unique ones. Fill every socket, in this exact order.</div><div class="scroll protos">${rows}</div>`, 'Archivist');
+  const h = G.hero, lvl = h.level, un = h.inv.items.filter((e) => !e.it.known).length + [...Object.values(h.equip), ...Object.values(h.alt || {})].filter((i) => i && !i.known).length;
+  const have = chipsOf(h), plain = owned(h).map((it) => [it, openTo(it)]).filter(([, l]) => l.length), tab = CODEX.find((c) => c[0] === ui.codex) || CODEX[0], topOf = (p) => Math.max(...p.chips.map((c) => CHIP[c].lvl));
+  const all = PROTOCOLS.filter((p) => tab[2](p, h)).map((p) => { const home = plain.filter(([, l]) => l.includes(p)).sort((a, b) => b[0].chips.length - a[0].chips.length || b[0].ilvl - a[0].ilvl)[0]?.[0], left = { ...have }, got = p.chips.map((c, i) => (home && i < home.chips.length ? true : left[c] > 0 && left[c]-- > 0)), top = topOf(p), full = got.every(Boolean); return { p, home, got, top, full, rank: full ? (home ? 0 : 1) : 2 }; }).sort((a, b) => a.rank - b.rank || a.top - b.top);
+  const open = all.filter((q) => q.top <= lvl + 7 || q.full), shut = all.filter((q) => !open.includes(q)), rows = open.map(({ p, home, got, full }) => `<div class="proto ${full ? 'ready' : ''}" data-nav data-act="none" tabindex="-1"><div class="ph"><b>${p.name}</b><span>${p.chips.map((c, i) => `<i class="chip ${got[i] ? 'got' : ''}">${c}</i>`).join('')}</span></div><small>${p.where}, exactly ${p.chips.length} sockets</small>${full ? `<small class="can">${home ? `You have the chips, and your ${esc(itemName(home))} would take it` : `You have the chips. You need a plain item with ${p.chips.length} sockets`}</small>` : ''}${p.knack ? `<small class="does">${fmtKnack(p.knack)}</small>` : ''}<small class="stats">${[...(p.procs || []).map(fmtProc), ...Object.entries(p.stats).map(([k, v]) => fmtStat(k, v))].join(' · ')}</small></div>`).join('');
+  const tabs = `<div class="stabs wide">${CODEX.map(([id, name]) => `<button data-nav data-act="codex" data-k="${id}" class="${id === tab[0] ? 'on' : ''}">${name}</button>`).join('')}</div>`, more = shut.length ? `<div class="note">${shut.length} more still encrypted. The next ${shut.filter((q) => q.top === shut[0].top).length > 1 ? 'ones open' : 'one opens'} at level ${shut[0].top - 7}.</div>` : '';
+  return panel('left', 'Sable', `<p class="say">${ui.line}</p><div class="row">${btn('scanall', un ? `Scan ${un} item${un > 1 ? 's' : ''}, free` : 'Nothing to scan', { off: !un, cls: 'wide' })}</div><h3 class="sec">Protocols</h3><div class="note">Fill every socket of a plain item (not magic, rare, set or unique) with these chips, in this order. Bright chips are ones you own.</div>${tabs}<div class="scroll protos">${rows}${more}</div>`, 'Archivist');
 }
 export const gamblePrice = (h, type) => Math.round((55 + h.level * 24 + h.level ** 1.7 * 3) * (['implant', 'module'].includes(type) ? 1.7 : ['belt', 'gloves', 'boots', 'helm'].includes(type) ? 0.85 : 1.1));
 const TYPE_LABEL = { focus: 'Psi Focus', tool: 'Engineer Tool' };
@@ -117,7 +135,7 @@ export function fabPanel(ui, G) {
 // The people you rescue. Each has one thing to offer
 export function surveyPanel(ui, G) {
   const h = G.hero, p = surveyPrice(h), on = h.survey === G.run.seed;
-  return panel('left', 'Wick', `<p class="say">${ui.line}</p><div class="offer"><div><b>Survey This Shift</b><small>Marks every hidden room and chest on your map, on every floor</small></div>${btn('survey', on ? 'Marked' : `${p} cr`, { off: on || h.credits < p })}</div><div class="note"><b style="color:#c98bff">Violet</b> is a hidden room. Shoot or hit the cracked wall to get in. <b style="color:#d9a441">Gold</b> is a chest.</div>`, 'Surveyor');
+  return panel('left', 'Wick', `<p class="say">${ui.line}</p><div class="offer"><div><b>Survey This Shift</b><small>Marks every hidden room on your map, on every floor</small></div>${btn('survey', on ? 'Marked' : `${p} cr`, { off: on || h.credits < p })}</div><div class="note"><b style="color:#c98bff">Violet</b> is a hidden room. Shoot or hit the cracked wall to get in.</div>`, 'Surveyor');
 }
 export function mealPanel(ui, G) {
   const h = G.hero, p = mealPrice(h), had = h.meal?.seed === G.run.seed ? h.meal.id : null;

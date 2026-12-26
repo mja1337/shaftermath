@@ -74,3 +74,13 @@ test('in co-op a guest rides the host’s lift, and only the host can start a sh
   H.run.lifts.push(2); H.enter(2); run([H, G], 0.3); H.enter(0); run([H, G], 0.3); assert.ok(acts(clean(liftPanel(ui(), H))).length >= 3); assert.match(deskPanel(ui(), H), /takes everyone back to town/);
   G.hero.owed = [{ pay: 'gear', big: false, lvl: 5 }]; assert.equal(acts(clean(deskPanel(ui(), G)), 'collect').length, 1); G.collect(); assert.equal(G.hero.owed.length, 0);
 });
+
+// ---------- pay, and lifts ----------
+test('the reminder about pay is there exactly as long as Dot has some, however many contracts it is for', async () => {
+  const { goals } = await import('../src/game/goals.js'), G = start(), line = () => goals(G).find((e) => e.k === 'pay' || /pay/i.test(e.say || '')); G.enter(0); assert.equal(line(), undefined, 'nothing owed, nothing said');
+  G.hero.owed = [{ pay: 'cash', big: true, lvl: 5 }, { pay: 'gear', big: false, lvl: 5 }]; assert.match(line().name, /2 contracts/); G.collect(); assert.ok(line(), 'one still to come'); assert.equal(acts(deskPanel(ui(), G), 'collect').length, 1); G.collect(); assert.equal(line(), undefined); assert.equal(acts(deskPanel(ui(), G), 'collect').length, 0, 'the reminder and the desk agree');
+});
+test('the first use of a lift starts it and shows it, and only the next one opens the list of floors', () => {
+  const open = [], G = new Game(createHero('Sam', 'marine'), new Proxy({}, { get: (_, k) => (k === 'openPanel' ? (id) => open.push(id) : () => {}) })); G.enter(3); const o = G.level.objs.find((q) => q.type === 'lift'); assert.ok(!G.run.lifts.includes(3));
+  G.interact(o); assert.ok(G.run.lifts.includes(3)); assert.deepEqual(open, [], 'you get to watch it come up'); G.interact(o); assert.deepEqual(open, ['lift']); assert.equal(G.run.lifts.filter((f) => f === 3).length, 1);
+});

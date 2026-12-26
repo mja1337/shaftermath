@@ -5,10 +5,12 @@ import { Game } from '../src/game/world.js';
 import { createHero, computeStats } from '../src/game/hero.js';
 import { hurtMonster, hurtPlayer, hurtPet, runProcs, alive } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
-import { rollItem, makeUnique, makeSetPiece, itemLines, itemColor, isCorker, CORKER, CORKER_COLOR } from '../src/game/items.js';
+import { rollItem, socketChip, makeChip, makeUnique, makeSetPiece, itemLines, itemColor, isCorker, CORKER, CORKER_COLOR } from '../src/game/items.js';
 import { rollDrops } from '../src/game/loot.js';
 import { fireWeapon } from '../src/game/skills.js';
-import { UNIQUES, UNIQUE, SETS } from '../src/data/named.js';
+import { UNIQUES, UNIQUE, SETS, PROTOCOLS, PROTOCOL } from '../src/data/named.js';
+import { onSpend } from '../src/game/knacks.js';
+import { SKILLS } from '../src/data/classes.js';
 import { KNACKS, K, fmtKnack } from '../src/data/knacks.js';
 import { BASES } from '../src/data/bases.js';
 import { RNG } from '../src/core/util.js';
@@ -37,6 +39,7 @@ const near = (a, b, why = '') => assert.ok(Math.abs(a - b) < 0.02 * Math.max(1, 
 test('every unique and every full set does something, and says so in plain words', () => {
   const used = new Set();
   for (const u of UNIQUES) { assert.ok(u.knack || u.procs || u.stats.wade || u.stats.minionRegen, `${u.name} is only numbers`); if (u.corker) assert.ok(u.knack || u.procs, u.id); if (!u.knack) continue; used.add(u.knack[0]); const it = makeUnique(u.id); it.known = true; assert.ok(itemLines(it).some((l) => l.t === fmtKnack(u.knack)), u.id); it.known = false; assert.ok(!itemLines(it).some((l) => l.t === fmtKnack(u.knack)), 'not before it is scanned'); }
+  for (const p of PROTOCOLS) if (p.knack) used.add(p.knack[0]);
   for (const s of SETS) { assert.ok(s.knack, `${s.name} is only numbers`); used.add(s.knack[0]); const it = makeSetPiece(s.pieces[0].id); it.known = true; assert.ok(itemLines(it).some((l) => l.t.endsWith(fmtKnack(s.knack)) && l.c === 'off')); assert.ok(itemLines(it, { setPieces: () => s.pieces.map((p) => p.id) }).some((l) => l.t.endsWith(fmtKnack(s.knack)) && l.c === 'knack')); }
   for (const id in KNACKS) { assert.ok(used.has(id), `nothing has ${id}`); assert.ok(!/undefined|NaN/.test(KNACKS[id](20)), id); } for (const id of used) assert.ok(KNACKS[id], id);
 });
@@ -99,7 +102,7 @@ test('Second Opinion repeats attacks, not machines or blinks, and the Choir sing
   for (let i = 0; i < 60; i++) { G.update(1 / 30, { ...idle(G), held: [i < 2, false, false, false, false, false], aim: { x: G.p.x + 3, y: G.p.y, target: null } }); for (const b of G.level.projs) if (b.look === 'fire') all.add(b); } assert.equal(all.size, 2); assert.ok(G.p.energy >= e - 0.001); assert.equal(n.blink, 0);
 });
 test('machines: one more of each, tougher ghosts, a blast from a wreck and from every ninth hit', () => {
-  const cast = (G, id) => { G.hero.skills[id] = 5; G.S.skill = (s) => (G.hero.skills[s] ? 5 : 0); G.hero.slots[0] = id; G.p.energy = G.S.maxEnergy = 9999; G.p.act = null; G.p.cds = {}; run(G, 1, { held: [true, false, false, false, false, false], aim: { x: G.p.x + 1, y: G.p.y, target: null } }); };
+  const cast = (G, id) => { G.hero.skills[id] = 5; G.S.skill = (s) => (G.hero.skills[s] ? 5 : 0); G.hero.slots[0] = id; G.p.energy = G.S.maxEnergy = 9999; G.p.act = null; G.p.cds = {}; run(G, SKILLS[id].setup ? SKILLS[id].setup + 0.3 : 1, { held: [true, false, false, false, false, false], aim: { x: G.p.x + 1, y: G.p.y, target: null } }); };
   const most = (gear) => { const G = wearing(gear, { cls: 'engineer' }); G.refresh = () => {}; G.p.safe = 1e9; for (let i = 0; i < 6; i++) { G.S.maxEnergy = 9999; cast(G, 'walker'); } return G.pets.filter((t) => t.kind === 'walker').length; }; assert.equal(most([]), 1); assert.equal(most(['skeletoncrew']), 2);
   const loss = (gear) => { const G = wearing(gear, { cls: 'engineer' }), t = { x: 0, y: 0, life: 1000 }; hurtPet(G, t, { phys: 100 }); return 1000 - t.life; }; near(loss(['ghostshift']) / loss([]), 0.25);
   let G = wearing(SETS.find((s) => s.id === 'swarmkeeper').pieces.map((p) => p.id), { cls: 'engineer' }), m = foe(G, 1); m.stun = 99; G.p.safe = 1e9; G.pets.push({ kind: 'turret', x: m.x, y: m.y, r: 0.3, life: 0, maxLife: 9, t: 0, cd: 99, fixed: true, l: 1 }); run(G, 0.1); assert.ok(m.life < m.maxLife - 50);
@@ -136,4 +139,45 @@ test('for someone who joined a friend\'s game it all works the same, and the hos
   { const seen = () => H.allies[0].p.shown, was = seen(), it = makeUnique('moleskin'); it.known = true; F.hero.equip.chest = it; F.refresh(); run(both, 0.3); near(seen() / was, 0.65, 'the host knows about the moleskin'); }
   for (const id of ['teabreak', 'redundancy']) { const it = makeUnique(id); it.known = true; F.hero.equip[slotOf(it)] = it; } F.refresh(); F.S.crit = 0; F.S.procs = []; const x = put(1.5, 0, 1e6); F.p.life = 5; F.useStim('stim'); run(both, 0.2); assert.ok(x.frozen > 2, 'the host stopped it too');
   const crowd = [0, 1, 2, 3].map((i) => put(1.5, 0.5 * i - 0.8, 100)); for (const m of crowd) { m.life = 18; mine(m).life = 18; } x.life = 1; hurtMonster(F, mine(crowd[0]), { phys: 100 }, { src: 'player' }); run(both, 2.5); assert.equal(crowd.filter(alive).length, 0, 'the blast went on through the host'); assert.equal(F.level.mons.length, L.mons.length);
+});
+
+// ---------- Protocols ----------
+/** Someone with nothing on but these Protocols, on an empty floor. */
+function running(ids, o = {}) {
+  const G = wearing([], o); for (const id of ids) { const p = PROTOCOL[id], type = p.types.includes(o.type) ? o.type : p.types[0], it = { ...rollItem({ ilvl: 1, type, rarity: 'normal' }), known: true, quality: undefined, sockets: p.chips.length, chips: [] }; for (const c of p.chips) socketChip(it, makeChip(c)); assert.equal(it.protocol, id); G.hero.equip[slotOf(it)] = it; }
+  G.refresh(); Object.assign(G.p, { life: G.S.maxLife, energy: G.S.maxEnergy, safe: 0 }); G.S.crit = 0; G.S.block = 0; G.S.dr = 0; G.S.armour = 0; G.S.procs = []; return G;
+}
+const walk = (G, s) => run(G, s, { move: { x: 0.0001, y: 0 } });
+test('every new effect is on a Protocol, works for its wearer, and says so in plain words', () => {
+  for (const p of PROTOCOLS) if (p.knack) { const G = running([p.id]), it = Object.values(G.hero.equip).find((q) => q?.protocol === p.id); assert.equal(G.S.knack[p.knack[0]], p.knack[1], p.id); const say = fmtKnack(p.knack); assert.ok(say.length > 12 && !/undefined|NaN/.test(say), p.id); assert.ok(itemLines(it).some((l) => l.t === say && l.c === 'knack'), p.id); }
+  assert.equal(fmtKnack(['pull', 3]), 'Every third hit pulls everything near towards it');
+});
+test('Steady Hands, Count to Ten, Rough Justice and Night Shift reward how you fight', () => {
+  let G = running(['steadyhands'], { type: 'rifle' }), m = foe(G); G.p.kn = undefined; assert.ok(Math.abs(hit(G, m) - 100) < 2); run(G, K.aim.t + 0.2); near(hit(G, m), 130, 'standing still');
+  G = running(['counttoten'], { type: 'shotgun' }); m = foe(G); near(hit(G, m), 220, 'the first'); near(hit(G, m), 220, 'every pellet of it'); G.time += 0.5; near(hit(G, m), 100, 'the next'); G.time += K.windup.t; near(hit(G, m), 220, 'and after holding back');
+  G = running(['roughjustice'], { type: 'hammer' }); m = foe(G); foe(G, 0, 1.2); foe(G, -1.2); foe(G, 9, 0); run(G, 0.4); near(hit(G, m), 115, 'three of them near');
+  G = running(['nightshift']); m = foe(G); G.p.lamp = true; const lit = hit(G, m); G.p.lamp = false; assert.ok(hit(G, m) > lit * 1.24);
+});
+test('Bulkhead soaks up the first blows, and comes back when you are left alone', () => {
+  const G = running(['bulkhead']), full = G.S.maxLife, m = foe(G); run(G, 0.2); hurtPlayer(G, { phys: full * 0.1 }, m); near(G.p.life, full); hurtPlayer(G, { phys: full * 0.1 }, m); assert.ok(G.p.life < full && G.p.life > full * 0.93, 'the rest gets through'); m.life = 0; G.level.mons.length = 0;
+  const now = G.p.life; run(G, K.plating.wait + 0.5); G.p.life = now; hurtPlayer(G, { phys: full * 0.1 }, foe(G)); near(G.p.life, now);
+});
+test('Icebox freezes what is near a frozen kill, and Event Horizon drags them in', () => {
+  let G = running(['icebox']), a = foe(G, 2, 0, 50), b = foe(G, 3, 0); a.slow = 2; hit(G, a, 500); run(G, 0.3); assert.ok(b.life < b.maxLife && b.frozen > 0);
+  G = running(['eventhorizon']); a = foe(G, 1.5); b = foe(G, 3.6); const was = b.x - a.x; b.stun = a.stun = 9; for (let i = 0; i < 3; i++) hit(G, a); assert.ok(b.x - a.x < was - 0.8, `${b.x - a.x} from ${was}`);
+});
+test('Right of Reply answers a block, Open Mind gives energy back as lightning, Feedback Loop pays for crits', () => {
+  let G = running(['rightofreply']), m = foe(G, 1); G.S.block = 100; hurtPlayer(G, { phys: 10 }, m); assert.equal(G.p.life, G.S.maxLife); assert.ok(m.life < m.maxLife && m.stun > 0); const left = m.life; hurtPlayer(G, { phys: 10 }, m); assert.equal(m.life, left, 'not on every single one');
+  G = running(['openmind'], { cls: 'psion', type: 'focus' }); m = foe(G, 2); onSpend(G, 30); assert.equal(m.life, m.maxLife); onSpend(G, 30); assert.ok(m.life < m.maxLife);
+  G = running(['feedback'], { cls: 'psion' }); m = foe(G); G.S.crit = 100; G.p.energy = 10; hit(G, m); assert.equal(G.p.energy, 15);
+});
+test('an Engineer’s Protocols work through the machines', () => {
+  const machine = (G, o = {}) => { const t = { kind: 'walker', pid: 7, l: 5, x: G.p.x + 1, y: G.p.y, r: 0.42, face: 0, cd: 99, life: 50, maxLife: 100, t: 0, walk: 0, ...o }; G.pets.push(t); return t; }, by = (G, m) => hit(G, m, 100, { src: 'pet' });
+  let G = running(['swarmlogic'], { cls: 'engineer' }), m = foe(G), o = foe(G, -1.5); near(by(G, m), 100); hit(G, m, 1); near(by(G, m), 145, 'what you hit last'); near(by(G, o), 100, 'and nothing else');
+  G = running(['oilcan'], { cls: 'engineer', type: 'relay' }); m = foe(G); const t = machine(G); G.hero.stims = 3; G.p.life = 1; G.p.stimAt = -99; G.useStim('stim'); assert.equal(t.life, 100); assert.ok(by(G, m) > 138);
+  G = running(['unionrep'], { cls: 'engineer' }); G.p.life = G.S.maxLife; const alone = (() => { const was = G.p.life; hurtPlayer(G, { heat: 50 }, foe(G)); return was - G.p.life; })(); machine(G); G.p.life = G.S.maxLife; const was = G.p.life; hurtPlayer(G, { heat: 50 }, foe(G)); assert.ok(was - G.p.life < alone * 0.88);
+});
+test('Packed Lunch heals you while you stand still, and Finders Keepers turns up supplies', () => {
+  let G = running(['packedlunch']); G.S.lifeRegen = 0; G.p.life = G.S.maxLife * 0.5; const was = G.p.life; run(G, 4); assert.ok(G.p.life > was + G.S.maxLife * 0.05);
+  G = running(['finders']); let n = 0; for (let i = 0; i < 300; i++) { const m = foe(G, 1, 0, 1); m.loot = 0; hit(G, m, 50); } n = G.level.items.filter((g) => g.kind === 'stim' || g.kind === 'cell').length; assert.ok(n > 5, `${n}`);
 });

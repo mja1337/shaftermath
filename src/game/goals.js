@@ -24,10 +24,12 @@ function story(G) {
 }
 function contract(G) {
   const job = G.run.job, T = G.level.task; if (!job || nth(G.level.floor)) return null;
-  const J = jobText(job), floors = jobFloors(job), name = `${J.short} ${job.done.length}/${floors.length}`; if (finished(job)) return G.run.finish ? null : { name: 'Contract done', say: G.run.daily && !G.run.cleared.foreman ? 'Now the Foreman' : G.level.town ? 'Dot has your pay, at the desk' : 'Dot in town has your pay' };
+  const J = jobText(job), floors = jobFloors(job), name = `${J.short} ${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? { name: 'Contract done', say: 'Now the Foreman' } : null;
   if (T && !T.done) { const wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return { name, say: `${T.on && T.id !== 'boxes' ? `${J.thing} ${Math.floor(progress(T) * 100)}%` : J.find}${wait ? `. ${wait}` : ''}` }; }
   return { name, say: `Next: floor ${floors.find((f) => !job.done.includes(f))}` };
 }
+/** Pay you have earned and not picked up, from this shift or an earlier one. Said for as long as Dot has it, and no longer. */
+const pay = (G) => { const n = G.hero.owed?.length; return n ? { name: n > 1 ? `Pay for ${n} contracts` : 'Contract done', say: G.level.town ? 'Dot has your pay, at the desk' : 'Dot in town has your pay' } : null; };
 /** Somebody is walled in on this floor. */
 function rescue(L) {
   const o = L.objs.find((q) => q.lost); if (!o) return null;
@@ -36,7 +38,7 @@ function rescue(L) {
 /** @returns [{ k, name, say, bad }], the most pressing first. k tells them apart. bad: a danger, shown in red. */
 export function goals(G) {
   const { run, level: L } = G, out = [], put = (k, e) => { if (e) out.push({ k, ...e }); }; if (L.arena) return out;
-  if (nth(L.floor)) { const [name, say] = overLine(L).split(' · '); put('over', { name, say }); } else { put('job', contract(G)); if (!L.town) put('lost', rescue(L)); if (!run.over) put('story', story(G)); else if (L.town) put('story', { name: 'Overtime', say: 'Take the Mine Lift down' }); }
+  if (nth(L.floor)) { const [name, say] = overLine(L).split(' · '); put('over', { name, say }); } else { put('job', contract(G)); put('pay', pay(G)); if (!L.town) put('lost', rescue(L)); if (!run.over) put('story', story(G)); else if (L.town) put('story', { name: 'Overtime', say: 'Take the Mine Lift down' }); }
   if (run.daily) put('daily', { name: 'Daily shift', say: run.finish ? `Done in ${clockText(run.finish)}` : clockText(run.clock) });
   put('clock', motionLine(L) || clockLine(L) || gaugeLine(L));
   return out;

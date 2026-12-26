@@ -1,7 +1,7 @@
 // What the knacks in data/knacks.js do. Each is worked out by the player who wears it, so in co-op they need nothing from anyone else.
 // G.S.knack holds the ones you have on, { id: strength }. G.p.kn is what they keep count of.
 import { K } from '../data/knacks.js';
-import { hurtMonster, afflict, explode, cloud, foesIn, canSee, shoot } from './combat.js';
+import { hurtMonster, afflict, explode, cloud, foesIn, canSee, shoot, chainArc, frostNova } from './combat.js';
 import { beam, burst, flash, float, ring, smoke } from './fx.js';
 import { calm } from './senses.js';
 import { rollItem } from './items.js';
@@ -34,7 +34,11 @@ export function edge(G, m, o) {
   if (k.momentum) v += k.momentum * n.going;
   if (k.pressure) v += (k.pressure * n.psi) / 100;
   if (k.stimrage && G.time - (n.stimAt ?? -99) < K.stimrage.t) v += k.stimrage;
+  if (k.dark && !p.lamp) v += k.dark;
+  if (o.src === 'pet') { if (k.mark && n.mark === m) v += k.mark; if (k.oil && G.time - (n.stimAt ?? -99) < K.oil.t) v += k.oil; }
   if (o.src === 'player' && !o.dot && !o.proc) {
+    if (k.aim && n.still >= K.aim.t) v += k.aim; if (k.crowd) v += k.crowd * Math.min(K.crowd.most, n.near || 0);
+    if (k.windup) { if (G.time - (n.swungAt ?? -99) >= K.windup.t) { n.wound = G.time; float(G, m.x, m.y - 0.6, 'Ten', '#ffd76a', 15); } n.swungAt = G.time; if (G.time - (n.wound ?? -99) < K.windup.burst) v += k.windup; } // every pellet of the shot counts
     if (k.prey) { if (n.prey !== m) Object.assign(n, { prey: m, on: 0 }); v += Math.min(K.prey.most, n.on++ * k.prey); }
     if (k.punch && ++n.fifth % K.punch.every === 0) { v += 100; float(G, m.x, m.y - 0.6, 'Punched', '#ffd76a', 13); }
   }
@@ -44,8 +48,10 @@ export function edge(G, m, o) {
 export const finish = (G, m, total, o) => { const v = G.S.knack?.execute; return v && o.src === 'player' && !m.def.boss && m.life > total && m.life - total < (m.maxLife * v) / 100 ? m.life + 1 : total; };
 
 /** You hit something yourself, not with a proc or a burn. */
-export function onHit(G, m) {
-  const k = G.S.knack; if (!k || G.level.arena) return; const n = mem(G); if (k.pressure) build(G, K.pressure.hit);
+export function onHit(G, m, crit) {
+  const k = G.S.knack; if (!k) return; if (k.rebate && crit) G.p.energy = Math.min(G.S.maxEnergy, G.p.energy + k.rebate); if (G.level.arena) return; const n = mem(G); n.mark = m;
+  if (k.pull && (n.pulls = (n.pulls || 0) + 1) % k.pull === 0) pull(G, m);
+  if (k.pressure) build(G, K.pressure.hit);
   if (k.boil && ++n.boils % k.boil === 0) { steam(G, m.x, m.y, K.boil.reach); explode(G, m.x, m.y, K.boil.reach, { heat: might(G, K.boil.dmg) }, { src: 'player', proc: true }); }
   if (k.act && ++n.hits % K.act.every === 0) storm(G, m);
 }
@@ -55,6 +61,12 @@ function build(G, v) {
   const n = mem(G), { p } = G; if (G.time - n.psiAt < K.pressure.gap) return; n.psiAt = G.time; n.psi += v; if (n.psi < 100) return; n.psi = 0;
   steam(G, p.x, p.y, K.pressure.reach); flash(G, p.x, p.y, 3, '#fff2dc', 0.35); explode(G, p.x, p.y, K.pressure.reach, { heat: grand(G, K.pressure.dmg) }, { src: 'player', proc: true }); hold(G, K.pressure.reach, { stun: K.pressure.stun }); float(G, p.x, p.y - 0.6, 'Boiling over', '#ffe0a0', 15); G.shake = Math.max(G.shake, 6);
 }
+/** Drags whatever is near a monster up against it. */
+function pull(G, m) { ring(G, m.x, m.y, K.pull.reach, '#b79cff', 0.35, { thick: true }); sfx('blink', undefined, 0.7, m); for (const q of foesIn(G, m.x, m.y, K.pull.reach)) { const d = dist(q, m); if (q !== m && d > 0.9 && !calm(q)) touch(G, q, { knock: { x: (m.x - q.x) / d, y: (m.y - q.y) / d, d: Math.min(1.8, d - 0.7) } }); } }
+/** You blocked a blow. */
+export function onBlock(G) { const k = G.S.knack, { p } = G; if (!k?.riposte || G.level.arena || !ready(G, 'riposte', K.riposte.gap)) return; ring(G, p.x, p.y, K.riposte.reach, '#cfe2ff', 0.3, { thick: true }); explode(G, p.x, p.y, K.riposte.reach, { phys: grand(G, K.riposte.dmg * k.riposte) }, { src: 'player', proc: true, stun: K.riposte.stun }); sfx('shell', undefined, 0.8); }
+/** You spent energy on a skill. */
+export function onSpend(G, cost) { const v = G.S.knack?.overflow; if (!v || G.level.arena) return; const n = mem(G); n.spent = (n.spent || 0) + cost; if (n.spent < v) return; n.spent %= v; const { p } = G; flash(G, p.x, p.y, 1.6, '#c9a2ff', 0.2); chainArc(G, p.x, p.y, K.overflow.jumps, grand(G, K.overflow.dmg), { proc: true }); }
 /** Lightning on everything you can see. */
 function storm(G, m) {
   const all = foesIn(G, G.p.x, G.p.y, K.act.reach).filter((q) => !calm(q) && canSee(G, G.p, q)).sort((a, b) => dist(a, m) - dist(b, m)).slice(0, K.act.most); if (!all.length) return;
@@ -69,6 +81,8 @@ export function onKill(G, m) {
   const k = G.S.knack; if (!k) return; const n = mem(G);
   if (k.redundancy && !G.level.arena) { const { x, y } = m, d = (m.maxLife * k.redundancy) / 100; G.after(0.14, () => { G.spot = { x, y }; explode(G, x, y, 2.1, { phys: d * 0.6, heat: d * 0.4 }, { proc: true }); }); }
   if (k.streak) { n.streak = G.p.buffs.some((b) => b.id === 'streak') ? Math.min(K.streak.most, n.streak + 1) : 1; const v = n.streak * k.streak; G.buff('streak', K.streak.t, { ias: v, fcr: v, move: v }); }
+  if (k.shatter && (m.slow > 0 || m.frozen > 0) && !G.level.arena) { const { x, y } = m; G.after(K.shatter.wait, () => { burst(G, x, y, '#d8f6ff', 14, { glow: true, speed: 3.4 }); frostNova(G, x, y, K.shatter.reach, grand(G, k.shatter), K.shatter.freeze, { proc: true }); }); }
+  if (k.scavenge && !G.level.arena && rng.chance(k.scavenge / 100)) G.scatter([{ kind: rng.chance(0.6) ? 'stim' : 'cell', n: 1 }], m.x, m.y);
   if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
 }
 /** Something hit you. @param was your life before it */
@@ -80,7 +94,11 @@ export function onStruck(G, was) {
   if (k.flare && p.lamp && ready(G, 'flare', K.flare.wait)) { flash(G, p.x, p.y, K.flare.reach, '#fff2cc', 0.5); ring(G, p.x, p.y, K.flare.reach, '#fff2cc', 0.5, { thick: true }); hold(G, K.flare.reach, { stun: K.flare.stun }); sfx('volt', undefined, 0.7); }
 }
 /** Less of the damage gets through to you. */
-export function soften(G, total, m) { const k = G.S.knack; if (!k) return total; if (k.tread && !m) total *= 1 - k.tread / 100; if (k.ppe) total *= 1 - (k.ppe * posted(G)) / 200; if (k.brace && mem(G).still >= K.brace.t) total *= 1 - k.brace / 100; return k.cap ? Math.min(total, (G.S.maxLife * k.cap) / 100) : total; }
+export function soften(G, total, m) {
+  const k = G.S.knack; if (!k) return total; if (k.escort && G.pets.some((t) => t.life > 0 && dist(t, G.p) < K.escort.reach)) total *= 1 - k.escort / 100; total = blunted(G, total, m); if (!k.plating) return total;
+  const n = mem(G), { p } = G; n.hurtAt = G.time; if (!(n.plate > 0) || G.level.arena) return total; const soak = Math.min(n.plate, total); n.plate -= soak; ring(G, p.x, p.y, 0.8, '#9fd8ff', 0.2); if (n.plate <= 0) { float(G, p.x, p.y - 0.6, 'Field down', '#9fd8ff', 13); burst(G, p.x, p.y, '#c8f2ff', 14, { glow: true }); sfx('ice', undefined, 0.6); } return total - soak;
+}
+function blunted(G, total, m) { const k = G.S.knack; if (k.tread && !m) total *= 1 - k.tread / 100; if (k.ppe) total *= 1 - (k.ppe * posted(G)) / 200; if (k.brace && mem(G).still >= K.brace.t) total *= 1 - k.brace / 100; return k.cap ? Math.min(total, (G.S.maxLife * k.cap) / 100) : total; }
 /** Whether something keeps you on your feet when a blow should have killed you. Not in a duel. */
 export function spared(G) {
   const { p, S } = G; if (!S.knack?.notice || G.level.arena || !ready(G, 'notice', K.notice.wait)) return false;
@@ -96,6 +114,7 @@ function hold(G, r, blow) { for (const m of foesIn(G, G.p.x, G.p.y, r)) if (!cal
 export function onStim(G) {
   const k = G.S.knack; if (!k) return; const { p, S } = G; mem(G).stimAt = G.time;
   if (k.snap) p.energy = S.maxEnergy;
+  if (k.oil) for (const t of G.pets) if (t.life > 0 && t.kind !== 'mine') { t.life = t.maxLife; flash(G, t.x, t.y, 0.8, '#7dffd8'); }
   if (k.teabreak && !G.level.arena && !G.level.town) { ring(G, p.x, p.y, K.teabreak.reach, '#ffe0a0', 0.6, { thick: true }); hold(G, K.teabreak.reach, { freeze: k.teabreak }); float(G, p.x, p.y - 0.6, 'Tea break', '#ffe0a0', 15); sfx('ice', undefined, 0.7); }
 }
 /** You used an energy cell, and there is a button on it. The first six presses are all different. */
@@ -126,7 +145,9 @@ export function tickKnacks(G, dt, x, y) {
   const k = G.S.knack, { p, level: L } = G; if (!k || p.dead || L.town || L.arena) return; const n = mem(G), d = Math.min(1, Math.hypot(p.x - x, p.y - y)); n.still = d > 0.002 ? 0 : n.still + dt; n.burn -= dt; n.going = Math.max(0, Math.min(1, n.going + (d > 0.002 ? dt / K.momentum.up : -dt / K.momentum.down))); if (n.psi > 0 && G.time - n.psiAt > K.pressure.wait) n.psi = Math.max(0, n.psi - dt * K.pressure.cool);
   if (k.trail && (n.far += d) >= K.trail.gap) { n.far = 0; cloud(G, p.x, p.y, K.trail.r, grand(G, K.trail.dps), K.trail.t, 'heat'); }
   if (k.tremor && (n.step += d) >= K.tremor.gap) { n.step = 0; ring(G, p.x, p.y, K.tremor.reach, '#ffcf8a', 0.35); G.shake = Math.max(G.shake, 2); sfx('slam', 0.25, 0.6); for (const m of foesIn(G, p.x, p.y, K.tremor.reach)) if (!calm(m)) hurtMonster(G, m, { phys: might(G, K.tremor.dmg) }, { src: 'player', proc: true, stun: K.tremor.stun }); }
-  if (n.burn > 0 || !(k.surface || k.kneel)) return; n.burn = 0.25;
+  if (k.rest && n.still >= 1 && p.life < G.S.maxLife) p.life = Math.min(G.S.maxLife, p.life + (G.S.maxLife * k.rest * dt) / 100);
+  if (k.plating) { const most = (G.S.maxLife * k.plating) / 100; if (n.plate === undefined) n.plate = most; else if (n.plate < most && G.time - (n.hurtAt ?? -99) > K.plating.wait) { n.plate = most; ring(G, p.x, p.y, 1.1, '#9fd8ff', 0.5, { thick: true }); float(G, p.x, p.y - 0.6, 'Field up', '#9fd8ff', 13); sfx('charge', undefined, 0.4); } n.plate = Math.min(n.plate, most); }
+  if (n.burn > 0 || !(k.surface || k.kneel || k.crowd)) return; n.burn = 0.25; if (k.crowd) n.near = foesIn(G, p.x, p.y, K.crowd.reach).filter((m) => !calm(m)).length;
   if (k.surface && p.lamp) for (const m of foesIn(G, p.x, p.y, K.surface.reach)) if (!calm(m) && canSee(G, p, m)) { hurtMonster(G, m, { heat: grand(G, K.surface.dps * 0.25) }, { src: 'player', dot: true }); burst(G, m.x, m.y, '#fff0b8', 2, { glow: true, up: 60, speed: 0.6 }); }
   if (k.kneel) for (const m of foesIn(G, p.x, p.y, K.kneel.reach)) if (!calm(m) && !(m.slow > 0.3)) touch(G, m, { slow: 1.2 });
 }

@@ -124,12 +124,12 @@ export const ELITE_MODS = {
   molten: { name: 'Molten', desc: 'Burns you with every hit, and blows up when it dies', color: '#ff8a3c', add: 'heat', res: { heat: 75 }, onDeath: 'blast' },
   frozen: { name: 'Frozen', desc: 'Adds cryo to every hit, and throws ice when it dies', color: '#9be4ff', add: 'cryo', res: { cryo: 75 }, onDeath: 'nova' },
   charged: { name: 'Charged', desc: 'Adds volt to every hit, and throws sparks when it is hurt', color: '#c9a2ff', add: 'volt', res: { volt: 75 }, onHurt: 'sparks' },
-  mending: { name: 'Mending', desc: 'Heals all the time', color: '#7dff9a', regen: 0.03 },
+  mending: { name: 'Mending', desc: 'Heals all the time', color: '#7dff9a', regen: 0.021 },
   hoarder: { name: 'Hoarder', desc: 'Tougher, and carries twice the loot', color: '#ffd76a', life: 1.3, loot: 2 },
   /** Steps through the air to land beside you. */
   phasing: { name: 'Phasing', desc: 'Steps through the air to land beside you', color: '#e07aff' },
   /** Heals with every bite. */
-  vampiric: { name: 'Vampiric', desc: 'Heals with every bite', color: '#ff2f5a', leech: 0.07, share: true, near: true },
+  vampiric: { name: 'Vampiric', desc: 'Heals with every bite', color: '#ff2f5a', leech: 0.05, share: true, near: true },
   /** Everything around it takes far less damage, but it does not protect itself. */
   warding: { name: 'Warding', desc: 'Protects everything near it, but not itself', color: '#ffe9b0', aura: 4.5, guard: 0.45 },
   /** Its pack moves and bites faster while it lives. */

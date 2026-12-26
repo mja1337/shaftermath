@@ -16,7 +16,7 @@ import { SHARE, shareOf } from '../data/classes.js';
 import { eased, foamed, hatted, snag, soothed, tally, warm } from './memos.js';
 import { MEMOS } from '../data/memos.js';
 import { temper } from './kettle.js';
-import { edge, finish, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
+import { edge, finish, onBlock, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
@@ -85,7 +85,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100);
     if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100);
   }
-  if (o.src === 'player' && !o.proc && !o.dot) { runProcs(G, 'hit', m); if (crit) runProcs(G, 'crit', m); onHit(G, m); } else if (o.src === 'pet' && !o.proc && !o.dot) onMachineHit(G, m);
+  if (o.src === 'player' && !o.proc && !o.dot) { runProcs(G, 'hit', m); if (crit) runProcs(G, 'crit', m); onHit(G, m, crit); } else if (o.src === 'pet' && !o.proc && !o.dot) onMachineHit(G, m);
   if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
   if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : CHITIN.includes(m.def.look) ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
@@ -207,7 +207,7 @@ export function sparks(G, m, n) {
 export function hurtPlayer(G, dmg, m, o = {}) {
   const p = G.p, S = G.S;
   if (p.dead || G.level.town || p.safe > 0 || hatted(G, m)) return; { const all = dmg; dmg = eased(G, dmg); if (dmg !== all && !(TOTAL(dmg) > 0)) return; }
-  if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); return; }
+  if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); onBlock(G); return; }
   let total = 0; const parts = {}; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
   if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 }; if (o.dot && S.knack?.oven && dmg.heat) dmg = { ...dmg, heat: 0 };
   for (const e in dmg) total += parts[e] = e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);

@@ -22,6 +22,7 @@ test('it gets out of trouble within two seconds and stays out', () => {
 test('a steady share of late frames is dealt with too, not only a bad patch', () => {
   const p = new Pace(); let n = 0, moved = 0; for (let i = 0; i < 200; i++) if (p.frame(++n % 8 ? 16.7 : 33.3, 3) > 0) moved++; assert.ok(moved > 0); const q = new Pace(); for (let i = 0; i < 2000; i++) q.frame(i % 90 ? 16.7 : 33.3, 3); assert.equal(q.rung, 0, 'but one hiccup now and then is not');
 });
+test('two late frames every second are not lived with', () => { const p = new Pace(); let i = 0; while (!p.rung && i < 1200) p.frame(++i % 30 ? 16.7 : 33.3, 3); assert.equal(p.rung, 1); assert.ok(i < 420, `${i} frames`); for (let k = 0; k < 600; k++) p.frame(16.7, 3); assert.equal(p.rung, 1, 'and it does not go straight back'); });
 test('it does not hunt up and down: a step that failed is tried less and less often', () => {
   const p = new Pace(); play(p, 34, { secs: 30 }); const a = play(p, 34, { secs: 120 }), moves = a.filter((f) => f.d).length; assert.ok(moves <= 8, `${moves} changes in two minutes`); assert.ok(late(a) < 0.03);
 });
@@ -29,6 +30,10 @@ test('a step up that fails is over in a fifth of a second', () => {
   const p = new Pace(); play(p, 34, { secs: 5 }); const a = play(p, 34, { secs: 200 }), ups = a.flatMap((f, i) => (f.d < 0 ? [i] : [])); for (const i of ups) { let ms = 0, k = i + 1; while (k < a.length && !(a[k].d > 0) && ms < 3000) ms += a[k++].ms; assert.ok(ms > 2900 || ms < 520, `${ms} ms`); } assert.ok(ups.length < 6);
 });
 test('it climbs back to full size when the fight is over', () => { const p = new Pace(); play(p, 34, { secs: 6 }); assert.ok(p.rung > 1); play(p, 6, { secs: 60 }); assert.equal(p.rung, 0); });
+test('on a new floor it is back at full size within ten seconds, however often it failed before', () => {
+  const p = new Pace(); play(p, 34, { secs: 90 }); const was = p.rung; assert.ok(was > 1 && p.wait >= PACE.sorry); p.fresh(); play(p, 6, { secs: 10 }); assert.equal(p.rung, 0, `from step ${was}`);
+  const q = new Pace(); play(q, 34, { secs: 90 }); q.fresh(); assert.ok(late(play(q, 34, { secs: 20 })) < 0.05, 'and hardly a frame is lost if it is just as heavy');
+});
 test('fewer pixels are not the answer when the script is slow', () => { const p = new Pace(); for (let i = 0; i < 400; i++) p.frame(33, 28); assert.equal(p.rung, 0); });
 test('a pause, a new floor or a hidden tab does not count', () => { const p = new Pace(); for (let i = 0; i < 40; i++) { p.frame(400, 2); for (let k = 0; k < 12; k++) p.frame(16.7, 2); } assert.equal(p.rung, 0); });
 test('a screen that shows 30 a second gets its full picture back', () => {

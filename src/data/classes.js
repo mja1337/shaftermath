@@ -31,22 +31,26 @@ export const CLASSES = {
 };
 
 const S = {};
+/** How long you stand there putting a machine together before it is any use, in seconds. Cast speed shortens it. s: your stats. */
+export const setupTime = (sk, s) => (sk?.setup ? sk.setup / (s?.castMult || 1) : 0);
+/** How long a skill takes to recharge, in seconds. Those that hit hardest take longest, and the plain ones none at all. Cast speed shortens it, at half its strength. s: your stats. */
+export const recharge = (sk, s) => (sk?.cd ? sk.cd / (1 + ((s?.castMult || 1) - 1) / 2) : 0);
 /** aim: 'dir' fires towards the cursor, 'point' lands on it, 'self' ignores it, 'melee' walks into reach first. */
 const skill = (cls, branch, tier, id, name, o) => { S[id] = { id, name, cls, branch, tier, lvl: [1, 4, 8][tier], req: null, max: 20, aim: 'dir', time: 0.45, cost: () => 0, ...o }; };
 
 // ---------- Marine ----------
 skill('marine', 0, 0, 'burst', 'Burst Fire', { needs: 'gun', weaponSpeed: true, cost: (l) => 3 + 0.3 * l, icon: 'burst', el: 'phys',
-  desc: 'Three rapid rounds from your gun.', pct: (l) => 55 + 6 * (l - 1), info: (l) => [`3 rounds at ${55 + 6 * (l - 1)}% weapon damage`] });
-skill('marine', 0, 1, 'grenade', 'Frag Grenade', { req: 'burst', aim: 'point', range: 8, cost: (l) => 6 + 0.5 * l, icon: 'grenade', el: 'heat', time: 0.5,
-  desc: 'Lob a grenade that shreds everything nearby.', info: (l, s) => [`${dmgText(11, l, s, 'heat')} damage`, `Radius ${r1(2 + l * 0.04)}`] });
-skill('marine', 0, 2, 'rail', 'Railshot', { req: 'grenade', needs: 'gun', cost: (l) => 8 + 0.6 * l, icon: 'rail', el: 'volt', time: 0.6,
-  desc: 'A hypersonic slug that passes through everything in a line.', pct: (l) => 210 + 22 * (l - 1), info: (l) => [`${210 + 22 * (l - 1)}% weapon damage`, 'Pierces all targets'] });
+  desc: 'Three rapid rounds from your gun.', pct: (l) => 60 + 7 * (l - 1), info: (l) => [`3 rounds at ${60 + 7 * (l - 1)}% weapon damage`] });
+skill('marine', 0, 1, 'grenade', 'Frag Grenade', { cd: 1.8, req: 'burst', aim: 'point', range: 8, cost: (l) => 6 + 0.5 * l, icon: 'grenade', el: 'heat', time: 0.5,
+  desc: 'Lob a grenade that shreds everything nearby.', info: (l, s) => [`${dmgText(14, l, s, 'heat')} damage`, `Radius ${r1(2 + l * 0.04)}`] });
+skill('marine', 0, 2, 'rail', 'Railshot', { cd: 1.6, req: 'grenade', needs: 'gun', cost: (l) => 8 + 0.6 * l, icon: 'rail', el: 'volt', time: 0.6,
+  desc: 'A hypersonic slug that passes through everything in a line.', pct: (l) => 260 + 28 * (l - 1), info: (l) => [`${260 + 28 * (l - 1)}% weapon damage`, 'Pierces all targets'] });
 skill('marine', 1, 0, 'strike', 'Power Strike', { needs: 'melee', aim: 'melee', weaponSpeed: true, cost: (l) => 2 + 0.2 * l, icon: 'strike', el: 'phys',
-  desc: 'A servo-assisted blow that staggers.', pct: (l) => 170 + 16 * (l - 1), info: (l) => [`${170 + 16 * (l - 1)}% weapon damage`, 'Stuns for 0.6 seconds'] });
+  desc: 'A servo-assisted blow that staggers.', pct: (l) => 190 + 18 * (l - 1), info: (l) => [`${190 + 18 * (l - 1)}% weapon damage`, 'Stuns for 0.6 seconds'] });
 skill('marine', 1, 1, 'charge', 'Thruster Charge', { req: 'strike', aim: 'point', range: 7, cd: 3, cost: () => 7, icon: 'charge', el: 'heat', time: 0.3,
-  desc: 'Fire your suit thrusters and crash through the enemy.', pct: (l) => 130 + 15 * (l - 1), info: (l) => [`${130 + 15 * (l - 1)}% weapon damage in your path`, 'Knocks enemies back', '3 second recharge'] });
-skill('marine', 1, 2, 'slam', 'Seismic Slam', { req: 'charge', needs: 'melee', aim: 'self', cd: 1.2, cost: (l) => 9 + 0.5 * l, icon: 'slam', el: 'phys', time: 0.55,
-  desc: 'Hit the floor hard enough that everyone regrets it.', pct: (l) => 150 + 16 * (l - 1), info: (l) => [`${150 + 16 * (l - 1)}% weapon damage around you`, `Radius ${r1(2.5 + 0.06 * l)}`, 'Stuns for 1 second'] });
+  desc: 'Fire your suit thrusters and crash through the enemy.', pct: (l) => 130 + 15 * (l - 1), info: (l) => [`${130 + 15 * (l - 1)}% weapon damage in your path`, 'Knocks enemies back'] });
+skill('marine', 1, 2, 'slam', 'Seismic Slam', { req: 'charge', needs: 'melee', aim: 'self', cd: 1.6, cost: (l) => 9 + 0.5 * l, icon: 'slam', el: 'phys', time: 0.55,
+  desc: 'Hit the floor hard enough that everyone regrets it.', pct: (l) => 190 + 21 * (l - 1), info: (l) => [`${190 + 21 * (l - 1)}% weapon damage around you`, `Radius ${r1(2.5 + 0.06 * l)}`, 'Stuns for 1 second'] });
 skill('marine', 2, 0, 'stims', 'Combat Stims', { aim: 'self', cost: () => 8, icon: 'stims', time: 0.3, desc: 'Probably fine. Costs 6% of your life.',
   dur: (l) => 14 + l, buff: (l) => ({ ias: 14 + 2 * l, move: 10 + l, crit: 2 + Math.floor(l / 2) }), info: (l) => [`+${14 + 2 * l}% attack speed`, `+${10 + l}% movement speed`, `+${2 + Math.floor(l / 2)}% critical chance`, `Lasts ${14 + l} seconds`] });
 skill('marine', 2, 1, 'plating', 'Hardened Plating', { req: 'stims', type: 'passive', icon: 'plating', desc: 'Weld on more metal. Always active.',
@@ -57,13 +61,13 @@ skill('marine', 2, 2, 'rally', 'Hold the Line', { req: 'plating', aim: 'self', c
 // ---------- Psion ----------
 skill('psion', 0, 0, 'ember', 'Ember Lance', { cost: (l) => 3 + 0.18 * l, icon: 'ember', el: 'heat', desc: 'A bolt of white-hot air that bursts on impact.',
   info: (l, s) => [`${dmgText(7.7, l, s, 'heat')} damage`, 'Small burst on impact'] });
-skill('psion', 0, 1, 'immolate', 'Immolate', { req: 'ember', aim: 'point', range: 8, cost: (l) => 8 + 0.6 * l, icon: 'immolate', el: 'heat', time: 0.5, desc: 'Set the ground alight. Things that stand in it stop standing.',
+skill('psion', 0, 1, 'immolate', 'Immolate', { cd: 4, req: 'ember', aim: 'point', range: 8, cost: (l) => 8 + 0.6 * l, icon: 'immolate', el: 'heat', time: 0.5, desc: 'Set the ground alight. Things that stand in it stop standing.',
   info: (l, s) => [`${dmgText(6.5, l, s, 'heat')} damage per second`, 'Burns for 4 seconds'] });
-skill('psion', 0, 2, 'flare', 'Skyfall', { req: 'immolate', aim: 'point', range: 9, cost: (l) => 14 + l, icon: 'flare', el: 'heat', time: 0.55, cd: 0.8, desc: 'Drag a burning rock down through forty metres of ceiling.',
+skill('psion', 0, 2, 'flare', 'Skyfall', { req: 'immolate', aim: 'point', range: 9, cost: (l) => 14 + l, icon: 'flare', el: 'heat', time: 0.55, cd: 6, desc: 'Drag a burning rock down through forty metres of ceiling.',
   info: (l, s) => [`${dmgText(30, l, s, 'heat')} damage`, `Radius ${r1(2.5 + 0.04 * l)}`, 'Lands after a short delay'] });
 skill('psion', 1, 0, 'shard', 'Cryo Shards', { cost: (l) => 3 + 0.18 * l, icon: 'shard', el: 'cryo', desc: 'A fan of frozen splinters that slows what it hits.',
   info: (l, s) => [`${3 + Math.floor(l / 6)} shards`, `${dmgText(4, l, s, 'cryo')} damage each`, 'Slows by 40% for 2 seconds'] });
-skill('psion', 1, 1, 'nova', 'Frost Nova', { req: 'shard', aim: 'self', cost: (l) => 9 + 0.5 * l, icon: 'nova', el: 'cryo', time: 0.5, desc: 'Breathe out. Everything around you stops.',
+skill('psion', 1, 1, 'nova', 'Frost Nova', { cd: 5, req: 'shard', aim: 'self', cost: (l) => 9 + 0.5 * l, icon: 'nova', el: 'cryo', time: 0.5, desc: 'Breathe out. Everything around you stops.',
   info: (l, s) => [`${dmgText(9, l, s, 'cryo')} damage`, `Freezes for ${r1(0.9 + 0.06 * l)} seconds`] });
 skill('psion', 1, 2, 'barrier', 'Glacial Barrier', { req: 'nova', aim: 'self', cost: () => 14, icon: 'barrier', el: 'cryo', time: 0.4, desc: 'A shell of ice that soaks damage and chills attackers.',
   absorb: (l) => 25 + 14 * l + l * l, info: (l, s) => [`Absorbs ${Math.round((25 + 14 * l + l * l) * (1 + (s.spellMult - 1) * 0.5))} damage`, 'Lasts 30 seconds'] });
@@ -71,12 +75,14 @@ skill('psion', 2, 0, 'spark', 'Arc Bolts', { cost: (l) => 3 + 0.18 * l, icon: 's
   info: (l, s) => [`${3 + Math.floor(l / 3)} bolts`, `${dmgText(4.2, l, s, 'volt')} damage each`] });
 skill('psion', 2, 1, 'blink', 'Blink', { req: 'spark', aim: 'point', range: 6, cost: (l) => Math.max(5, 15 - 0.6 * l), icon: 'blink', time: 0.25, cd: 0.5, desc: 'Stop being here. Start being there.',
   info: (l) => [`Range ${r1(5 + 0.25 * l)}`, 'Passes over obstacles'] });
-skill('psion', 2, 2, 'chain', 'Chain Lightning', { req: 'blink', cost: (l) => 8 + 0.6 * l, icon: 'chain', el: 'volt', time: 0.5, desc: 'Lightning that is not satisfied with one.',
+skill('psion', 2, 2, 'chain', 'Chain Lightning', { cd: 2.5, req: 'blink', cost: (l) => 8 + 0.6 * l, icon: 'chain', el: 'volt', time: 0.5, desc: 'Lightning that is not satisfied with one.',
   info: (l, s) => [`${dmgText(14, l, s, 'volt')} damage`, `Jumps to ${3 + Math.floor(l / 2)} targets`] });
 
 // ---------- Engineer ----------
 export const droneCount = (l) => Math.min(5, 1 + Math.floor(l / 4));
 export const turretCount = (l) => 2 + Math.floor(l / 6);
+/** The line on the card: how many you can run at once, with whatever your gear adds. s: your stats. */
+const upTo = (n, s, name) => { const most = n + (s?.knack?.crew || 0); return `Up to ${most} ${name}${most > 1 ? 's' : ''}`; };
 /** The Engineer's way of stopping a crowd, in seconds. Every other class has one, and without it the swarm simply closes in. */
 export const PYLON_SLOW = 1.2, MINE_STUN = 0.8;
 /** Every machine but a mine comes down hard. dmg: base damage, r: radius in tiles, stun: seconds. It gives a full energy tank a use once every machine is out. */
@@ -85,22 +91,22 @@ const landText = (l, s) => `Lands for ${dmgText(LANDING.dmg, l, s, '', true).tri
 /** Repair Swarm: how much of a hit on you a drone or the Siege Walker takes. base and per level, most: the limit, reach: how close it has to be, in tiles. */
 export const SHARE = { base: 0.05, per: 0.005, most: 0.2, reach: 5 };
 export const shareOf = (l) => (l > 0 ? Math.min(SHARE.most, SHARE.base + SHARE.per * l) : 0);
-skill('engineer', 0, 0, 'drone', 'Combat Drone', { aim: 'point', range: 6, cost: () => 10, icon: 'drone', el: 'phys', time: 0.5, desc: 'A hovering gun with opinions. Follows you until destroyed.',
-  info: (l, s) => [`Up to ${droneCount(l)} drone${droneCount(l) > 1 ? 's' : ''}`, `${dmgText(2.8, l, s, 'damage per shot', true)}`, `${Math.round(machineSd(20, l) * s.minionLifeMult)} life`, landText(l, s)] });
+skill('engineer', 0, 0, 'drone', 'Combat Drone', { aim: 'point', range: 6, cost: () => 10, icon: 'drone', el: 'phys', setup: 0.8, desc: 'A hovering gun with opinions. Follows you until destroyed.',
+  info: (l, s) => [upTo(droneCount(l), s, 'drone'), `${dmgText(2.8, l, s, 'damage per shot', true)}`, `${Math.round(machineSd(29, l) * s.minionLifeMult)} life`, landText(l, s)] });
 skill('engineer', 0, 1, 'repair', 'Repair Swarm', { req: 'drone', type: 'passive', icon: 'repair', desc: 'Nanites patch you and your machines, and a machine close by steps in front of you. Always active.',
   passive: (l) => ({ minionLife: 10 + 8 * l, lifeRegen: Math.ceil(l * 0.3), minionRegen: 1 + l * 0.5 }), info: (l) => [`+${10 + 8 * l}% machine life`, `Machines regenerate ${r1(1 + l * 0.5)}% life per second`, `You regenerate ${Math.ceil(l * 0.3)} life per second`, `${Math.round(shareOf(l) * 100)}% of hits on you go to a drone or Walker`, `It has to be within ${SHARE.reach} tiles. Not in duels`] });
-skill('engineer', 0, 2, 'walker', 'Siege Walker', { req: 'repair', aim: 'point', range: 6, cost: () => 26, icon: 'walker', el: 'heat', time: 0.8, desc: 'One very large friend. Draws whatever comes close to it, and lobs shells.',
-  info: (l, s) => [`${dmgText(12, l, s, 'heat damage per shell', true)}`, `${Math.round(machineSd(70, l) * s.minionLifeMult)} life`, landText(l, s)] });
+skill('engineer', 0, 2, 'walker', 'Siege Walker', { req: 'repair', aim: 'point', range: 6, cost: () => 26, icon: 'walker', el: 'heat', setup: 2, desc: 'One very large friend. Draws whatever comes close to it, and lobs shells.',
+  info: (l, s) => [...(s?.knack?.crew ? [upTo(1, s, 'Walker')] : []), `${dmgText(12, l, s, 'heat damage per shell', true)}`, `${Math.round(machineSd(100, l) * s.minionLifeMult)} life`, landText(l, s)] });
 skill('engineer', 1, 0, 'turret', 'Sentry Turret', { aim: 'point', range: 6, cost: (l) => 8 + 0.4 * l, icon: 'turret', el: 'phys', time: 0.45, desc: 'Drop it, forget it, listen to it work.',
-  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(2.6, l, s, 'damage per shot', true)}`, landText(l, s), 'Runs for 25 seconds'] });
+  info: (l, s) => [upTo(turretCount(l), s, 'turret'), `${dmgText(2.6, l, s, 'damage per shot', true)}`, landText(l, s), 'Runs for 25 seconds'] });
 skill('engineer', 1, 1, 'flamer', 'Flame Turret', { req: 'turret', aim: 'point', range: 6, cost: (l) => 10 + 0.5 * l, icon: 'flamer', el: 'heat', time: 0.45, desc: 'Short range. Strong views on personal space.',
-  info: (l, s) => [`Up to ${turretCount(l)} turrets`, `${dmgText(7.5, l, s, 'heat damage per second', true)}`, landText(l, s), 'Runs for 25 seconds'] });
+  info: (l, s) => [upTo(turretCount(l), s, 'turret'), `${dmgText(7.5, l, s, 'heat damage per second', true)}`, landText(l, s), 'Runs for 25 seconds'] });
 skill('engineer', 1, 2, 'pylon', 'Tesla Pylon', { req: 'flamer', aim: 'point', range: 6, cost: (l) => 14 + 0.7 * l, icon: 'pylon', el: 'volt', time: 0.5, desc: 'Zaps up to four targets every second.',
-  info: (l, s) => [`Up to ${turretCount(l)} pylons`, `${dmgText(9, l, s, 'volt damage per pulse', true)}`, 'Slows what it hits by 40%', landText(l, s), 'Runs for 25 seconds'] });
-skill('engineer', 2, 0, 'mine', 'Proximity Mine', { aim: 'point', range: 6, cost: (l) => 5 + 0.4 * l, icon: 'mine', el: 'phys', time: 0.35, desc: 'Leave a surprise. Up to six at once.',
-  info: (l, s) => [`${dmgText(15, l, s, 'damage')}`, 'Radius 1.8', `Stuns for ${MINE_STUN} seconds`] });
-skill('engineer', 2, 1, 'gas', 'Toxic Canister', { req: 'mine', aim: 'point', range: 8, cost: (l) => 8 + 0.6 * l, icon: 'gas', el: 'toxin', time: 0.45, desc: 'The good coolant, used badly.',
-  info: (l, s) => [`${dmgText(6, l, s, 'toxin damage per second')}`, 'Lingers for 5 seconds'] });
+  info: (l, s) => [upTo(turretCount(l), s, 'pylon'), `${dmgText(9, l, s, 'volt damage per pulse', true)}`, 'Slows what it hits by 40%', landText(l, s), 'Runs for 25 seconds'] });
+skill('engineer', 2, 0, 'mine', 'Proximity Mine', { cd: 1, aim: 'point', range: 6, cost: (l) => 5 + 0.4 * l, icon: 'mine', el: 'phys', time: 0.35, desc: 'Leave a surprise. Up to six at once.',
+  info: (l, s) => [`${dmgText(17, l, s, 'damage')}`, 'Radius 1.8', `Stuns for ${MINE_STUN} seconds`] });
+skill('engineer', 2, 1, 'gas', 'Toxic Canister', { cd: 4, req: 'mine', aim: 'point', range: 8, cost: (l) => 8 + 0.6 * l, icon: 'gas', el: 'toxin', time: 0.45, desc: 'The good coolant, used badly.',
+  info: (l, s) => [`${dmgText(6, l, s, 'toxin damage per second')}`, 'Lingers for 5 seconds', 'Your drones launch it if any are out, and share the damage'] });
 skill('engineer', 2, 2, 'overclock', 'Overclock', { req: 'gas', aim: 'self', cost: () => 14, icon: 'overclock', time: 0.35, desc: 'Remove the limiters. All of them.',
   dur: (l) => 14 + l, buff: (l) => ({ minionDmg: 25 + 6 * l, minionSpeed: 25 + l, fcr: 15 + l }), info: (l) => [`+${25 + 6 * l}% machine damage`, `+${25 + l}% machine fire rate`, `+${15 + l}% cast speed`, `Lasts ${14 + l} seconds`] });
 

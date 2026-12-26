@@ -5,7 +5,9 @@ export const NOTICE = {
   lamp: 3, perLight: 0.77, // an ordinary lamp (6.5) gives you away at 8
   dark: 3, // lamp off, and nothing else lighting you up
   glow: 6.5, // lamp off, but standing in the light of something else
-  boss: 1.12, searching: 1.3, // these look harder
+  boss: 1.12, searching: 1.5, // these look harder
+  roused: 1.6, // a noise makes everything that could see you look up, and from this much further off than usual
+  friends: 5.5, // how near others have to be to come along when one of them sees you
   desk: 2.6, // staff at their desks in Office Hours, who have work to do. They have to be able to see you too
   lure: 2.1, // something that lies in wait lets you come this close, lamp or no lamp
 };
@@ -21,7 +23,7 @@ export const MUFFLE = 0.55;
 /** The loudest thing there is. */
 export const LOUDEST = 14;
 /** How far a weapon is heard. */
-export const WEAPON_NOISE = { pistol: 7, rifle: 8.5, shotgun: 10, focus: 5, tool: 5, blade: 2.5, hammer: 4.5, fist: 2 };
+export const WEAPON_NOISE = { pistol: 7, rifle: 8.5, shotgun: 10, focus: 5, tool: 4, blade: 2.5, hammer: 4.5, fist: 2 };
 /** Skills with a noise of their own. The others are as loud as the weapon in your hand if they use it, and silent if not. */
 export const SKILL_NOISE = {
   rail: 11, charge: 5, slam: 9, rally: 11, grenade: 2,

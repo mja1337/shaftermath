@@ -120,7 +120,8 @@ export function sfx(name, v, level = 1, at = tap.at?.() || null) {
   if (o.duck && loud > 0.3) duck(o.duck * Math.min(1, loud), o.hold ?? 0.12);
 }
 /** What the score should be doing. See Score.set. */
-export function mood(state, dt) { if (ctx && (ctx.state === 'running' || B.test)) score.set(state, dt); }
+export function mood(state, dt) { if (ctx && !mute && (ctx.state === 'running' || B.test)) try { score.set(state, dt); } catch (e) { mute = true; console.error('The music stopped:', e); } } // a wrong note must never take the picture down with it
+let mute = false;
 /** Turns the loop of something close by up or down. */
 export function loops(name, k, pan) { if (ctx) score.loop(name, k, pan); }
 /** Browsers keep playing sound in a hidden tab. A game that has stopped should not. */

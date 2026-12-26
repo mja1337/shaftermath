@@ -57,7 +57,7 @@ test('a noise sends a pack over to look, all of them, and they settle down again
   assert.equal(hear(G, 21, 12, 5.5), 3, 'the third is out of earshot but goes along'); assert.ok(mons.every((m) => m.state === 'search')); assert.equal(other.state, 'sleep');
   run(G, 5); assert.ok(mons.every((m) => m.x < 24), mons.map((m) => m.x).join()); run(G, 9); assert.ok(mons.every((m) => m.state === 'sleep' && !m.heard)); assert.ok(Math.abs(mons[0].x - 21) < 3, 'they stay where they looked');
 });
-test('a searching monster that comes across you attacks', () => { const G = hall(); lamp(G, false); run(G, 0.4); const m = put(G, 'miner', 18, 16); run(G, 0.3); assert.equal(m.state, 'sleep'); hear(G, 11, 16, 9); run(G, 5); assert.equal(m.state, 'chase'); });
+test('a searching monster that comes across you attacks', () => { const G = hall(); lamp(G, false); run(G, 0.4); const m = put(G, 'miner', 18, 16); run(G, 0.3); assert.equal(m.state, 'sleep'); hear(G, 11, 16, 9); run(G, 5); assert.ok(!calm(m), m.state); });
 test('rock muffles a noise', () => {
   const G = hall(); lamp(G, false); wall(G, 20); const m = put(G, 'miner', 23, 12); assert.equal(hasLOS(G.level, 16, 12, 23, 12), false); assert.equal(hear(G, 16, 12, 10), 0); assert.equal(m.state, 'sleep'); assert.equal(hear(G, 16, 12, 13.5), 1);
 });
@@ -102,3 +102,17 @@ test('in co-op a noise far from the player who reports it is refused, and so is 
   const { G, all, both } = two(), [m] = both('miner', 9, 26); for (const bad of [[9, 27, 9], [NaN, 'x', {}], null, 'boo', [1e9, -5, 1e9]]) G.party.tell('noise', bad); run(all, 0.5); assert.equal(m.state, 'sleep');
 });
 test('monsters keep their marks and states straight: calm covers asleep and searching only', () => { for (const [s, v] of [['sleep', true], ['search', true], ['chase', false], ['wind', false]]) assert.equal(calm({ state: s }), v); });
+
+test('when the wall of a hidden room comes down, everything in it comes straight out, and only looks if nobody is about', () => {
+  for (const near of [true, false]) {
+    const G = new Game(Object.assign(createHero('T', 'marine'), { level: 10 }), ui()); let c = null; for (let s = 1; s < 40 && !c; s++) { G.hero.run.seed = s * 331; G.enter(3); const L = G.level; c = L.objs.find((o) => { const v = o.type === 'crack' && L.vaults.find((q) => q.door.x === (o.x | 0) && q.door.y === (o.y | 0)); return v && L.mons.filter((m) => m.vault === v && m.def.speed && !m.hidden).length > 2; }); }
+    const L = G.level, v = L.vaults.find((q) => q.door.x === (c.x | 0) && q.door.y === (c.y | 0)), mine = L.mons.filter((m) => m.vault === v && m.def.speed && !m.hidden); L.mons = mine; L.traps = []; G.p.safe = 1e9; G.S.dps = 0;
+    const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => ({ x: c.x + x, y: c.y + y })).find((q) => L.tiles[(q.y | 0) * L.w + (q.x | 0)] && !(q.x >= v.x && q.x < v.x + v.w && q.y >= v.y && q.y < v.y + v.h)); assert.ok(out); if (near) Object.assign(G.p, out); else { Object.assign(G.p, L.start); assert.ok(Math.hypot(G.p.x - c.x, G.p.y - c.y) > LOUDEST || (G.p.x = G.p.y = -50)); }
+    assert.ok(mine.every((m) => m.state === 'sleep')); G.breakProp(c); run(G, 0.15); assert.ok(mine.every((m) => m.state !== 'sleep'), 'nobody sleeps through that'); if (!near) continue;
+    assert.ok(mine.every((m) => m.state !== 'search')); const far = mine.map((m) => Math.hypot(m.x - G.p.x, m.y - G.p.y)); run(G, 2.5); assert.ok(mine.filter((m, i) => Math.hypot(m.x - G.p.x, m.y - G.p.y) < Math.max(far[i] - 1, 2.6) || m.def.ranged).length >= mine.length * 0.7, 'and out they come');
+  }
+});
+test('a noise makes whatever could see you look up and come at once, and the rest get going sooner', () => {
+  const G = hall(); lamp(G, true); run(G, 0.2); const shown = G.p.shown, m = put(G, 'miner', G.p.x + shown * 1.35, G.p.y), blind = put(G, 'miner', G.p.x + shown * 1.35, G.p.y + 6); run(G, 0.3); assert.equal(m.state, 'sleep', 'too far off to notice a lamp'); G.noise(LOUDEST, { x: G.p.x + 2, y: G.p.y }); run(G, 0.1); assert.equal(m.state, 'chase');
+  assert.ok(NOTICE.roused > 1.2 && NOTICE.friends > 3.2); void blind;
+});

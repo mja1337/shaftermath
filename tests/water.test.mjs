@@ -11,7 +11,7 @@ import { wetAt, stroke, setTide, splash, WADE, CONDUCT } from '../src/game/water
 import { pace } from '../src/game/player.js';
 import { makeUnique, makeSetPiece } from '../src/game/items.js';
 import { BASES } from '../src/data/bases.js';
-import { trapsOnThem, HAZARDS } from '../src/game/traps.js';
+import { trapsOnThem, trapsOnUs, HAZARDS, RUIN, SEEP } from '../src/game/traps.js';
 import { floorLevel, MONSTERS, pace as strength } from '../src/data/monsters.js';
 import { FIRST, zoneOf, bossOf } from '../src/data/depth.js';
 import { JOBS, jobFloors, offers, knownJob } from '../src/data/contracts.js';
@@ -167,3 +167,11 @@ test('co-op: the Angler stays hidden on both sides, and shows itself to both', (
   const H = start(), G = joinTo(H), all = [H, G]; for (const X of all) { X.enter(6); X.p.safe = 1e9; } run(all, 0.4); const a = H.level.mons.find((m) => m.key === 'angler'), b = G.level.mons.find((m) => m.id === a.id); assert.ok(a.hidden && b.hidden); H.level.mons = [a]; G.level.mons = [b]; const at = nearestFree(H.level, a.x + 1.2, a.y, 0.3); Object.assign(G.p, at); run(all, 0.6); assert.ok(!a.hidden); assert.ok(!b.hidden);
 });
 test('a monster in the water takes a cable’s charge even where only the host can see it', () => { const G = pool(), m = put(G, 'miner', 3, 0, { life: 1e6, maxLife: 1e6, stun: 1e9 }); G.level.traps = [{ kind: 'live', x: m.x, y: m.y, r: 1, beat: 0 }]; G.time = HAZARDS.live.beat.out + 0.05; trapsOnThem(G, 1 / 30); assert.ok(m.life < 1e6); });
+
+test('a Siege Walker that stands in water takes it in, slowly, and not while it wades', () => {
+  const G = pool('engineer'), { p } = G; G.level.traps = []; G.level.mons = []; p.safe = 1e9; const add = () => { G.pets = [{ kind: 'walker', pid: 9, l: 5, x: p.x + 1.4, y: p.y, r: 0.42, face: 0, cd: 0, life: 100, maxLife: 100, t: 0, walk: 0 }]; return G.pets[0]; }; let t = add(); assert.ok(wetAt(G.level, t.x, t.y));
+  run(G, SEEP.after - 0.5); assert.equal(t.life, 100, 'not at once'); run(G, 5); assert.ok(t.life < 95 && t.life > 75, `${t.life}`); t = add(); const x = p.x, y = p.y; let a = 0; for (let i = 0; i < 300; i++) { a += 0.012; const nx = x + Math.cos(a) * 2.4 - 2.4, ny = y + Math.sin(a) * 2.4; if (wetAt(G.level, nx, ny)) Object.assign(p, { x: nx, y: ny }); if (i % 90 === 0) p.x += 0; run(G, 1 / 31); } if (t.go !== undefined && t.walk > 12) assert.ok(t.life > 90, `walking: ${t.life}`);
+});
+test('a live cable in the water shorts out a machine, and a drone over it', () => {
+  for (const kind of ['walker', 'drone']) { const G = pool('engineer'), { p } = G; G.level.mons = []; G.level.traps = [{ kind: 'live', x: p.x, y: p.y, r: 1.6, beat: 0 }]; const t = { kind, pid: 9, l: 5, x: p.x, y: p.y, r: 0.3, face: 0, cd: 0, life: 100, maxLife: 100, t: 0, walk: 0 }; G.pets = [t]; p.safe = 1e9; for (let s = 0; s < HAZARDS.live.beat.cycle; s += 1 / 30) { G.time += 1 / 30; trapsOnUs(G, 1 / 30); } assert.ok(Math.abs(t.life - (1 - RUIN.live) * 100) < 1, `${kind}: ${t.life}`); assert.ok(t.cd > 0, 'and it stops for a moment'); }
+});

@@ -97,7 +97,7 @@ export function bestTricks(h) {
 }
 /** Everything it takes from a player: their looks, their weapon and two of their skills. tricks: worked out by a teammate's own browser. */
 export const kitOf = (h) => ({ name: h.name, cls: h.cls, weapon: h.equip?.weapon ? BASES[h.equip.weapon.base].type : 'fist', equip: Object.fromEntries(WORN.map((s) => [s, h.equip?.[s] ? { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) } : null])), tricks: (h.tricks?.length === 2 ? h.tricks : bestTricks(h)).slice(0, 2) });
-const FAR = ['pistol', 'rifle', 'shotgun', 'focus', 'tool'];
+const FAR = ['pistol', 'rifle', 'shotgun', 'focus'];
 const roll = (m, k = 1) => rng.range(...m.def.dmg) * m.dmgK * k;
 
 /** Fights the way you do: keeps its distance with a gun, closes in with a blade, and uses your own skills on you. Each one gives you time to move. */

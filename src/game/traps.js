@@ -1,10 +1,11 @@
 // Ground that hurts: burning vents, spikes and coolant leaks, in the waterworks live cables and steam, and in Head Office shredders. They hurt anyone, so a pack can be led through them.
 // In co-op each player's own browser decides what a hazard does to them and their machines. The host's decides for monsters.
 import { hurtPlayer, hurtPet, hurtMonster, alive } from './combat.js';
-import { scale } from '../data/monsters.js';
+import { LURE, scale } from '../data/monsters.js';
+import { MAX_LEVEL } from '../data/classes.js';
 import { wetAt } from './water.js';
 import { working } from './office.js';
-import { burst } from './fx.js';
+import { burst, float, smoke } from './fx.js';
 import { sfx } from '../core/audio.js';
 
 /**
@@ -20,6 +21,20 @@ export const HAZARDS = {
   shredder: { name: 'Shredder', el: 'phys', color: '#ffb0a0', hit: 2.6, foe: 2.6, every: 0.3, hours: true },
   gas: { name: 'Bad Air', el: 'toxin', color: '#b8e04a', hit: 1.5, foe: 1.5, every: 0.4 }, // only where a memo says there are masks
 };
+/** What a live cable and steam do to one of an Engineer's machines, as a share of the life it can have: each strike of a cable, each lick of steam from a vent (about six to a burst), and each second in any other steam. stop: seconds a shock stops it for. Drones are no safer for flying. */
+export const RUIN = { live: 0.35, steam: 0.07, loose: 0.24, stop: 1.2 };
+/** A Siege Walker standing still in water lets it in. after: seconds until it starts to tell. rate: the share of its life that goes each second then. dry: how much faster it runs out again once it moves or is on dry ground. */
+export const SEEP = { after: 4, rate: 0.03, dry: 3 };
+export function seep(G, t, still, dt) {
+  const wet = still && wetAt(G.level, t.x, t.y); t.soak = wet ? (t.soak || 0) + dt : Math.max(0, (t.soak || 0) - dt * SEEP.dry); if (!wet || t.soak < SEEP.after) { if (!t.soak) t.leak = false; return; }
+  t.life -= t.maxLife * SEEP.rate * dt * (1 - (G.S.knack?.ghost || 0) / 100); G.p.leaked = G.time; if (!t.leak) { t.leak = true; float(G, t.x, t.y - 0.4, 'Taking in water', '#9fd8ff', 13); sfx('slosh', undefined, 0.6, t); }
+  if ((t.drip = (t.drip || 0) - dt) <= 0) { t.drip = 0.5; burst(G, t.x, t.y, '#bfe6f2', 4, { z: 12, speed: 1.2 }); smoke(G, t.x, t.y, 1, '#6a7278'); }
+}
+/** Water in the works, or worse. */
+export function ruin(G, t, el, share) {
+  hurtPet(G, t, { [el]: (t.maxLife * share) / LURE.hurt }); if (el === 'volt') { if (G.level.fuse > 0) return; t.cd = Math.max(t.cd, RUIN.stop); } if (G.time - (t.ruinT ?? -9) < 1.4) return; t.ruinT = G.time; G.p.ruined = G.time;
+  float(G, t.x, t.y - 0.4, el === 'volt' ? 'Shorted' : 'Scalded', el === 'volt' ? '#9fd8ff' : '#dfeef0', 13); smoke(G, t.x, t.y, 2, '#5a6064'); burst(G, t.x, t.y, el === 'volt' ? '#9fd8ff' : '#e8f4f2', 10, { glow: el === 'volt', z: 14, speed: 3 }); sfx(el === 'volt' ? 'zap' : 'steam', undefined, 0.7, t);
+}
 /** Those with works in them, which an Engineer can switch off for good. Nobody has found the switch on a fire. */
 export const SWITCHES = ['spikes', 'live', 'steam', 'shredder'];
 /** How long that takes, in seconds, and how far from its edge you can stand. */
@@ -28,8 +43,10 @@ export const canDisarm = (G, o) => G.hero.cls === 'engineer' && !G.level.arena &
 /** Gets the tools out. The rest happens in updatePlayer, which stops it if you walk off or attack. */
 export function disarm(G, o) {
   const { p } = G; if (!canDisarm(G, o) || p.act?.fix || (p.act && !p.act.fired)) return; sfx('ratchet', undefined, 1, o);
-  p.act = { id: 'fix', t: 0, dur: FIX, fireAt: FIX - 0.02, look: 'cast', fix: o, fire: () => { G.party?.wire('off', G.level.traps.indexOf(o)); switchOff(G, o); } };
+  p.act = { id: 'fix', t: 0, dur: FIX, fireAt: FIX - 0.02, look: 'cast', fix: o, fire: () => { if (o.off) return; G.party?.wire('off', G.level.traps.indexOf(o)); switchOff(G, o); const n = G.hero.level < MAX_LEVEL && G.learn(FIX_XP * scale(G.level.mlvl).xp, G.level.mlvl); if (n) float(G, o.x, o.y - 0.5, `+${n} XP`, '#7dffb0', 13); } };
 }
+/** What a trap made safe is worth to the Engineer who did it, at level 1: about one ordinary monster. */
+export const FIX_XP = 8;
 /** From now on it hurts nobody, and no monster either. */
 export function switchOff(G, o) { if (!o || o.off || !SWITCHES.includes(o.kind)) return; o.off = true; sfx('disarm', undefined, 1, o); burst(G, o.x, o.y, '#7dffb0', 12, { glow: true }); }
 /** What the trail of a Scorching leader does each second to a level-1 monster that is not in its pack. */
@@ -59,7 +76,7 @@ function tread(G, b, dt, hurt) {
 export function trapsOnUs(G, dt) {
   const L = G.level; if (!L.traps.length) return; const k = scale(L.mlvl).dmg, { p } = G;
   if (!p.dead && !p.dash) tread(G, p, dt, (h, o) => hurtPlayer(G, { [h.el]: h.hit * k }, { name: h.name, lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: Boolean(h.every), area: true }));
-  for (const t of G.pets) if (t.life > 0 && t.kind !== 'drone' && !t.untargetable) tread(G, t, dt, (h) => hurtPet(G, t, { [h.el]: h.hit * k }));
+  for (const t of G.pets) if (t.life > 0 && !t.untargetable) tread(G, t, dt, (h, o) => { if (RUIN[o.kind]) ruin(G, t, h.el, RUIN[o.kind]); else if (t.kind !== 'drone') hurtPet(G, t, { [h.el]: h.hit * k }); });
 }
 /** Every awake monster on the floor, bosses too: what hurts you hurts them. Only a Scorching leader and its own pack are used to the fire it leaves. */
 export function trapsOnThem(G, dt) {

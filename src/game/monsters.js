@@ -8,7 +8,8 @@ import { STAR, GREETING, GOLD } from '../data/star.js';
 import { flowField, flowDir, hasLOS, walkLine, moveBody, isFree, nearestFree, clearShot } from './path.js';
 import { calm, exposure, spots, search } from './senses.js';
 import { trapsOnThem, TRAIL } from './traps.js';
-import { tickClock, late } from './office.js';
+import { tickClock, late, working } from './office.js';
+import { NOTICE } from '../data/senses.js';
 import { NIGHT } from '../data/office.js';
 import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
 import { crewAI, contractorAI, shriek, throwStick, letGo } from './crew.js';
@@ -116,7 +117,7 @@ function wake(G, m) {
   digUp(G, m); m.state = 'chase'; if (m.hidden) { m.hidden = false; burst(G, m.x, m.y, '#a8f0ea', 26, { up: 130, speed: 3 }); ring(G, m.x, m.y, 2.2, '#ffb45a', 0.4, { thick: true }); } m.cd = Math.max(m.cd, 0.25); m.alertT = G.time; G.wire?.('alert', m.id);
   if (m.def.round) caught(G); if (m.def.shrieks) shriek(G, m);
   if (m.def.shout) { G.shout(m.name, `“${m.def.shout}”`, '#ff6a4a'); sfx('boss'); if (m.def.boss) quake(G, 8); } else if (m.star) { G.shout(m.name, `“${rng.pick(GREETING)}”`, GOLD); sfx('boss'); } else if (m.elite === 2) G.shout(m.name, m.mods.map((k) => ELITE_MODS[k].name).join(' · '), '#ffb347');
-  for (const o of G.level.mons) if (o !== m && calm(o) && !o.hidden && o.vault === m.vault && ((m.pack && o.pack === m.pack) || dist(o, m) < 3.2)) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
+  for (const o of G.level.mons) if (o !== m && calm(o) && !o.hidden && o.vault === m.vault && ((m.pack && o.pack === m.pack) || m.vault || dist(o, m) < 3.2 || (!working(G.level) && dist(o, m) < NOTICE.friends && hasLOS(G.level, m.x, m.y, o.x, o.y)))) { digUp(G, o); o.state = 'chase'; o.cd = rng.range(0.1, 0.6); }
 }
 
 /** What the shift's special rules do to a monster. Once each, when it first appears. */

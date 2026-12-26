@@ -4,7 +4,7 @@ import { WEAPON_TYPES, GUN_TYPES, MELEE_TYPES, ARMOUR_TYPES } from './bases.js';
 const W = WEAPON_TYPES, G = GUN_TYPES, M = MELEE_TYPES, A = ARMOUR_TYPES;
 const J = ['implant', 'module'];
 const CAST = ['focus', 'tool', 'relay', 'helm', 'implant'];
-const PIERCE = ['pistol', 'rifle', 'shotgun', 'focus', 'tool', 'module'];
+const PIERCE = ['pistol', 'rifle', 'shotgun', 'focus', 'module'];
 const ALL = [...W, ...A, ...J];
 const mk = (kind) => ([name, group, lvl, stats, types, w = 10]) => ({ kind, name, group, lvl, stats, types, w, id: `${kind}:${name}` });
 

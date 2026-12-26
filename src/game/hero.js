@@ -5,7 +5,7 @@ import { knownDay } from '../data/daily.js';
 import { ZONES, FIRST } from '../data/depth.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
-import { SET, UNIQUE } from '../data/named.js';
+import { SET, UNIQUE, PROTOCOL } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf } from './items.js';
 import { makeGrid, autoPlace, removeItem } from './grid.js';
@@ -125,6 +125,11 @@ export function slotFor(hero, it) {
   const s = baseOf(it).slot;
   return s === 'module' ? (!hero.equip.module1 ? 'module1' : !hero.equip.module2 ? 'module2' : 'module1') : s;
 }
+/** What you wear that something new would have to be better than: both modules, or everything a two-handed weapon takes the place of. [name of its slot, item, whether it comes off if you equip this now] */
+export function rivalsOf(hero, it) {
+  const to = slotFor(hero, it), s = baseOf(it).slot, all = s === 'module' ? ['module1', 'module2'] : baseOf(it).hands === 2 ? ['weapon', 'offhand'] : [filledBy(hero, to)];
+  return all.filter((k) => hero.equip[k] && hero.equip[k] !== it).map((k) => [k, hero.equip[k], s !== 'module' || k === to]);
+}
 export const slotAccepts = (slot, it) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot);
 
 /** The slot whose item fills this one: a two-handed weapon takes up the off-hand slot as well. */
@@ -209,7 +214,7 @@ export function computeStats(hero, buffs = []) {
     if (slot === 'weapon') S.dmgPct = 0;
     S.defPct = 0;
     gearArmour += itemArmour(it);
-    procs.push(...itemProcs(it)); if (it.unique && it.known && UNIQUE[it.unique].knack) knacks.push(UNIQUE[it.unique].knack);
+    procs.push(...itemProcs(it)); if (it.unique && it.known && UNIQUE[it.unique].knack) knacks.push(UNIQUE[it.unique].knack); if (it.protocol && PROTOCOL[it.protocol].knack) knacks.push(PROTOCOL[it.protocol].knack);
     if (it.set && it.known) (sets[it.set] ||= new Set()).add(it.piece);
   }
   for (const id in sets) { for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]); if (sets[id].size >= SET[id].pieces.length && SET[id].knack) knacks.push(SET[id].knack); }

@@ -61,7 +61,7 @@ void main(){
 
 export const WALL_VS = `${CAM} layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aX; out vec3 vP; out vec3 vN; out vec4 vC; out vec4 vX; flat out float vL;
 void main(){ vP=aP; vN=aN.xyz; vC=aC; vX=aX; vL=floor(aX.y*255.+.5); gl_Position=proj(aP); }`;
-export const WALL_FS = `${CAM}${GOUT}${TRIPLANAR} in vec3 vP; in vec3 vN; in vec4 vC; in vec4 vX; flat in float vL; uniform sampler3D uNoise; uniform sampler2D uVis; uniform vec2 uLevel; uniform float uDeep; uniform vec3 uMain;
+export const WALL_FS = `${CAM}${GOUT}${TRIPLANAR} in vec3 vP; in vec3 vN; in vec4 vC; in vec4 vX; flat in float vL; uniform sampler3D uNoise; uniform sampler2D uVis; uniform vec2 uLevel; uniform float uDeep,uPower; uniform vec3 uMain;
 void main(){
   float vis=max(texture(uVis,vP.xy*uLevel).r,0.)*vX.z; if(vis<.004) discard;
   vec3 gn=normalize(vN); bool soft=vL==6.||vL==8.; if(soft){ vec3 f=normalize(cross(dFdx(vP),dFdy(vP))); f*=sign(dot(f,VC)); gn=normalize(mix(gn,f,.45)); }
@@ -69,7 +69,7 @@ void main(){
   vec4 nz=texture(uNoise,vP*vec3(.17,.17,.3)); alb*=.7+.6*nz.x; vec3 N=normalize(gn+b*(soft?1.25:.9));
   // dust settles on ledges, damp runs down the faces
   float up=smoothstep(.55,.9,gn.z+(h-.5)*.3); if(soft&&vL==6.){ alb=mix(alb,mix(vec3(.2,.16,.125),vec3(.05,.105,.07),uDeep)*(.7+.6*nz.y),up*.55); rough=mix(rough,.95,up*.6); float damp=smoothstep(.56,.68,texture(uNoise,vec3(vP.xy*.3,vP.z*.07)).z)*(1.-up); alb*=1.-damp*.45; rough=mix(rough,.24,damp*.8); }
-  float low=smoothstep(.55,.0,vP.z); alb*=1.-low*.38; if(uDeep>.5&&vC.a<.01){ float mark=smoothstep(.5,.12,vP.z+(nz.y-.5)*.7)*(1.-metal); alb=mix(alb,alb*vec3(.45,.62,.5)+vec3(.003,.01,.006),mark*.75); rough=mix(rough,.22,mark*.5); } metal=max(metal,vX.w*(1.-smoothstep(.5,.7,rough)*.5)); vec3 em=vC.rgb*vC.rgb; if(uMain.r>0.&&vC.a>.2&&vC.a<.28&&vC.g>vC.r*1.6) em=uMain*.9; put(alb,mix(vX.x*(.45+.55*h+.1),1.,vC.a),N,sat(rough),metal,em*vC.a*8.,vis); }`;
+  float low=smoothstep(.55,.0,vP.z); alb*=1.-low*.38; if(uDeep>.5&&vC.a<.01){ float mark=smoothstep(.5,.12,vP.z+(nz.y-.5)*.7)*(1.-metal); alb=mix(alb,alb*vec3(.45,.62,.5)+vec3(.003,.01,.006),mark*.75); rough=mix(rough,.22,mark*.5); } metal=max(metal,vX.w*(1.-smoothstep(.5,.7,rough)*.5)); vec3 em=vC.rgb*vC.rgb; if(uMain.r>0.&&vC.a>.2&&vC.a<.28&&vC.g>vC.r*1.6) em=uMain*.9; else em*=uPower; put(alb,mix(vX.x*(.45+.55*h+.1),1.,vC.a),N,sat(rough),metal,em*vC.a*8.,vis); }`;
 
 const MODEL_IN = `layout(location=0) in vec3 aP; layout(location=1) in vec2 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aM; layout(location=4) in vec4 aA; layout(location=5) in vec4 i0; layout(location=6) in vec4 i1; layout(location=7) in vec4 i2; layout(location=8) in vec4 iT; layout(location=9) in vec4 iR; layout(location=10) in vec4 iG;`;
 const PREV_IN = `layout(location=11) in vec4 h0; layout(location=12) in vec4 h1; layout(location=13) in vec4 h2; uniform vec2 uPan; out vec2 vMv;`;
@@ -210,10 +210,28 @@ void main(){ vec3 n=normalize(vec3(dot(r0,vN),dot(r1,vN),dot(r2,vN))); float f=p
 export const DOWN_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uFirst; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; }
 void main(){ vec3 a=s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.),b=s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.),c=s(0.,-2.)+s(0.,2.)+s(-2.,0.)+s(2.,0.); vec3 r=a*.125+b*.03125+c*.0625+s(0.,0.)*.125; if(uFirst>0.){ float l=max(r.r,max(r.g,r.b)); r*=smoothstep(.55,2.2,l); r=min(r,vec3(24.)); } o=vec4(r,1.); }`;
 export const UP_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uK; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; } void main(){ vec3 c=s(0.,0.)*4.+(s(1.,0.)+s(-1.,0.)+s(0.,1.)+s(0.,-1.))*2.+s(1.,1.)+s(-1.,1.)+s(1.,-1.)+s(-1.,-1.); o=vec4(c/16.*uK,1.); }`;
-export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx; uniform float uSharp; out vec4 o;
+export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx; uniform float uSharp,uGrain; out vec4 o;
 vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
 void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w<=0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
-  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.018; o=vec4(c,1.); }`;
+  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
+/** Makes the finished picture as big as the screen when fewer pixels were drawn. Left to the browser it would only be smeared out. This looks at which way an edge runs, takes more from
+    along it than from across it, and then brings the fine detail back up. uOff: the part of a pixel the camera has moved that the picture has not. */
+export const FIT_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uIn,uOff; uniform float uSharp,uGrain,uTime; out vec4 o;
+float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); } float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
+ivec2 b,mx; vec3 at(int x,int y){ return texelFetch(uT,clamp(b+ivec2(x,y),ivec2(0),mx),0).rgb; }
+vec2 f,R; float reach; vec2 str; vec3 sum; float W;
+void add(vec2 q,vec3 c){ vec2 d=q-f; d=vec2(dot(d,R),dot(d,vec2(-R.y,R.x)))*str; float r=min(dot(d,d),reach),a=.4*r-1.,e=(reach==4.?.25:1./reach)*r-1.; a*=a; e*=e; float w=(1.5625*a-.5625)*e; sum+=c*w; W+=w; }
+void main(){ vec2 p=(uv+uOff)*uIn-.5; b=ivec2(floor(p)); f=fract(p); mx=ivec2(uIn)-1;
+  float grain=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain;
+  vec3 F=at(0,0),G=at(1,0),J=at(0,1),K=at(1,1),lo4=min(min(F,G),min(J,K)),hi4=max(max(F,G),max(J,K)),near=mix(mix(F,G,f.x),mix(J,K,f.x),f.y),df=hi4-lo4; if(max(df.r,max(df.g,df.b))<.02){ o=vec4(near+grain,1.); return; } // nothing to see between these four, as in most of a dark mine: this saves nine tenths of the work
+  vec3 B=at(0,-1),C=at(1,-1),E=at(-1,0),H=at(2,0),I=at(-1,1),L=at(2,1),N=at(0,2),O=at(1,2);
+  float lb=lum(B),lc=lum(C),le=lum(E),lf=lum(F),lg=lum(G),lh=lum(H),li=lum(I),lj=lum(J),lk=lum(K),ll=lum(L),ln=lum(N),lo=lum(O); vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+  vec4 gx=vec4(lg-le,lh-lf,lk-li,ll-lj),gy=vec4(lj-lb,lk-lc,ln-lf,lo-lg),mxx=max(abs(vec4(lg-lf,lh-lg,lk-lj,ll-lk)),abs(vec4(lf-le,lg-lf,lj-li,lk-lj))),mxy=max(abs(vec4(lj-lf,lk-lg,ln-lj,lo-lk)),abs(vec4(lf-lb,lg-lc,lj-lf,lk-lg)));
+  vec4 sx=clamp(abs(gx)/(mxx+1e-4),0.,1.),sy=clamp(abs(gy)/(mxy+1e-4),0.,1.); vec2 g=vec2(dot(gx,w),dot(gy,w)); float edge=dot(sx*sx+sy*sy,w)*.5; edge*=edge; // a clean edge is 1, a mess is 0
+  float l2=dot(g,g); R=l2<3e-5?vec2(1,0):g/sqrt(l2); float st=1./max(abs(R.x),abs(R.y)); str=vec2(1.+(st-1.)*edge,1.-.5*edge); reach=1./(.5-.29*edge); sum=vec3(0); W=0.;
+  add(vec2(0,-1),B); add(vec2(1,-1),C); add(vec2(-1,0),E); add(vec2(0,0),F); add(vec2(1,0),G); add(vec2(2,0),H); add(vec2(-1,1),I); add(vec2(0,1),J); add(vec2(1,1),K); add(vec2(2,1),L); add(vec2(0,2),N); add(vec2(1,2),O);
+  vec3 c=clamp(sum/W,lo4,hi4),soft=(B+C+E+H+I+L+N+O)*.0625+near*.5; vec3 room=(hi4-lo4)*.22+.012; float d=lum(c-soft); // a little past the brightest and darkest neighbour, but no halo
+  c=clamp(c+(c-soft)*uSharp/(1.+3.*abs(d)),lo4-room,hi4+room); o=vec4(c+grain,1.); }`;
 /** Joins many frames into one sharp, steady picture. Each frame is drawn from a slightly different spot, smaller than the screen; this
     pass lines the last picture up with this one, using how far everything moved, and adds the new samples to it. */
 export const JOIN_FS = `in vec2 uv; uniform sampler2D uT,uOld,uMv,gz; uniform vec2 uIn,uOut,uJit,uPan; uniform float uKeep; out vec4 o;
@@ -222,13 +240,15 @@ float sat1(float x){ return clamp(x,0.,1.); } vec3 sq(vec3 c){ return c/(1.+lum(
 void main(){
   vec2 x=uv*uIn+uJit,c0=floor(x)+.5; ivec2 ic=ivec2(c0),mx=ivec2(uIn)-1; float k=uOut.x/uIn.x; vec3 sum=vec3(0),m1=vec3(0),m2=vec3(0); float W=0.,best=0.,zb=2.,re=0.; ivec2 at=ic;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 q=clamp(ic+ivec2(i,j),ivec2(0),mx); vec4 t=texelFetch(uT,q,0); vec3 c=ycc(sq(max(t.rgb,0.))); vec2 d=(c0+vec2(i,j)-x); float r=dot(d,d),w=exp(-2.3*r*max(1.,k*.8)); sum+=c*w; W+=w; best=max(best,exp(-2.*r*k*k)); m1+=c; m2+=c*c; re=max(re,t.a*step(r,1.2)); float z=texelFetch(gz,q,0).r; if(z<zb){ zb=z; at=q; } }
-  vec3 cur=sum/W; m1/=9.; vec3 dev=sqrt(max(m2/9.-m1*m1,0.)); vec4 mv=texelFetch(uMv,at,0); vec2 pv=uv-uPan-mv.xy; float still=1.-smoothstep(.0,.004,length(mv.xy));
-  if(uKeep<.5||any(lessThan(pv,vec2(0)))||any(greaterThan(pv,vec2(1)))){ o=vec4(un(rgb(cur)),1.); return; }
-  // sharp lookup of the last picture
-  vec2 p=pv*uOut,f=fract(p-.5),t1=floor(p-.5)+.5,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2,t12=(t1+w2/w12)/uOut,t0=(t1-1.)/uOut,t3=(t1+2.)/uOut;
-  vec4 h=texture(uOld,vec2(t12.x,t0.y))*(w12.x*w0.y)+texture(uOld,vec2(t0.x,t12.y))*(w0.x*w12.y)+texture(uOld,t12)*(w12.x*w12.y)+texture(uOld,vec2(t3.x,t12.y))*(w3.x*w12.y)+texture(uOld,vec2(t12.x,t3.y))*(w12.x*w3.y); h/=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y;
-  vec3 old=ycc(sq(max(h.rgb,0.))),e=dev*mix(1.05,1.6,still)+.004,d=old-m1,u=abs(d/e); float mxu=max(u.x,max(u.y,u.z)); if(mxu>1.) old=m1+d/mxu;
-  float n=min(max(h.a,1.),mix(9.,22.,still)); n=mix(n,1.5,sat1(re)); float a=(.35+.65*best)/(n*mix(.35,1.,best)+1.); a=clamp(a,.03,1.); vec3 c=mix(old,cur,a); o=vec4(un(rgb(c)),mix(n+best,n*.6,step(1.4,mxu)*(1.-still))); }`;
+  vec3 cur=sum/W; m1/=9.; vec3 dev=sqrt(max(m2/9.-m1*m1,0.)); vec4 mv=texelFetch(uMv,at,0); vec2 pv=uv-uPan-mv.xy; float still=1.-smoothstep(.0,.004,length(mv.xy)),moves=step(1.5,length(mv.xy*uOut));
+  if(uKeep<.5||any(lessThan(pv,vec2(0)))||any(greaterThan(pv,vec2(1)))){ o=vec4(un(rgb(cur)),1.+moves*64.); return; }
+  // The last picture. The camera moves in whole pixels, so whatever stands still is copied exactly, however long you walk. What moves is looked up between the pixels, as sharply as that can be done
+  vec2 p=pv*uOut,wh=floor(p)+.5; vec4 h; if(all(lessThan(abs(p-wh),vec2(.02)))) h=texelFetch(uOld,ivec2(p),0); else { vec2 f=fract(p-.5),t1=floor(p-.5)+.5,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2,t12=(t1+w2/w12)/uOut,t0=(t1-1.)/uOut,t3=(t1+2.)/uOut;
+  h=texture(uOld,vec2(t12.x,t0.y))*(w12.x*w0.y)+texture(uOld,vec2(t0.x,t12.y))*(w0.x*w12.y)+texture(uOld,t12)*(w12.x*w12.y)+texture(uOld,vec2(t3.x,t12.y))*(w3.x*w12.y)+texture(uOld,vec2(t12.x,t3.y))*(w12.x*w3.y); h/=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y; }
+  float was=step(40.,h.a); h.a-=was*64.; // 64 more: something was moving here. When it has gone, what it left behind is not the floor
+  float gone=step(.5,was-moves);
+  vec3 old=ycc(sq(max(h.rgb,0.))),e=dev*mix(mix(1.05,1.6,still),.45,gone)+.004,d=old-m1,u=abs(d/e); float mxu=max(u.x,max(u.y,u.z)); if(mxu>1.) old=m1+d/mxu;
+  float n=min(max(h.a,1.),mix(mix(9.,22.,still),1.5,gone)); n=mix(n,1.5,sat1(re)); float a=(.35+.65*best)/(n*mix(.35,1.,best)+1.); a=clamp(a,.03,1.); vec3 c=mix(old,cur,a); o=vec4(un(rgb(c)),mix(n+best,n*.6,step(1.4,mxu)*(1.-still))+moves*64.); }`;
 /** Blood, scorch and slime, stamped into a texture that covers the level. */
 export const STAMP_VS = `layout(location=0) in vec4 iP; layout(location=1) in vec4 iC; uniform vec2 uLevel; out vec2 q; flat out vec4 fC; flat out float fS; void main(){ q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; fC=iC; fS=iP.w; gl_Position=vec4((iP.xy+q*iP.z)*uLevel*2.-1.,0.,1.); }`;
 export const STAMP_FS = `in vec2 q; flat in vec4 fC; flat in float fS; uniform sampler3D uNoise; out vec4 o; void main(){ float r=length(q),an=atan(q.y,q.x); float n=texture(uNoise,vec3(q*.35+fS*3.1,fS)).x,sp=texture(uNoise,vec3(cos(an)*.5,sin(an)*.5,fS*1.7)).y; float a=smoothstep(1.,.15,r/(.45+sp*.75)+(n-.5)*.5); a*=fC.a; o=vec4(fC.rgb*a,a); }`;

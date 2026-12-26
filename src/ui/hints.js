@@ -5,7 +5,11 @@ import { canDisarm } from '../game/traps.js';
 import { spareEmpty } from '../game/hero.js';
 import { working } from '../game/office.js';
 import { boils } from '../game/kettle.js';
+import { MEMOS } from '../data/memos.js';
 import { dist } from '../core/util.js';
+
+/** What to look out for with each safety notice. */
+const MEMO_PROP = { boss: 'aidbox', crowd: 'barrier', big: 'mirror', heat: 'extinguisher', volt: 'fusebox', toxin: 'maskbox', shot: 'sandbag', blast: 'cage', crush: 'hatstand', cold: 'heater' };
 
 const seen = (G, o) => G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)], awake = (m) => m.life > 0 && !m.hidden && !['sleep', 'dead'].includes(m.state);
 /** Whether anything is after you, so nobody has to read in a fight. */
@@ -16,8 +20,13 @@ export const HINTS = [
   { id: 'retreat', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && !G.hero.stims && G.hero.beacons > 0, say: (G, pad) => `You are out of stims. Press [${pad ? 'D-pad up' : 'T'}] for a way back to town, where Doc Imre patches you up for free` },
   { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad) => (pad ? '[A] attacks, and [X] uses your skill' : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
   { id: 'traps', keep: 'hero', now: true, when: (G) => G.level.traps.some((o) => canDisarm(G, o) && dist(o, G.p) < 5 && seen(G, o)), say: (G, pad) => `You can disarm that trap: ${pad ? 'walk up to it and press [A]' : 'click it, or walk up and press [F]'}. Or leave it on, for them` },
+  { id: 'setup', keep: 'hero', now: true, when: (G) => Boolean(G.p.act?.set), say: () => 'Stand still until the bar is full and the machine is yours. Walking off stops the work, and then it costs no energy' },
+  { id: 'recharge', keep: 'hero', when: (G) => Object.keys(G.p.cds).some((k) => G.p.cds[k] > 1.2), say: () => 'Your strongest skills need a few seconds to recharge. The number on the icon counts down, and if you keep the button held it goes off as soon as it is ready' },
+  { id: 'ruin', keep: 'hero', now: true, when: (G) => G.p.ruined > 0 && G.time - G.p.ruined < 4, say: () => 'Live cables and steam wreck your machines. Disarm them, cut the power if there is a fuse box, or lead your machines round' },
+  { id: 'leak', keep: 'hero', now: true, when: (G) => G.p.leaked > 0 && G.time - G.p.leaked < 3, say: () => 'Your Siege Walker is taking in water. It is fine while it wades, but not when it stands still, and it stands when you do' },
   { id: 'shrine', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'shrine' && !o.open && dist(o, G.p) < 7 && seen(G, o)), say: (G, pad) => `That is a shrine. ${pad ? 'Stand by it and press [A]' : 'Click it'} for a boost that lasts a minute${G.party?.size > 1 ? '. Everyone nearby gets it too' : ''}` },
   { id: 'notice', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'notice' && dist(o, G.p) < 6 && seen(G, o)), say: (G, pad) => `Your accident has been written up. The board says what is different down here now: ${pad ? 'stand by it and press [A]' : 'click it'}` },
+  ...Object.keys(MEMO_PROP).map((id) => ({ id: `fit-${id}`, keep: 'browser', when: (G) => G.level.memos?.some((m) => m.id === id) && G.level.objs.some((o) => o.type === MEMO_PROP[id] && dist(o, G.p) < 6 && seen(G, o)), say: (G) => { const m = G.level.memos?.find((q) => q.id === id) || { rev: 1 }, M = MEMOS[id]; return `Here because you were ${M.was.toLowerCase()}: ${M.tip(m.rev)}${m.cert ? '' : `. The catch: ${M.but}`}`; } })), // the first time you see each thing that a safety notice has put up
   { id: 'office', keep: 'browser', when: (G) => G.level.clock >= 0 && !G.level.held && working(G.level), say: () => 'While the lights are on, staff stay at their desks unless you come close. When the clock on the right runs out it goes dark, and they come looking for you' },
   { id: 'pressure', keep: 'browser', when: (G) => boils(G.level) && G.level.psi > 34 && !(G.level.whistle > 0) && !(G.level.steam > 0), say: () => 'The pressure is rising: see the list on the right. The higher it gets, the more monsters drop. At 100% steam comes up through the grating, so know where the solid floor is' },
   { id: 'valve', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'relief' && dist(o, G.p) < 6 && seen(G, o)), say: (G, pad) => `That is a relief valve. ${pad ? 'Stand by it and press [A]' : 'Click it'} to let some pressure out. Steam goes both ways along the wall, but not where you stand, so wait until they are close` },

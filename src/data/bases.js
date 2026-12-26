@@ -16,7 +16,7 @@ const DMG = {
   blade: [[4, 8], [8, 16], [17, 30], [31, 54]],
   hammer: [[9, 15], [18, 30], [38, 62], [70, 112]],
   focus: [[3, 5], [5, 9], [10, 17], [18, 30]],
-  tool: [[3, 7], [6, 13], [13, 24], [24, 42]],
+  tool: [[4, 9], [9, 17], [18, 32], [32, 56]],
 };
 const REQ = [0, 16, 32, 54];
 const weapon = (type, attr, extra = {}) => (t) => ({ dmg: DMG[type][t], req: REQ[t] ? { [attr]: REQ[t] } : {}, ...(extra.implicit ? { implicit: extra.implicit(t) } : {}) });
@@ -33,8 +33,8 @@ family('hammer', { slot: 'weapon', w: 2, h: 3, hands: 2, speed: 1.0, range: 1.8,
   ['Rock Breaker', 'Piston Maul', 'Seismic Hammer', 'Graviton Maul'], weapon('hammer', 'might'));
 family('focus', { slot: 'weapon', w: 1, h: 2, hands: 1, ranged: true, psi: true, speed: 1.5, range: 9, sockets: 3, kind: 'Psi Focus' },
   ['Crystal Shard', 'Tuned Focus', 'Resonator', 'Void Prism'], weapon('focus', 'focus', { implicit: (t) => ({ spell: [10, 18, 28, 40][t], energy: [8, 16, 28, 45][t] }) }));
-family('tool', { slot: 'weapon', w: 1, h: 3, hands: 1, ranged: true, arc: true, speed: 1.4, range: 5, sockets: 3, kind: 'Engineer Tool' },
-  ['Arc Wrench', 'Welding Lance', 'Servo Torch', 'Nanoforge'], weapon('tool', 'focus', { implicit: (t) => ({ minionDmg: [12, 20, 32, 48][t] }) }));
+family('tool', { slot: 'weapon', w: 1, h: 3, hands: 1, arc: true, speed: 1.4, range: 1.7, sockets: 3, kind: 'Engineer Tool, Melee' },
+  ['Arc Wrench', 'Welding Lance', 'Servo Torch', 'Nanoforge'], weapon('tool', 'focus', { implicit: (t) => ({ minionDmg: [12, 20, 32, 48][t], block: [14, 18, 22, 26][t] }) }));
 
 const armour = (vals, attr, extra) => (t) => ({ armour: vals[t], req: attr && REQ[t] ? { [attr]: Math.round(REQ[t] * 0.8) } : {}, ...(extra ? { implicit: extra(t) } : {}) });
 family('shield', { slot: 'offhand', w: 2, h: 3, sockets: 3, kind: 'Shield' },

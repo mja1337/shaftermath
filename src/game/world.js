@@ -9,7 +9,7 @@ import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
 import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
-import { FIRST, ZONES, nth, floorLabel, zoneOf, bossOf } from '../data/depth.js';
+import { FIRST, ZONES, nth, floorLabel, liftOn, zoneOf, bossOf } from '../data/depth.js';
 import { rulesOn, sumOn, digSeed, STAND_IN } from '../data/overtime.js';
 import { dayKey, dayName, dailyShift, cleanDaily, beats, clockText } from '../data/daily.js';
 import { jobText, jobFloors, finished, offers, remember } from '../data/contracts.js';
@@ -27,7 +27,7 @@ import { MEMOS, cleanBook } from '../data/memos.js';
 import { FOLK } from '../data/folk.js';
 import { cleanFolk, sought, mealStats, settle, knocking, leave, farewell, moveIn, news } from './folk.js';
 import { DIM, BREAK_NOISE } from '../data/senses.js';
-import { exposure, hear } from './senses.js';
+import { exposure, hear, rouse } from './senses.js';
 import { SCENERY, LAST_LIGHT } from '../data/scenery.js';
 import { itemColor, itemName, isCorker, CORKER_COLOR } from './items.js';
 import { autoPlace, findSpot } from './grid.js';
@@ -150,6 +150,7 @@ export class Game {
     this.banner(L.name, L.town ? 'Safe ground' : L.arena ? 'Last one standing wins' : [nth(floor) ? '' : `Floor ${floor}`, TIER_NAMES[this.run.tier], ...ruleNames(rulesOn(this.run, floor))].filter(Boolean).join(' · '));
     if (floor === FIRST && !this.run.met) this.message('Overtime has no end. Meet the quota on each floor to open the way down', '#ffcf8a');
     const s = this.hero.star; if (s && L.mons.some((m) => m.star === s.id && alive(m))) this.message(`${s.name} works on this floor now`, GOLD); if (L.objs.some((o) => o.lost)) this.message('Somebody is knocking on a wall down here', '#ffe9b0');
+    if (L.memos?.length && !L.noticed) { L.noticed = true; this.message(`Changed by your accidents: ${L.memos.map((m) => `${MEMOS[m.id].short}${m.cert ? '' : `, but ${MEMOS[m.id].but}`}`).join(' · ')}`, '#ffcf8a'); }
     if (L.town && !this.hero.kills && !Object.keys(this.hero.tales || {}).length) this.message('Everyone here remembers the night it happened. Go and say hello', '#ffe9b0');
     this.party?.arrived();
     this.save();
@@ -291,7 +292,7 @@ export class Game {
     else if (o.type === 'npc') this.ui.openPanel(o.npc);
     else if (o.type === 'stash' || o.type === 'fabricator' || o.type === 'board') this.ui.openPanel(o.type);
     else if (o.type === 'lift') {
-      if (o.floor && !this.run.lifts.includes(o.floor)) { this.run.lifts.push(o.floor); this.party?.tell('lift', o.floor); this.message('Lift unlocked', '#9fe8ff'); sfx('lift'); this.save(); }
+      if (!liftOn(this.run, o)) { this.run.lifts.push(o.floor); this.party?.tell('lift', o.floor); this.message('The lift is running. Use it again to ride it', '#9fe8ff'); sfx('lift_on'); ring(this, o.x, o.y, 1.7, '#9fe8ff', 0.6); this.save(); return; } // it builds itself first, and nothing opens over that
       this.ui.openPanel('lift');
     } else if (o.type === 'down') { sfx('lift'); this.enter(this.level.floor + 1, 'start'); }
     else if (o.type === 'up') { sfx('lift'); this.enter(this.level.floor - 1, 'exit'); }
@@ -411,11 +412,11 @@ export class Game {
   }
   /** True for a boss that leaves nobody else in charge of its floor. */
   lastBoss(m) { return Boolean(m.def.boss) && !this.level.mons.some((q) => q !== m && q.def.boss && alive(q)); }
+  /** Experience, which counts for less from things far below you. Returns how much it came to. */
+  learn(xp, lvl) { const { hero } = this, gap = hero.level - lvl, n = Math.round(xp * (gap > 5 ? Math.max(0.05, 1 - (gap - 5) * 0.16) : 1)), ups = gainXp(hero, n); if (ups) this.levelUp(ups); return n; }
   /** What a dead monster is worth to you. Teammates on the floor each get this in full. mine: you landed the blow. */
   reward(m, mine) {
-    const { hero, S } = this, gap = hero.level - m.lvl;
-    const ups = gainXp(hero, m.xp * (gap > 5 ? Math.max(0.05, 1 - (gap - 5) * 0.16) : 1));
-    if (ups) this.levelUp(ups);
+    const { hero, S } = this; this.learn(m.xp, m.lvl);
     hero.kills++;
     if (mine && !this.p.dead) {
       if (S.lifeOnKill) this.p.life = Math.min(S.maxLife, this.p.life + S.lifeOnKill);
@@ -554,7 +555,7 @@ export class Game {
   /** The cracked wall is down, and what was hidden behind it is part of the floor. */
   breach(o) {
     const L = this.level; L.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; if (L.view) L.view.stale = true; L.mapDirty = true; this.sightT = 0; this.shake = Math.max(this.shake, 7);
-    this.message('The wall gives way. There is a hidden room behind it.', '#ffe45c'); this.rumble(0.8, 0.5, 260);
+    rouse(this, o); this.message('The wall gives way. There is a hidden room behind it.', '#ffe45c'); this.rumble(0.8, 0.5, 260);
   }
   /** During a duel the save keeps the supplies you came in with, so closing the page then loses nothing. */
   save() { this.sinceSave = 0; const D = this.duel; this.ui.save?.(D ? { ...this.hero, ...D.kit, held: this.hero.held || D.bag[0] || null } : this.hero); }

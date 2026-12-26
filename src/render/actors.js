@@ -40,7 +40,7 @@ const WEAPON_DRAW = {
   blade: (h, c, g, up) => { limb(h, [h[0] + 6 + 14 * (1 - up), h[1], h[2] + 20 * up + 2], 2.8, g, { d: 2 }); limb(h, [h[0] + 2, h[1], h[2] + 2], 4, c); },
   hammer: (h, c, g, up) => { const e = [h[0] + 5 + 14 * (1 - up), h[1], h[2] + 20 * up + 2]; limb([h[0] - 5, h[1], h[2] - 5], e, 3, '#5a4632'); limb([e[0], e[1] - 6, e[2]], [e[0], e[1] + 6, e[2]], 8.4, c, { d: 3 }); },
   focus: (h, c, g) => { ball(h[0] + 5, h[1], h[2] + 5, 3.6, g, { d: 3 }); ball(h[0] + 5, h[1], h[2] + 5, 1.6, '#ffffff', { glow: true, d: 4 }); },
-  tool: (h, c, g) => { limb(h, [h[0] + 10, h[1], h[2] + 3], 3.4, c); ball(h[0] + 12, h[1], h[2] + 3.6, 2.4, g, { glow: true, d: 3 }); },
+  tool: (h, c, g, up) => { const e = [h[0] + 4 + 12 * (1 - up), h[1], h[2] + 16 * up + 2]; limb(h, e, 3, '#a33a22'); for (const s of [-1, 1]) limb([e[0], e[1] + s * 2, e[2]], [e[0] + 4 * (1 - up) + 1, e[1] + s * 4, e[2] + 6 * up + 1], 3.2, c, { d: 2 }); ball(e[0], e[1], e[2], 2, g, { glow: true, d: 3 }); },
   fist: () => {},
 };
 const TIER_METAL = ['#6b7078', '#5f7f9b', '#54586a', '#a9aebf'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff'];
@@ -61,7 +61,7 @@ function person(o) {
   if (o.hood) ball(lean - 1.2, 0, T + 9.4, 6.2, o.hood, { d: 0.5 });
   if (o.hat) { ball(lean, 0, T + 12, 6, o.hat, { sq: 0.6, d: 3 }); }
   // Arms and whatever they hold
-  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer';
+  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer' || wt === 'tool', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer';
   const up = melee ? (o.act === null ? 0.75 : o.act < 0.38 ? 0.75 + o.act * 0.7 : Math.max(0, 1 - (o.act - 0.38) * 5)) : 0;
   const recoil = o.act !== null && !melee ? Math.max(0, 1 - o.act * 5) * 3 : 0, cast = o.cast ? hit : 0;
   const hand = melee ? [lean + 9 + (1 - up) * 5, 5 * b, T - 5 + up * 5] : wt ? [lean + 9 - recoil, 4.5 * b, T - 4 + cast * 7] : [lean + 5 + hit * 9 + sw * 0.4, 8 * b, T - 9 + hit * 5];

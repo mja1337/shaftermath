@@ -6,9 +6,11 @@ export const K = {
   notice: { wait: 120, life: 0.4, reach: 4.5, freeze: 3 }, teabreak: { reach: 6 }, second: { gap: 0.22 }, surface: { reach: 3.4, dps: 1 }, trail: { gap: 0.75, r: 0.8, dps: 1.1, t: 2.5 },
   streak: { most: 10, t: 5 }, act: { every: 4, reach: 8, most: 10, dmg: 1.6 }, punch: { every: 5 }, ninth: { every: 9 }, tremor: { gap: 5, reach: 2.4, dmg: 0.8, stun: 0.5 },
   flare: { wait: 30, reach: 6, stun: 2.5 }, tank: { wait: 45, life: 0.35 }, low: 0.34, brace: { t: 1 }, untouched: { t: 5 }, kneel: { reach: 4.5 }, bolt: { t: 2 }, prey: { most: 50 }, seam: { most: 60 }, stimrage: { t: 8 },
+  aim: { t: 1 }, crowd: { reach: 3.2, most: 8 }, windup: { t: 2, burst: 0.15 }, plating: { wait: 8 }, riposte: { gap: 0.8, reach: 2.4, stun: 0.8, dmg: 1 }, overflow: { jumps: 5, dmg: 1.1 }, oil: { t: 8 }, escort: { reach: 5 }, pull: { reach: 3.4 }, shatter: { wait: 0.12, reach: 2.4, freeze: 0.8 },
   boil: { reach: 2.6, dmg: 1.6 }, momentum: { up: 3, down: 2 }, pressure: { hit: 4, machine: 2, gap: 0.1, wait: 4, cool: 12, reach: 4, dmg: 4.5, stun: 1.5 }, button: { wait: 12, reach: 6, freeze: 3, t: 8, speed: 50, r: 3.4, dmg: 3 }, ppe: { most: 4 },
 };
 
+const nth = (n) => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n] || `${n}th`;
 export const KNACKS = {
   // One of a kind: these change how you play
   notice: () => `A blow that would kill you leaves you with ${K.notice.life * 100}% life and freezes everything near you. Once every ${K.notice.wait / 60} minutes`,
@@ -53,6 +55,22 @@ export const KNACKS = {
   tread: (v) => `Traps, steam and whatever is on the ground do you ${v}% less harm`,
   momentum: (v) => `Keep moving and your damage builds up, to ${v}% more after ${K.momentum.up} seconds`,
   boil: (v) => `Every ${v}th hit lets off a burst of steam where it lands`,
+  // Protocols
+  rest: (v) => `Stand still for a second and you heal ${v}% of your life every second`,
+  aim: (v) => `Stand still for a second and you do ${v}% more damage`,
+  windup: (v) => `Hold back for ${K.windup.t} seconds and your next hit does ${v}% more damage`,
+  crowd: (v) => `${v}% more damage for every monster close to you, up to ${v * K.crowd.most}%`,
+  dark: (v) => `${v}% more damage while your lamp is off`,
+  plating: (v) => `A force field takes the first blows, up to ${v}% of your life. It comes back when nothing has hurt you for ${K.plating.wait} seconds`,
+  riposte: () => 'Every blow you block sends out a shock that stuns what is near',
+  shatter: () => 'Anything chilled or frozen that you kill bursts, and freezes what is near it',
+  overflow: (v) => `Every ${v} energy you spend comes back out as lightning`,
+  rebate: (v) => `Every critical hit gives you ${v} energy`,
+  mark: (v) => `Your machines do ${v}% more damage to whatever you hit last, and go for it first`,
+  oil: (v) => `Using a stim also repairs your machines, and they do ${v}% more damage for ${K.oil.t} seconds`,
+  escort: (v) => `You take ${v}% less damage while one of your machines is beside you`,
+  scavenge: (v) => `${v}% of your kills leave a stim or an energy cell`,
+  pull: (v) => `Every ${nth(v)} hit pulls everything near towards it`,
   // Full sets
   ppe: (v) => `${v}% more damage and ${v / 2}% less harm to you for every safety memo in force on the floor`,
   luck: (v) => `Every chest holds ${v === 1 ? 'one more item' : `${v} more items`}`,

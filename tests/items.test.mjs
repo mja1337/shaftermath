@@ -98,3 +98,22 @@ test('every drop table gives sane drops', () => {
   for (let i = 0; i < 200; i++) assert.ok(rollDrops('boss', 7, { r }).filter((d) => d.kind === 'item').length >= 7, 'boss always pays');
   assert.ok(CHIP.VEX);
 });
+
+test('something new is compared with everything it would compete with', async () => {
+  const { rivalsOf } = await import('../src/game/hero.js'), { BASES } = await import('../src/data/bases.js'), of = (type, two) => Object.keys(BASES).find((k) => BASES[k].type === type && (!two || BASES[k].hands === 2)), it = (base, uid) => ({ uid, base }), module = Object.keys(BASES).find((k) => BASES[k].slot === 'module');
+  const hero = { equip: { module1: it(module, 1), module2: it(module, 2) } }, names = (x) => rivalsOf(hero, x).map(([k, , off]) => k + (off ? '*' : '')); assert.deepEqual(names(it(module, 3)), ['module1*', 'module2'], 'both modules, and which one makes room');
+  hero.equip.module2 = null; assert.deepEqual(names(it(module, 3)), ['module1'], 'with a free place nothing comes off'); Object.assign(hero.equip, { weapon: it(of('pistol'), 4), offhand: it(of('shield'), 5) }); assert.deepEqual(names(it(of('rifle', true), 6)), ['weapon*', 'offhand*'], 'two hands take the place of both');
+  Object.assign(hero.equip, { weapon: it(of('rifle', true), 7), offhand: null }); assert.deepEqual(names(it(of('shield'), 8)), ['weapon*'], 'and a shield takes the place of two hands'); assert.deepEqual(names(it(of('helm'), 9)), []);
+});
+test('every sign on the map has its own shape and a name', async () => { const { SIGNS, SIGN_OF, MAP_NAMES, shapeOf } = await import('../src/render/mapicons.js'); assert.equal(new Set(SIGNS.map(shapeOf)).size, SIGNS.length); for (const n of [...Object.values(SIGN_OF), 'job', 'person', 'boss', 'star', 'elite']) assert.ok(shapeOf(n) && MAP_NAMES[n], n); assert.deepEqual(Object.keys(MAP_NAMES).sort(), [...SIGNS].sort()); assert.ok(!SIGNS.includes('chest'), 'a supply chest is for you to find'); });
+
+// ---------- Protocols, early and late ----------
+test('there are Protocols for every class from the first floors to the last, for every kind of thing you can put chips in', async () => {
+  const { PROTOCOLS: all } = await import('../src/data/named.js'), { CHIPS: chips } = await import('../src/data/named.js'), at = Object.fromEntries((chips || CHIPS).map((c) => [c.id, c.lvl])), top = (p) => Math.max(...p.chips.map((c) => at[c])), SUIT = { marine: ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'shield', 'helm', 'chest'], psion: ['focus', 'helm', 'chest'], engineer: ['tool', 'relay', 'helm', 'chest'] };
+  assert.ok(all.length >= 60, `${all.length}`); assert.equal(new Set(all.map((p) => p.id)).size, all.length); assert.equal(new Set(all.map((p) => p.name)).size, all.length); for (const p of all) assert.ok(p.chips.every((c) => at[c]) && p.chips.length >= 2 && p.chips.length <= 4, p.id);
+  for (const a of all) for (const b of all) if (a !== b && a.chips.join() === b.chips.join()) assert.ok(!a.types.some((t) => b.types.includes(t)), `${a.id} and ${b.id} want the same chips in the same thing`);
+  for (const [cls, types] of Object.entries(SUIT)) for (const [lo, hi, least] of [[1, 6, 8], [7, 17, 8], [18, 99, 8]]) { const n = all.filter((p) => top(p) >= lo && top(p) <= hi && p.types.some((t) => types.includes(t))).length; assert.ok(n >= least, `${cls}, chips ${lo} to ${hi}: ${n}`); }
+});
+test('low chips make room for high ones the deeper you are', async () => {
+  const { chipOdds } = await import('../src/game/items.js'), share = (l, id) => { const all = chipOdds(l), w = all.reduce((a, c) => a + c.w, 0); return (all.find((c) => c.id === id)?.w || 0) / w; }; const flat = (id) => CHIPS.find((c) => c.id === id).w / CHIPS.reduce((a, c) => a + c.w, 0); assert.ok(share(40, 'VEX') < share(6, 'VEX') * 0.75); assert.equal(share(6, 'OMN'), 0); assert.ok(share(40, 'OMN') > flat('OMN') * 4); assert.ok(share(40, 'IRO') > share(20, 'IRO') * 1.5); for (const c of CHIPS) assert.ok(share(60, c.id) > 0, `${c.id} never stops turning up`);
+});

@@ -31,3 +31,5 @@ export const bossOf = (floor) => ZONES.find((z) => z.to === likeness(floor))?.bo
 export const inSlums = (floor) => zoneOf(floor) === 0;
 export const floorName = (floor) => (nth(floor) ? `Overtime ${nth(floor)}` : FLOOR_NAMES[floor] || '');
 export const floorLabel = (floor) => (nth(floor) ? `Overtime ${nth(floor)}` : `Floor ${floor}`);
+/** Whether a lift has been switched on, on this shift. The one in town always is. */
+export const liftOn = (run, o) => !o.floor || run.lifts.includes(o.floor);

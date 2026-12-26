@@ -45,3 +45,7 @@ export const TRICKS = {
 };
 /** What it does if you have not learned enough to copy, by weapon. */
 export const SPARE_TRICKS = { blade: ['strike', 'charge'], hammer: ['strike', 'slam'], fist: ['strike', 'slam'], focus: ['ember', 'nova'], tool: ['turret', 'mine'], pistol: ['burst', 'grenade'], rifle: ['burst', 'grenade'], shotgun: ['burst', 'grenade'] };
+/** What goes dark when somebody pulls the fuse. Fire, gas, and whatever grows down here does not care. */
+/** Ground that hurts and needs the mains to do it. With the power off it is only a cable, or a hole with paper in it. */
+export const MAINS = ['live', 'shredder'];
+export const ELECTRIC = new Set(['lamp', 'console', 'lift', 'drillrig', 'bench', 'fabricator', 'sealed', 'vending', 'stall', 'neon', 'conduit', 'up', 'down', 'notice', 'aidbox', 'maskbox', 'mirror', 'placard', 'board', 'turbine', 'gauge', 'clockdesk', 'maptable', 'strip']);

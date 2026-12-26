@@ -1,12 +1,13 @@
 // The player's body: orders, walking, and the timing of attacks and skills.
-import { SKILLS } from '../data/classes.js';
+import { SKILLS, recharge, setupTime } from '../data/classes.js';
 import { EFFECT } from './skills.js';
-import { again, onTheHouse } from './knacks.js';
+import { again, onSpend, onTheHouse } from './knacks.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
 import { loudness } from './senses.js';
 import { wetAt, splash, WADE } from './water.js';
-import { burst, smoke } from './fx.js';
+import { burst, float, smoke } from './fx.js';
+import { sfx } from '../core/audio.js';
 import { FIX, REACH } from './traps.js';
 import { clamp, dist, angleDiff, lerp } from '../core/util.js';
 
@@ -44,13 +45,13 @@ export function tryUse(G, slot, aim) {
     if (id !== 'blink' && id !== 'charge') while (d > 0.5 && !hasLOS(G.level, p.x, p.y, p.x + Math.cos(dir) * d, p.y + Math.sin(dir) * d)) d -= 0.25;
     x = p.x + Math.cos(dir) * d; y = p.y + Math.sin(dir) * d;
   }
-  const dur = sk.weaponSpeed ? 1 / S.weapon.speed : sk.time / S.castMult;
+  const dur = sk.weaponSpeed ? 1 / S.weapon.speed : setupTime(sk, S) || sk.time / S.castMult, pay = () => { if (!cost || !onTheHouse(G)) { p.energy -= cost; if (cost) onSpend(G, cost); } if (sk.cd) p.cds[id] = recharge(sk, S); };
   if (sk.aim !== 'self') p.face = dir;
-  if (!cost || !onTheHouse(G)) p.energy -= cost;
-  if (sk.cd) p.cds[id] = sk.cd;
+  if (sk.setup) sfx('ratchet'); else pay(); // a machine is paid for once it stands
   p.path = null;
   if (p.intent && p.intent.type !== 'use') p.intent = null;
-  p.act = { id, t: 0, dur, fireAt: dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
+  p.act = { id, slot, set: sk.setup ? { ...(nearestFree(G.level, x, y, 0.3) || { x, y }) } : null, t: 0, dur, fireAt: sk.setup ? dur - 0.02 : dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
+    if (sk.setup) { if (p.energy < cost) return G.warn('Not enough energy'); pay(); }
     const now = Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
   } };
   return 'ok';
@@ -141,10 +142,14 @@ export function updatePlayer(G, ctl, dt) {
     const a = p.act, o = a.fix; if (o.off || !G.level.traps.includes(o) || dist(p, o) > o.r + REACH + 0.7 || ctl.order || (a.t > 0.35 && (ctl.move || ctl.held.some(Boolean)))) p.act = null;
     else { p.face = Math.atan2(o.y - p.y, o.x - p.x); if (Math.floor(a.t * 8) !== Math.floor((a.t + dt) * 8) && a.t < FIX) burst(G, o.x + (p.x - o.x) * 0.45, o.y + (p.y - o.y) * 0.45, '#ffd27a', 3, { glow: true, speed: 1.4 }); }
   }
+  if (p.act?.set) { // putting a machine together. Walking off or doing something else puts a stop to it, and costs nothing. Keys that were already down get a moment to come up
+    const a = p.act, busy = ctl.move || ctl.held.some((on, i) => on && i !== a.slot); if (!busy) a.still = true; if (ctl.order || (busy && (a.still || a.t > 0.6))) { p.act = null; float(G, p.x, p.y, 'Stopped', '#cfd8df', 12); }
+    else { p.face = Math.atan2(a.set.y - p.y, a.set.x - p.x); if (Math.floor(a.t * 7) !== Math.floor((a.t + dt) * 7)) burst(G, a.set.x, a.set.y, '#ffd27a', 4, { glow: true, z: 4 + 18 * (a.t / a.dur), speed: 1.8 }); if (Math.floor(a.t / 0.62) !== Math.floor((a.t + dt) / 0.62) && a.t + 0.4 < a.dur) sfx('ratchet'); }
+  }
   if (p.act) {
     const a = p.act; a.t += dt;
     if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); if (p.act !== a) return; } // your own blast can put you down
-    if (a.t >= a.dur) p.act = null; else { if (!a.fix) shuffle(G, ctl.move, dt); return; }
+    if (a.t >= a.dur) p.act = null; else { if (!a.fix && !a.set) shuffle(G, ctl.move, dt); return; }
   }
   if (p.swap) G.swapWeapons();
   for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') { shuffle(G, ctl.move, dt); return; } if (r === 'walk') break; }

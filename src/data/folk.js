@@ -6,7 +6,7 @@
 export const SEARCH = 2;
 
 export const FOLK = {
-  wick: { floor: 1, name: 'Wick', title: 'Surveyor', look: 'surveyor', x: 20, y: 12, face: 0.9, stall: ['maptable', 21, 11], opens: 'Marks hidden rooms and chests on your map', hail: '“You are not on my map. Good. Nothing on my map is good.”' },
+  wick: { floor: 1, name: 'Wick', title: 'Surveyor', look: 'surveyor', x: 20, y: 12, face: 0.9, stall: ['maptable', 21, 11], opens: 'Marks hidden rooms on your map', hail: '“You are not on my map. Good. Nothing on my map is good.”' },
   brannigan: { floor: 2, name: 'Brannigan', title: 'Driller', look: 'driller', x: 24, y: 18, face: 1.2, stall: ['drillrig', 25, 17], opens: 'Drills sockets into your gear', hail: '“Took your time! I have been knocking since Tuesday. Is it Tuesday?”' },
   pom: { floor: 3, name: 'Auntie Pom', title: 'Canteen Cook', look: 'cook', x: 16, y: 22, face: 0.7, stall: ['stove', 17, 21], opens: 'Cooks a hot meal that lasts all shift', hail: '“Look at you. Skin and bone. Up those stairs, I am making soup.”' },
   quill: { floor: 4, name: 'Quill', title: 'Tinkerer', look: 'tinker', x: 21, y: 22, face: 0.9, stall: ['bench', 22, 21], opens: 'Rolls new stats on your magic and rare gear', hail: '“Careful with that wall! Oh. Well. It was load-bearing, but never mind.”' },

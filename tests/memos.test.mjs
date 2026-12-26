@@ -5,9 +5,11 @@ import { Game } from '../src/game/world.js';
 import { createHero } from '../src/game/hero.js';
 import { hurtPlayer, area, blastPlayers } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
-import { mainCause, file, certify, pick, wording, climb, foamed, warm, those, mirrored } from '../src/game/memos.js';
+import { mainCause, file, certify, pick, wording, climb, foamed, warm, those, mirrored, power, TRIES } from '../src/game/memos.js';
+import { lit, working, setClock } from '../src/game/office.js';
+import { HOURS } from '../src/data/office.js';
 import { MEMOS, CAUSES, MOST, MOST_TOGETHER, REVS, TALLY, cleanBook, cleanForce } from '../src/data/memos.js';
-import { HAZARDS, KINDS, pulse, trapsOnThem } from '../src/game/traps.js';
+import { HAZARDS, KINDS, pulse, trapsOnThem, trapsOnUs, RUIN } from '../src/game/traps.js';
 import { generateFloor } from '../src/game/mapgen.js';
 import { flowField, isSolid as solidAt } from '../src/game/path.js';
 import { SCENERY } from '../src/data/scenery.js';
@@ -172,4 +174,26 @@ test('nobody gets a second heal or a second hat because the floor was sent again
 test('going down in co-op only files a memo if you give up', () => {
   const H = hosting([]), A = join(H, 'Vee', []); H.enter(2); A.enter(2); run([H, A], 0.4); safe(H, A); A.p.safe = 0; kill(A); hurtPlayer(A, { volt: 99 }, mob('skitter')); assert.ok(A.p.dead && A.down); assert.deepEqual(A.hero.book, []); A.respawn(); assert.deepEqual(A.hero.book.map((m) => m.id), ['volt']); assert.ok(A.ui.log.said.some((s) => /Accident Book/.test(s))); run([H, A], 0.6); assert.deepEqual(H.party.team.get(1).hero.book.map((m) => m.id), ['volt'], 'and the host hears about it, for the next floor');
   assert.ok(blastPlayers);
+});
+
+// ---------- with the power off ----------
+const machine = (G, kind, x, y) => { const t = { kind, pid: 40 + G.pets.length, l: 5, x, y, r: 0.3, face: 0, cd: 0, life: 100, maxLife: 100, t: 0, walk: 0, fly: kind === 'drone' }; G.pets.push(t); return t; };
+test('with the power off everything electric that hurts is dead, for you, your machines and them, and the rest is not', () => {
+  const G = with_(['volt'], 10), L = G.level, o = those(L, 'fusebox')[0], { p } = G; beside(G, o); L.traps = ['live', 'shredder', 'steam'].map((kind) => ({ kind, x: p.x, y: p.y, r: 1.4, beat: 0 })); const [live, shred, steam] = L.traps; setClock(G, 1); assert.ok(working(L));
+  G.interact(o); run([G], 0.1); assert.ok(live.hush && shred.hush && !steam.hush); steam.off = true; p.safe = 0; const life = p.life = G.S.maxLife, t = machine(G, 'turret', p.x, p.y), at = L.clock; for (let i = 0; i < 90; i++) { G.time += 1 / 30; trapsOnUs(G, 1 / 30); } assert.equal(p.life, life); assert.equal(t.life, 100);
+  p.safe = 1e9; run([G], 5); assert.ok(Math.abs(L.clock - at) < 0.01, 'an electric clock stops'); for (const s of L.objs.filter((q) => q.type === 'strip')) assert.ok(!lit(L, { x: s.x + 0.5, y: s.y + 0.5 }), 'nobody is lit up by a strip that is out');
+  run([G], L.fuse + 0.2); assert.ok(!live.hush && !shred.hush); assert.ok(L.clock > at || L.clock === at); run([G], 1); assert.ok(L.clock > at, 'and goes on');
+});
+test('a shutter with no power behind it comes down without hurting anybody', () => {
+  const G = with_(['volt'], 10, {}, (g) => g.level.objs.some((o) => o.type === 'shutter')), L = G.level, o = L.objs.find((q) => q.type === 'shutter'); setClock(G, HOURS.open); stand(G, o.x, o.y); L.fuse = L.fuseLen = 20; const life = G.p.life = G.S.maxLife; setClock(G, 0); assert.equal(G.p.life, life); assert.ok(!solidAt(L, G.p.x, G.p.y), 'and it still pushes you out');
+});
+test('the lights go out from the fuse box outwards, try to come back in the last two seconds, and do', () => {
+  const L = { fuse: 30, fuseLen: 30, fuseAt: { x: 0, y: 0 }, surge: 0 }, at = (left, d = 0) => { L.fuse = left; return power(L, d, 0); }; assert.equal(power({ fuse: 0, surge: 0 }), 1); assert.equal(at(29.7, 14), 1, 'further off they are still on'); assert.ok(at(29.7, 0) < 0.5); for (let s = 28.5; s > 2; s -= 0.1) assert.equal(at(s, 3), 0, `${s}`);
+  let tries = 0, was = 0; for (let s = 2; s > 0.01; s -= 0.01) { const v = at(s); if (v > 0 && !was) tries++; was = v; } assert.equal(tries, TRIES.length); assert.ok(tries >= 2); L.fuse = 0; L.surge = 2.5; assert.ok(Math.abs(power(L) - 1) < 0.01);
+});
+test('live cables and steam wreck an Engineer’s machines, drones as well', () => {
+  for (const [kind, floor, want] of [['live', 2, RUIN.live], ['steam', 6, RUIN.steam * 5]]) for (const m of ['drone', 'walker']) {
+    const G = with_([], floor), L = G.level, spot = { x: L.start.x, y: L.start.y }; stand(G, spot.x, spot.y); G.p.safe = 1e9; L.traps = [{ kind, x: spot.x, y: spot.y, r: 1.4, beat: 0 }]; const wet = kind !== 'live' || L.zone === 4; if (!wet) L.water?.fill?.(1); const t = machine(G, m, spot.x, spot.y); for (let s = 0; s < HAZARDS[kind].beat.cycle; s += 1 / 30) { G.time += 1 / 30; trapsOnUs(G, 1 / 30); }
+    if (kind === 'steam' || t.life < 100) assert.ok(t.life <= 100 - want * 95 && t.life > 0, `${m} in ${kind}: ${t.life} left`);
+  }
 });

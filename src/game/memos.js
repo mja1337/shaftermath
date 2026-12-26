@@ -4,6 +4,7 @@
 // What only helps you (a cabinet, a mask, a hat, a heater) is worked out in your own browser. What everyone shares (an extinguisher, sandbags, the fuse) is passed on.
 import { MEMOS, TALLY, MOST, MOST_TOGETHER, REVS, HARD } from '../data/memos.js';
 import { SCENERY } from '../data/scenery.js';
+import { MAINS } from '../data/office.js';
 import { floorLabel } from '../data/depth.js';
 import { scale } from '../data/monsters.js';
 import { flowField, hasLOS, isFree } from './path.js';
@@ -241,16 +242,31 @@ export function scorch(G, x, y, r) {
   const L = G.level, k = snag(L, 'heat'); if (!k) return; const s = scale(L.mlvl); area(G, { x, y, r: r * 0.7, t: MEMOS.heat.after(k.rev), el: 'heat', team: 'm', harm: 2.6 * s.dmg, foe: 3 * s.life });
 }
 /** The fuse itself, without any of the noise. */
-export function blow(L, o) { o.open = true; L.fuse = MEMOS.volt.off(rule(L, 'volt')?.rev || 1); L.bright = null; hush(L); }
+export function blow(L, o) { o.open = true; L.fuse = L.fuseLen = MEMOS.volt.off(rule(L, 'volt')?.rev || 1); L.fuseAt = { x: o.x, y: o.y }; L.surge = 0; L.bright = null; }
+/** When the lights try to come back, in seconds before they do, and how bright each try gets: { from, to, k }. */
+export const TRIES = [{ from: 1.7, to: 1.56, k: 0.55 }, { from: 1.46, to: 1.4, k: 0.3 }, { from: 0.85, to: 0.66, k: 0.8 }, { from: 0.58, to: 0.5, k: 0.45 }];
+/** How bright an electric light is, from 0 to a little over 1. Once the fuse is pulled they go out one after another from the box outwards, each with a last flicker, and come back the same way. x, y: where it is, or nothing for the floor as a whole. */
+export function power(L, x, y) {
+  const off = L.fuse > 0; if (!off && !(L.surge > 0)) return 1; const d = x === undefined || !L.fuseAt ? 0.2 : Math.min(0.8, Math.hypot(x - L.fuseAt.x, y - L.fuseAt.y) * 0.05);
+  if (!off) { const t = L.surge - d; return t < 0 ? 0 : t < 0.07 ? 1.3 : t < 0.14 ? 0.35 : 1 + 0.35 * Math.exp(-(t - 0.14) * 5); }
+  const t = (L.fuseLen ?? 99) - L.fuse - d; if (t < 0) return 1; if (t < 0.07) return 1.35; if (t < 0.16) return 0.1; if (t < 0.25) return 0.8; if (t < 0.38) return 0.06; if (t < 0.85) return 0.4 * (1 - (t - 0.38) / 0.47) ** 2;
+  return TRIES.find((q) => L.fuse <= q.from && L.fuse > q.to)?.k || 0;
+}
 /** Everything electric on the floor is off for a while, and so are the lights. */
 export function pull(G, o) {
   if (o.open) return; const L = G.level, k = rule(L, 'volt'); blow(L, o); G.sightT = 0;
-  if (!G.here) return; const wire = G.wire; G.wire = null; sfx('fuse_out', undefined, 1, o); burst(G, o.x, o.y, '#9fd0ff', 18, { glow: true, z: 26, speed: 3 }); G.message(`The power is off for ${Math.round(L.fuse)} seconds${k?.cert ? '' : ', and so are the lights'}`, MEMOS.volt.color); G.wire = wire;
+  if (!G.here) return; const wire = G.wire; G.wire = null; sfx('fuse_out', undefined, 1, o); burst(G, o.x, o.y, '#9fd0ff', 18, { glow: true, z: 26, speed: 3 }); G.message(`The power is off for ${Math.round(L.fuse)} seconds. Nothing electric can hurt you${k?.cert ? '' : ', but the lights are out'}`, MEMOS.volt.color); G.wire = wire;
 }
-const hush = (L) => { const wet = L.areas.filter((a) => a.foam); for (const t of L.traps) if (t.kind === 'live') t.hush = L.fuse > 0; else if (t.kind === 'fire') t.hush = wet.some((a) => here(a, t) < a.r); };
+/** What a floor's fittings keep quiet: fire under foam, and everything that runs off the mains while the power is off. G: only for those who are there to see it go dead or come back. */
+function hush(L, G) {
+  const wet = L.areas.filter((a) => a.foam); for (const t of L.traps) {
+    if (t.kind === 'fire') { t.hush = wet.some((a) => here(a, t) < a.r); continue; } if (!MAINS.includes(t.kind)) continue; const was = t.hush === true, off = t.hush = L.fuse > 0;
+    if (G && !t.off && off !== was && here(t, G.p) < 14) { burst(G, t.x, t.y, off ? '#c9d6dc' : '#9fd0ff', off ? 8 : 14, { glow: !off, z: 6, speed: off ? 1.6 : 3 }); if (off) smoke(G, t.x, t.y, 2, '#6a7278'); }
+  }
+}
 /** The floor's own clockwork. Runs once a step for each floor, in every browser that is on it and in the host's. */
 export function tickFit(G, dt) {
-  const L = G.level; if (!L.memos.length) return; if (L.fuse > 0 && (L.fuse -= dt) <= 0) { L.fuse = 0; L.bright = null; if (G.here) { G.sightT = 0; sfx('fuse_in'); G.message('The power is back on', MEMOS.volt.color); } } hush(L);
+  const L = G.level; if (!L.memos.length) return; if (L.surge > 0 && (L.surge += dt) > 3) L.surge = 0; const was = L.fuse; if (L.fuse > 0 && (L.fuse -= dt) <= 0) { L.fuse = 0; L.surge = 0.001; L.bright = null; if (G.here) { G.sightT = 0; sfx('fuse_in'); G.message('The power is back on', MEMOS.volt.color); } } else if (L.fuse > 0 && G.here && TRIES.some((q) => was > q.from && L.fuse <= q.from)) sfx('fuse_try'); hush(L, G.here ? G : null);
 }
 /** What you have had from a floor's fittings on this shift: { hats, healed }. It is yours alone, and stays known when the floor is sent to you again. */
 function mine(G) { const { run, level: L } = G, k = `${run.seed}.${run.dig}`; if (G.had?.k !== k) G.had = { k, on: {} }; return (G.had.on[L.floor] ||= {}); }

@@ -71,7 +71,7 @@ function steer(G, st, dt, follow) {
   while (st.shore.length && dist(st.shore[0], p) < 0.25) st.shore.shift(); const q = st.shore[0]; st.path = null; const a = q ? Math.atan2(q.y - p.y, q.x - p.x) : 0; return { move: q ? { x: Math.cos(a), y: Math.sin(a) } : null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } };
 }
 function decide(G, st, dt, follow) {
-  const L = G.level, p = G.p, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep') && !st.shun?.has(m)), up = live.filter((m) => !under(m)), job = L.task && !L.task.done ? L.task : null, call = st.folk && !live.length && !job ? cry(L) : null; if (!live.length && !job && !call) return null;
+  const L = G.level, p = G.p, h = G.hero, ctl = { move: null, held: [false, false, false, false, false, false], aim: { x: p.x, y: p.y, target: null } }, live = L.mons.filter((m) => alive(m) && (!m.vault || m.state !== 'sleep') && !st.shun?.has(m)), up = live.filter((m) => !under(m)), job = L.task && !L.task.done ? L.task : null, call = st.folk && !live.length && !job ? cry(L) : null; if (!live.length && !job && !call) return null;
   if (st.from) { st.stuck += Math.hypot(p.x - st.from.x, p.y - st.from.y) < 0.02 ? 0.2 : 0; st.from = null; }
   if (p.life < G.S.maxLife * 0.45) G.useStim('stim');
   if (p.energy < 9) G.useStim('cell');
@@ -79,6 +79,7 @@ function decide(G, st, dt, follow) {
   if (st.live !== live.length) { st.live = live.length; st.dull = 0; } else st.dull = (st.dull || 0) + dt;
   const leave = job && st.dull > 40 && st.dull % 40 < 25;
   if (L.quota && st.dull > 40) { st.dull = 0; const m = live.filter((o) => o.state !== 'sleep').sort((a, b) => dist(a, p) - dist(b, p))[0]; if (m) (st.shun ||= new Set()).add(m); } // in Overtime it only needs most of them
+  if (p.act?.set && !(p.life < G.S.maxLife * 0.3) && !live.some((m) => m.state !== 'sleep' && dist(m, p) < 1.3)) { st.path = null; return ctl; } // hands full
   const foe = !leave && up.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
   const blocked = foe && G.S.weapon.ranged && !clearShot(L, p.x, p.y, foe.x, foe.y); // cover in the way: step round it
   if (blocked && foe.def.speed && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it. Something that cannot move has to be walked up to
@@ -95,6 +96,7 @@ function decide(G, st, dt, follow) {
     }
     return ctl;
   }
+  if (h.cls === 'engineer' && !live.some((m) => m.state !== 'sleep' && dist(m, p) < 8)) { const k = missing(G); if (k > 0) { st.path = null; ctl.held[k] = true; return ctl; } } // puts back what it lost, while it is quiet
   if (call && (call.lost ? dist(call, p) < 1.6 : dist(call.front, p) < 0.8)) { st.path = null; if (call.lost) G.interact(call); else { ctl.aim = { x: call.x, y: call.y, target: null }; ctl.held[0] = true; } return ctl; } // breaking somebody out
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
   if (st.gate && (st.gate.o.type !== 'shutter' || st.gate.o.open)) { st.gate = null; st.path = null; }
@@ -153,6 +155,10 @@ export function playFloor(G, floor, log) {
   log.floors.push({ star: duel && { ...duel, secs: Math.round(duel.secs), done: !alive(star) }, boss: Math.round(boss), job: Math.round(job), task: L.task ? { id: L.task.id, done: L.task.done, quiet: L.task.quiet } : null, rules: h.run.rules, floor, tier: h.run.tier, mins: +((G.time - t0) / 60).toFixed(1), n: n0, deaths: h.deaths - d0, lvl: h.level, life: G.S.maxLife, dps: G.S.dps, left: L.mons.length, lost: Boolean(cry(L)), folk: h.folk.length, stims: h.stims, cr: Math.round(h.credits) });
   manage(G); restock(G);
 }
+/** The bar slot of a machine there is room for and energy to build, or -1. */
+function missing(G) {
+  const more = G.S.knack?.crew || 0, n = (k) => G.pets.filter((t) => t.kind === k && t.life > 0).length; for (const [k, most] of [['walker', 1], ['drone', droneCount(G.S.skill('drone'))]]) { const l = G.S.skill(k), s = G.hero.slots.indexOf(k); if (l && s > 0 && n(k) < most + more && G.p.energy >= SKILLS[k].cost(l)) return s; } return -1;
+}
 function pick(G, foe, live) {
   const h = G.hero, near = live.filter((m) => m.state !== 'sleep' && dist(m, foe) < 2.2).length, ok = (id) => { const s = SKILLS[id], l = G.S.skill(id); return l && !(G.p.cds[id] > 0) && G.p.energy >= s.cost(l) && h.slots.includes(id) ? h.slots.indexOf(id) : -1; };
   const count = (k) => G.pets.filter((t) => t.kind === k).length, buff = (id) => G.p.buffs.some((b) => b.id === id), tries = [];
@@ -162,15 +168,15 @@ function pick(G, foe, live) {
     const lane = awake.filter((m) => { const dx = m.x - G.p.x, dy = m.y - G.p.y, d = dx * Math.cos(a) + dy * Math.sin(a); return d > 0 && d < 11 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < m.r + 0.3; }).length, round = awake.filter((m) => dist(m, G.p) < 2.5).length;
     if (w.gun) worth.push(['burst', (3 * SKILLS.burst.pct(l('burst')) / 100) * S.dps], ['rail', ((SKILLS.rail.pct(l('rail')) / 100) * hit * (w.pellets > 1 ? 2.2 / w.pellets : 1) * lane * S.castMult) / 0.6]);
     if (w.melee) { worth.push(['strike', (SKILLS.strike.pct(l('strike')) / 100) * S.dps], ['slam', ((SKILLS.slam.pct(l('slam')) / 100) * hit * round * S.castMult) / 0.55]); if (dist(foe, G.p) > 3 && dist(foe, G.p) < 7) tries.push('charge'); }
-    worth.push(['grenade', (sd(11, l('grenade')) * S.spellMult * near * S.castMult) / 0.5]); tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
+    worth.push(['grenade', (sd(14, l('grenade')) * S.spellMult * near * S.castMult) / 0.5]); tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }
   if (h.cls === 'psion') { if (G.p.barrier <= 0) tries.push('barrier'); if (dist(foe, G.p) < 2.4 && !(foe.frozen > 0.15)) tries.push('nova'); 
     const S = G.S, l = (id) => S.skill(id), burning = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.2), worth = [['ember', (sd(7.7, l('ember')) * (1 + 0.4 * (near - 1))) / SKILLS.ember.time], ['flare', (sd(30, l('flare')) * near * 0.7) / SKILLS.flare.time]]; // Skyfall lands late, so some of it misses
     if (!burning) worth.push(['immolate', (sd(6.5, l('immolate')) * 2 * near) / SKILLS.immolate.time]); tries.push(...worth.sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }
   if (h.cls === 'engineer') { const l = G.S.skill('drone'); if (live.filter((m) => m.state !== 'sleep' && !(m.stun > 0) && dist(m, G.p) < 3.2).length > 1) tries.push('turret'); // hemmed in: drop one on them
-     const more = G.S.knack?.crew || 0; if (count('drone') < droneCount(l) + more) tries.push('drone'); if (count('walker') < 1 + more) tries.push('walker'); for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k)) + more) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
-    const S = G.S, gassed = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.4), worth = [['mine', count('mine') < 6 ? (sd(15, S.skill('mine')) * S.spellMult * near) / SKILLS.mine.time : 0], ['gas', gassed ? 0 : (sd(6, S.skill('gas')) * S.spellMult * 2.5 * near) / SKILLS.gas.time]];
+     const more = G.S.knack?.crew || 0; if (dist(foe, G.p) > 3.5) { if (count('walker') < 1 + more) tries.push('walker'); if (count('drone') < droneCount(l) + more) tries.push('drone'); } for (const k of ['turret', 'pylon']) if (count(k) < turretCount(G.S.skill(k)) + more) tries.push(k); if (!buff('overclock') && G.pets.length > 2) tries.push('overclock');
+    const S = G.S, gassed = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.4), worth = [['mine', count('mine') < 6 ? (sd(17, S.skill('mine')) * S.spellMult * near) / SKILLS.mine.time : 0], ['gas', gassed ? 0 : (sd(6, S.skill('gas')) * S.spellMult * 2.5 * near) / SKILLS.gas.time]];
     tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
   }
   for (const id of tries) { const s = ok(id); if (s > 0) return s; }

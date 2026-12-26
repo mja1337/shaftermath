@@ -42,10 +42,10 @@ const GROUND = { camp: 16, yard: 0, railyard: 0, lockup: 1, nest: 3, cave: 0, pl
 /** Rooms with uneven, rounded walls. */
 const ROUND = ['cave', 'hive', 'cistern', 'bloom', 'seep', 'yard', 'nest', 'face'];
 const FILL = {
-  cave: [{ t: 'rock', w: 6 }, { t: 'crate', w: 2 }, { t: 'cart', w: 1 }], plate: [{ t: 'crate', w: 5 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }],
+  cave: [{ t: 'rock', w: 6 }, { t: 'crate', w: 2 }, { t: 'cart', w: 1 }], plate: [{ t: 'crate', w: 5 }, { t: 'barrel', w: 3 }],
   store: [{ t: 'crate', w: 9 }, { t: 'barrel', w: 3 }], hive: [{ t: 'spine', w: 4 }, { t: 'rock', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'rock', w: 1 }],
   cistern: [{ t: 'rock', w: 4 }, { t: 'pipe', w: 4 }, { t: 'crate', w: 2 }], tiled: [{ t: 'locker', w: 5 }, { t: 'crate', w: 4 }, { t: 'barrel', w: 2 }],
-  works: [{ t: 'valve', w: 4 }, { t: 'pipe', w: 2 }, { t: 'crate', w: 4 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }], bloom: [{ t: 'coral', w: 6 }, { t: 'rock', w: 2 }], tank: [{ t: 'pipe', w: 1 }],
+  works: [{ t: 'valve', w: 4 }, { t: 'pipe', w: 2 }, { t: 'crate', w: 4 }, { t: 'barrel', w: 3 }], bloom: [{ t: 'coral', w: 6 }, { t: 'rock', w: 2 }], tank: [{ t: 'pipe', w: 1 }],
   stable: [{ t: 'crate', w: 4 }, { t: 'manger', w: 2 }, { t: 'barrel', w: 1 }], face: [{ t: 'rock', w: 5 }, { t: 'lode', w: 3 }, { t: 'cart', w: 2 }, { t: 'crate', w: 1 }],
 };
 
@@ -215,7 +215,7 @@ const NEON = ['#ff4f9a', '#3fe0ff', '#7dffb0', '#ffb03a'];
 /** What stands about in each kind of place under the Lid, besides what comes in groups. */
 const LITTER = {
   camp: [{ t: 'crate', w: 6 }, { t: 'barrel', w: 2 }, { t: 'cart', w: 2 }, { t: 'tyres', w: 1 }], yard: [{ t: 'heap', w: 6 }, { t: 'tyres', w: 4 }, { t: 'crate', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }], railyard: [{ t: 'crate', w: 5 }, { t: 'heap', w: 3 }, { t: 'barrel', w: 3 }, { t: 'cart', w: 1 }],
-  lockup: [{ t: 'crate', w: 8 }, { t: 'barrel', w: 3 }, { t: 'console', w: 1 }], nest: [{ t: 'spine', w: 4 }, { t: 'heap', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'heap', w: 1 }],
+  lockup: [{ t: 'crate', w: 8 }, { t: 'barrel', w: 3 }], nest: [{ t: 'spine', w: 4 }, { t: 'heap', w: 2 }], arena: [{ t: 'barrel', w: 1 }, { t: 'heap', w: 1 }],
 };
 /** What is left lying in rows in a camp: this is still a mine, whoever moved in. */
 const ROWS = ['conduit', 'cart', 'heap', 'skip', 'conduit', 'heap', 'cart'];
@@ -312,7 +312,7 @@ function plumb(L, r, o, { at, reserved, spot }) {
   if (o.style === 'kettle') { for (const [x, y] of [[-5, -5], [5, -5], [-7, 2], [7, 2]]) add('lamp', o.cx + x, o.cy + y); for (const [x, y] of [[-3, 8], [3, 8]]) add('gauge', o.cx + x, o.cy + y); return; }
   if (o.style === 'boiler') { const dir = r.int(0, 1); for (let i = Math.round(area / 30); i > 0; i--) group(run(r.int(1, 3), 'boiler', dir)); if (r.chance(0.6)) group(run(r.int(2, 3), 'main', 1 - dir)); }
   if (o.style === 'turbine') { const dir = o.h > o.w ? 1 : 0; for (let i = Math.round(area / 26); i > 0; i--) group(run(r.int(2, 4), 'turbine', dir)); }
-  if (o.style === 'control') { group(run(r.int(2, 3), 'console', r.int(0, 1))); some(1, one('wetsign')); }
+  if (o.style === 'control') { group(run(r.int(2, 3), 'gauge', r.int(0, 1))); some(1, one('wetsign')); }
   if (o.style === 'mess') { const dir = r.int(0, 1); for (let i = Math.round(area / 30); i > 0; i--) group(run(r.int(2, 3), 'table', dir)); }
   some(['control', 'mess', 'supply', 'exhibit'].includes(o.style) ? 2 : 1, one('lamp')); if (o.role === 'show') return;
   if (o.style !== 'supply' && o.style !== 'mess') some(1, one('gauge'));
@@ -456,7 +456,7 @@ export function buildArena(seed) {
   const four = (dx, dy, fn) => { for (let i = 0; i < 4; i++) { fn(dx, dy); [dx, dy] = [-1 - dy, dx]; } }, taken = [];
   const free = (dx, dy, gap) => { const d = Math.hypot(dx + 0.5, dy + 0.5), a = Math.atan2(dy + 0.5, dx + 0.5); return d < 10.2 && !(d > 6.6 && Math.abs(a - 0.785) < 0.3) && taken.every(([x, y]) => Math.max(Math.abs(x - dx), Math.abs(y - dy)) > gap); };
   const place = (type, near, far, gap, o = {}) => { for (let i = 0; i < 60; i++) { const a = r.range(0, 1.5708), d = r.range(near, far), dx = Math.floor(Math.cos(a) * d), dy = Math.floor(Math.sin(a) * d); if (!free(dx, dy, gap)) continue; const seedy = r.next(); four(dx, dy, (x, y) => { taken.push([x, y]); addObj(L, type, C + x, C + y, { solid: true, seed: seedy, ...o }); }); return; } };
-  place('lamp', 7.5, 9.5, 1); place('lamp', 3.4, 4.6, 1); place(r.pick(['console', 'cart']), 4, 7, 1);
+  place('lamp', 7.5, 9.5, 1); place('lamp', 3.4, 4.6, 1); place('cart', 4, 7, 1);
   for (let i = 0; i < 3; i++) place('rock', 3.6, 9.6, 1); place('spine', 6, 9.8, 1); place('barrel', 4, 9, 1, { breakable: true });
   const mid = r.pick(['fire', 'ice', 'spikes']); L.traps.push({ kind: mid, x: C, y: C, r: mid === 'spikes' ? 0.95 : 1.5, beat: r.next() });
   Object.assign(L, { arena: true, floor: ARENA, like: 3, name: 'The Knockout Pit', start: { x: C, y: C }, ring: 8.6 }); return L;

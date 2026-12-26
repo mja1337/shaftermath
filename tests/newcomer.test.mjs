@@ -64,7 +64,7 @@ test('clicking the thing on the floor picks it up, the same as clicking its name
 });
 
 test('a monster standing on loot is what you hit, and with the keys far loot never eats a shot', () => {
-  const G = start(), g = put(G, plain('helm'), 4, 0), at = page.toPage(g.x, g.y), look = { ...page, labels: [tag(g)] }, c = new Controls(mouse(at), look); c.byKeys = true; assert.equal(c.hover(G), null); assert.equal((g.x = G.p.x + 1, c.input.mouse = { ...c.input.mouse, ...page.toPage(g.x, g.y) }, c.hover(G)), g);
+  const G = start(); G.level.objs = []; const g = put(G, plain('helm'), 4, 0), at = page.toPage(g.x, g.y), look = { ...page, labels: [tag(g)] }, c = new Controls(mouse(at), look); c.byKeys = true; assert.equal(c.hover(G), null); assert.equal((g.x = G.p.x + 1, c.input.mouse = { ...c.input.mouse, ...page.toPage(g.x, g.y) }, c.hover(G)), g);
   const m = makeMonster('miner', 1, g.x, g.y); m.state = 'chase'; G.level.mons.push(m); const q = page.toPage(m.x, m.y, 10); Object.assign(c.input.mouse, q); assert.equal(c.hover(G), m);
 });
 

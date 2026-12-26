@@ -2,7 +2,8 @@
 import { sd, machineSd, SKILLS, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
 import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
-import { nearestFree, moveBody, hasLOS, isFree, clearShot } from './path.js';
+import { nearestFree, moveBody, hasLOS, isFree, clearShot, walkLine, findPath } from './path.js';
+import { RUIN, seep } from './traps.js';
 import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
@@ -11,7 +12,7 @@ import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
 const muzzle = (G, p, dir) => { const k = foesIn(G, p.x, p.y, 0.3).length ? 0 : 0.45; return { x: p.x + Math.cos(dir) * k, y: p.y + Math.sin(dir) * k }; };
-const SHOT_LOOK = { pistol: ['bullet', '#ffe2a0', 17], rifle: ['bullet', '#ffd070', 20], shotgun: ['bullet', '#ffc07a', 16], focus: ['bolt', '#c9a2ff', 13], tool: ['bolt', '#8df0ff', 15] };
+const SHOT_LOOK = { pistol: ['bullet', '#ffe2a0', 17], rifle: ['bullet', '#ffd070', 20], shotgun: ['bullet', '#ffc07a', 16], focus: ['bolt', '#c9a2ff', 13] };
 
 export function fireWeapon(G, dir, mult = 1, extra = {}, twin = false) {
   if (G.S.knack?.double && !twin) G.after(0.09, () => { if (!G.p.dead) fireWeapon(G, dir, mult, extra, true); });
@@ -24,22 +25,31 @@ export function fireWeapon(G, dir, mult = 1, extra = {}, twin = false) {
   if (w.gun) burst(G, m.x, m.y, '#ffcf7a', 3, { dir, spread: 0.5, speed: 4, life: 0.15, glow: true, up: 10 });
   sfx(`shot_${w.type}`, w.grade);
 }
+/** What an Engineer's tool does besides hitting: a spark from there to one more enemy the swing did not reach. */
+const SPARK = { r: 3.4, dmg: 0.6 };
+function spark(G, hit, mult) {
+  const from = hit[0], next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.includes(m) && dist(m, from) < SPARK.r && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0]; burst(G, from.x, from.y, '#a8f4ff', 5, { speed: 3, z: 22, life: 0.25, glow: true });
+  if (!next) return; const { min, max } = G.S.weapon; beam(G, from.x, from.y, next.x, next.y, '#a8f4ff', 0.18, { w: 2 }); hurtMonster(G, next, el('volt', ((min + max) / 2) * mult * SPARK.dmg), { src: 'player', proc: true });
+}
 /** Melee arc. Hits everything in front, not just the one target. */
 export function meleeSwing(G, dir, mult = 1, o = {}) {
   const { S, p } = G, w = S.weapon, reach = w.range + 0.35 + (o.reach || 0);
-  swing(G, p.x, p.y, dir, reach, o.color || '#dfe9ff');
-  sfx(w.type === 'blade' || w.type === 'hammer' ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : w.grade);
-  let n = 0;
+  swing(G, p.x, p.y, dir, reach, o.color || (w.arc ? '#a8f4ff' : '#dfe9ff'));
+  sfx(['blade', 'hammer', 'tool'].includes(w.type) ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : w.grade);
+  let n = 0; const hit = [];
   for (const m of foesIn(G, p.x, p.y, reach)) {
     if (Math.abs(angleDiff(dir, Math.atan2(m.y - p.y, m.x - p.x))) > 1.05 && dist(m, p) > 0.6) continue;
     hurtMonster(G, m, weaponHit(S, mult * (n ? 0.6 : 1)), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
-    n++;
+    n++; hit.push(m);
   }
+  if (w.arc && n) spark(G, hit, mult);
   hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7, { hammer: 2.5, fist: 0.5 }[w.type] || 1.2);
   if (n) G.shake = Math.max(G.shake, 1.5);
   return n;
 }
 
+/** How far apart the canisters of several drones land, in tiles. Close enough that whatever is in the middle is in all of them. */
+const GAS_SPREAD = 0.6;
 const spell = (c, base) => sd(base, c.l) * c.S.spellMult;
 
 function summon(G, kind, c, o, max) {
@@ -68,7 +78,7 @@ export const EFFECT = {
     for (let i = 0; i < 3; i++) G.after(i * 0.07, () => fireWeapon(G, c.dir + rng.range(-0.05, 0.05), k));
   },
   grenade(G, c) {
-    const r = 2 + c.l * 0.04, d = spell(c, 11);
+    const r = 2 + c.l * 0.04, d = spell(c, 14);
     lob(G, { x: G.p.x, y: G.p.y, x1: c.x, y1: c.y, land: (x, y) => explode(G, x, y, r, { heat: d * 0.6, phys: d * 0.4 }) });
     sfx('throw');
   },
@@ -143,13 +153,20 @@ export const EFFECT = {
   },
 
   // Engineer
-  drone: (G, c) => summon(G, 'drone', c, { life: petLife(c, 20), fly: true }, crewed(G, droneCount(c.l))),
-  walker: (G, c) => summon(G, 'walker', c, { life: petLife(c, 70), r: 0.42, taunt: true }, crewed(G, 1)),
+  drone: (G, c) => summon(G, 'drone', c, { life: petLife(c, 29), fly: true }, crewed(G, droneCount(c.l))),
+  walker: (G, c) => summon(G, 'walker', c, { life: petLife(c, 100), r: 0.42, taunt: true }, crewed(G, 1)),
   turret: (G, c) => summon(G, 'turret', c, { life: petLife(c, 30), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
   flamer: (G, c) => summon(G, 'flamer', c, { life: petLife(c, 45), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
   pylon: (G, c) => summon(G, 'pylon', c, { life: petLife(c, 34), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
-  mine: (G, c) => summon(G, 'mine', c, { life: 1, ttl: 60, fixed: true, untargetable: true, arm: 0.4, dmg: spell(c, 15) }, 6),
-  gas(G, c) { const d = spell(c, 6); lob(G, { x: G.p.x, y: G.p.y, x1: c.x, y1: c.y, color: '#9be564', land: (x, y) => { cloud(G, x, y, 2.2, d, 5, 'toxin'); burst(G, x, y, '#9be564', 12); sfx('gas'); } }); sfx('throw'); },
+  mine: (G, c) => summon(G, 'mine', c, { life: 1, ttl: 60, fixed: true, untargetable: true, arm: 0.4, dmg: spell(c, 17) }, 6),
+  /** With drones out, each of them drops a canister and you keep your hands free. They share the damage, so more drones cover more ground rather than hit harder. */
+  gas(G, c) {
+    const crew = G.pets.filter((t) => t.kind === 'drone' && t.life > 0), n = crew.length || 1, d = spell(c, 6) / n, turn = Math.atan2(c.y - G.p.y, c.x - G.p.x), out = n > 1 ? GAS_SPREAD : 0;
+    (crew.length ? crew : [G.p]).forEach((from, i) => {
+      const a = turn + (i / n) * 6.283, x1 = c.x + Math.cos(a) * out, y1 = c.y + Math.sin(a) * out; if (from !== G.p) { from.face = Math.atan2(y1 - from.y, x1 - from.x); from.shot = 0.12; }
+      lob(G, { x: from.x, y: from.y, x1, y1, z: from === G.p ? 16 : 26, color: '#9be564', land: (x, y) => { cloud(G, x, y, 2.2, d, 5, 'toxin'); burst(G, x, y, '#9be564', Math.ceil(12 / n)); if (!i) sfx('gas'); } });
+    }); sfx('throw');
+  },
   overclock(G, c) { G.buff('overclock', SKILLS.overclock.dur(c.l), SKILLS.overclock.buff(c.l)); for (const t of G.pets) flash(G, t.x, t.y, 1, '#ffb347'); flash(G, G.p.x, G.p.y, 1.2, '#ffb347'); sfx('stim'); },
 };
 
@@ -157,8 +174,26 @@ export const EFFECT = {
 
 const PET = { drone: { range: 7, rate: 1.5, base: 2.8 }, walker: { range: 6.5, rate: 0.55, base: 12 }, turret: { range: 8, rate: 2.7, base: 2.6 }, flamer: { range: 3, rate: 8, base: 7.5 / 8 }, pylon: { range: 4.8, rate: 1, base: 9 } };
 
+/** How the Siege Walker gets about: it follows at your heel and stands still when you do, walks up to what it is shelling, and takes its time to start, stop and turn. from and to: how far off you are when it sets out, and when it is content. reach: the same for a target. grip: how fast it picks up speed. turn: radians a second. */
+const GAIT = { from: 2.3, to: 1.5, near: 0.8, reach: [3.7, 3], top: 4.4, grip: 6, turn: 4.5 };
+function stroll(G, t, foe, dt) {
+  const { p, level: L } = G, far = dist(t, p); t.vx ||= 0; t.vy ||= 0;
+  if (far > 13) { Object.assign(t, nearestFree(L, p.x, p.y, 0.42) || {}, { vx: 0, vy: 0, route: null }); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
+  const near = foe ? dist(foe, t) : 0, hunt = foe && far < 7 && near > (t.hunt ? GAIT.reach[1] : GAIT.reach[0]); t.hunt = Boolean(hunt); t.go = !hunt && far > (t.go ? GAIT.to : GAIT.from);
+  let gx = t.x, gy = t.y, v = 0; const wet = L.traps.find((o) => RUIN[o.kind] && !o.off && !o.hush && Math.hypot(o.x - t.x, o.y - t.y) < o.r + 0.4), other = G.pets.find((q) => q !== t && q.kind === 'walker' && q.life > 0 && dist(q, t) < 1.1);
+  if (hunt) { gx = foe.x; gy = foe.y; v = Math.min(3.1, 1 + (near - GAIT.reach[1]) * 2); }
+  else if (t.go) { gx = p.x; gy = p.y; v = Math.min(GAIT.top, 1.2 + (far - GAIT.to) * 1.7); }
+  else { const q = wet || (far < GAIT.near ? p : other); if (q) { const d = Math.hypot(t.x - q.x, t.y - q.y), a = d > 0.05 ? Math.atan2(t.y - q.y, t.x - q.x) : p.face + 1.6; gx = t.x + Math.cos(a); gy = t.y + Math.sin(a); v = wet ? 2.4 : 1.3; } } // it does not stand about in a hazard, or on your feet
+  if (v && !walkLine(L, t.x, t.y, gx, gy, 0.3)) { // something is in the way, so it goes round
+    if (!t.route?.length || (t.routeT -= dt) <= 0) { t.route = findPath(L, t.x, t.y, gx, gy, 0.42) || findPath(L, t.x, t.y, gx, gy); t.routeT = 0.6; } while (t.route?.length && Math.hypot(t.route[0].x - t.x, t.route[0].y - t.y) < 0.3) t.route.shift(); if (t.route?.length) { gx = t.route[0].x; gy = t.route[0].y; }
+  } else t.route = null;
+  const m = Math.hypot(gx - t.x, gy - t.y) || 1, k = Math.min(1, dt * GAIT.grip); t.vx += (((gx - t.x) / m) * v - t.vx) * k; t.vy += (((gy - t.y) / m) * v - t.vy) * k; const s = Math.hypot(t.vx, t.vy), moved = s > 0.04 ? moveBody(L, t, t.vx * dt, t.vy * dt) : 0; t.walk += moved * 3; seep(G, t, moved < 0.4 * dt, dt);
+  const want = foe ? Math.atan2(foe.y - t.y, foe.x - t.x) : s > 0.3 ? Math.atan2(t.vy, t.vx) : t.face; t.face += Math.max(-GAIT.turn * dt, Math.min(GAIT.turn * dt, angleDiff(t.face, want)));
+  t.stuck = v > 1 && moved < s * dt * 0.2 && far > 2.5 ? (t.stuck || 0) + dt : 0; if (t.stuck > 1.5) { Object.assign(t, nearestFree(L, p.x, p.y, 0.42) || {}, { vx: 0, vy: 0, route: null, stuck: 0 }); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
+}
+
 export function updatePets(G, dt) {
-  const { p, S, level: L } = G, haste = 1 + (S.minionSpeed || 0) / 100;
+  const { p, S, level: L } = G, haste = 1 + (S.minionSpeed || 0) / 100, first = S.knack?.mark ? p.kn?.mark : null;
   G.pets.forEach((t, i) => {
     G.spot = t;
     t.t += dt; t.cd -= dt * haste; t.flash = Math.max(0, (t.flash || 0) - dt);
@@ -169,17 +204,14 @@ export function updatePets(G, dt) {
       return;
     }
     if (S.minionRegen) t.life = Math.min(t.maxLife, t.life + (t.maxLife * S.minionRegen * dt) / 100);
-    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && !calm(m) && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
-    if (foe) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
-    if (!t.fixed) {
+    const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && !calm(m) && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t) - (a === first ? 99 : 0) + (b === first ? 99 : 0)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
+    if (t.kind === 'walker') stroll(G, t, foe, dt); else if (foe) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
+    if (!t.fixed && t.kind !== 'walker') {
       const far = dist(t, p);
       if (far > 13) { const s = nearestFree(L, p.x, p.y, 0.3); Object.assign(t, s); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
-      const a = (i / Math.max(1, G.pets.length)) * 6.28 + G.time * 0.25, orbit = t.kind === 'walker' ? 1.5 : 1.2;
-      let gx = p.x + Math.cos(a) * orbit, gy = p.y + Math.sin(a) * orbit;
-      if (foe && far < 7 && t.kind === 'walker' && dist(foe, t) > 3.5) { gx = foe.x; gy = foe.y; }
-      const dx = gx - t.x, dy = gy - t.y, m = Math.hypot(dx, dy);
+      const a = (i / Math.max(1, G.pets.length)) * 6.28 + G.time * 0.25, dx = p.x + Math.cos(a) * 1.2 - t.x, dy = p.y + Math.sin(a) * 1.2 - t.y, m = Math.hypot(dx, dy);
       if (m > 0.35) {
-        const v = Math.min(m / dt, (t.kind === 'walker' ? 3.1 : 5) * Math.min(1.4, 0.4 + m * 0.4)), moved = moveBody(L, t, (dx / m) * v * dt, (dy / m) * v * dt);
+        const v = Math.min(m / dt, 5 * Math.min(1.4, 0.4 + m * 0.4)), moved = moveBody(L, t, (dx / m) * v * dt, (dy / m) * v * dt);
         t.walk += moved * 3;
         if (!foe && moved > 0.005) t.face = Math.atan2(dy, dx);
         // Stuck behind a corner: hop to the player rather than getting lost.

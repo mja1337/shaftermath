@@ -1,6 +1,6 @@
 // How monsters notice you, and what they do about a noise. A monster is asleep, then perhaps searching, then after you.
 // In co-op the host's browser decides all of this. The numbers are in data/senses.js.
-import { NOTICE, GLOW, MUFFLE, WEAPON_NOISE, SKILL_NOISE } from '../data/senses.js';
+import { NOTICE, GLOW, MUFFLE, LOUDEST, WEAPON_NOISE, SKILL_NOISE } from '../data/senses.js';
 import { SKILLS } from '../data/classes.js';
 import { hasLOS, findPath, nearestFree } from './path.js';
 import { rule } from './memos.js';
@@ -45,12 +45,19 @@ export function hear(G, x, y, reach) {
   const L = G.level, packs = new Set(), near = []; reach *= L.rules.noise;
   for (const m of L.mons) {
     if (!calm(m) || !listens(m)) continue; const d = Math.hypot(m.x - x, m.y - y); if (d > reach) continue;
-    if ((d > reach * MUFFLE || m.vault) && !hasLOS(L, x, y, m.x, m.y)) continue; // walled in with the treasure, it hears nothing until the wall is down
+    if ((d > reach * MUFFLE || (m.vault && !m.vault.open)) && !hasLOS(L, x, y, m.x, m.y)) continue; // walled in with the treasure, it hears nothing until the wall is down
     near.push(m); if (m.pack) packs.add(m.pack);
   }
   if (packs.size) for (const m of L.mons) if (m.state === 'sleep' && packs.has(m.pack) && listens(m) && !near.includes(m)) near.push(m);
-  for (const m of near) stir(G, m, x, y);
+  for (const m of near) if (inView(G, m)) m.wake = true; else stir(G, m, x, y);
   return near.length;
+}
+/** Looking up at a noise, it can see who made it. Staff at their desks, Security on its round and whatever lies in wait have rules of their own. */
+const inView = (G, m) => !m.hidden && !m.def.round && !(m.def.staff && working(G.level)) && G.crew.some((p) => dist(m, p) < p.shown * NOTICE.roused && hasLOS(G.level, m.x, m.y, p.x, p.y));
+/** The wall of a hidden room is down. Everything in there heard that, and comes straight out if anyone is about. From now on it hears as well as the rest. */
+export function rouse(G, o) {
+  const L = G.level, v = L.vaults.find((q) => q.door.x === (o.x | 0) && q.door.y === (o.y | 0)); if (!v) return; v.open = true; if (!G.auth) return;
+  const about = G.crew.some((p) => dist(o, p) < LOUDEST); for (const m of L.mons) if (m.vault === v && calm(m) && listens(m) && !m.hidden) { if (about) m.wake = true; else stir(G, m, o.x, o.y); }
 }
 /** Bosses wait where they are, and brood sacs have no legs. */
 const listens = (m) => m.life > 0 && m.def.speed > 0 && !m.def.boss && !m.def.unique;
@@ -58,12 +65,12 @@ function stir(G, m, x, y) {
   const h = m.heard;
   if (m.state === 'search' && h) { if (Math.hypot(h.x - x, h.y - y) < 1.5) { h.look = undefined; return; } if (G.time - h.at < 0.6) return; } // more of the same noise keeps it looking
   if (m.state === 'sleep') { m.state = 'search'; m.t = 0; }
-  m.heard = { x, y, at: G.time, wait: h ? 0 : rng.range(0.25, 0.9), path: null };
+  m.heard = { x, y, at: G.time, wait: h ? 0 : rng.range(0.1, 0.35), path: null };
 }
 
 /** One step of a monster that has heard something. It listens, walks over, looks round, and settles down where it is. @param go walks it towards a point and says how far it got */
 export function search(G, m, dt, go) {
-  m.going = false; const h = m.heard ||= { x: m.x, y: m.y, at: G.time, wait: 0, path: [] }, pace = m.speed * 0.75; m.t += dt;
+  m.going = false; const h = m.heard ||= { x: m.x, y: m.y, at: G.time, wait: 0, path: [] }, pace = m.speed * 0.9; m.t += dt;
   if ((h.wait -= dt) > 0) { m.face += angleDiff(m.face, Math.atan2(h.y - m.y, h.x - m.x)) * Math.min(1, dt * 4); return; }
   if (!h.path) { const L = G.level, r = Math.min(m.r, 0.42), to = nearestFree(L, h.x + rng.range(-1.2, 1.2), h.y + rng.range(-1.2, 1.2), r, 3); h.path = (to && findPath(L, m.x, m.y, to.x, to.y, r)) || []; }
   while (h.path.length && Math.hypot(h.path[0].x - m.x, h.path[0].y - m.y) < 0.3) h.path.shift();

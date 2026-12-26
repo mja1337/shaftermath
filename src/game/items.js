@@ -88,9 +88,9 @@ export function makeSetPiece(id, ilvl = 30, r = rng) {
 export function makeChip(id) {
   return { uid: uid(), base: 'chip', chip: id, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] };
 }
-export function rollChip(ilvl, r = rng) {
-  return makeChip(r.weighted(CHIPS.filter((c) => c.lvl <= ilvl)).id);
-}
+/** The first chips turn up less and less as you go deeper, which leaves more room for the good ones. */
+export const chipOdds = (ilvl) => CHIPS.filter((c) => c.lvl <= ilvl).map((c) => ({ ...c, w: c.w * 2 ** (-Math.max(0, ilvl - c.lvl - 12) / 9) }));
+export const rollChip = (ilvl, r = rng) => makeChip(r.weighted(chipOdds(ilvl)).id);
 
 /** Gives a magic or rare item its stats and a name to match. */
 function enchant(it, base, r) {
@@ -162,6 +162,11 @@ export function matchProtocol(it) {
 }
 
 export const canSocket = (it, chipItem) => Boolean(chipItem?.chip && it && !it.chip && it.known && it.chips.length < it.sockets);
+
+/** Protocols that could still run on a plain item as it is: enough sockets, and nothing in them that is out of place. */
+export const openTo = (it) => (it.rarity !== 'normal' || !it.known || !it.sockets || it.protocol ? [] : PROTOCOLS.filter((p) => p.chips.length === it.sockets && p.types.includes(baseOf(it).type) && it.chips.every((c, i) => c === p.chips[i])));
+/** Whether the chips in a list ({ id: how many }) are enough for a Protocol. inside: chips that are already slotted. */
+export const enough = (p, have, inside = 0) => { const need = {}; for (const c of p.chips.slice(inside)) need[c] = (need[c] || 0) + 1; return Object.keys(need).every((c) => (have[c] || 0) >= need[c]); };
 
 /** Slots a chip for good. Returns the Protocol it completed, if any. */
 export function socketChip(it, chipItem) {
@@ -256,6 +261,7 @@ export function itemLines(it, ctx = {}) {
     const [lo, hi] = weaponDamage(it);
     add(`Damage: ${lo}-${hi}${b.pellets ? ` × ${b.pellets}` : ''}`, 'base');
     add(`Attacks per Second: ${b.speed.toFixed(2)}`, 'base');
+    if (b.arc) add('A spark jumps to one more enemy nearby', 'base');
   }
   if (it.armour) add(`Armour: ${itemArmour(it)}`, 'base');
   if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');
@@ -265,6 +271,7 @@ export function itemLines(it, ctx = {}) {
   for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat');
   for (const p of itemProcs(it)) add(fmtProc(p), 'stat');
   if (it.unique && UNIQUE[it.unique].knack) add(fmtKnack(UNIQUE[it.unique].knack), 'knack');
+  if (it.protocol && PROTOCOL[it.protocol].knack) add(fmtKnack(PROTOCOL[it.protocol].knack), 'knack');
   if (it.sockets) add(`Socketed (${it.sockets})${it.chips.length && !it.protocol ? `: ${it.chips.join(' · ')}` : ''}`, 'stat');
   if (it.set) {
     const set = SET[it.set], have = ctx.setPieces?.(it.set) || [];

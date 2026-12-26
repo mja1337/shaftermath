@@ -9,6 +9,7 @@ import { MEMOS, STANDARD } from '../data/memos.js';
 import { scale, ELITE_MODS } from '../data/monsters.js';
 import { hurtPlayer, hurtPet, hurtMonster, blastPlayers, foesIn, area, alive } from './combat.js';
 import { those, certify, heading, wording } from './memos.js';
+import { RUIN, ruin } from './traps.js';
 import { rollDrops } from './loot.js';
 import { add } from './contract.js';
 import { flowField, isFree } from './path.js';
@@ -74,7 +75,7 @@ export function tickKettle(G, dt) {
 function scald(G, dt) {
   const L = G.level, k = scale(L.mlvl), { p } = G; if ((L.scaldT = (L.scaldT || 0) - dt) > 0) return; L.scaldT = PRESSURE.every;
   if (G.here !== false && !p.dead && !p.dash && grated(L, p.x, p.y)) hurtPlayer(G, { heat: PRESSURE.hit * k.dmg }, { name: 'Loose Steam', lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: true, area: true });
-  for (const t of G.pets) if (t.life > 0 && t.kind !== 'drone' && !t.untargetable && grated(L, t.x, t.y)) hurtPet(G, t, { heat: PRESSURE.hit * k.dmg });
+  for (const t of G.pets) if (t.life > 0 && !t.untargetable && grated(L, t.x, t.y)) ruin(G, t, 'heat', RUIN.loose * PRESSURE.every);
   if (G.auth) for (const m of [...L.mons]) if (alive(m) && m.state !== 'sleep' && !m.hidden && m.def.speed && grated(L, m.x, m.y)) { G.spot = m; soften(G, m); hurtMonster(G, m, { heat: PRESSURE.foe * k.life }, { src: 'env', dot: true }); }
 }
 
@@ -90,6 +91,7 @@ export function inJet(L, o, e) { const q = lane(L, o), u = o.dir ? e.y - q.y : e
 function jet(G, o, dt) {
   const L = G.level, k = scale(L.mlvl), { p } = G; if ((o.jetT = (o.jetT || 0) - dt) > 0) return; o.jetT = 0.25;
   if (G.here !== false && !p.dead && !p.dash && inJet(L, o, p) !== null) hurtPlayer(G, { heat: VALVE.hit * 0.25 * k.dmg }, { name: 'Loose Steam', lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { dot: true, area: true });
+  if (G.here !== false) for (const t of G.pets) if (t.life > 0 && !t.untargetable && inJet(L, o, t) !== null) ruin(G, t, 'heat', RUIN.loose * 0.25);
   if (G.auth) for (const m of [...L.mons]) if (alive(m) && !m.hidden && inJet(L, o, m) !== null) { G.spot = m; soften(G, m); hurtMonster(G, m, { heat: VALVE.foe * 0.25 * k.life }, { src: 'env', dot: true, slow: 0.8 }); }
 }
 /** Somebody has turned it. */

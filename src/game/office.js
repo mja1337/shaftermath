@@ -1,5 +1,6 @@
 // The clock in Head Office. L.clock counts seconds from the start of Office Hours, and is -1 on floors without one. In co-op it runs in the host's browser, and the others are told.
 // L.glow is how bright the strip lights are now, from 0 to 1. One level for the whole floor.
+import { power } from './memos.js';
 import { HOURS, CYCLE, SHUTTER, STRIP } from '../data/office.js';
 import { scale } from '../data/monsters.js';
 import { hasLOS, nearestFree } from './path.js';
@@ -17,7 +18,7 @@ export const timeLeft = (L) => (L.clock < HOURS.open ? HOURS.open : CYCLE) - L.c
 /** The bell is ringing. */
 export const ringing = (L) => L.clock >= 0 && !L.held && timeLeft(L) <= HOURS.bell;
 /** The time and what it means, for the list under the map: { name, say, bad }. Null on floors without a clock. */
-export const clockLine = (L) => (L.clock < 0 ? null : { name: late(L) ? 'After Hours' : 'Office Hours', bad: late(L), say: L.held ? 'The clock has stopped for the meeting' : `${late(L) ? 'Staff are hunting you, shutters are open. Lights on' : 'Staff stay at their desks if you keep away. Lights out'} in ${Math.ceil(timeLeft(L))} s` });
+export const clockLine = (L) => (L.clock < 0 ? null : { name: late(L) ? 'After Hours' : 'Office Hours', bad: late(L), say: L.held ? 'The clock has stopped for the meeting' : L.fuse > 0 ? 'The clock has stopped: no power' : `${late(L) ? 'Staff are hunting you, shutters are open. Lights on' : 'Staff stay at their desks if you keep away. Lights out'} in ${Math.ceil(timeLeft(L))} s` });
 
 /** Where the light from a strip on the wall falls. */
 export const under = (o) => (o.dir ? { x: o.x + 0.75, y: o.y } : { x: o.x, y: o.y + 0.75 });
@@ -28,7 +29,7 @@ export function brightness(L) {
   return out;
 }
 /** Whether someone here stands in the light of a strip that is on. */
-export const lit = (L, p) => working(L) && brightness(L)[(p.y | 0) * L.w + (p.x | 0)] > 0;
+export const lit = (L, p) => working(L) && !(L.fuse > 0) && brightness(L)[(p.y | 0) * L.w + (p.x | 0)] > 0;
 
 /** Whether a shutter is not where the time says it should be: somebody arrived in the very moment the lights changed. */
 const askew = (L) => L.objs.some((o) => o.type === 'shutter' && Boolean(o.open) !== late(L));
@@ -46,6 +47,7 @@ function turn(G) {
   const caught = [], on = (e, o) => (e.x | 0) === (o.x | 0) && (e.y | 0) === (o.y | 0);
   for (const o of L.objs) {
     if (o.type !== 'shutter') continue; o.open = !down; o.solid = down; o.movedT = G.time; L.block[(o.y | 0) * L.w + (o.x | 0)] = down ? 2 : 0; if (Math.hypot(o.x - p.x, o.y - p.y) < 14) sfx('shutter', undefined, 1, o); if (!down) continue; smoke(G, o.x, o.y, 2, '#8a8f94');
+    if (L.fuse > 0) { for (const e of [p, ...G.pets, ...(G.auth ? L.mons : [])]) if (on(e, o)) caught.push(e); continue; } // wound down by hand, and gently
     if (!p.dead && on(p, o)) { caught.push(p); hurtPlayer(G, { phys: SHUTTER.hit * k.dmg }, { name: 'a Shutter', lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { area: true }); }
     for (const t of G.pets) if (t.life > 0 && t.kind !== 'drone' && on(t, o)) { caught.push(t); hurtPet(G, t, { phys: SHUTTER.hit * k.dmg }); }
     if (G.auth) for (const m of [...L.mons]) if (alive(m) && on(m, o)) { caught.push(m); burst(G, m.x, m.y, m.def.blood, 10, { up: 80 }); hurtMonster(G, m, { phys: SHUTTER.foe * k.life }, { src: 'env' }); }
@@ -54,14 +56,14 @@ function turn(G) {
   for (const e of caught) { const to = nearestFree(L, e.x, e.y, Math.min(e.r || 0.3, 0.42), 3); if (to) Object.assign(e, to, { path: null }); }
 }
 
-/** One step of the clock, for whoever is on the floor. Only the host's goes round by itself. */
+/** One step of the clock, for whoever is on the floor. Only the host's goes round by itself. It is an electric clock, so it stops while the power is off. */
 export function tickClock(G, dt) {
   const L = G.level; if (L.clock < 0) return; const rang = ringing(L);
-  if (!L.held) { const end = L.clock + timeLeft(L); if (L.clock + dt >= end) { if (G.auth) setClock(G, end >= CYCLE ? 0 : end); else L.clock = end - 0.001; } else L.clock += dt; }
+  if (!L.held && !(L.fuse > 0)) { const end = L.clock + timeLeft(L); if (L.clock + dt >= end) { if (G.auth) setClock(G, end >= CYCLE ? 0 : end); else L.clock = end - 0.001; } else L.clock += dt; }
   if (ringing(L) && !rang) { sfx('bell'); if (G.auth) G.wire?.('clock', L.clock, false); }
 }
 /** The strips flicker while the bell rings, then settle. */
 export function flicker(L, time, dt) {
-  if (L.clock < 0) return; const on = working(L), want = ringing(L) ? (Math.sin(time * 31) + Math.sin(time * 47 + 1) > (on ? -0.6 : 0.9) ? 1 : 0.12) : on ? 1 : 0;
+  if (L.clock < 0) return; const on = working(L); if (L.fuse > 0 || L.surge > 0) { L.glow = on ? Math.min(1, power(L)) : 0; return; } const want = ringing(L) ? (Math.sin(time * 31) + Math.sin(time * 47 + 1) > (on ? -0.6 : 0.9) ? 1 : 0.12) : on ? 1 : 0;
   L.glow += clamp(want - L.glow, -dt * 9, dt * 9);
 }

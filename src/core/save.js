@@ -1,11 +1,15 @@
 // Characters, shared stash and settings, kept in this browser.
 import { makeGrid } from '../game/grid.js';
+import { BASES } from '../data/bases.js';
+import { matchProtocol } from '../game/items.js';
 const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' };
 /** The game used to be called Blackseam. Saves from then are copied over once, and the old copy is left where it is. */
 const OLD = 'blackseam';
 try { for (const k in K) { const was = localStorage.getItem(`${OLD}.${k}`); if (was !== null && localStorage.getItem(K[k]) === null) localStorage.setItem(K[k], was); } } catch { /* no storage: nothing to bring over */ }
-/** Pierce used to be a number of targets and is now a percentage, so older gear is brought up to date as it is read. */
-const parse = (text) => JSON.parse(text, (k, v) => (k === 'pierce' && v > 0 && v <= 5 ? v * 35 : v));
+/** An Engineer's tool from when they still shot is worth as much as a new one. */
+const honed = (it) => { const b = BASES[it.base], k = it.quality === 'Salvaged' ? 0.75 : 1; it.dmg = it.dmg.map((d, i) => Math.max(d, Math.floor(b.dmg[i] * k))); return it; };
+/** Older gear is brought up to date as it is read. Pierce used to be a number of targets and is now a percentage, and chips that spell a Protocol we have added since start to run it. */
+const parse = (text) => JSON.parse(text, (k, v) => { if (k === 'pierce' && v > 0 && v <= 5) return v * 35; if (Array.isArray(v?.dmg) && /^tool[1-4]$/.test(v.base)) honed(v); if (Array.isArray(v?.chips) && v.chips.length && !v.protocol && BASES[v.base]) { const p = matchProtocol(v); if (p) v.protocol = p.id; } return v; });
 /** What the browser would not store, because it blocks site data or is full. The game carries on with these copies until the page is closed. */
 const unsaved = new Map(); let works = true;
 const read = (k, d) => { try { return parse(unsaved.get(k) ?? localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -21,6 +25,13 @@ export function deleteHero(id) { const all = read(K.heroes, {}); delete all[id];
 const stashes = read(K.stash, null) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
 /** Hardcore characters share their own stash, so gear cannot be passed to them. */
 export const stashFor = (hero) => (hero.hardcore ? stashes.hard : stashes.soft);
+/** The first tab is the stash everybody has. The ones that were bought hang off it, so a save from before there were tabs needs no change. */
+export const tabsOf = (hero) => { const g = stashFor(hero); return [g, ...(Array.isArray(g.more) ? g.more : [])]; };
+/** What the second to the fifth tab cost, in credits. With everything sold, a floor pays about 5,500 at level 10, 8,000 at level 20 and 12,000 from level 35, so they take roughly 2, 3, 6 and 12 floors. */
+export const TAB_PRICES = [10000, 25000, 60000, 150000];
+export const tabPrice = (hero) => TAB_PRICES[tabsOf(hero).length - 1] ?? null;
+/** Pays for another tab. Returns whether it did. */
+export function buyTab(hero) { const price = tabPrice(hero); if (price === null || hero.credits < price) return false; hero.credits -= price; (stashFor(hero).more ||= []).push(makeGrid(10, 10)); saveStash(); return true; }
 export const saveStash = () => write(K.stash, stashes);
 
 export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, ...read(K.settings, {}) };
@@ -42,7 +53,11 @@ export function importSave(text) {
   const all = read(K.heroes, {}); let n = 0;
   for (const id in d.heroes) { const h = d.heroes[id]; if (!h?.equip || !h?.inv || !h?.cls) continue; if (!all[id] || (h.savedAt || 0) > (all[id].savedAt || 0)) { all[id] = h; n++; } }
   write(K.heroes, all);
-  for (const k of ['soft', 'hard']) if (!stashes[k].items.length && d.stash?.[k]?.items) stashes[k] = d.stash[k];
+  // A stash with anything in it is left alone. Tabs that were paid for, here or there, are kept either way.
+  for (const k of ['soft', 'hard']) {
+    const mine = stashes[k], theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!theirs?.items) continue;
+    if (![mine, ...had].some((g) => g.items.length)) stashes[k] = { ...theirs, more: got }; const to = (stashes[k].more ||= []); while (to.length < Math.max(had.length, got.length)) to.push(makeGrid(10, 10));
+  }
   saveStash();
   return n;
 }

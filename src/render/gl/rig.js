@@ -32,7 +32,7 @@ function person(R, p, o) {
   if (p.flap) for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + 0.45, back = 0.5 - 0.5 * cos(a), sw = 0.13 + mv * (0.16 * back + abs(sin(w)) * 0.1) + sin(o.time * 2.2 + i * 1.7 + w * 0.8) * (0.025 + 0.05 * mv); R.add(p.flap, mul(place(sway * 0.12, 0, H + 0.02), mul(place(cos(a) * 0.066, sin(a) * 0.08, 0, 0, a), place(0, 0, 0, -sw, 0)))); }
   const look = o.look || 0; o.T = T; o.headM = mul(T, place(0.012, 0, S + 0.055, -lean * 0.8 + (o.nod || 0), look - twist * 0.6 + sin(o.time * 0.7 + o.id) * (mv ? 0 : 0.12))); R.add(p.head, o.headM);
   // Hands, then whatever they hold
-  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer', sh = [-1, 1].map((s) => apply(T, [0, s * 0.175 * b, S - 0.03]));
+  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer' || wt === 'tool', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer', sh = [-1, 1].map((s) => apply(T, [0, s * 0.175 * b, S - 0.03]));
   let hand, off, dir = [1, 0, 0], upv = [0, 0, 1]; const rec = act !== null && !melee ? max(0, 1 - act * 4.5) : 0, cast = o.cast ? hit : 0, zz = H + S;
   if (melee) { // wind up over the shoulder, then through
     const k = act === null ? 0 : act < 0.36 ? ease(act / 0.36) : 1, sw = act === null || act < 0.36 ? 0 : ease(min(1, (act - 0.36) / 0.26)), rest = act === null ? 1 : max(0, (act - 0.72) / 0.28), a0 = mix(0.95, 2.35, k * (1 - sw)), an = mix(mix(a0, -0.55, sw), 0.95, rest), yaw = mix(mix(0.15, 0.75, k * (1 - sw)), -0.7, sw * (1 - rest));
@@ -42,7 +42,7 @@ function person(R, p, o) {
   }
   if (cast && o.shield) off = [0.18, -0.12 * b, zz - 0.12];
   const A = 0.172; R.limb(p.uarm, p.farm, sh[1], hand, A, A, [-0.5, 0.75, -0.55]); R.limb(p.uarm, p.farm, sh[0], off, A, A, [-0.5, -0.75, -0.55]);
-  if (o.item) R.add(o.item, handMat([hand[0] + dir[0] * 0.012, hand[1], hand[2]], dir, upv), o.itemO);
+  if (o.item) { const M = handMat([hand[0] + dir[0] * 0.012, hand[1], hand[2]], dir, upv); R.add(o.item, wt === 'tool' ? mul(M, mat(0, 0, 0, 0, 1.4)) : M, o.itemO); } // a wrench has to be seen from up here
   if (o.shield) R.add(o.shield, mul(place(off[0] + 0.045, off[1] - 0.02, off[2] + 0.02, 0, -0.15, 0, 0.92), mat(0)), o.shieldO);
   o.hand = hand; o.dir = dir;
 }
@@ -52,7 +52,8 @@ const HERO = {
   psion: { torso: ['psionTorso', 'psionTorsoA'], head: ['psionHood', 'psionHelm'], uarm: 'psionUarm', farm: 'psionFarm', thigh: 'psionThigh', shin: 'psionShin', boot: 'psionBoot', flap: 'flap', bulk: 0.88 },
   engineer: { torso: ['engTorso', 'engTorsoA'], head: ['bareHead', 'engHelm'], uarm: 'engUarm', farm: 'engFarm', thigh: 'engThigh', shin: 'engShin', boot: 'engBoot', bulk: 1 },
 };
-const variant = (base) => (+base.slice(-1) > 2 ? 3 : 1);
+/** Which model a piece of gear uses: most have a plain one and a fancy one, the Engineer's tools have one each. */
+export const variant = (base) => (base.startsWith('tool') ? +base.slice(-1) : +base.slice(-1) > 2 ? 3 : 1);
 /** Colours for a piece of gear, by tier and rarity. */
 export function gearLook(it, base = it?.base) {
   const k = +base.slice(-1) - 1, s = it?.rarity === 'unique' || it?.protocol, set = it?.rarity === 'set';
@@ -76,10 +77,27 @@ export function npc(R, o, time) {
 }
 
 // ---------- the engineer's machines ----------
+/**
+ * The Siege Walker. Its legs go where it goes and its guns point where it aims, so they turn apart from each other. The steps come from the ground it really covers, one foot is always down, and the weight rolls over onto it.
+ * All of that is worked out here from where it was last drawn, so a friend's walker moves the same way.
+ */
+const LEG = { S: 0.8, D: 0.6, lift: 0.085 };
+function walker(R, t, time) {
+  const s = (t._gait ||= { x: t.x, y: t.y, time, yaw: t.face, ph: 0, v: 0, mv: 0, lean: 0, rec: 0, turn: false }), dt = clamp(time - s.time, 0, 0.1); s.time = time;
+  if (dt > 0) {
+    let dx = t.x - s.x, dy = t.y - s.y, d = Math.hypot(dx, dy); if (d > 1.2) d = dx = dy = 0; s.x = t.x; s.y = t.y; const was = s.v, diff = (a, b) => { const q = (b - a) % TAU; return q > PI ? q - TAU : q < -PI ? q + TAU : q; }; s.v = mix(s.v, d / dt, min(1, dt * 9));
+    if (s.v > 0.15 && d > 0) { const to = Math.atan2(dy, dx), back = abs(diff(t.face, to)) > 1.9; s.yaw += clamp(diff(s.yaw, back ? to + PI : to), -dt * 5, dt * 5); s.ph += (d * cos(diff(s.yaw, to)) * TAU) / (LEG.S * 1.05); s.turn = false; } // backwards rather than round and round
+    else { const q = diff(s.yaw, t.face); s.turn = abs(q) > (s.turn ? 0.05 : 0.5); if (s.turn) { s.yaw += clamp(q, -dt * 2.4, dt * 2.4); s.ph += dt * 6; } } // the guns have come too far round: a few steps on the spot
+    s.mv = mix(s.mv, s.v > 0.15 ? min(1, s.v / 0.8) : s.turn ? 0.4 : 0, min(1, dt * 8)); s.lean = mix(s.lean, clamp((s.v - was) / dt, -4, 4) * 0.035, min(1, dt * 7)); s.rec = t.shot > 0 ? 1 : s.rec * Math.exp(-dt * 5);
+  }
+  const a = s.yaw - t.face, c = cos(a), n = sin(a), rot = (x, y, z) => [x * c - y * n, x * n + y * c, z], mv = s.mv, roll = sin(s.ph - 0.6) * 0.055 * mv, h = 0.468 - mv * 0.034 + cos(2 * s.ph - 1.4) * 0.014 * mv - s.rec * 0.03 + sin(time * 1.7) * 0.004 * (1 - mv);
+  for (const q of [-1, 1]) { const [fx, fz, fp] = stride(s.ph + (q > 0 ? PI : 0), LEG.S, LEG.D, LEG.lift); R.limb('loadThigh', 'loadShin', rot(-0.02, q * 0.16, h - 0.03 - roll * q * 0.12), rot(fx * mv - 0.01, q * (0.18 - 0.015 * mv), 0.033 + fz * mv), 0.23, 0.215, rot(-1, 0, 0)); R.add('loadFoot', place(...rot(fx * mv - 0.01, q * (0.18 - 0.015 * mv), 0.033 + fz * mv), fp * mv * 0.45, a + q * 0.08)); }
+  const B = place(-s.rec * 0.035, roll * 0.4, h, s.lean + mv * 0.04 - s.rec * 0.09, 0, roll); R.add('walkBody', B); for (const q of [-1, 1]) R.add('mortar', mul(B, place(-s.rec * 0.09, q * 0.13, 0.23, -0.45 - s.rec * 0.12)));
+}
 export function pet(R, t, time, mv) {
   const kind = t.kind, o = { flash: t.flash > 0.04 ? 0.8 : 0, tint: lin({ drone: '#7fa8b0', walker: '#c08f3e', turret: '#7fa8b0', flamer: '#c25f34', pylon: '#8a74c4', mine: '#8a9198' }[kind] || '#8a9198'), glow: lin(kind === 'pylon' ? '#c9a2ff' : kind === 'mine' ? '#ff4a3a' : '#9dffe0') }, rec = t.shot > 0 ? 1 : 0;
   if (kind === 'drone') { const h = 0.66 + sin(time * 4 + t.x) * 0.05; R.start(t.x, t.y, h, t.face, 1, o); const B = place(0, 0, 0, 0.12 * mv, 0, sin(time * 3 + t.y) * 0.07); R.add('droneBody', B); let i = 0; for (const x of [0.098, -0.112]) for (const s of [-1, 1]) R.add('rotor', mul(B, place(x, s * 0.2, 0.07, 0, time * 42 + i++))); return; }
   R.start(t.x, t.y, 0, t.face, kind === 'walker' ? 1.05 : 1, o);
-  if (kind === 'walker') { const h = 0.5 + abs(cos(t.walk)) * 0.02 * mv; for (const s of [-1, 1]) { const [fx, fz, fp] = stride(t.walk * 1.6 + (s > 0 ? PI : 0), 1.246, 0.36, 0.09), f = [fx * mv, s * 0.18, 0.033 + fz * mv]; R.limb('loadThigh', 'loadShin', [-0.02, s * 0.16, h - 0.03], f, 0.23, 0.215, [-1, 0, 0]); R.add('loadFoot', place(...f, fp * mv * 0.5, s * 0.08)); } R.add('walkBody', place(0, 0, h, 0, 0, sin(t.walk) * 0.05 * mv)); for (const s of [-1, 1]) R.add('mortar', place(-rec * 0.07, s * 0.13, h + 0.23, -0.45)); } else if (kind === 'mine') { o.glow = lin('#ff4a3a'); R.gk = sin(time * 9) > 0 ? 1.6 : 0.1; R.add('mine', mat(0)); } else if (kind === 'pylon') { R.add('pylonBase', mat(0.4)); R.gk = 1 + sin(time * 13) * 0.25; R.add('orb', place(0, 0, 1.0 + sin(time * 2) * 0.015, 0, time)); } else { R.add('turretBase', mat(-t.face)); R.add(kind === 'flamer' ? 'flamerHead' : 'turretHead', place(-rec * 0.035, 0, 0.29, 0.03)); }
+  if (kind === 'walker') { walker(R, t, time); } else if (kind === 'mine') { o.glow = lin('#ff4a3a'); R.gk = sin(time * 9) > 0 ? 1.6 : 0.1; R.add('mine', mat(0)); } else if (kind === 'pylon') { R.add('pylonBase', mat(0.4)); R.gk = 1 + sin(time * 13) * 0.25; R.add('orb', place(0, 0, 1.0 + sin(time * 2) * 0.015, 0, time)); } else { R.add('turretBase', mat(-t.face)); R.add(kind === 'flamer' ? 'flamerHead' : 'turretHead', place(-rec * 0.035, 0, 0.29, 0.03)); }
 }
 
