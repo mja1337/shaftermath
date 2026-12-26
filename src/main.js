@@ -1,6 +1,7 @@
 import { Game } from './game/world.js';
 import { createRenderer } from './render/create.js';
 import { Input } from './core/input.js';
+import { handheld } from './core/touch.js';
 import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
 import { dress, paintIcons } from './ui/skin.js';
@@ -44,7 +45,7 @@ const ui = new UI(input, {
   },
   /** The host has gone. Carry on in your own town, with everything you had. */
   alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
-  graphics() { setRenderer(); layout(); },
+  graphics() { setRenderer(); layout(); }, layout() { if (renderer) layout(); },
   /** Plays the benchmark, while your own game waits. */
   bench() { if (G?.party || bench || !renderer.T) return; setVolume(0, true); bench = new Bench(renderer, (what, at) => { ui.benchAt = { what, at }; ui.dirty = true; }, benched); },
   benchStop() { bench?.end(false); },
@@ -56,14 +57,16 @@ function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer()
 setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { setScore(settings.score); initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
+for (const e of ['pointerup', 'touchend']) addEventListener(e, (q) => { if (q.pointerType !== 'mouse') wake(); }, true); // on a phone, sound may only start when the finger lifts
 
 function layout() {
   renderer.resize();
   // Panels are laid out at a fixed size and scaled to fit smaller windows
-  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900); ui.crowded();
+  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900); ui.crowded(); ui.upright = ui.touch && innerHeight > innerWidth; document.body.classList.toggle('upright', ui.upright); renderer.corner = ui.touch ? ui.thumbs.layout() : null; if (ui.touch) ui.dirty = true;
   document.documentElement.style.setProperty('--ps', ui.scale);
   document.documentElement.style.setProperty('--hs', Math.min(1.15, Math.max(0.62, innerWidth / 1000)));
 }
+input.touch.listen({ zone: (el, x, y) => ui.thumbs.zone(el, x, y), first: () => input.use('touch'), press: (el) => ui.thumbs.press(el), tap: (x, y) => ui.thumbs.tap(x, y) }); if (handheld()) input.use('touch');
 addEventListener('resize', layout); layout();
 addEventListener('beforeunload', () => { if (!G) return; if (G.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else if (!G.p.dead) G.save(); G.party?.close(); });
 
@@ -88,14 +91,15 @@ function step(now) {
   controls.overUi = Boolean(ui.hover) || ui.screen !== null;
   // Dropping: click the ground while holding an item
   if (G?.hero.held && input.mouse.leftHit) { G.dropItem(G.hero.held); G.hero.held = null; input.mouse.leftHit = input.mouse.left = false; ui.dirty = true; }
+  if (ui.touch && ui.busy) input.touch.letGo();
   if (G && !ui.paused) {
     const steps = dt > 0.022 ? 2 : 1;
     for (let i = 0; i < steps && G; i++) { const ctl = ui.screen ? controls.none(G) : controls.read(G, dt / steps, ui.busy); G.update(dt / steps, ctl); input.mouse.leftHit = false; }
     ui.focus = controls.focus; ui.typed = controls.typed;
   }
   ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
-  ui.update(dt);
-  const ruled = performance.now(); if (G) { renderer.mapMode = settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
+  ui.update(dt); if (ui.touch) ui.thumbs.update(controls, (x, y) => renderer.toPage(x, y));
+  const ruled = performance.now(); if (G) { renderer.mapMode = ui.touch ? settings.map || 1 : settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
   const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
@@ -107,7 +111,7 @@ function loading() {
   if (r.loading && (scene < 1 || dressed < 1)) return; boot.off(); boot = null; document.getElementById('ui').inert = false;
 }
 // A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it
-document.addEventListener('visibilitychange', () => { if (!G?.party) sleep(document.hidden); });
+document.addEventListener('visibilitychange', () => { input.touch.letGo(); if (!G?.party) sleep(document.hidden); });
 requestAnimationFrame(frame);
 // In co-op the others are still playing when this window is hidden, so the rules keep running without the picture
 new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {

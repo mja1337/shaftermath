@@ -36,7 +36,7 @@ export class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
     this.light = makeCanvas(4, 4); this.lctx = this.light.getContext('2d');
-    this.bars = new WeakMap(); this.labels = []; this.mapMode = 1; this.mapCanvas = null; this.cam = { x: 0, y: 0 };
+    this.bars = new WeakMap(); this.labels = []; this.mapMode = 1; this.corner = null; this.mapCanvas = null; this.cam = { x: 0, y: 0 };
     this.resize();
   }
   resize() {
@@ -385,7 +385,7 @@ export class Renderer {
   }
   /** What the signs mean, for those on the full map right now. */
   mapKey(key) {
-    const { ctx } = this, all = Object.keys(MAP_NAMES).filter((n) => key.has(n)), k = Math.min(1.3, Math.max(0.8, this.h / 800)), row = 21 * k, x = Math.max(16, this.w / 2 - 780 * k), H = all.length * row + 14 * k; let y = Math.max(16, this.h * 0.44 - H / 2); ctx.save(); ctx.font = `600 ${12.5 * k}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const { ctx } = this, all = Object.keys(MAP_NAMES).filter((n) => key.has(n)), k = Math.min(1.3, Math.max(0.8, this.h / 800)), row = 21 * k, x = Math.max(16 + (this.corner?.left || 0), this.w / 2 - 780 * k), H = all.length * row + 14 * k; let y = Math.max(16, this.h * 0.44 - H / 2); ctx.save(); ctx.font = `600 ${12.5 * k}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(5,8,10,.72)'; ctx.fillRect(x, y, Math.max(...all.map((n) => ctx.measureText(MAP_NAMES[n]).width)) + 44 * k, H); y += 7 * k + row / 2; for (const n of all) { mapIcon(ctx, n, x + 17 * k, y, 14 * k, key.get(n)); ctx.fillStyle = '#d5dfe6'; ctx.fillText(MAP_NAMES[n], x + 33 * k, y + 1); y += row; } ctx.restore();
   }
   drawMap(G) {
@@ -396,7 +396,7 @@ export class Renderer {
       L.mapDirty = false; const g = L.map.getContext('2d'); g.clearRect(0, 0, L.map.width, L.map.height);
       for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const i = y * L.w + x; if (!L.explored[i] || (!L.tiles[i] && !L.view.wall[i])) continue; g.fillStyle = !L.tiles[i] ? '#2c3942' : L.block[i] === 2 ? '#c9553a' : L.zone === 1 && L.water[i] && L.water[i] <= 1 + L.tide ? MAP_WATER : MAP_FLOOR[L.kind[i]]; g.beginPath(); const a = mx(x, y), b = my(x, y); g.moveTo(a, b); g.lineTo(a + T, b + T / 2); g.lineTo(a, b + T); g.lineTo(a - T, b + T / 2); g.fill(); }
     }
-    const big = this.mapMode === 2, k = big ? 2.3 : 1.05, w = big ? this.w : 210, h = big ? this.h : 140, ox = big ? 0 : this.w - w - 14, oy = big ? 0 : 14, px = mx(G.p.x, G.p.y), py = my(G.p.x, G.p.y);
+    const C = this.corner, big = this.mapMode === 2, k = big ? 2.3 : C ? 0.8 : 1.05, w = big ? this.w : C ? C.w : 210, h = big ? this.h : C ? C.h : 140, ox = big ? 0 : this.w - w - (C ? C.right : 14), oy = big ? 0 : C ? C.top : 14, px = mx(G.p.x, G.p.y), py = my(G.p.x, G.p.y);
     ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, w, h); ctx.clip();
     if (!big) { const f = ctx.createRadialGradient(ox + w / 2, oy + h / 2, 10, ox + w / 2, oy + h / 2, w * 0.6); f.addColorStop(0, 'rgba(24,38,46,.86)'); f.addColorStop(1, 'rgba(5,8,11,.9)'); ctx.fillStyle = f; ctx.fillRect(ox, oy, w, h); ctx.strokeStyle = 'rgba(130,190,215,.07)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -h; i < w; i += 20) { ctx.moveTo(ox + i, oy); ctx.lineTo(ox + i + h * 2, oy + h); ctx.moveTo(ox + i + h, oy); ctx.lineTo(ox + i - h, oy + h); } ctx.stroke(); }
     ctx.translate(ox + w / 2, oy + h / 2); ctx.scale(k, k); ctx.translate(-px, -py); ctx.globalAlpha = big ? 0.42 : 0.9; ctx.drawImage(L.map, 0, 0); ctx.globalAlpha = 1;

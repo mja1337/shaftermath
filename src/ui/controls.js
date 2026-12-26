@@ -1,22 +1,26 @@
-// Turns mouse or pad input into orders for the player. Both devices drive the same six skill slots.
+// Turns mouse, pad or touch input into orders for the player. All of them drive the same six skill slots.
 import { BTN } from '../core/input.js';
+import { Touch, TOUCH } from '../core/touch.js';
 import { alive } from '../game/combat.js';
 import { hasLOS, clearShot } from '../game/path.js';
 import { GLOW } from '../data/senses.js';
 import { wanted } from '../game/contract.js';
 import { canDisarm, REACH } from '../game/traps.js';
 import { dull } from '../game/hero.js';
+import { SKILLS } from '../data/classes.js';
 import { RARITY } from '../game/items.js';
 import { dist, angleDiff } from '../core/util.js';
 
 export const PAD_SLOTS = [BTN.A, BTN.X, BTN.Y, BTN.B, BTN.RB, BTN.RT];
-export const PAD_LABEL = ['A', 'X', 'Y', 'B', 'RB', 'RT'], KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Space', 'Shift', '1', '2', '3', '4'];
+export const PAD_LABEL = ['A', 'X', 'Y', 'B', 'RB', 'RT'], KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Space', 'Shift', '1', '2', '3', '4'], TOUCH_LABEL = ['Attack', '1', '2', '3', '4', '5'];
 /** What to call the six skill slots, going by what the player is attacking with. */
-export const slotNames = (ui) => (ui.pad ? PAD_LABEL : ui.typed ? TYPED_LABEL : KEY_LABEL);
+export const slotNames = (ui) => (ui.touch ? TOUCH_LABEL : ui.pad ? PAD_LABEL : ui.typed ? TYPED_LABEL : KEY_LABEL);
 const USABLE = ['npc', 'stash', 'fabricator', 'board', 'lift', 'up', 'down', 'chest', 'shrine', 'corpse', 'portal', 'sealed', 'notice', 'aidbox', 'fusebox', 'maskbox', 'relief', 'placard'];
 const usable = (o) => (USABLE.includes(o.type) && !o.gone && !((o.type === 'chest' || o.type === 'shrine' || o.type === 'fusebox') && o.open) && !o.used) || wanted(o);
 const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], board: [22, 30], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28], pump: [24, 30], box: [14, 20], shrine: [20, 34], notice: [22, 26], aidbox: [28, 20], fusebox: [28, 20], maskbox: [24, 26], extinguisher: [16, 22], relief: [26, 24], placard: [22, 24] };
-const TAP = 0.3;
+const TAP = 0.3, NONE = { x: 0, y: 0, m: 0 };
+/** Skills that go off once and then recharge, or have to be set up, and need a place or a direction. On a touch screen these wait to see whether you drag. */
+const placed = (s) => Boolean((s.cd || s.setup) && s.aim !== 'self');
 /** Screen directions to ground directions: the world is turned 45 degrees under the camera. */
 const turn = (s) => ({ x: (s.x + s.y) * 0.7071, y: (s.y - s.x) * 0.7071 });
 /** What an attack can be pointed at besides monsters: lights to put out, and props to bring down. */
@@ -31,9 +35,9 @@ export class Controls {
   /** @param blocked true while a panel or menu has the pad */
   read(G, dt, blocked) {
     const none = { move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } };
-    if (G.p.dead) { this.focus = null; return none; }
+    if (G.p.dead) { this.focus = null; this.input.touch?.letGo(); return none; }
     if (G.p.act !== this.lastAct) { this.lastAct = G.p.act; if (G.p.act) this.tap.fill(0); }
-    const ctl = this.input.device === 'pad' ? this.readPad(G, blocked, none) : this.readMouse(G, dt, none);
+    const ctl = this.input.device === 'pad' ? this.readPad(G, blocked, none) : this.input.device === 'touch' ? this.readTouch(G, blocked, none) : this.readMouse(G, dt, none);
     // A quick tap counts for a moment, so presses during another attack are not lost
     this.tap.forEach((t, i) => { if (t > 0) { this.tap[i] = t - dt; ctl.held[i] = true; } });
     return ctl;
@@ -51,11 +55,12 @@ export class Controls {
   /** Picks it up or uses it on the spot. True if you can keep walking. */
   use(G, o) { if (o.uidG) { G.pickUp(o); return true; } G.interact(o); return false; }
 
-  hover(G) {
-    const { x, y } = this.input.mouse, L = G.level, Z = this.r.zoom, seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)];
+  /** @param at where on the page @param ease how far beside a thing still counts. A finger needs more than a mouse */
+  hover(G, at = this.input.mouse, ease = 1) {
+    const { x, y } = at, L = G.level, Z = this.r.zoom, seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)];
     const label = this.r.labels.find((l) => Math.abs(x - l.x) < l.w / 2 && Math.abs(y - l.y) < l.h / 2);
     if (label) return label.g;
-    let best = null, bd = 1;
+    let best = null, bd = ease;
     for (const m of L.mons) { if (!alive(m) || !seen(m) || m.hidden) continue; const q = this.r.toPage(m.x, m.y, 18 * m.def.size), d = Math.hypot((x - q.x) / 22, (y - q.y) / 30) / (Z * m.def.size); if (d < bd) { bd = d; best = m; } }
     if (best) return best;
     // Loot itself, and not only its name. With the keys a click is also a shot, so then only what is in reach
@@ -112,8 +117,9 @@ export class Controls {
     return ctl;
   }
 
-  readPad(G, blocked, ctl) {
-    const pad = this.input.pad, { p, level: L } = G, seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)];
+  /** @param pad what is pressed. A touch screen hands in its own, shaped the same way */
+  readPad(G, blocked, ctl, pad = this.input.pad) {
+    const { p, level: L } = G, seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)];
     if (blocked) { this.focus = null; this.swallow = true; this.tap.fill(0); return ctl; }
     if (pad.l.m) ctl.move = turn(pad.l);
     const free = pad.r.m > 0.3 ? turn(pad.r) : null, dir = free ? Math.atan2(free.y, free.x) : ctl.move ? Math.atan2(ctl.move.y, ctl.move.x) : p.face;
@@ -131,12 +137,44 @@ export class Controls {
 
     const near = this.near(G);
     const danger = target && target.state !== 'sleep' && dist(target, p) < 3.2;
-    this.focus = near && !danger ? near : target;
+    this.focus = near && !danger ? near : target; this.handy = near && !danger ? near : null;
     const held = pad.held;
     // Already in reach on a pad, so it happens at once and never fights the stick
     if (pad.hit[BTN.A] && near && !danger) { this.swallow = true; pad.hit[BTN.A] = false; if (!this.use(G, near)) return { ...ctl, move: null }; }
     if (!held[BTN.A]) this.swallow = false;
     PAD_SLOTS.forEach((b, i) => { const ok = !(i === 0 && this.swallow); ctl.held[i] = held[b] && ok; if (pad.hit[b] && ok) this.tap[i] = TAP; });
     return ctl;
+  }
+
+  /**
+   * Thumbs on glass. The stick and the big button are a pad's left stick and A, so aiming, picking up and talking are the same code.
+   * The other buttons fire while they are held, and a drag aims them. One that recharges or has to be set up goes off when you let go instead, so there is time to aim it. Slide back to the button to call it off, or hold still to have it aimed for you.
+   */
+  readTouch(G, blocked, ctl) {
+    const T = this.input.touch, { p, hero } = G, pad = { l: T.l, r: NONE, held: new Array(17).fill(false), hit: new Array(17).fill(false) }; this.reticle = this.handy = null;
+    if (blocked) { T.letGo(); this.thrown = null; return this.readPad(G, true, ctl, pad); }
+    const { fresh, done, taps } = T.take(), press = (i, hit) => { pad.held[PAD_SLOTS[i]] = true; if (hit) pad.hit[PAD_SLOTS[i]] = true; }; let pull = null, by = null, brace = false;
+    if (this.thrown && !(this.tap[this.thrown.i] > 0)) this.thrown = null; if (this.thrown) { pull = this.thrown.pull; by = this.thrown.s; } // still on its way, so it keeps the aim it was given
+    for (const f of [...T.held.values(), ...done]) {
+      const i = f.slot, s = SKILLS[hero.slots[i]], up = done.includes(f), drag = Touch.pull(f), aims = () => { if (drag) { pull = drag; by = s; } }; if (!s) continue;
+      if (!i || !placed(s)) { if (!up || fresh.includes(i)) press(i, fresh.includes(i)); if (!up) aims(); continue; }
+      if (!up) { if (!f.on && f.far < TOUCH.far && T.age(f) > TOUCH.hold) { f.on = true; press(i, true); } if (f.on) { press(i); brace ||= Boolean(s.setup); } aims(); continue; } // a thumb resting on the stick must not undo what the other one is building
+      if (f.on || (f.far >= TOUCH.far && !drag)) continue; pad.hit[PAD_SLOTS[i]] = true; if (drag) { this.thrown = { i, pull: drag, s }; pull = drag; by = s; }
+    }
+    if (brace) pad.l = NONE; if (pull) pad.r = { x: pull.x, y: pull.y, m: 1 };
+    const out = this.readPad(G, false, ctl, pad);
+    if (pull) {
+      if (by.aim === 'point') { const a = turn(pull), d = Math.max(0.8, pull.k * (by.range || 8)), at = { x: p.x + a.x * d, y: p.y + a.y * d }; out.aim = { ...at, target: G.level.mons.find((m) => alive(m) && !m.hidden && dist(m, at) < 0.8) || null }; }
+      if (!this.thrown) this.reticle = { x: out.aim.x, y: out.aim.y };
+    }
+    for (const q of taps) { // a tap on the picture itself: whatever it lands on is picked up, used or attacked, from any distance. A tap on bare ground is a missed button, so it does nothing
+      const o = this.touched(G, q); if (!o) continue; if (!o.def && !o.breakable && dist(o, p) < 2.1) { if (!this.use(G, o)) return { ...out, move: null }; } else if (!out.move) out.order = orderFor(o);
+    }
+    return out;
+  }
+  /** What a finger points at. It is less exact than a mouse, so near enough will do. */
+  touched(G, q) {
+    this.byKeys = false; const L = this.r.labels.filter((l) => Math.abs(q.x - l.x) < l.w / 2 + 8 && Math.abs(q.y - l.y) < l.h / 2 + 10).sort((a, b) => Math.abs(q.y - a.y) - Math.abs(q.y - b.y))[0]; if (L) return L.g;
+    return this.hover(G, q, 1.6);
   }
 }

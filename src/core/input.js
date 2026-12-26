@@ -1,4 +1,6 @@
-// Mouse, keyboard and gamepad. Xbox pads report the standard layout in Chrome, Edge and Safari, wired or Bluetooth.
+// Mouse, keyboard, gamepad and touch (which is in touch.js). Xbox pads report the standard layout in Chrome, Edge and Safari, wired or Bluetooth.
+import { Touch } from './touch.js';
+
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.22;
 const WALK = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
@@ -11,11 +13,11 @@ export class Input {
     this.mouse = { x: 0, y: 0, left: false, right: false, leftHit: false, rightHit: false, shift: false };
     this.keys = new Set(); this.hits = new Set();
     this.device = 'mouse'; this.onDevice = null; this.onPad = null; this.capture = false;
-    this.pad = { on: false, l: { x: 0, y: 0, m: 0 }, r: { x: 0, y: 0, m: 0 }, held: new Array(17).fill(false), hit: new Array(17).fill(false), raw: null };
-    const m = this.mouse, move = (e) => { if (Math.abs(e.clientX - m.x) + Math.abs(e.clientY - m.y) > 2) this.use('mouse'); m.x = e.clientX; m.y = e.clientY; m.shift = e.shiftKey; };
+    this.pad = { on: false, l: { x: 0, y: 0, m: 0 }, r: { x: 0, y: 0, m: 0 }, held: new Array(17).fill(false), hit: new Array(17).fill(false), raw: null }; this.touch = new Touch();
+    const m = this.mouse, move = (e) => { if (this.touch.echo()) return; if (Math.abs(e.clientX - m.x) + Math.abs(e.clientY - m.y) > 2) this.use('mouse'); m.x = e.clientX; m.y = e.clientY; m.shift = e.shiftKey; };
     addEventListener('mousemove', move);
     addEventListener('mousedown', move, true); // a click can arrive without a move first
-    canvas.addEventListener('mousedown', (e) => { move(e); this.use('mouse'); if (e.button === 0) m.left = m.leftHit = true; if (e.button === 2) m.right = m.rightHit = true; });
+    canvas.addEventListener('mousedown', (e) => { if (this.touch.echo()) return; move(e); this.use('mouse'); if (e.button === 0) m.left = m.leftHit = true; if (e.button === 2) m.right = m.rightHit = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) m.left = false; if (e.button === 2) m.right = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('blur', () => { m.left = m.right = false; this.keys.clear(); });

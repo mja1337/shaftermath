@@ -7,7 +7,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | # | Topic | Decision |
 |---|-------|----------|
 | 1 | View | Isometric. Started as simple drawn shapes; now real-time 3D seen from the same fixed angle, with the 2D version kept as a fallback |
-| 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included |
+| 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included. Thumbs on a phone, added later |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
 | 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
 | 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. All four are built |
@@ -49,6 +49,32 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Canisters come from the drones** if any are out. They share the damage, so more drones cover more ground rather than hit harder.
 - **Nothing stands inside a wall.** Monsters are placed by their real size (`girth` in `src/game/monsters.js`), and one that still lands inside something picks a way out and keeps to it (`m.exit`). Before this, a crate on the Cutter's spot held it there for good in about one mine in seven.
 - **Special rules** (`src/data/rules.js`). A shift can carry up to three, saved with its seed and sent to everyone in co-op. They change light, monsters, hazards or rewards. `G.newShift(tier, rules, job)` starts one, and contracts are how a player gets them.
+
+## On a phone
+
+Hold it sideways. For now this is for one person in the first zone: co-op on phones and the balance of zones 2 to 5 have not been looked at. It has only been played with made-up touches on a computer, so a real phone is the next test.
+
+Touch is a third input beside the mouse and the pad. The first finger on the glass switches to it, and a mouse, key or controller switches back, so nothing on a computer changes.
+
+| To do this | Do that |
+|---|---|
+| Walk | Left thumb, anywhere on the left side. The stick appears where the thumb lands and follows it |
+| Attack | Hold the big button. It aims by itself, the way a controller does |
+| Talk, pick up, open | The same button, when it says so. Or tap the thing itself, from any distance |
+| Use a skill | Its button, round the big one. It fires for as long as you hold it. Slide off to aim it yourself |
+| Throw or place something | Tap and it is aimed for you. Or slide to choose where, further for further, and let go. Slide back to call it off |
+| Set up a drone or a walker | Hold its button. The stick is ignored until the machine stands, so a resting thumb cannot spoil it |
+| Stim, energy, weapon swap | Three round buttons above the skills |
+| Lamp, beacon | The row under your life |
+| Whole map | Tap the map |
+| Items and skills | Tap one. What it is and what you can do with it (Equip, Sell, Stash, Drop, Learn) are in the column beside it |
+
+- **Where it is.** `src/core/touch.js` follows the fingers and knows nothing about the game. `readTouch()` in `src/ui/controls.js` turns them into a pad (left stick, A, right stick), so aiming, picking up and talking are the same code as for a controller. `src/ui/thumbs.js` has the buttons and the panels.
+- **Layout** (`css/touch.css`). Every rule is under `body[data-device="touch"]`. Everything you press is at least 44 px and keeps clear of notches, and the bars, the task list and the map stay out from under your thumbs. The squares of the bag are drawn larger so each is a fingertip wide (`gridScale`).
+- **One panel at a time.** It fills the screen, with tabs for the ones that sit beside it on a computer. On your own, the game waits while one is open, and while the phone is upright.
+- **Which skills wait for you to let go** (`placed()`): those that recharge or have to be set up, and need a place or a direction. The rest fire at once.
+- **A tap on bare ground does nothing,** because it is nearly always a missed button.
+- **Picture.** Auto starts at Medium with 2 million pixels and does not go above it (`START` in `src/render/create.js`). From there it finds its own sharpness, as everywhere else, but stops at the fourth step down: lower than that saves next to nothing on a small screen, and people turn into smudges.
 
 ## Class balance
 
@@ -334,8 +360,8 @@ The list under the map (`src/game/goals.js`) says what to do in plain words: the
 | `src/render` | Drawing: picks 3D or Classic 2D (`create.js`), labels, bars, minimap, icons, and the Classic 2D look |
 | `src/render/gl` | The 3D engine: models, shaders, lighting, effects, and the pictures made from the models |
 | `src/net` | Co-op: finding a game (`lobby.js`), the direct link (`link.js`), who decides what (`party.js`), and checks on everything received (`pack.js`) |
-| `src/ui` | HUD, panels, title screen, controller menu navigation. The lift and Dot's desk are in `shift.js` |
-| `src/core` | Input, sound, music, saves, helpers |
+| `src/ui` | HUD, panels, title screen, controller menu navigation, and the phone version (`thumbs.js`). The lift and Dot's desk are in `shift.js` |
+| `src/core` | Input, touch, sound, music, saves, helpers |
 | `tests` | Rule tests, run with `npm test` |
 | `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
 | `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four. `tools/photos` makes the pictures of items |
@@ -428,6 +454,7 @@ Progressive metal with room in it. `src/data/riffs.js` holds the parts, `src/cor
 
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
+- A real phone: how fast it runs, how warm it gets, and whether the buttons suit real thumbs
 - Fourth skill tier per branch. The cap of 54 leaves points for it
 - What is under the Kettle: there is another floor below the fire, with a lamp on
 - A Hardcore death could give new characters an ‘In memory of’ memo

@@ -22,6 +22,7 @@ import { MEMOS } from '../data/memos.js';
 import { peril } from './ears.js';
 import * as P from './panels.js';
 import * as T from './title.js';
+import { Thumbs } from './thumbs.js';
 import { report } from './perf.js';
 import { machine } from '../net/journal.js';
 import { CLASSES } from '../data/classes.js';
@@ -45,11 +46,12 @@ const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator']
 export class UI {
   constructor(input, hooks) {
     Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
-    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') };
+    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this);
     const root = $('ui');
-    root.addEventListener('mousemove', (e) => { if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
+    root.addEventListener('mousemove', (e) => { if (this.input.touch.echo()) return; if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
     root.addEventListener('mouseleave', () => this.setHover(null));
     root.addEventListener('mousedown', (e) => {
+      if (this.input.touch.echo()) return;
       const el = e.target.closest('[data-act]');
       if (!el || e.target.tagName === 'INPUT') return;
       e.preventDefault(); initAudio(); this.input.use('mouse');
@@ -57,13 +59,14 @@ export class UI {
     });
     root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.name = e.target.value; });
     $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
-    input.onDevice = (d) => { document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; };
+    input.onDevice = (d) => { const was = document.body.dataset.device; document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; if (d === 'touch') { this.navKey = null; this.thumbs.build(); } if (d === 'touch' || was === 'touch') { this.hud = {}; this.hooks.layout(); } };
     input.onPad = (on, g) => { this.toast(on ? 'Controller connected' : 'Controller disconnected', '#9fe8ff'); if (on && g.mapping !== 'standard') this.toast('This browser does not know this controller’s layout. Try Chrome, Edge or Safari.', '#ffcf8a'); };
     this.buildHud();
   }
   get pad() { return this.input.device === 'pad'; }
-  /** Never in co-op: the others are still playing. */
-  get paused() { return !this.G?.party && this.screenStops; }
+  get touch() { return this.input.device === 'touch'; }
+  /** Never in co-op: the others are still playing. On a phone a panel covers the whole mine, so the mine waits for you. */
+  get paused() { return !this.G?.party && (this.screenStops || (this.touch && (this.busy || this.upright))); }
   get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
@@ -82,7 +85,7 @@ export class UI {
     this.hintT = (this.hintT ?? 2) - dt; if (this.busy || this.screen) return;
     const told = (settings.told ||= settings.toldSets ? { sets: true } : {}), h = nextHint(G, this, told, this.hintT <= 0 && !this.els.toasts.childElementCount); if (!h) return;
     if (h.id === 'saved') this.nagged = G.hero.level; else if (h.keep === 'hero') (G.hero.told ||= {})[h.id] = true; else { told[h.id] = true; saveSettings(); }
-    this.hint(h.say(G, this.pad)); this.hintT = HINT.gap;
+    this.hint(h.say(G, this.pad, this.touch)); this.hintT = HINT.gap;
   }
   /** A message with keys drawn in it: 'Press [Q] to heal'. */
   hint(text) {
@@ -180,7 +183,7 @@ export class UI {
   /** Panels open in the middle, so on a narrow window they reach what is in the corners: the map on the right, and your team on the left. */
   crowded() {
     const { panels } = this.els, side = (s) => { const w = panels.querySelector(`.panel.${s}`)?.offsetWidth; return w ? innerWidth / 2 - (panels.childElementCount > 1 ? 18 : 56) - w * (this.scale || 1) : Infinity; };
-    this.noMap = side('right') < 240; this.noTeam = side('left') < 210;
+    this.noMap = !this.touch && side('right') < 240; this.noTeam = !this.touch && side('left') < 210;
   }
   /** Watches for a friend's open game while the title is up, and checks once whether this computer could host. */
   lookForGames(dt) {
@@ -288,9 +291,9 @@ export class UI {
     }
     if (!it.known) { this.scan(it); return; }
     if (it.chip) { G.warn(this.pad ? 'Pick it up with A, then place it on a socketed item' : 'Pick it up, then click a socketed item'); return; }
-    const r = equipFromGrid(h, G.S, g, it);
-    if (r.ok) { sfx('equip'); G.refresh(); } else if (r.why) G.warn(r.why);
+    this.wear(g, it);
   }
+  wear(g, it) { const { G } = this, r = equipFromGrid(G.hero, G.S, g, it); if (r.ok) { sfx('equip'); G.refresh(); } else if (r.why) G.warn(r.why); }
   /** Another tab of the stash. The first one not bought yet can be looked at, the ones after it cannot. */
   openTab(i) { if (i > Math.min(tabsOf(this.G.hero).length, TAB_PRICES.length)) { sfx('error'); return; } this.tab = i; this.dirty = true; sfx('ui'); }
   stored(c) { if (c === 'stash') { saveStash(); this.G.save(); } this.dirty = true; } // both, so an item is never in two places or none
@@ -477,19 +480,20 @@ export class UI {
   // ---------- drawing ----------
   render() {
     this.dirty = false;
-    const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll')].map((s) => s.scrollTop), typing = document.activeElement?.id === 'hero-name';
+    const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll')].map((s) => s.scrollTop), sheet = panels.firstElementChild?.scrollTop || 0, typing = document.activeElement?.id === 'hero-name';
     this.hover = null;
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
-    panels.innerHTML = G && !this.screen ? `${mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : ''}${this.bag ? P.invPanel(this, G) : ''}` : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
+    const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
+    panels.innerHTML = G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open}${bag}`) : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen() : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
+    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
     modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing) { const i = $('hero-name'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'death'].includes(this.screen));
     this.hudDirty = true;
     // Put the highlight back where it was
-    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
+    if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (this.touch) this.thumbs.settle(sheet); else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
     this.showTip();
   }
   portraits() {
@@ -523,20 +527,21 @@ export class UI {
       const d = el.dataset, pad = this.pad;
       if (G && (d.act === 'cell' || d.act === 'slot') && !G.hero.held) {
         const it = d.act === 'slot' ? G.hero.equip[filledBy(G.hero, d.s)] : entryAt(this.gridOf(d.c), +d.x, +d.y)?.it, alt = pad ? 'X' : 'Right click';
-        if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? 'A' : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
-      } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: it.chips.length < it.sockets ? `${pad ? 'A' : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
+        if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? 'A' : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
+      } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: this.touch ? null : it.chips.length < it.sockets ? `${pad ? 'A' : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
       else if (G && d.act === 'bar' && G.hero.slots[+d.i]) { const s = SKILLS[G.hero.slots[+d.i]]; html = s.cls ? P.skillTip(this, G, s.id) : `<div class="card"><div style="color:#ffe0a0">Attack</div><div class="t-dim">${G.S.weapon.name}, ${G.S.dps} DPS</div></div>`; }
     }
+    if (this.touch) { tip.style.cssText = ''; this.thumbs.detail(html); return; } if (tip.className) tip.className = '';
     tip.innerHTML = html; tip.hidden = !html;
     if (html) this.moveTip();
   }
   moveTip() {
-    const { tip } = this.els; if (tip.hidden || !this.hover) return;
+    const { tip } = this.els; if (this.touch || tip.hidden || !this.hover) return;
     const r = this.rectOf(this.hover), w = tip.offsetWidth, h = tip.offsetHeight, right = r.left + r.width + 12, x = right + w < innerWidth - 6 ? right : r.left - w - 12;
     tip.style.left = `${clamp(x, 6, Math.max(6, innerWidth - w - 6))}px`; tip.style.top = `${clamp(r.top + r.height / 2 - h / 2, 6, Math.max(6, innerHeight - h - 6))}px`;
   }
   placeCursor() {
-    const { cursor } = this.els, it = this.G?.hero.held; cursor.hidden = !it;
+    const { cursor } = this.els, it = this.touch ? null : this.G?.hero.held; cursor.hidden = !it;
     document.querySelectorAll('.ghost.on').forEach((g) => { g.className = 'ghost'; });
     if (!it) return;
     const b = baseOf(it), k = this.scale || 1, w = b.w * CELL * k, h = b.h * CELL * k; let { x, y } = this.input.mouse;
@@ -588,11 +593,11 @@ export class UI {
     if (this.reel) this.spinReels(1 / 60);
     if (G.party) this.updateParty();
     if (this.death?.down) { const el = this.els.modal.querySelector('.help i'); if (el) el.style.width = `${(p.rv || 0) * 100}%`; }
-    if (this.orbs.ok) this.orbs.draw(dt, clamp(p.life / S.maxLife, 0, 1), clamp(p.energy / S.maxEnergy, 0, 1), p.barrier > 0 ? clamp(0.4 + 0.6 * (p.barrier / p.barrierMax), 0, 1) : 0); else this.set('dry', true, () => this.els.hud.classList.remove('liquid'));
-    this.set('life', Math.round((p.life / S.maxLife) * 200) / 2, (v) => { E.life.style.height = `${clamp(v, 0, 100)}%`; });
+    if (this.touch) { /* two plain bars, see css/touch.css */ } else if (this.orbs.ok) this.orbs.draw(dt, clamp(p.life / S.maxLife, 0, 1), clamp(p.energy / S.maxEnergy, 0, 1), p.barrier > 0 ? clamp(0.4 + 0.6 * (p.barrier / p.barrierMax), 0, 1) : 0); else this.set('dry', true, () => this.els.hud.classList.remove('liquid'));
+    this.set('life', Math.round((p.life / S.maxLife) * 200) / 2, (v) => { E.life.style.height = `${clamp(v, 0, 100)}%`; E.life.style.setProperty('--k', clamp(v, 0, 100) / 100); });
     this.set('lt', `${Math.max(0, Math.ceil(p.life))}/${S.maxLife}`, (v) => { E.lifeT.textContent = v; });
     this.set('sh', p.barrier > 0 ? Math.round((p.barrier / p.barrierMax) * 100) : 0, (v) => { E.shield.style.opacity = v ? 0.35 + v / 200 : 0; });
-    this.set('en', Math.round((p.energy / S.maxEnergy) * 200) / 2, (v) => { E.en.style.height = `${clamp(v, 0, 100)}%`; });
+    this.set('en', Math.round((p.energy / S.maxEnergy) * 200) / 2, (v) => { E.en.style.height = `${clamp(v, 0, 100)}%`; E.en.style.setProperty('--k', clamp(v, 0, 100) / 100); });
     this.set('et', `${Math.floor(p.energy)}/${S.maxEnergy}`, (v) => { E.enT.textContent = v; });
     this.set('xp', Math.round((hero.xp / xpFor(hero.level)) * 1000) / 10, (v) => { E.xp.style.width = `${v}%`; });
     this.coach(dt); const lab = slotNames(this);

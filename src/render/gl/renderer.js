@@ -76,10 +76,10 @@ const Q90 = -1.5708;
 const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class GLRenderer extends Renderer {
-  constructor(canvas, quality = 'high', known = {}) {
+  constructor(canvas, quality = 'high', known = {}, room, last) {
     super(canvas); this.known = known; this.full = false;
     this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
-    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(); this.script = 0;
+    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(room, last); this.script = 0;
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), fit: P(TRI, S.FIT_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
