@@ -4,8 +4,8 @@ import { rgb } from './core.js';
 
 /** Texture layers baked in bake.js, by name. */
 export const TEX = { rock: 0, gravel: 1, plate: 2, grate: 3, hive: 4, dust: 5, cliff: 6, panel: 7, rib: 8, corrugated: 9, paint: 10, cloth: 11, skin: 12, rust: 13, steel: 14, wood: 15, shell: 16, flesh: 17, bone: 18, hide: 19, tile: 20, paver: 21, weed: 22, glaze: 23, brick: 24, carpet: 25, lino: 26, plaster: 27, panelling: 28, parquet: 29, street: 30, mud: 31, tin: 32, scrap: 33, concrete: 34 };
-/** A material. tint: takes the wearer's colour. glow: gives off light. */
-export const M = (c, rough = 0.6, metal = 0, o = {}) => ({ c: rgb(c), rough, metal, glow: o.glow || 0, tint: o.tint || 0, tex: TEX[o.tex || (metal > 0.5 ? 'steel' : 'paint')] });
+/** A material. tint: takes the wearer's colour. glow: gives off light. keep: well looked after, so its paint hardly wears off the edges. */
+export const M = (c, rough = 0.6, metal = 0, o = {}) => ({ c: rgb(c), rough, metal, glow: o.glow || 0, tint: o.tint || 0, tex: TEX[o.tex || (metal > 0.5 ? 'steel' : 'paint')] + (o.keep ? 64 : 0) });
 
 // Small lattice noise for organic shapes
 const P = new Float32Array(4096); { let s = 12345; for (let i = 0; i < 4096; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; P[i] = (s >>> 8) / 8388608 - 1; } }

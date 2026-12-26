@@ -548,7 +548,12 @@ export class UI {
   /** What there is to do, under the map. Each entry stays put while its numbers change, and lights up when it is new. */
   agenda(todo) {
     const box = this.els.task, old = new Map([...box.children].map((e) => [e.dataset.k, e]));
-    for (const { k, name, say, bad } of todo) { let e = old.get(k); old.delete(k); if (!e) { e = document.createElement('div'); e.dataset.k = k; e.innerHTML = '<b></b><span></span>'; } e.firstChild.textContent = name; e.lastChild.textContent = say; e.classList.toggle('bad', Boolean(bad)); box.append(e); }
+    const put = (n, v) => { if (n.textContent !== v) n.textContent = v; }; let at = box.firstChild; // only what changed is touched: a line that is put back plays its entrance again
+    for (const { k, name, say, bad } of todo) {
+      let e = old.get(k); old.delete(k); if (!e) { e = document.createElement('div'); e.dataset.k = k; e.innerHTML = '<b></b><span></span>'; } put(e.firstChild, name); e.classList.toggle('bad', Boolean(bad));
+      const s = e.lastChild, bits = say.split(/(\d+%)/); if (s.childNodes.length !== bits.length) s.replaceChildren(...bits.map((v, i) => { if (!(i % 2)) return document.createTextNode(v); const q = document.createElement('i'); q.textContent = v; return q; })); else bits.forEach((v, i) => put(s.childNodes[i], v));
+      while (at && !todo.some((q) => q.k === at.dataset.k)) at = at.nextSibling; if (e === at) at = at.nextSibling; else box.insertBefore(e, at);
+    }
     for (const e of old.values()) e.remove();
   }
 

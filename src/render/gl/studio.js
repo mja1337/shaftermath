@@ -1,7 +1,8 @@
 // Takes pictures of the real 3D models: item icons, skill icons, class portraits and the metal of the interface.
 import { S_PROGRAM } from './shaders.js';
 import { mat } from './core.js';
-import { Rig, hero, npc, pet } from './rig.js';
+import { Rig, npc, pet } from './rig.js';
+import { hero } from './body.js';
 import { monster } from './beasts.js';
 import { makeCanvas } from '../iso.js';
 

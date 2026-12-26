@@ -38,7 +38,7 @@ test('a duel: challenge, accept, fight, and home again with nothing lost', () =>
 test('two guests can duel while the host stays out of it, and hits only land inside the duel', () => {
   const H = hosting(), A = join(H, 'Ash'), B = join(H, 'Bo', 'engineer'), all = [H, A, B]; duel(all, A, [2]); assert.ok(H.level.town && !H.duel); assert.ok(H.ui.log.said.some((t) => /Ash and Bo are dueling/.test(t))); run(all, DUEL.count + 0.8);
   const o = A.level.objs.find((q) => q.type === 'rock'); A.live(true); A.breakProp(o); A.live(false); run(all, 0.3); assert.equal(B.level.objs.find((q) => q.i === o.i).type, 'rubble');
-  B.p.safe = 0; strike(A, 2, { phys: 300, cryo: 300 }); run(all, 0.2); assert.ok(B.p.life < B.S.maxLife); assert.ok(B.p.chill > 0); A.party.smack(0, 0, { phys: 1e6 }, 0, false); run(all, 0.2); assert.equal(H.p.life, H.S.maxLife);
+  B.p.safe = 0; B.S.block = 0; strike(A, 2, { phys: 300, cryo: 300 }); run(all, 0.2); assert.ok(B.p.life < B.S.maxLife); assert.ok(B.p.chill > 0); A.party.smack(0, 0, { phys: 1e6 }, 0, false); run(all, 0.2); assert.equal(H.p.life, H.S.maxLife);
   A.openBeacon(); assert.ok(!A.p.dead); A.openBeacon(); assert.ok(A.p.dead); run(all, 0.3); assert.equal(B.duel.winner, 2); run(all, DUEL.rest + 0.5); assert.ok(A.level.town && B.level.town);
   B.party.smack(1, 0, { phys: 1e6 }, 0, false); run(all, 0.2); assert.equal(A.p.life, A.S.maxLife, 'no fighting outside the arena');
 });

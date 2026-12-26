@@ -1,15 +1,14 @@
 // Poses. Turns each creature's state into placed model parts, with two-bone limbs so feet meet the floor.
 import { mat, mul, apply, place, bone, joint, lin } from './core.js';
-import { CLASSES } from '../../data/classes.js';
 
 const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
 export const TIER = ['#8d9196', '#7396b4', '#6d7288', '#c6cbdc'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff'];
 const WHITE = [1, 1, 1], lighten = (c, k) => lin(c).map((v) => mix(v, 1, k));
 
-/** Collects parts for one frame. root places the whole creature; flash, rim and frost colour every part of it. */
+/** Collects parts for one frame. root places the whole creature; flash, rim and frost colour every part of it. who: a player, whom lamp haze must not hide (sent as 4 more frost). */
 export class Rig {
   constructor(put) { this.put = put; this.flash = 0; this.rim = null; this.frost = 0; this.tint = WHITE; this.glow = WHITE; this.gk = 1; this.dip = 0; }
-  start(x, y, z, a, s, o = {}) { this.root = mat(a, x, y, z - this.dip, s); this.flash = o.flash || 0; this.rim = o.rim || null; this.frost = o.frost || 0; this.tint = o.tint || WHITE; this.glow = o.glow || WHITE; this.gk = o.gk ?? 1; }
+  start(x, y, z, a, s, o = {}) { this.root = mat(a, x, y, z - this.dip, s); this.flash = o.flash || 0; this.rim = o.rim || null; this.frost = (o.frost || 0) + (o.who ? 4 : 0); this.tint = o.tint || WHITE; this.glow = o.glow || WHITE; this.gk = o.gk ?? 1; }
   add(name, M, o) { this.put(name, mul(this.root, M), o?.tint || this.tint, o?.glow || this.glow, o?.gk ?? this.gk, this.flash, this.rim, this.frost); }
   /** Two-part limb from a to c. */
   limb(up, low, a, c, l1, l2, pole, o) { const j = joint(a, c, l1, l2, pole), P = pole; this.add(up, bone(a, j, l1, P), o); this.add(low, bone(j, c, l2, P), o); return j; }
@@ -47,11 +46,6 @@ function person(R, p, o) {
   o.hand = hand; o.dir = dir;
 }
 
-const HERO = {
-  marine: { torso: ['marineLight', 'marineTorso'], head: ['bareHead', 'marineHelm'], uarm: 'marineUarm', farm: 'marineFarm', thigh: 'marineThigh', shin: 'marineShin', boot: 'marineBoot', bulk: 1.1 },
-  psion: { torso: ['psionTorso', 'psionTorsoA'], head: ['psionHood', 'psionHelm'], uarm: 'psionUarm', farm: 'psionFarm', thigh: 'psionThigh', shin: 'psionShin', boot: 'psionBoot', flap: 'flap', bulk: 0.88 },
-  engineer: { torso: ['engTorso', 'engTorsoA'], head: ['bareHead', 'engHelm'], uarm: 'engUarm', farm: 'engFarm', thigh: 'engThigh', shin: 'engShin', boot: 'engBoot', bulk: 1 },
-};
 /** Which model a piece of gear uses: most have a plain one and a fancy one, the Engineer's tools have one each. */
 export const variant = (base) => (base.startsWith('tool') ? +base.slice(-1) : +base.slice(-1) > 2 ? 3 : 1);
 /** Colours for a piece of gear, by tier and rarity. */
@@ -59,17 +53,6 @@ export function gearLook(it, base = it?.base) {
   const k = +base.slice(-1) - 1, s = it?.rarity === 'unique' || it?.protocol, set = it?.rarity === 'set';
   return { tint: lin(s ? '#d6a94e' : set ? '#6fb87e' : TIER[k] || TIER[0]), glow: lin(s ? '#ffcf5a' : set ? '#7dffa0' : TIER_GLOW[k] || TIER_GLOW[0]) };
 }
-export function hero(R, G, o = {}) {
-  const p = G.p, c = CLASSES[G.hero.cls], P = HERO[G.hero.cls], eq = G.hero.equip, tier = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1, wt = eq.weapon ? G.S.weapon.type : null, gl = wt ? gearLook(eq.weapon) : null;
-  if (wt === 'focus' && !(eq.weapon.rarity === 'unique')) gl.glow = lin(c.trim);
-  R.start(p.x || 0, p.y || 0, 0, p.face, 1.06, { flash: p.hurt > 0.12 ? 0.09 : 0, tint: tier < 0 ? lin(c.color).map((v) => v * 0.8) : lighten(c.color, [0.02, 0.06, 0.1, 0.24][tier]), glow: lin(eq.helm ? c.visor : c.trim), gk: 1, rim: o.rim, frost: p.chill > 0 ? 0.5 : 0 });
-  if (p.dead) R.root = mul(R.root, place(0.42, 0, 0.13, -1.5, 0, 0)); // down, on their back
-  const mv = p.moving ? 1 : 0; o.mv = o.mv === undefined ? mv : o.mv;
-  const pose = { time: G.time, id: 1, walk: p.walk, move: o.mv, gait: p.gait || 0, act: p.act ? min(1, p.act.t / p.act.dur) : null, cast: p.act?.look === 'cast', weapon: wt, item: wt ? `${wt}${variant(eq.weapon.base)}` : null, itemO: gl, bulk: P.bulk };
-  if (eq.offhand?.base.startsWith('shield')) { pose.shield = `shield${variant(eq.offhand.base)}`; pose.shieldO = gearLook(eq.offhand); }
-  person(R, { ...P, torso: P.torso[tier < 0 ? 0 : 1], head: P.head[eq.helm ? 1 : 0] }, pose); return pose;
-}
-
 const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1], brawler: ['#a8372a', 1.22], surveyor: ['#6a5a48', 0.92], driller: ['#8a5a40', 1.24], cook: ['#7a3340', 1.12], tinker: ['#d9d3c4', 0.9], clerk: ['#3f6350', 0.94] };
 export function npc(R, o, time) {
   const [c, bulk] = FOLK[o.look], suit = o.look === 'brawler' ? 'soldier' : o.look; R.start(o.x, o.y, 0, o.face, 1.06, { tint: lin(c).map((v) => v * 1.25), glow: lin('#ffd9a0') });
@@ -94,9 +77,15 @@ function walker(R, t, time) {
   for (const q of [-1, 1]) { const [fx, fz, fp] = stride(s.ph + (q > 0 ? PI : 0), LEG.S, LEG.D, LEG.lift); R.limb('loadThigh', 'loadShin', rot(-0.02, q * 0.16, h - 0.03 - roll * q * 0.12), rot(fx * mv - 0.01, q * (0.18 - 0.015 * mv), 0.033 + fz * mv), 0.23, 0.215, rot(-1, 0, 0)); R.add('loadFoot', place(...rot(fx * mv - 0.01, q * (0.18 - 0.015 * mv), 0.033 + fz * mv), fp * mv * 0.45, a + q * 0.08)); }
   const B = place(-s.rec * 0.035, roll * 0.4, h, s.lean + mv * 0.04 - s.rec * 0.09, 0, roll); R.add('walkBody', B); for (const q of [-1, 1]) R.add('mortar', mul(B, place(-s.rec * 0.09, q * 0.13, 0.23, -0.45 - s.rec * 0.12)));
 }
+const flights = new WeakMap();
+/** How fast a drone goes, from where it was drawn last, so that it banks into a turn, a friend's as well. */
+function flight(t, time) {
+  let s = flights.get(t); if (!s) flights.set(t, (s = { x: t.x, y: t.y, time, vx: 0, vy: 0, rec: 0, f: (t.pid || 0) * 2.4 })); const dt = clamp(time - s.time, 0, 0.1); s.time = time;
+  if (dt > 0) { const k = 1 - Math.exp(-dt * 9); s.vx = mix(s.vx, clamp((t.x - s.x) / dt, -9, 9), k); s.vy = mix(s.vy, clamp((t.y - s.y) / dt, -9, 9), k); s.rec = t.shot > 0 ? 1 : s.rec * Math.exp(-dt * 9); } s.x = t.x; s.y = t.y; return s;
+}
 export function pet(R, t, time, mv) {
   const kind = t.kind, o = { flash: t.flash > 0.04 ? 0.8 : 0, tint: lin({ drone: '#7fa8b0', walker: '#c08f3e', turret: '#7fa8b0', flamer: '#c25f34', pylon: '#8a74c4', mine: '#8a9198' }[kind] || '#8a9198'), glow: lin(kind === 'pylon' ? '#c9a2ff' : kind === 'mine' ? '#ff4a3a' : '#9dffe0') }, rec = t.shot > 0 ? 1 : 0;
-  if (kind === 'drone') { const h = 0.66 + sin(time * 4 + t.x) * 0.05; R.start(t.x, t.y, h, t.face, 1, o); const B = place(0, 0, 0, 0.12 * mv, 0, sin(time * 3 + t.y) * 0.07); R.add('droneBody', B); let i = 0; for (const x of [0.098, -0.112]) for (const s of [-1, 1]) R.add('rotor', mul(B, place(x, s * 0.2, 0.07, 0, time * 42 + i++))); return; }
+  if (kind === 'drone') { const s = flight(t, time), h = 0.66 + sin(time * 2.3 + s.f) * 0.032 + sin(time * 3.7 + s.f * 2) * 0.012, c = cos(t.face), n = sin(t.face); R.start(t.x, t.y, h, t.face, 1, o); const B = place(-0.035 * s.rec, 0, 0, clamp((s.vx * c + s.vy * n) * 0.07, -0.4, 0.42) - 0.13 * s.rec, 0, clamp((s.vx * n - s.vy * c) * 0.07, -0.4, 0.4) + sin(time * 1.9 + s.f) * 0.035); R.add('droneBody', B); let i = 0; for (const x of [0.098, -0.112]) for (const s of [-1, 1]) R.add('rotor', mul(B, place(x, s * 0.2, 0.07, 0, time * 42 + i++))); return; }
   R.start(t.x, t.y, 0, t.face, kind === 'walker' ? 1.05 : 1, o);
   if (kind === 'walker') { walker(R, t, time); } else if (kind === 'mine') { o.glow = lin('#ff4a3a'); R.gk = sin(time * 9) > 0 ? 1.6 : 0.1; R.add('mine', mat(0)); } else if (kind === 'pylon') { R.add('pylonBase', mat(0.4)); R.gk = 1 + sin(time * 13) * 0.25; R.add('orb', place(0, 0, 1.0 + sin(time * 2) * 0.015, 0, time)); } else { R.add('turretBase', mat(-t.face)); R.add(kind === 'flamer' ? 'flamerHead' : 'turretHead', place(-rec * 0.035, 0, 0.29, 0.03)); }
 }

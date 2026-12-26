@@ -1,6 +1,7 @@
 // How the staff of Head Office move. Same rules as beasts.js, which hands over its helpers.
 import { mat, mul, apply, place, lin } from './core.js';
-import { handMat, hero } from './rig.js';
+import { handMat } from './rig.js';
+import { hero } from './body.js';
 
 const { sin, cos, PI, max, min, abs } = Math, TAU = PI * 2;
 /** How far one full cycle of its walk carries each, in body lengths, and how each falls. The Replacement walks exactly like you. */
@@ -58,8 +59,8 @@ export const OFFICE_POSE = ({ blow, biped, arm, stretch, mix, sm, m3, WHITE }) =
       R.add('mug', place(hr[0] + 0.02, hr[1], hr[2] + 0.02, -sip * 0.9 + die * 1.4), own); R.add('clipboard', place(hl[0] + 0.015, hl[1], hl[2] + 0.02, -0.4 - told * 0.5 + die * 0.4, 0.3 - told * 0.5), own);
     },
     double(R, m, q, s) { // built from your own kit, by the same code that draws you
-      const K = m.kit; if (!K) { this.temp(R, m, q, s); return; } const melee = K.weapon === 'blade' || K.weapon === 'hammer' || K.weapon === 'tool' || !K.weapon, set = m.state === 'aim' ? { t: 0.4, dur: 1, look: 'cast' } : m.state === 'wind' ? { t: melee ? s.w * 0.34 : 0.92, dur: 1 } : s.since < 0.45 ? { t: melee ? 0.36 + (s.since / 0.45) * 0.64 : s.since / 0.45, dur: 1 } : null;
-      const keep = R.gk; R.start = (x, y, z, a, k, o) => { R.tint = o.tint; R.glow = o.glow; }; const P = hero(R, { time: q.time, p: { face: m.face, walk: s.ph / 1.2, moving: s.mv > 0.2, hurt: 0, act: q.die ? null : set }, hero: { cls: K.cls, equip: K.equip }, S: { weapon: { type: K.weapon } } }, { mv: s.mv * (1 - q.die) }); delete R.start; R.gk = keep;
+      const K = m.kit; if (!K) { this.temp(R, m, q, s); return; } const melee = K.weapon === 'blade' || K.weapon === 'hammer' || K.weapon === 'tool' || !K.weapon, set = m.state === 'aim' ? { t: 0.4, dur: 1, look: 'cast' } : m.state === 'wind' ? { t: melee ? s.w * 0.24 : 0, dur: 1, fireAt: 0.36, look: melee ? 'swing' : 'shoot' } : s.since < 0.45 ? { t: 0.36 + (s.since / 0.45) * 0.64, dur: 1, fireAt: 0.36, look: melee ? 'swing' : 'shoot' } : null;
+      const keep = R.gk; R.start = (x, y, z, a, k, o) => { R.tint = o.tint; R.glow = o.glow; }; const P = hero(R, { time: q.time, p: { face: m.face, walk: s.ph / 1.2, moving: s.mv > 0.2, hurt: 0, act: q.die ? null : set }, hero: { cls: K.cls, equip: K.equip }, S: { weapon: { type: K.weapon } } }, { body: s.body ||= {} }); delete R.start; R.gk = keep;
       R.add('badEyes', mul(P.headM, place(K.equip.helm ? 0.034 : 0, 0, 0)), { tint: WHITE, glow: lin(m.def.glow), gk: keep * (1.1 + s.w * 1.5) }); R.add('badge', mul(P.T, place(K.equip.chest ? 0.135 : 0.105, 0.06, 0.235, 0, 0.12)), own);
     },
     chair(R, m, q, s) { // has not stood up since it was promoted

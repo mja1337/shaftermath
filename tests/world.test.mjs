@@ -16,7 +16,7 @@ const stub = () => { const log = { saved: 0, died: null, panels: [] }; return { 
 const start = (cls = 'marine', hc = false) => { const ui = stub(); return { ui, G: new Game(createHero('T', cls, hc), ui) }; };
 const idle = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } });
 const run = (G, s) => { for (let t = 0; t < s; t += 1 / 30) G.update(1 / 30, idle(G)); };
-const kill = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {}, slow: 0 }); };
+const kill = (G) => { G.p.safe = 0; G.S.block = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {}, slow: 0 }); };
 const worn = (h) => SLOTS.filter((s) => h.equip[s]).map((s) => h.equip[s].uid).sort();
 const find = (G, type) => G.level.objs.find((o) => o.type === type);
 

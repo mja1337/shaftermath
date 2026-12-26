@@ -191,9 +191,22 @@ function stroll(G, t, foe, dt) {
   const want = foe ? Math.atan2(foe.y - t.y, foe.x - t.x) : s > 0.3 ? Math.atan2(t.vy, t.vx) : t.face; t.face += Math.max(-GAIT.turn * dt, Math.min(GAIT.turn * dt, angleDiff(t.face, want)));
   t.stuck = v > 1 && moved < s * dt * 0.2 && far > 2.5 ? (t.stuck || 0) + dt : 0; if (t.stuck > 1.5) { Object.assign(t, nearestFree(L, p.x, p.y, 0.42) || {}, { vx: 0, vy: 0, route: null, stuck: 0 }); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
 }
+/** ring: how far from you a drone keeps. grip: how hard it is pulled to its place there. top: tiles a second. turn: how quickly it faces something. */
+const AIR = { ring: 1.2, grip: 4.2, top: 8, turn: 9 };
+/** A drone hangs in its own place in a slow ring around you, like a weight on a soft spring, and goes along with you. So it never stops dead, jumps or snaps round. k: which part of the ring is its own, 0 to 1. */
+function hover(G, t, k, foe, dt) {
+  const { p, level: L } = G, back = () => Object.assign(t, nearestFree(L, p.x, p.y, 0.3) || {}, { vx: 0, vy: 0, stuck: 0 }); t.vx ||= 0; t.vy ||= 0; if (!(dt > 0)) return;
+  if (dist(t, p) > 13) { back(); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
+  const mx = (p.x - (t.px ?? p.x)) / dt, my = (p.y - (t.py ?? p.y)) / dt, fast = Math.max(1, Math.hypot(mx, my) / AIR.top), e = Math.min(1, dt * 10); t.px = p.x; t.py = p.y; t.lx = (t.lx || 0) + (mx / fast - (t.lx || 0)) * e; t.ly = (t.ly || 0) + (my / fast - (t.ly || 0)) * e;
+  const a = k * Math.PI * 2 + G.time * 0.25, r = AIR.ring + Math.sin(G.time * 0.7 + k * 9) * 0.12, dx = p.x + Math.cos(a) * r - t.x, dy = p.y + Math.sin(a) * r - t.y, g = AIR.grip;
+  t.vx += (dx * g * g + (t.lx - t.vx) * 2 * g) * dt; t.vy += (dy * g * g + (t.ly - t.vy) * 2 * g) * dt; const over = Math.max(1, Math.hypot(t.vx, t.vy) / AIR.top); t.vx /= over; t.vy /= over;
+  const s = Math.hypot(t.vx, t.vy), x = t.x, y = t.y, moved = moveBody(L, t, t.vx * dt, t.vy * dt); t.walk += moved * 3; if (moved < s * dt * 0.9) { t.vx = (t.x - x) / dt; t.vy = (t.y - y) / dt; }
+  const want = foe ? Math.atan2(foe.y - t.y, foe.x - t.x) : s > 0.8 ? Math.atan2(t.vy, t.vx) : t.face; t.face += angleDiff(t.face, want) * Math.min(1, dt * AIR.turn);
+  t.stuck = Math.hypot(dx, dy) > 2.5 && moved < s * dt * 0.2 ? (t.stuck || 0) + dt : 0; if (t.stuck > 1.2) back(); // caught behind a corner: it hops to you rather than getting lost
+}
 
 export function updatePets(G, dt) {
-  const { p, S, level: L } = G, haste = 1 + (S.minionSpeed || 0) / 100, first = S.knack?.mark ? p.kn?.mark : null;
+  const { p, S, level: L } = G, haste = 1 + (S.minionSpeed || 0) / 100, crew = G.pets.filter((t) => t.kind === 'drone' && t.life > 0), first = S.knack?.mark ? p.kn?.mark : null;
   G.pets.forEach((t, i) => {
     G.spot = t;
     t.t += dt; t.cd -= dt * haste; t.flash = Math.max(0, (t.flash || 0) - dt);
@@ -205,25 +218,13 @@ export function updatePets(G, dt) {
     }
     if (S.minionRegen) t.life = Math.min(t.maxLife, t.life + (t.maxLife * S.minionRegen * dt) / 100);
     const d = PET[t.kind], foe = L.mons.filter((m) => alive(m) && !m.hidden && !calm(m) && dist(m, t) < d.range + 1.5).sort((a, b) => dist(a, t) - dist(b, t) - (a === first ? 99 : 0) + (b === first ? 99 : 0)).find((m) => (t.kind === 'drone' || t.kind === 'turret' ? clearShot : hasLOS)(L, t.x, t.y, m.x, m.y));
-    if (t.kind === 'walker') stroll(G, t, foe, dt); else if (foe) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
-    if (!t.fixed && t.kind !== 'walker') {
-      const far = dist(t, p);
-      if (far > 13) { const s = nearestFree(L, p.x, p.y, 0.3); Object.assign(t, s); flash(G, t.x, t.y, 0.8, '#8df0ff'); }
-      const a = (i / Math.max(1, G.pets.length)) * 6.28 + G.time * 0.25, dx = p.x + Math.cos(a) * 1.2 - t.x, dy = p.y + Math.sin(a) * 1.2 - t.y, m = Math.hypot(dx, dy);
-      if (m > 0.35) {
-        const v = Math.min(m / dt, 5 * Math.min(1.4, 0.4 + m * 0.4)), moved = moveBody(L, t, (dx / m) * v * dt, (dy / m) * v * dt);
-        t.walk += moved * 3;
-        if (!foe && moved > 0.005) t.face = Math.atan2(dy, dx);
-        // Stuck behind a corner: hop to the player rather than getting lost.
-        t.stuck = moved < v * dt * 0.2 && m > 2.5 ? (t.stuck || 0) + dt : 0;
-        if (t.stuck > 1.2) { Object.assign(t, nearestFree(L, p.x, p.y, 0.3)); t.stuck = 0; }
-      }
-    }
+    if (t.kind === 'walker') stroll(G, t, foe, dt); else if (foe && t.fixed) t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
+    if (!t.fixed && t.kind !== 'walker') hover(G, t, crew.indexOf(t) / Math.max(1, crew.length), foe, dt);
     if (!foe || t.cd > 0) return;
     const dmg = machineSd(d.base, t.l) * S.minionMult, dst = dist(foe, t);
     if (dst > d.range) return;
     t.cd = 1 / d.rate; t.shot = 0.08; G.noise(MACHINE_NOISE[t.kind], t);
-    if (t.kind === 'drone' || t.kind === 'turret') { shoot(G, { x: t.x + Math.cos(t.face) * 0.3, y: t.y + Math.sin(t.face) * 0.3, dir: t.face + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', heft: 0.3, dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
+    if (t.kind === 'drone' || t.kind === 'turret') { const to = Math.atan2(foe.y - t.y, foe.x - t.x); shoot(G, { x: t.x + Math.cos(to) * 0.3, y: t.y + Math.sin(to) * 0.3, dir: to + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', heft: 0.3, dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
     else if (t.kind === 'walker') { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, 1.6, { heat: dmg }, { src: 'pet' }) }); sfx('throw'); }
     else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
     else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => !calm(m) && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40 }); hurtMonster(G, m, el('volt', dmg), { src: 'pet', slow: PYLON_SLOW }); } sfx('volt', 0.4); }

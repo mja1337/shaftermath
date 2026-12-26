@@ -89,7 +89,7 @@ export function caught(G) { if (callTime(G)) G.shout('Security', '“Clocking yo
 
 // ---------- The Replacement ----------
 
-const WORN = ['weapon', 'offhand', 'chest', 'helm'];
+const WORN = ['weapon', 'offhand', 'chest', 'helm', 'gloves', 'belt', 'boots'];
 /** Your two best skills that it can copy, or two that go with your weapon. */
 export function bestTricks(h) {
   const known = Object.keys(h.skills || {}).filter((id) => Object.hasOwn(TRICKS, id) && h.skills[id] > 0).sort((a, b) => h.skills[b] - h.skills[a]), out = [];

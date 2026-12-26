@@ -224,7 +224,7 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   tally(G, parts, total, m, o); p.life -= total;
   if (total > 0 && o.dot && dmg.heat) { sfx('burn'); p.hurt = Math.max(p.hurt, 0.1); burst(G, p.x, p.y, '#ff8a3c', 2, { glow: true, up: 70, speed: 0.8, z: 6 }); }
   if (total > 0 && !o.dot) {
-    p.hurt = 0.18; sfx('hurt');
+    p.hurt = 0.18; p.hitA = m && Number.isFinite(m.x) ? Math.atan2(m.y - p.y, m.x - p.x) : null; sfx('hurt');
     burst(G, p.x, p.y, '#b3262a', 4, { z: 20 });
     if (total > S.maxLife * 0.12) { G.shake = Math.max(G.shake, 5); G.rumble?.(0.6, 0.4, 140); }
   }

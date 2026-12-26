@@ -3,7 +3,7 @@ import { knownRules } from '../data/rules.js';
 import { knownJob, JOBS } from '../data/contracts.js';
 import { HOLDS } from '../game/contract.js';
 import { BASES } from '../data/bases.js';
-import { CLASSES } from '../data/classes.js';
+import { CLASSES, SKILLS } from '../data/classes.js';
 import { STATS } from '../data/stats.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
 import { STAR, cleanStar } from '../data/star.js';
@@ -84,9 +84,9 @@ export function cleanItem(d) {
 
 // ---------- players ----------
 
-const WORN = ['weapon', 'offhand', 'chest', 'helm'];
+const WORN = ['weapon', 'offhand', 'chest', 'helm', 'gloves', 'belt', 'boots'];
 /** How a character looks to others: enough to draw them, nothing else. */
-export const packLook = (h) => ({ tricks: h.skills ? bestTricks(h) : h.tricks || [], star: h.star || null, book: h.book || [], lost: (h.search?.who || []).filter((k) => !h.folk?.includes(k)), name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])) });
+export const packLook = (h) => ({ tricks: h.skills ? bestTricks(h) : h.tricks || [], star: h.star || null, book: h.book || [], lost: (h.search?.who || []).filter((k) => !h.folk?.includes(k)), name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])), back: h.alt?.weapon ? { base: h.alt.weapon.base, rarity: h.alt.weapon.rarity } : null });
 const cleanWorn = (d) => { const equip = {}; for (const s of WORN) { const i = d?.[s]; equip[s] = i && has(BASES, i.base) && has(RARITY, i.rarity) ? { base: i.base, rarity: i.rarity, protocol: Boolean(i.protocol) } : null; } return equip; };
 const knownTricks = (d) => list(d, 2).filter((k) => has(TRICKS, k));
 /** What the Replacement has copied. */
@@ -94,20 +94,20 @@ const cleanKit = (d) => { if (!has(CLASSES, d?.cls)) return undefined; const equ
 export function cleanLook(d) {
   if (!has(CLASSES, d?.cls)) return null;
   const equip = cleanWorn(d.equip);
-  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, tricks: knownTricks(d.tricks), star: cleanStar(d.star), book: cleanBook(d.book), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
+  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, back: cleanWorn({ weapon: d.back }).weapon, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, tricks: knownTricks(d.tricks), star: cleanStar(d.star), book: cleanBook(d.book), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
 }
-const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'];
+const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'], DEEDS = ['attack', 'fix', ...Object.keys(SKILLS)]; // what somebody is doing, so that friends see the right movement
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
-    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit, p.mole || 0]);
+    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit, p.mole || 0, a ? DEEDS.indexOf(a.id) : 0]);
 }
 /** Moves a teammate towards what they last told us. far: they went through a door, so jump there. */
 export function heedBody(a, d, due, far) {
   const p = a.p, x = num(d[0], 0, 200), y = num(d[1], 0, 200), bits = int(d[4], 0, 7), t = num(d[8], -1, 9);
   if (far || Math.hypot(x - p.x, y - p.y) > 3) Object.assign(p, { x, y, face: num(d[2]), walk: num(d[3]) });
   Object.assign(p, { tx: x, ty: y, tface: num(d[2]), twalk: num(d[3]), due, moving: Boolean(bits & 1), dead: Boolean(bits & 2), life: num(d[5], 0, 1), barrier: num(d[6], 0, 1), barrierMax: 1, hurt: num(d[7], 0, 1), rv: num(d[11], 0, 1) });
-  const dur = num(d[9], 0.05, 5, 0.4); p.act = t >= 0 ? { t, dur, fireAt: dur * 0.15, look: ACTS[int(d[10], 0, 2)] } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60);
+  const dur = num(d[9], 0.05, 5, 0.4); const look = ACTS[int(d[10], 0, 2)], id = DEEDS[int(d[16], 0, DEEDS.length - 1)]; p.act = t >= 0 ? { t, dur, fireAt: dur * (look === 'shoot' ? 0.15 : 0.38), look, id } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60);
   const old = new Map(a.pets.map((q) => [q.pid, q]));
   a.pets = list(d[12], 24).map((e) => {
     const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, taunt: kind === 'walker', untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };

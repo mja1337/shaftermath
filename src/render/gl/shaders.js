@@ -78,8 +78,8 @@ export const MODEL_VS = `${CAM}${MODEL_IN}
 ${PREV_IN}
 #endif
 uniform sampler2D uVis; uniform vec2 uLevel; uniform mat4 uStudio;
-out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec3 vA; flat out vec4 fT; flat out vec4 fR; flat out vec4 fG; flat out vec3 r0; flat out vec3 r1; flat out vec3 r2; flat out float fV; flat out float fL;
-void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; vN=vec3(aN,1.-abs(aN.x)-abs(aN.y)); if(vN.z<0.) vN.xy=(1.-abs(vN.yx))*vec2(vN.x<0.?-1.:1.,vN.y<0.?-1.:1.); vN=normalize(vN); r0=i0.xyz; r1=i1.xyz; r2=i2.xyz; vC=vec4(pow(aC.rgb,vec3(2.2)),aC.a); vM=aM; fL=floor(aM.w*255.+.5); vA=aA.xyz; fT=iT; fR=iR; fG=iG;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec3 vA; flat out vec4 fT; flat out vec4 fR; flat out vec4 fG; flat out vec3 r0; flat out vec3 r1; flat out vec3 r2; flat out float fV; flat out float fL; flat out float fK;
+void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; vN=vec3(aN,1.-abs(aN.x)-abs(aN.y)); if(vN.z<0.) vN.xy=(1.-abs(vN.yx))*vec2(vN.x<0.?-1.:1.,vN.y<0.?-1.:1.); vN=normalize(vN); r0=i0.xyz; r1=i1.xyz; r2=i2.xyz; vC=vec4(pow(aC.rgb,vec3(2.2)),aC.a); vM=aM; fL=floor(aM.w*255.+.5); fK=1.; if(fL>63.){ fL-=64.; fK=.3; } vA=aA.xyz; fT=iT; fR=iR; fG=iG;
 #ifdef STUDIO
   fV=1.; gl_Position=uStudio*vec4(vP,1.);
 #else
@@ -93,12 +93,12 @@ out vec4 oC; uniform vec3 uEye,uKey;
 ${GOUT}
 in vec2 vMv;
 #endif
-in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec3 vA; flat in vec4 fT; flat in vec4 fR; flat in vec4 fG; flat in vec3 r0; flat in vec3 r1; flat in vec3 r2; flat in float fV; flat in float fL; uniform sampler3D uNoise;
+in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec3 vA; flat in vec4 fT; flat in vec4 fR; flat in vec4 fG; flat in vec3 r0; flat in vec3 r1; flat in vec3 r2; flat in float fV; flat in float fL; flat in float fK; uniform sampler3D uNoise;
 void main(){
   if(fV<.02) discard; vec3 on=normalize(vN); vec4 a; vec3 b; vec2 rm; tri(fL,vO*2.1,on,a,b,rm);
   bool shell=fL==16.,meat=fL==17.,horn=fL==18.,organic=fL==12.||fL==4.||fL==8.||(fL>15.&&fL<25.); vec3 nz=texture(uNoise,vO*1.7+fL).xyz; vec3 base=vC.rgb*mix(vec3(1),fT.rgb,vC.a); vec3 alb=base*min(a.rgb*a.rgb*2.,vec3(1.6)); float rough=sat(mix(vM.x,rm.x,.45)),metal=vM.y,ao=vA.x; float glow=vM.z;
   // bare metal shows on the edges, dirt gathers in the creases
-  float wear=smoothstep(.34,.72,vA.y+(a.a-.5)*.55+(nz.x-.5)*.5)*(1.-glow); if(fL==10.||fL==14.){ alb=mix(alb,vec3(.42,.41,.4)*(.8+.4*nz.y),wear*.8); metal=mix(metal,1.,wear*.85); rough=mix(rough,.36,wear*.7); }
+  float wear=smoothstep(.34,.72,vA.y+(a.a-.5)*.55+(nz.x-.5)*.5)*(1.-glow)*fK; if(fL==10.||fL==14.){ alb=mix(alb,vec3(.42,.41,.4)*(.8+.4*nz.y),wear*.8); metal=mix(metal,1.,wear*.85); rough=mix(rough,.36,wear*.7); }
   if(organic){ alb*=mix(vec3(.5,.42,.48),vec3(1.12),sat(ao*1.25-.12)); if(!horn) rough=mix(rough,meat?.2:.28,.45*a.a);
     // a finer second layer: pores, fibres and ridges that hold up close to
     vec3 q=abs(on); vec2 fp=q.x>q.y&&q.x>q.z?vO.yz:q.y>q.z?vO.xz:vO.xy; float fl=shell?16.:horn?18.:meat?17.:19.; fp*=horn?5.:6.7; vec4 fa=texture(uAlb,vec3(fp,fl),-.6*step(uFine,.99)),fn=texture(uNrm,vec3(fp,fl)); vec2 fb=(fn.xy*2.-1.)*.75; b+=q.x>q.y&&q.x>q.z?vec3(0,fb):q.y>q.z?vec3(fb.x,0,fb.y):vec3(fb,0); alb*=.62+.76*fa.a; ao*=.7+.3*smoothstep(.2,.6,fa.a);
@@ -106,7 +106,7 @@ void main(){
     if(shell||horn){ float rub=smoothstep(.25,.8,vA.y+(a.a-.5)*.4+(nz.x-.5)*.35); alb=mix(alb,min(alb*2.1+vec3(.03,.026,.022),vec3(.75)),rub*.62); rough=mix(rough,.46,rub*.5); }
   }
   float grime=sat((1.-ao)*1.1+vA.z*.35)*(organic?.35:.6)*(.6+.8*nz.y); alb=mix(alb,alb*vec3(.22,.17,.13),grime*(1.-glow)); rough=mix(rough,.9,grime*.5);
-  vec3 n=on+b*(organic?.8:fL==11.?.55:.4); float fz=fR.a; if(fz>.01){ float ice=sat(fz*1.3-.35*nz.z); alb=mix(alb,vec3(.42,.66,.8)*(.7+.5*nz.x),ice*.85); rough=mix(rough,.1,ice); metal*=1.-ice; n+=(nz-.5)*.6*ice; }
+  vec3 n=on+b*(organic?.8:fL==11.?.55:.4); bool who=fR.a>3.; float fz=who?fR.a-4.:fR.a; if(fz>.01){ float ice=sat(fz*1.3-.35*nz.z); alb=mix(alb,vec3(.42,.66,.8)*(.7+.5*nz.x),ice*.85); rough=mix(rough,.1,ice); metal*=1.-ice; n+=(nz-.5)*.6*ice; }
   vec3 N=normalize(vec3(dot(r0,n),dot(r1,n),dot(r2,n))); float fr=pow(1.-sat(dot(N,VC)),2.5);
   vec3 gc=mix(vC.rgb,fG.rgb,vC.a); float face=sat(dot(N,VC)); float body=organic?.2*(.1+1.3*face*face)*(1.-.7*smoothstep(.48,.76,a.a))*(.5+nz.y):1.; if(organic){ gc=mix(gc*gc*.9,gc*1.05+vec3(.05,.04,.015)*face*face,face); alb=mix(alb,gc*(.1+.4*a.a),sat(glow*2.2)); } vec3 em=gc*glow*6.*fG.a*(.75+.5*nz.x)*body+fR.rgb*fr*(.75+.5*nz.y)+vec3(1.,.85,.7)*fT.a*(1.6+3.*fr)+vec3(.25,.6,.9)*fz*fr*1.2;
 #ifdef STUDIO
@@ -115,7 +115,7 @@ void main(){
   vec3 f0=mix(vec3(.04),alb,metal); c+=(alb*(1.-metal)*vec3(.34,.38,.46)+envir(reflect(-V,N),rough,vec3(.55,.6,.7),vec3(.75,.7,.62))*(f0+(1.-f0)*fr*.6*(1.-rough)))*ao; c+=vec3(.3,.5,.75)*fr*.25;
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); oC=vec4(pow(sat(c),vec3(1./2.2)),1.);
 #else
-  put(alb,ao*mix(1.,a.a*.5+.6,.5),N,sat(rough),organic?-(meat?.95:shell?.4:horn?.45:.65)*(1.-fz):metal,em,fV); o3=vec4(vMv,0.,1.);
+  put(alb,ao*mix(1.,a.a*.5+.6,.5),N,sat(rough),organic?-(meat?.95:shell?.4:horn?.45:.65)*(1.-fz):metal,em,fV); if(who) o1.z+=4.; o3=vec4(vMv,0.,1.);
 #endif
 }`;
 
@@ -133,7 +133,7 @@ void main(){ float z=texture(gz,uv).r; if(z>=.9999){o=1.;return;} vec3 P=unproj(
 export const BASE_FS = `${CAM}${GREAD}${BRDF} uniform sampler2D uAO; uniform vec2 uPx; uniform vec3 uSky,uSide,uVoid; uniform vec4 uSunDir; uniform vec3 uSunCol; uniform sampler2DShadow uSunMap; uniform mat4 uSun; uniform sampler2D uStrips; uniform vec4 uHall; uniform vec2 uLevel; uniform float uLid; uniform vec4 uGap[6]; in vec2 uv; out vec4 o; // uLid: daylight only comes through the gaps in uGap. uHall: the colour of the strip lights, and how bright they are. uStrips: how much of that reaches each tile
 void main(){ float z=texture(gz,uv).r; vec2 ndc=uv*2.-1.;
   if(z>=.9999){ vec3 q=unproj(ndc,.5); float f=texture(uNoise,vec3(q.xy*.05,uTime*.012)).x*texture(uNoise,vec3(q.xy*.13+.3,uTime*.02)).y; o=vec4(uVoid*f*f*2.,0.); return; }
-  vec4 a=texture(g0,uv),b=texture(g1,uv),e=texture(g2,uv); vec3 alb=a.rgb*a.rgb,N=deoct(b.xy),P=unproj(ndc,z),V=VC; float ao=0.; for(int i=0;i<4;i++) ao+=texture(uAO,uv+(vec2(i&1,i>>1)*2.-1.)*uPx*1.0).r; ao*=.25; float occ=a.a*ao;
+  vec4 a=texture(g0,uv),b=texture(g1,uv),e=texture(g2,uv); if(b.z>3.) b.z-=4.; vec3 alb=a.rgb*a.rgb,N=deoct(b.xy),P=unproj(ndc,z),V=VC; float ao=0.; for(int i=0;i<4;i++) ao+=texture(uAO,uv+(vec2(i&1,i>>1)*2.-1.)*uPx*1.0).r; ao*=.25; float occ=a.a*ao;
   vec3 up=mix(uSide*.45,uSky,N.z*.5+.5),env=vec3(0); if(uHall.w>.004){ float k=texture(uStrips,P.xy*uLevel).r*uHall.w; env=uHall.rgb*k; up+=env*(.26+.74*sat(N.z*.62+.38)); } float nv=sat(dot(N,V)); float mt=max(b.w,0.),ss=max(-b.w,0.); vec3 f0=mix(vec3(.04),alb,mt),F=f0+(max(vec3(1.-b.z),f0)-f0)*pow(1.-nv,5.);
   vec3 c=alb*(1.-mt)*up*occ+envir(reflect(-V,N),b.z,uSky*1.5+env*1.3,uSide*1.3+env*.5)*F*occ*mix(1.,ao,.5); if(ss>0.){ float ed=pow(1.-nv,3.); c+=ss*alb*vec3(.4,.16,.14)*uSky*occ+envir(reflect(-V,N),.2,uSky*1.8,uSide*1.6)*(.035+.5*ed)*occ+(alb+.03)*uSky*ed*sat(N.z*.6+.5)*2.2*ao; }
   if(uSunDir.w>0.){ vec4 s=uSun*vec4(P+N*.05,1.); vec3 q=s.xyz*.5+.5; float sh=0.,r0=ign(gl_FragCoord.xy)*6.28; for(int i=0;i<10;i++){ float t=sqrt((float(i)+.5)/10.)*1.6/2048.*1.6; r0+=2.39996; sh+=texture(uSunMap,vec3(q.xy+vec2(cos(r0),sin(r0))*t,q.z-.0012)); } if(uLid>.5){ vec2 q2=P.xy-uSunDir.xy/uSunDir.z*P.z; float g=0.; for(int i=0;i<6;i++){ vec2 d=q2-uGap[i].xy; d=vec2(d.x*.8+d.y*.6,d.y*.8-d.x*.6); vec2 e2=uGap[i].zw-abs(d); g=max(g,smoothstep(0.,.3,e2.x)*smoothstep(0.,.3,e2.y)*(.35+.65*smoothstep(.06,.14,abs(fract(d.x*1.1)-.5)))); } sh*=.05+.95*g; } c+=brdf(alb,b.z,mt,N,V,uSunDir.xyz,.1)*uSunCol*sh*.1*mix(1.,ao,.6); }
@@ -160,9 +160,9 @@ float lit(vec3 p,float j){ float w=fL.z-p.z; if(w<.13) return 1.; vec2 q=(p.xy-f
 // One sample is enough for light in the air
 float clear1(vec3 p){ float w=fL.z-p.z; if(w<.13) return 1.; vec2 q=(p.xy-fL.xy)/(uSpread*w); if(max(abs(q.x),abs(q.y))>.985) return 1.; float n=.12,f=fL.z+.6,z=((w*(f+n)-2.*f*n)/(f-n))/w*.5+.5; return texture(uAtlas,vec3(uSlot.xy+(q*.5+.5)*uSlot.zw,z-.0009)); }
 #endif
-void main(){ vec2 uv=gl_FragCoord.xy/uRes; float z=texture(gz,uv).r; if(z>=.9999) discard; vec4 e=texture(g2,uv); if(e.a<.004) discard; vec3 P=unproj(uv*2.-1.,z); vec3 L=fL.xyz-P; float R=fL.w,d2=dot(L,L); vec3 c=vec3(0);
+void main(){ vec2 uv=gl_FragCoord.xy/uRes; float z=texture(gz,uv).r; if(z>=.9999) discard; vec4 e=texture(g2,uv); if(e.a<.004) discard; vec3 P=unproj(uv*2.-1.,z); vec3 L=fL.xyz-P; float R=fL.w,d2=dot(L,L),who=-1.; vec3 c=vec3(0);
   float j=ign(gl_FragCoord.xy);
-  if(d2<R*R){ vec4 a=texture(g0,uv),b=texture(g1,uv); vec3 N=deoct(b.xy); float w=d2/(R*R); w=sat(1.-w*w); float at=w*w/(d2*.9+.35); vec3 l=normalize(L); float s=1.;
+  if(d2<R*R){ vec4 a=texture(g0,uv),b=texture(g1,uv); who=step(3.,b.z); b.z-=who*4.; vec3 N=deoct(b.xy); float w=d2/(R*R); w=sat(1.-w*w); float at=w*w/(d2*.9+.35); vec3 l=normalize(L); float s=1.;
 #ifdef SHADOW
     at=w*w/(d2*.9+uNear);     s=lit(P+N*.045+l*.02,j);
 #endif
@@ -172,7 +172,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/uRes; float z=texture(gz,uv).r; if(z>=.9999
 #ifdef SHADOW
     if(uFog*fC.a>.0004){ float v=0.,top=min(max(-t0,0.)+1.8,4.); for(int i=0;i<5;i++) v+=clear1(P+VC*(top*(float(i)+j)/5.)); dust*=v/5.; }
 #endif
-    c+=fC.rgb*I*k*k*uFog*fC.a*dust; }
+    if(who<0.) who=step(3.,texture(g1,uv).z); c+=fC.rgb*I*k*k*uFog*fC.a*dust*(1.-.7*who); }
   o=vec4(c*e.a,0.); }`;
 
 // ---------- Gaussian splats: smoke, fire, sparks, plasma ----------
