@@ -10,6 +10,7 @@ import { calm, exposure, spots, search } from './senses.js';
 import { trapsOnThem, TRAIL } from './traps.js';
 import { tickClock, late, working } from './office.js';
 import { NOTICE } from '../data/senses.js';
+import { hushed } from './arrive.js';
 import { NIGHT } from '../data/office.js';
 import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
 import { crewAI, contractorAI, shriek, throwStick, letGo } from './crew.js';
@@ -137,7 +138,7 @@ const players = (G) => { const l = G.allies.filter((a) => !a.p.dead).map((a) => 
 
 /** One step for everything hostile on a floor. Runs in the host's browser for every floor with someone on it. */
 export function swarm(G, dt) {
-  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; tickClock(G, dt); tickFit(G, dt); tickKettle(G, dt); for (const p of crew) { if (p !== G.p && p.stamped > 0) p.stamped -= dt; p.shown = exposure(L, p); }
+  const L = G.level, crew = G.crew = players(G), n = (G.here ? 1 : 0) + G.allies.length; tickClock(G, dt); tickFit(G, dt); tickKettle(G, dt); for (const p of crew) { if (p !== G.p && p.stamped > 0) p.stamped -= dt; p.shown = hushed(L, p, G.time) ? 0 : exposure(L, p); }
   const at = crew.map((p) => (p.y | 0) * L.w + (p.x | 0)).join();
   if (!L.town && crew.length && at !== G.flowAt) { G.flowAt = at; G.flow = flowField(L, crew[0].x, crew[0].y, G.flow, 46, crew.slice(1)); }
   const least = Math.min(...(G.here ? [G.hero.level] : []), ...G.allies.map((a) => a.hero.level)), by = L.town || !n ? EVEN : pace(least, L.mlvl, G.run.tier, nth(L.floor) > 0); // in a group, the one with the lowest level sets the pace

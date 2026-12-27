@@ -28,7 +28,7 @@ export const inDark = (G) => late(G.level) || (!G.p.lamp && G.p.shown <= NOTICE.
 export function spots(G, m) {
   if (m.hidden) return G.crew.some((p) => dist(m, p) < NOTICE.lure); // it waits until you reach for it
   if (m.def.staff && G.crew.some((p) => p.stamped > 0 && dist(m, p) < STAMP.reach && (!m.vault || hasLOS(G.level, m.x, m.y, p.x, p.y)))) return true; // it has your name, and where you are
-  if (m.def.round) return G.crew.some((p) => { const d = dist(m, p); return (d < TORCH.feel || (d < TORCH.reach && Math.abs(angleDiff(m.face, Math.atan2(p.y - m.y, p.x - m.x))) < TORCH.half)) && hasLOS(G.level, m.x, m.y, p.x, p.y); });
+  if (m.def.round) return G.crew.some((p) => { const d = dist(m, p); return p.shown > 0 && (d < TORCH.feel || (d < TORCH.reach && Math.abs(angleDiff(m.face, Math.atan2(p.y - m.y, p.x - m.x))) < TORCH.half)) && hasLOS(G.level, m.x, m.y, p.x, p.y); });
   if (m.def.staff && m.state === 'sleep' && working(G.level)) return G.crew.some((p) => dist(m, p) < Math.min(NOTICE.desk, p.shown) && hasLOS(G.level, m.x, m.y, p.x, p.y));
   const k = (m.def.boss ? NOTICE.boss : 1) * (m.state === 'search' ? NOTICE.searching : 1);
   return G.crew.some((p) => dist(m, p) < p.shown * k && hasLOS(G.level, m.x, m.y, p.x, p.y));
@@ -82,7 +82,7 @@ export function search(G, m, dt, go) {
 
 /** Where it goes next when nothing in particular has been heard: another room for Security on its round, somewhere close by for the rest. */
 function beatOf(G, m) {
-  const L = G.level; if (m.def.round && L.rooms.length) { const near = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss').sort((a, b) => Math.hypot(a.cx - m.x, a.cy - m.y) - Math.hypot(b.cx - m.x, b.cy - m.y)), o = near[1 + rng.int(0, Math.min(2, Math.max(0, near.length - 2)))] || near[0]; if (o) return { x: o.cx + 0.5, y: o.cy + 0.5, at: G.time, wait: 0.4, path: null }; }
+  const L = G.level; if (m.def.round && L.rooms.length) { const near = L.rooms.filter((o) => !['start', 'boss', 'lift', 'exit'].includes(o.role)).sort((a, b) => Math.hypot(a.cx - m.x, a.cy - m.y) - Math.hypot(b.cx - m.x, b.cy - m.y)), o = near[1 + rng.int(0, Math.min(2, Math.max(0, near.length - 2)))] || near[0]; if (o) return { x: o.cx + 0.5, y: o.cy + 0.5, at: G.time, wait: 0.4, path: null }; }
   return { x: m.x + rng.range(-5, 5), y: m.y + rng.range(-5, 5), at: G.time, wait: rng.range(0.3, 1.5), path: null };
 }
 /** After Hours: staff get up. Those near someone come to where they are, more or less, and the others stretch their legs. Contract guards and whatever is walled in stay put. */

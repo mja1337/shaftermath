@@ -1,7 +1,7 @@
 // The part that keeps the game at 60 frames a second, and the numbers on the performance display.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Pace, RUNGS, PACE } from '../src/render/pace.js';
+import { Pace, RUNGS, CALM, PACE } from '../src/render/pace.js';
 import { cardName, summary, report } from '../src/ui/perf.js';
 
 /** A pretend graphics card: whole is how long the full picture takes it, in ms, and rest what it needs whatever the size. The screen shows a frame only on its beat. */
@@ -49,4 +49,22 @@ test('the slowest hundredth is what stutter feels like', () => { const s = summa
 test('a benchmark result can be read by a person', () => {
   const t = report({ scenes: [{ name: 'Cinder Point', hd: 10, full: 25 }], hd: 10, full: 25, rules: 0.4, draw: 2.5, window: [5120, 1440, 1], size: [5120, 1440], card: 'Apple M4' }, 'Chrome on a Mac');
   assert.match(t, /1080p: 100 fps \(10\.0 ms\)/); assert.match(t, /5120 x 1440: 40 fps/); assert.match(t, /Cinder Point: 100 \/ 40 fps/); assert.ok(!/undefined|NaN/.test(t));
+});
+
+test('every floor has a finish of its own, and none of them makes it brighter than the flat light it takes away', async () => {
+  const { ZONES, airOf } = await import('../src/render/gl/bounce.js'), { generateFloor } = await import('../src/game/mapgen.js');
+  for (const z of Object.values(ZONES)) { assert.equal(z.coat.length, 4); assert.ok([...z.coat, z.pools, z.dim].every((v) => v >= 0 && v <= 1)); assert.ok(z.dim < 1 && z.warm >= 1 && z.shine >= 1); }
+  const seen = new Set([2, 6, 10, 14, 18].map((f) => airOf(generateFloor(f, 7)))); assert.equal(seen.size, 5, 'each of the five zones has its own');
+});
+
+test('in town the finished picture stays at full size for as long as it can, and a step that suited is left alone', () => {
+  assert.equal(CALM.length, RUNGS.length); for (let i = 1; i < CALM.length; i++) assert.ok(CALM[i][0] < CALM[i - 1][0] && CALM[i][1] <= CALM[i - 1][1]); assert.ok(CALM.filter(([, b]) => b === 1).length >= 5); assert.deepEqual(CALM.at(-1), RUNGS.at(-1), 'a slow computer can still go as low as before');
+  const p = new Pace(); p.start(3.6, 7.4, undefined, CALM); assert.equal(p.size[1], 1, 'even the first picture is a full one'); p.start(3.6, 7.4, 4, CALM); assert.equal(p.rung, 4); assert.equal(p.wait, PACE.stay);
+  for (let t = 0; t < 1000; t += 25) p.frame(25, 3); assert.ok(p.rung > 4 && p.wait === PACE.most, 'after a step down it stays there'); p.start(3.6, 7.4); assert.equal(p.steps, RUNGS); assert.equal(p.wait, PACE.wait);
+});
+
+test('in town a few late frames do not blur the picture, but a computer that cannot keep up still gets the last step', () => {
+  const low = CALM.length - 2, p = new Pace(); p.start(3.6, 7.4, low, CALM); for (let i = 0; i < 2400; i++) p.frame(i % 5 ? 16.7 : 28, 3); assert.equal(p.rung, low, 'one frame in five late'); assert.ok(p.size[1] > 0.75);
+  for (let i = 0; i < 200; i++) p.frame(40, 3); assert.equal(p.rung, CALM.length - 1);
+  const q = new Pace(); q.start(3.6, 7.4, low); for (let i = 0; i < 2400; i++) q.frame(i % 5 ? 16.7 : 28, 3); assert.equal(q.rung, RUNGS.length - 1, 'down the mine speed comes first, as before');
 });

@@ -6,7 +6,7 @@
 //   5 join      the last few frames are lined up and added together, which gives a finer, steadier picture than is drawn
 //   6 finish    bloom, shock waves, tone and sharpening, and up to the size of the screen
 import { Renderer } from '../renderer.js';
-import { Pace, RUNGS } from '../pace.js';
+import { Pace, RUNGS, CALM } from '../pace.js';
 import { isoX, isoY, makeCanvas, hintOf } from '../iso.js';
 import { clamp, lerp, angleDiff } from '../../core/util.js';
 import { jobHue } from '../../game/contract.js';
@@ -40,11 +40,12 @@ import { liftOn, nth } from '../../data/depth.js';
 import { power } from '../../game/memos.js';
 import { warded } from '../../game/combat.js';
 import * as S from './shaders.js';
+import { Bounce, airOf } from './bounce.js';
 
 const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1], GILT = [1.5, 1.05, 0.42], ICE = [0.45, 0.8, 1], CHAR = [0.32, 0.24, 0.2];
 /** px: pixels drawn per page pixel. out: pixels in the finished picture, built up over several frames. A Retina screen has 2. shadows: lamps that cast them. */
 export const QUALITY = {
-  ultra: { px: 1.4, out: 2, shadows: 7, taps: 14, atlas: 4096, ao: true, fog: 1, splats: 1.3, tex: 512, name: 'Ultra' },
+  ultra: { px: 1.4, out: 2, shadows: 7, taps: 14, atlas: 4096, ao: true, fog: 1, splats: 1.3, tex: 512, bounce: true, name: 'Ultra' },
   high: { px: 1.05, out: 2, shadows: 5, taps: 9, atlas: 3072, ao: true, fog: 1, splats: 1, tex: 512, name: 'High' },
   medium: { px: 0.8, out: 1.6, shadows: 3, taps: 6, atlas: 2048, ao: true, fog: 1, splats: 0.7, tex: 512, name: 'Medium' },
   low: { px: 0.6, out: 1.15, shadows: 1, taps: 4, atlas: 2048, ao: false, fog: 0.8, splats: 0.45, lo: true, tex: 256, name: 'Low' },
@@ -77,7 +78,7 @@ const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floo
 
 export class GLRenderer extends Renderer {
   constructor(canvas, quality = 'high', known = {}, room, last) {
-    super(canvas); this.known = known; this.full = false;
+    super(canvas); this.known = known; this.full = false; this.phone = last < RUNGS.length - 1; this.calm = !this.phone; // it opens on the town
     this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
     const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(room, last); this.script = 0;
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
@@ -92,9 +93,9 @@ export class GLRenderer extends Renderer {
   /** Gets everything ready a small piece at a time, so that neither the page nor its loading bar ever freezes. The models are made in the background meanwhile. */
   async wake() {
     const { x } = this, part = { build: 0, paint: 0, models: 0 }, tell = (k, v) => { part[k] = v; this.progress = part.build * 0.25 + part.paint * 0.15 + part.models * 0.6; this.stage = part.build < 1 ? 'Waking the graphics card' : part.paint < 1 ? 'Rusting the walls' : 'Waking the monsters'; };
-    const studio = new Studio(this), brushes = painters(x); this.shadowLight(this.Q.taps);
+    const studio = new Studio(this), brushes = painters(x); this.shadowLight(this.Q.taps); this.shadowLight(this.soft(true));
     const paint = async () => {
-      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values()], (k) => tell('build', k)); let ready = brushes;
+      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values(), ...(this.bounce?.list || [])], (k) => tell('build', k)); let ready = brushes;
       while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
       tell('paint', 1);
     };
@@ -112,10 +113,10 @@ export class GLRenderer extends Renderer {
     if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
   }
   /** A new floor, or a fight that has just ended, is a good moment to try for full detail again. */
-  eased(G) { const L = G.level, p = G.p, foes = L.mons.reduce((n, m) => n + (m.life > 0 && m.state !== 'sleep' && Math.hypot(m.x - p.x, m.y - p.y) < 12), 0); if (L !== this.lastPlace || (foes < 2 && this.crowd > 5)) this.pace.fresh(); if (L !== this.lastPlace || foes < 2) this.crowd = 0; this.crowd = Math.max(this.crowd || 0, foes); this.lastPlace = L; }
+  eased(G) { const L = G.level, p = G.p, calm = Boolean(L.town) && !this.phone; if (calm !== this.calm) { this.calm = calm; this.sizeUp(); this.targets(); if (calm && this.kept >= 0) { this.lastPlace = L; this.crowd = 0; } } const foes = L.mons.reduce((n, m) => n + (m.life > 0 && m.state !== 'sleep' && Math.hypot(m.x - p.x, m.y - p.y) < 12), 0); if (L !== this.lastPlace || (foes < 2 && this.crowd > 5)) this.pace.fresh(); if (L !== this.lastPlace || foes < 2) this.crowd = 0; this.crowd = Math.max(this.crowd || 0, foes); this.lastPlace = L; }
 
   /** What a remembered size belongs to: this window, on this screen, at this quality. */
-  sizeKey() { return `${this.w}x${this.h}@${this.dpr} ${this.quality}`; }
+  sizeKey() { return `${this.w}x${this.h}@${this.dpr} ${this.quality}${this.calm ? ' town' : ''}`; }
 
   /** Buffer of small per-copy records, drawn as squares. */
   quadVao(sizes) { const { gl } = this, vao = gl.createVertexArray(), buf = gl.createBuffer(), st = sizes.reduce((a, b) => a + b, 0) * 4; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); let o = 0; sizes.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }); gl.bindVertexArray(null); return { vao, buf, st }; }
@@ -123,12 +124,14 @@ export class GLRenderer extends Renderer {
 
   setQuality(q) {
     this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; this.sized = ''; this.resize();
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.bounce) { this.bounce?.free(); this.bounce = null; } else if (x.thin === 'r11') this.bounce ||= new Bounce(x); this.sized = ''; this.resize();
   }
-  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; const key = this.sizeKey(), M = (this.w * this.h) / 1e6; if (this.sized !== key) { this.sized = key; this.pace.start(M * Math.min(this.dpr, this.Q.px) ** 2, M * Math.min(this.dpr, this.Q.out) ** 2, this.known?.[key]); this.kept = this.known?.[key]; } this.targets(); }
+  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; this.sizeUp(); this.targets(); }
+  /** Another window, quality or kind of place: the pace starts again, from the step that suited it before if there is one. */
+  sizeUp() { const key = this.sizeKey(), M = (this.w * this.h) / 1e6; if (this.sized === key) return; this.sized = key; this.pace.start(M * Math.min(this.dpr, this.Q.px) ** 2, M * Math.min(this.dpr, this.Q.out) ** 2, this.known?.[key], this.calm ? CALM : RUNGS); this.kept = this.known?.[key]; }
   /** The pictures to draw into, at the size the pace asks for. hold: a size that must not change, for the benchmark. full: the player wants every pixel. */
   targets() {
-    const { x, gl } = this, Q = this.Q, [a, b] = this.hold || RUNGS[this.full ? 0 : this.pace.rung], s = Math.min(this.dpr, Q.px) * a, w = Math.max(320, Math.round(this.w * s)), h = Math.max(200, Math.round(this.h * s)), so = Math.min(this.dpr, Q.out) * b, W = Math.max(w, Math.round(this.w * so)), H = Math.max(h, Math.round(this.h * so));
+    const { x, gl } = this, Q = this.Q, [a, b] = this.hold || (this.full ? RUNGS[0] : this.pace.size), s = Math.min(this.dpr, Q.px) * a, w = Math.max(320, Math.round(this.w * s)), h = Math.max(200, Math.round(this.h * s)), so = Math.min(this.dpr, Q.out) * b, W = Math.max(w, Math.round(this.w * so)), H = Math.max(h, Math.round(this.h * so));
     if (!this.J || this.J[0].w !== W || this.J[0].h !== H) {
       const old = this.J, was = this.keep && old[this.tick & 1]; this.J = [0, 1].map(() => x.target(W, H, ['rgba16f']));
       if (was) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.J[this.tick & 1].fbo); gl.blitFramebuffer(0, 0, was.w, was.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR); } else this.keep = false; // what has been built up so far moves over, so a change of size does not show
@@ -399,13 +402,17 @@ export class GLRenderer extends Renderer {
     const chunk = (c, m = 0) => { if (!c.on) return false; const a = (c.x + 5 - (c.y + 5) - (p.x - p.y)), b = (c.x + c.y + 10 - (p.x + p.y)); return Math.abs(a) < halfW + 10 + m && b < halfH + 14 + m && b > -halfH - 10 - m; };
     const buf = this.upload();
 
+    const bn = this.bounce?.ready ? this.bounce : null, air = airOf(L);
+    // Little moves in town, so some of the work takes turns there: light rays and glow on one frame, the shadows of the lamps on the next. Nobody sees that they are a sixtieth of a second old, and what it saves goes into a sharper picture
+    const turn = L.town && this.keep, odd = Boolean(this.tick & 1), swap = this.keep && Boolean(Q.bounce); // down the mine only the rays and the glow swap, and only on Ultra
+
     // 1 surfaces
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); x.bind(T.g); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 1, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 3, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
     x.use(this.p.model, { ...cam, ...lv, ...surf }); this.models(buf, !Q.lo);
-    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) { gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); this.tris += c.count / 3; } }; x.use(this.p.wall, { ...cam, ...lv, ...surf, uDeep: sea[0], uPower: power(L), uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uWet: L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015, uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5] }); mesh(E.floor);
+    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) { gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); this.tris += c.count / 3; } }; x.use(this.p.wall, { ...cam, ...lv, ...surf, uDeep: sea[0], uPower: power(L), uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uCoat: air.coat, uWet: air.pools + (L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015), uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5] }); mesh(E.floor);
 
     // 2 shadows
-    const mid = d0 / 1.22474, all = fx.lights.filter((l) => l.c[0] + l.c[1] + l.c[2] > 0.02 && near(l, l.r * 0.75)), casters = all.filter((l) => l.shadow).sort((a, b) => (b.shadow - a.shadow) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, Q.shadows); this.shadows(casters, E, L);
+    const mid = d0 / 1.22474, all = fx.lights.filter((l) => l.c[0] + l.c[1] + l.c[2] > 0.02 && near(l, l.r * 0.75)), casters = all.filter((l) => l.shadow).sort((a, b) => (b.shadow - a.shadow) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, Q.shadows); if (!(turn && !(this.tick & 1) && this.sameLamps(casters))) this.shadows(casters, E, L); this.cast = casters;
     if (L.town) this.moon(E, L);
 
     // 3 light
@@ -413,10 +420,11 @@ export class GLRenderer extends Renderer {
     x.bind(T.ao); if (Q.ao) { x.use(this.p.ao, { ...cam, ...G4, uPx: [2 / T.w, 2 / T.h] }); x.full(); } else { gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
     const mood = L.zone === 2 ? { uSky: nth(L.floor) ? [0.04, 0.038, 0.066] : [0.036, 0.046, 0.066], uSide: nth(L.floor) ? [0.04, 0.026, 0.04] : [0.028, 0.032, 0.04], uVoid: [0.008, 0.01, 0.014] } : L.town ? { uSky: [0.05, 0.072, 0.082], uSide: [0.066, 0.042, 0.058], uVoid: [0.014, 0.024, 0.024] } : L.slum ? { ...SLUMS[L.like - 1] } : L.zone === 3 && !nth(L.floor) ? { ...SEAM[L.like - 13] } : L.zone === 4 && !nth(L.floor) ? { ...KETTLE[L.like - 17] } : [null, { uSky: [0.052, 0.058, 0.072], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] }, { uSky: [0.05, 0.06, 0.068], uSide: [0.036, 0.038, 0.034], uVoid: [0.01, 0.014, 0.014] }, { uSky: [0.062, 0.046, 0.062], uSide: [0.052, 0.03, 0.034], uVoid: [0.02, 0.008, 0.014] }, { uSky: [0.064, 0.046, 0.044], uSide: [0.058, 0.032, 0.024], uVoid: [0.022, 0.009, 0.006] }, { uSky: [0.05, 0.044, 0.074], uSide: [0.056, 0.026, 0.04], uVoid: [0.016, 0.006, 0.02] }, { uSky: [0.04, 0.066, 0.066], uSide: [0.026, 0.044, 0.04], uVoid: [0.006, 0.016, 0.016] }, { uSky: [0.05, 0.068, 0.061], uSide: [0.036, 0.046, 0.036], uVoid: [0.007, 0.015, 0.012] }, { uSky: [0.034, 0.063, 0.058], uSide: [0.024, 0.048, 0.036], uVoid: [0.004, 0.018, 0.014] }, { uSky: [0.036, 0.057, 0.071], uSide: [0.028, 0.04, 0.05], uVoid: [0.005, 0.014, 0.02] }, { uSky: [0.04, 0.05, 0.075], uSide: [0.046, 0.026, 0.046], uVoid: [0.012, 0.006, 0.02] }][nth(L.floor) ? (sea[0] ? 10 : 5) : sea[0] ? L.like + 1 : L.like] || { uSky: [0.05, 0.055, 0.07], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] };
     if (!L.town) for (const k of ['uSky', 'uSide']) mood[k] = mood[k].map((v) => v * 1.75 * (0.42 + 0.58 * Math.min(1, power(L)))); // with the power off, what light there is comes from you and from what burns
-    x.bind(T.hdr); x.use(this.p.base, { ...cam, ...G4, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [3.1, 3.3, 2.75], uLid: L.town ? 1 : 0, uGap: GAPS, uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT, uStrips: E.strips, uLevel: lv.uLevel, uHall: L.zone === 2 ? [...STRIPS, L.glow] : [0, 0, 0, 0] }); x.full();
+    bn?.size(T.w, T.h, L.town); const glow = bn?.run(cam, T.g, J[1 - (this.tick & 1)], pan, this.keep, air, swap && odd);
+    x.bind(T.hdr); x.use(bn ? bn.base : this.p.base, { ...cam, ...G4, ...glow, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [3.1, 3.3, 2.75], uLid: L.town ? 1 : 0, uGap: GAPS, uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT, uStrips: E.strips, uLevel: lv.uLevel, uHall: L.zone === 2 ? [...STRIPS, L.glow] : [0, 0, 0, 0] }); x.full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const set = new Set(casters), plain = all.filter((l) => !set.has(l)), ld = this.ld ||= new Float32Array(8 * 512); plain.length = Math.min(plain.length, 512); plain.forEach((l, i) => ld.set([l.x, l.y, l.z, l.r, ...l.c, l.fog], i * 8));
     x.use(this.p.light, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog }); this.quads(this.ltVao, ld, plain.length);
-    const sp = this.shadowLight(Q.taps); x.use(sp, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread, uSoft: l.shadow === 2 ? 0.0065 : 0.012, uNear: l.shadow === 2 ? 4 : 0.35 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    const sp = this.shadowLight(this.soft(L.town)); x.use(sp, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread, uSoft: l.shadow === 2 ? 0.0065 : 0.012, uNear: l.shadow === 2 ? 4 : 0.35 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
     // 4 shapes on the ground, energy shield, splats
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fx.ground.length) { x.use(this.p.ground, { ...cam, gz: T.g.depth, uNoise: this.surf.noise, uRes: res }); this.quads(this.grVao, new Float32Array(fx.ground.flat()), fx.ground.length); }
@@ -428,10 +436,10 @@ export class GLRenderer extends Renderer {
     gl.disable(gl.BLEND); const cur = J[this.tick & 1], prev = J[1 - (this.tick & 1)]; x.bind(cur); x.use(this.p.join, { uT: T.hdr.tex[0], uOld: prev.tex[0], uMv: T.g.tex[3], gz: T.g.depth, uIn: res, uOut: [out.w, out.h], uJit: jit, uPan: pan, uKeep: this.keep ? 1 : 0 }); x.full(); this.keep = true;
 
     // 6 finish
-    const B = T.bloom; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = B.length - 1; i > 0; i--) { x.bind(B[i - 1]); x.use(this.p.up, { uT: B[i].tex[0], uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.95 }); x.full(); } gl.disable(gl.BLEND);
+    const B = T.bloom, gone = this.glowGone ||= [0, 0]; gone[0] += pan[0]; gone[1] += pan[1]; if (!((turn ? odd : swap && !odd) && this.glowOf === B)) { this.glowOf = B; this.glowGone = [0, 0]; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = B.length - 1; i > 0; i--) { x.bind(B[i - 1]); x.use(this.p.up, { uT: B[i].tex[0], uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.95 }); x.full(); } gl.disable(gl.BLEND); }
     const sk = new Float32Array(24); fx.shocks.slice(0, 6).forEach((s, i) => { const q = this.toPage(s.x, s.y, 10), k = s.t / 0.45; sk.set([q.x / this.w, 1 - q.y / this.h, (k * s.r * 1.3 * U * Z) / this.h, (1 - k) * s.r * 0.6], i * 4); }); const demo = G === this.demo, hurt = demo ? 0 : p.dead ? 0.5 : clamp(p.hurt * 2, 0, 1);
-    const F = this.F; x.bind(F || null, this.view.width, this.view.height); x.use(this.p.final, { uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uGrain: F ? 0 : 0.018, uB: B[0].tex[0], uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full();
+    const F = this.F; x.bind(F || null, this.view.width, this.view.height); x.use(this.p.final, { uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uGrain: F ? 0 : 0.018, uB: B[0].tex[0], uGone: this.glowGone, uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full();
     if (F) { x.bind(null, this.view.width, this.view.height); x.use(this.p.fit, { uT: F.tex[0], uIn: [F.w, F.h], uOff: rest, uSharp: 0.4 + 0.9 * (1 - F.w / this.view.width), uGrain: 0.018, uTime: t % 1000 }); x.full(); } gl.depthMask(true);
   }
 
@@ -471,6 +479,11 @@ export class GLRenderer extends Renderer {
     for (const l of list) { gl.viewport(l.rect[0], l.rect[1], l.rect[2], l.rect[2]); const u = { uL: [l.x, l.y, l.z, l.r], uSpread: l.spread, uIsSun: 0 }; x.use(this.p.shLevel, u); gl.bindVertexArray(E.wall.vao); for (const c of E.wall.chunks) if (c.on && c.x < l.x + l.r && c.x + 10 > l.x - l.r && c.y < l.y + l.r && c.y + 10 > l.y - l.r) gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); x.use(this.p.shModel, u); this.shadowModels(l.draws, this.sdyn, 48); }
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
   }
+  /** Whether last frame's shadows still fit these lamps. The hero's own lantern walks along, so it stays where its shadows were drawn from for that one frame. */
+  sameLamps(list) {
+    const was = this.cast; if (!was || was.length !== list.length || !list.every((l, i) => was[i].slot && l.shadow === was[i].shadow && l.r === was[i].r && (l.shadow === 2 || (l.x === was[i].x && l.y === was[i].y && l.z === was[i].z)))) return false;
+    list.forEach((l, i) => { const { x, y, z, slot, rect, spread } = was[i]; Object.assign(l, { x, y, z, slot, rect, spread }); }); return true;
+  }
   shadowModels(draws, buf, stride) { const { gl } = this; for (const [k, first, n] of draws) { const m = this.assets.m[k]?.lo; if (!m) continue; gl.bindVertexArray(m.shadow); gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 3; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, stride, first * stride + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); } }
   /** Moonlight over the town. */
   moon(E, L) {
@@ -478,6 +491,8 @@ export class GLRenderer extends Renderer {
     const D = this.moonDir = norm([-0.52, 0.34, 0.78]), R = norm(cross([0, 0, 1], D)), Up = cross(D, R), c = [L.w / 2, L.h / 2, 0.6], e = 19, r = 26, dot = (a) => -(a[0] * c[0] + a[1] * c[1] + a[2] * c[2]); this.moonM = new Float32Array([R[0] / e, Up[0] / e, -D[0] / r, 0, R[1] / e, Up[1] / e, -D[1] / r, 0, R[2] / e, Up[2] / e, -D[2] / r, 0, dot(R) / e, dot(Up) / e, -dot(D) / r, 1]);
     x.bind(this.moonMap); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); const u = { uIsSun: 1, uSun: this.moonM }; x.use(this.p.shLevel, u); gl.bindVertexArray(E.wall.vao); for (const k of E.wall.chunks) gl.drawElements(gl.TRIANGLES, k.count, gl.UNSIGNED_INT, k.first * 4); x.use(this.p.shModel, u); let o = 0; const at = []; for (const [k, l] of this.inst) if (l.n) { at.push([k, o, l.n]); o += l.n; } this.shadowModels(at, this.dyn, STRIDE); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
   }
+  /** How often each spot is looked up in a lamp's shadows. In town the frames that are joined smooth it out just as well with fewer. */
+  soft(town) { return town ? Math.min(9, this.Q.taps) : this.Q.taps; }
   shadowLight(taps) { let p = this.shadowP.get(taps); if (!p) this.shadowP.set(taps, p = this.x.program(S.LIGHT_VS, S.LIGHT_FS, `#define SHADOW\n#define TAPS ${taps}`)); return p; }
 
   /** Blood and scorch marks soak into the floor for good. */

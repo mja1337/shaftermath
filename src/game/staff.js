@@ -1,5 +1,6 @@
 // The staff of Head Office: what each of them does apart from walking, biting and shooting, which is in monsters.js. The numbers are in data/office.js.
 // All of this runs where the monsters are decided. The few things that happen to a player (a fine, a motion) are worked out in that player's own browser.
+import { unseen } from './arrive.js';
 import { AUDIT, COPY, DELEGATE, HOURS, MOTIONS, POWERS, SPARE_TRICKS, STAMP, TERM, TRICKS, VOTE } from '../data/office.js';
 import { BASES } from '../data/bases.js';
 import { makeMonster, walkTo, chase, pickTarget, hitDmg, help, walled } from './monsters.js';
@@ -70,7 +71,7 @@ function managerAI(G, m, dt) {
 /** Something has died. Any Copier close by takes an interest. */
 export function noted(G, m) {
   if (m.def.boss || m.def.unique || m.def.prints || m.def.delegates || !m.def.speed) return;
-  for (const c of G.level.mons) if (c.def.prints && alive(c) && dist(c, m) < COPY.reach && together(G.level, m, c)) { c.last = { key: m.key, lvl: m.lvl }; if (calm(c)) { c.wake = true; c.cd = COPY.gap * 0.5; } }
+  for (const c of unseen(G) ? [] : G.level.mons) if (c.def.prints && alive(c) && dist(c, m) < COPY.reach && together(G.level, m, c)) { c.last = { key: m.key, lvl: m.lvl }; if (calm(c)) { c.wake = true; c.cd = COPY.gap * 0.5; } }
 }
 function copierAI(G, m, dt) {
   const L = G.level;

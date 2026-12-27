@@ -9,6 +9,7 @@ import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
 import { DUEL } from './duel.js';
 import { calm, inDark } from './senses.js';
 import { AMBUSH, blastNoise } from '../data/senses.js';
+import { unseen } from './arrive.js';
 import { POWERS } from '../data/office.js';
 import { team } from './staff.js';
 import { wetAt, CONDUCT } from './water.js';
@@ -73,7 +74,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
   if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
   total = finish(G, m, total, o); if (G.auth) m.life -= total;
   m.flash = 0.1;
-  if (o.src !== 'env' || m.state !== 'search') m.wake = true; // walking into a hazard on its way to a noise does not tell it where you are
+  if (tells(G, m, o)) m.wake = true;
   if (!o.dot || rng.chance(0.25)) {
     float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12);
     burst(G, m.x, m.y, m.def.machine ? '#ffc46b' : m.def.blood, crit ? 9 : 4, { z: 18 * m.def.size, speed: 2.4, glow: m.def.machine });
@@ -92,10 +93,12 @@ export function hurtMonster(G, m, dmg, o = {}) {
   if (G.auth && m.life <= 0) G.killMonster(m, o);
   return total;
 }
+/** Whether being hurt tells it where you are. Walking into a hazard on its way to a noise does not, and nor does any hazard while you have only just come in. */
+const tells = (G, m, o) => o.src !== 'env' || (m.state !== 'search' && !unseen(G));
 /** A Middle Manager does not take damage. It sees that the right people do, in equal shares. */
 function delegate(G, m, to, dmg, o) {
   m.flash = 0.1; if (!o.dot || rng.chance(0.25)) { float(G, m.x, m.y, 'Delegated', '#ffd0e0', 12); for (const q of to) beam(G, m.x, m.y, q.x, q.y, '#ffd0e0', 0.25, { w: 1.6, jag: 0 }); }
-  if (calm(m)) { if (G.auth) m.wake = true; else G.party.hurt(m, 0, {}); }
+  if (calm(m) && tells(G, m, o)) { if (G.auth) m.wake = true; else G.party.hurt(m, 0, {}); }
   const d = {}; for (const e in dmg) d[e] = dmg[e] / to.length; for (const q of to) hurtMonster(G, q, d, { src: o.src, dot: o.dot, proc: true, conducted: true, passed: true });
 }
 /** A hit on another player in a duel. Their computer takes off armour and resistance, so the number shown is before those. */

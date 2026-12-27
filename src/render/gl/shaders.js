@@ -1,5 +1,5 @@
 // All shaders. World space is tiles: x and y along the floor, z up. The camera looks down the fixed isometric diagonal.
-const CAM = `
+export const CAM = `
 const vec3 VR=vec3(.70710678,-.70710678,0.),VU=vec3(-.35355339,-.35355339,.8660254),VC=vec3(.61237244,.61237244,.5);
 uniform vec4 uCam; uniform float uD0; uniform float uTime; uniform float uFr; uniform float uFine;
 vec4 proj(vec3 p){ return vec4((dot(p,VR)-uCam.x)*uCam.z,(dot(p,VU)-uCam.y)*uCam.w,(uD0-dot(p,VC))/40.,1.); }
@@ -28,7 +28,7 @@ vec3 envir(vec3 d,float rough,vec3 up,vec3 side){ float z=d.z; vec3 c=mix(side*.
 // ---------- solid surfaces ----------
 export const FLOOR_VS = `${CAM} layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aW; layout(location=3) in vec4 aX; uniform sampler2D uVis; uniform vec2 uLevel;
 out vec3 vP; out vec3 vN; out vec4 vW; out vec4 vX; void main(){ vP=aP; vN=aN.xyz; vW=aW; vX=aX; gl_Position=proj(aP); }`;
-export const FLOOR_FS = `${CAM}${GOUT} in vec3 vP; in vec3 vN; in vec4 vW; in vec4 vX; uniform sampler2DArray uAlb,uNrm; uniform sampler3D uNoise; uniform sampler2D uVis,uBlood,uWater; uniform vec2 uLevel; uniform float uWet; uniform vec4 uLay,uSea; uniform float uHall; uniform vec3 uUnder; // uHall: this is Head Office, where floors are laid flat and to a line, or at 2 the Kettle, where they are too, and uUnder is the light that comes up through the grating. uSea: waterworks or not, how live the water is, the flash as it strikes, whether there is any
+export const FLOOR_FS = `${CAM}${GOUT} in vec3 vP; in vec3 vN; in vec4 vW; in vec4 vX; uniform sampler2DArray uAlb,uNrm; uniform sampler3D uNoise; uniform sampler2D uVis,uBlood,uWater; uniform vec2 uLevel; uniform float uWet; uniform vec4 uLay,uSea,uCoat; uniform float uHall; uniform vec3 uUnder; // uHall: this is Head Office, where floors are laid flat and to a line, or at 2 the Kettle, where they are too, and uUnder is the light that comes up through the grating. uSea: waterworks or not, how live the water is, the flash as it strikes, whether there is any
 void main(){
   float vis=texture(uVis,vP.xy*uLevel).r; if(vis<.004) discard;
   vec2 P=vP.xy; vec4 nz=texture(uNoise,vec3(P*.11,.31)),nf=texture(uNoise,vec3(P*.47,.77));
@@ -49,6 +49,8 @@ void main(){
   vec3 nn=vec3(n.xy*2.-1.,1.);
   // standing water collects in the low spots
   float pud=smoothstep(.55,.66,nz.z*.75+nz.w*.35-h*.22+uWet)*(1.-vX.z)*step(.3,b.x+b.y+b.z*.6)*(1.-wd); alb*=1.-.5*smoothstep(0.,.5,pud); rough=mix(rough,.07,pud); nn.xy*=1.-pud*.93; metal*=1.-pud*.9; nn.xy+=pud*.02*(texture(uNoise,vec3(vP.xy*.9,uTime*.12)).xy-.5);
+  // a film of rain or a coat of polish. uCoat: how much of it each of the four kinds of floor gets
+  float co=dot(b,uCoat)*(1.-wd); if(co>.01){ co*=uHall>.5?.8+.2*nf.y:smoothstep(.18,.55,nz.y*.6+nf.x*.4+co*.3-h*.12); alb*=1.-(uHall>.5?.08:.34)*co*(1.-pud); rough=mix(rough,uHall>.5?.17:.2,co*.9); nn.xy*=1.-.62*co; metal*=1.-co*.6; }
   vec4 bl=texture(uBlood,vP.xy*uLevel); float amt=smoothstep(.2,.4,bl.a+(nf.w-.5)*.35-(h-.5)*.25); if(bl.a>.01){ vec3 bc=bl.rgb/max(bl.a,.01); float wet=smoothstep(.01,.06,dot(bc,vec3(.4))); alb=mix(alb,bc*bc*(.45+.5*h),amt*.92); rough=mix(rough,mix(.95,.16,wet),amt); metal*=1.-amt; nn.xy=mix(nn.xy,nn.xy*.35+(nf.xy-.5)*.35,amt*wet); }
   vec3 em=uHall>1.5?uUnder*b.y*smoothstep(.55,.12,h)*(.75+.5*texture(uNoise,vec3(P*.35,uTime*.09)).y):vec3(0); if(shore>.1){
     float damp=smoothstep(.12,.47,shore)*(1.-wd); alb*=1.-.45*damp; rough=mix(rough,.16,damp*.8);
@@ -130,13 +132,29 @@ export const SHADOW_FS = `void main(){}`;
 const GREAD = `uniform sampler2D g0,g1,g2,gz; uniform sampler3D uNoise;`;
 export const AO_FS = `${CAM} uniform sampler2D g1,gz; uniform vec2 uPx; in vec2 uv; out float o;
 void main(){ float z=texture(gz,uv).r; if(z>=.9999){o=1.;return;} vec3 P=unproj(uv*2.-1.,z),N=deoct(texture(g1,uv).xy); float a=ign(gl_FragCoord.xy)*6.2832,occ=0.; for(int i=0;i<10;i++){ float r=(float(i)+.6)/10.; r=r*r*.62+.03; a+=2.39996; vec2 s=uv+vec2(cos(a),sin(a))*r*.5*uCam.zw; float z2=texture(gz,s).r; vec3 v=unproj(s*2.-1.,z2)-P; float l=length(v); occ+=max(0.,dot(N,v)/(l+.02)-.12)*smoothstep(.75,.1,l); } o=sat(1.-occ*.2); }`;
-export const BASE_FS = `${CAM}${GREAD}${BRDF} uniform sampler2D uAO; uniform vec2 uPx; uniform vec3 uSky,uSide,uVoid; uniform vec4 uSunDir; uniform vec3 uSunCol; uniform sampler2DShadow uSunMap; uniform mat4 uSun; uniform sampler2D uStrips; uniform vec4 uHall; uniform vec2 uLevel; uniform float uLid; uniform vec4 uGap[6]; in vec2 uv; out vec4 o; // uLid: daylight only comes through the gaps in uGap. uHall: the colour of the strip lights, and how bright they are. uStrips: how much of that reaches each tile
+export const BASE_FS = `${CAM}${GREAD}${BRDF} uniform sampler2D uAO; uniform vec2 uPx; uniform vec3 uSky,uSide,uVoid; uniform vec4 uSunDir; uniform vec3 uSunCol; uniform sampler2DShadow uSunMap; uniform mat4 uSun; uniform sampler2D uStrips; uniform vec4 uHall; uniform vec2 uLevel; uniform float uLid; uniform vec4 uGap[6]; in vec2 uv; out vec4 o;
+#ifdef BOUNCE
+uniform sampler2D uBounce,uMirror,uReach,uPrev; uniform vec2 uGrid,uPan; uniform vec3 uGive,uGone; // uGone: how far the camera went since the grid was worked out, which in town is only every other frame
+// The grid is coarse, so of the four spots around a pixel only those on the same surface count, or light would leak round the edges
+void around(float z,out vec3 d,out vec4 m,out float t,out float sure){ t=0.; float t2=0.; vec2 p=(uv-uGone.xy)*uGrid-.5,f=fract(p); ivec2 b=ivec2(floor(p)),mx=ivec2(uGrid)-1; vec4 s=vec4(0),r=vec4(0); float w=0.; for(int i=0;i<4;i++){ ivec2 k=ivec2(i&1,i>>1),q=clamp(b+k,ivec2(0),mx); vec4 c=texelFetch(uBounce,q,0); vec2 g=mix(1.-f,f,vec2(k)); float v=(g.x*g.y+.002)*exp(-abs(c.a+uGone.z-z)*260.); s+=c*v; r+=texelFetch(uMirror,q,0)*v; float h=texelFetch(uReach,q,0).r/max(texelFetch(uMirror,q,0).a,.02); t+=h*v; t2+=h*h*v; w+=v; } d=s.rgb/max(w,1e-6); m=r/max(w,1e-6); t/=max(w,1e-6); sure=exp(-max(t2/max(w,1e-6)-t*t,0.)*5.); vec3 q=m.rgb/max(m.a,.004); m.rgb=q/max(1.-dot(q,vec3(.3,.59,.11)),.09)*m.a; if(w<1e-6){ d=vec3(0); m=vec4(0); } }
+#endif
+// uLid: daylight only comes through the gaps in uGap. uHall: the colour of the strip lights, and how bright they are. uStrips: how much of that reaches each tile
 void main(){ float z=texture(gz,uv).r; vec2 ndc=uv*2.-1.;
   if(z>=.9999){ vec3 q=unproj(ndc,.5); float f=texture(uNoise,vec3(q.xy*.05,uTime*.012)).x*texture(uNoise,vec3(q.xy*.13+.3,uTime*.02)).y; o=vec4(uVoid*f*f*2.,0.); return; }
   vec4 a=texture(g0,uv),b=texture(g1,uv),e=texture(g2,uv); if(b.z>3.) b.z-=4.; vec3 alb=a.rgb*a.rgb,N=deoct(b.xy),P=unproj(ndc,z),V=VC; float ao=0.; for(int i=0;i<4;i++) ao+=texture(uAO,uv+(vec2(i&1,i>>1)*2.-1.)*uPx*1.0).r; ao*=.25; float occ=a.a*ao;
   vec3 up=mix(uSide*.45,uSky,N.z*.5+.5),env=vec3(0); if(uHall.w>.004){ float k=texture(uStrips,P.xy*uLevel).r*uHall.w; env=uHall.rgb*k; up+=env*(.26+.74*sat(N.z*.62+.38)); } float nv=sat(dot(N,V)); float mt=max(b.w,0.),ss=max(-b.w,0.); vec3 f0=mix(vec3(.04),alb,mt),F=f0+(max(vec3(1.-b.z),f0)-f0)*pow(1.-nv,5.);
-  vec3 c=alb*(1.-mt)*up*occ+envir(reflect(-V,N),b.z,uSky*1.5+env*1.3,uSide*1.3+env*.5)*F*occ*mix(1.,ao,.5); if(ss>0.){ float ed=pow(1.-nv,3.); c+=ss*alb*vec3(.4,.16,.14)*uSky*occ+envir(reflect(-V,N),.2,uSky*1.8,uSide*1.6)*(.035+.5*ed)*occ+(alb+.03)*uSky*ed*sat(N.z*.6+.5)*2.2*ao; }
-  if(uSunDir.w>0.){ vec4 s=uSun*vec4(P+N*.05,1.); vec3 q=s.xyz*.5+.5; float sh=0.,r0=ign(gl_FragCoord.xy)*6.28; for(int i=0;i<10;i++){ float t=sqrt((float(i)+.5)/10.)*1.6/2048.*1.6; r0+=2.39996; sh+=texture(uSunMap,vec3(q.xy+vec2(cos(r0),sin(r0))*t,q.z-.0012)); } if(uLid>.5){ vec2 q2=P.xy-uSunDir.xy/uSunDir.z*P.z; float g=0.; for(int i=0;i<6;i++){ vec2 d=q2-uGap[i].xy; d=vec2(d.x*.8+d.y*.6,d.y*.8-d.x*.6); vec2 e2=uGap[i].zw-abs(d); g=max(g,smoothstep(0.,.3,e2.x)*smoothstep(0.,.3,e2.y)*(.35+.65*smoothstep(.06,.14,abs(fract(d.x*1.1)-.5)))); } sh*=.05+.95*g; } c+=brdf(alb,b.z,mt,N,V,uSunDir.xyz,.1)*uSunCol*sh*.1*mix(1.,ao,.6); }
+  vec3 far=envir(reflect(-V,N),b.z,uSky*1.5+env*1.3,uSide*1.3+env*.5)*F*occ*mix(1.,ao,.5);
+#ifdef BOUNCE
+  vec3 near; vec4 mir; float reach,sure; around(z,near,mir,reach,sure);
+  float clear=smoothstep(.36,.14,b.z)*smoothstep(.1,.5,mir.a)*sure*.8; if(clear>0.){ vec3 M=N.z>.6?normalize(vec3(N.xy*.35,N.z)):N; vec2 at=proj(P+reflect(-V,M)*reach).xy*.5+.5-uPan; vec2 in2=smoothstep(vec2(0),vec2(.03),at)*smoothstep(vec2(0),vec2(.03),1.-at); mir.rgb=mix(mir.rgb,min(max(textureLod(uPrev,at,0.).rgb,0.),vec3(7.))*mir.a,clear*in2.x*in2.y); } vec3 give=alb*uGive.x/(1.+alb*(uGive.x-1.)); // never more than came in, or it would build up for ever
+  up*=uGive.z; far=far*(1.-mir.a)+mir.rgb*min(F*mix(uGive.y*mix(.55,1.,smoothstep(.05,.13,b.z))*mix(1.,.6,smoothstep(.13,.28,b.z)),1.,mt),vec3(.8))*mix(1.,a.a,.5); vec3 c=alb*(1.-mt)*up*occ+give*(1.-mt)*near*mix(1.,occ,.6)+far;
+#else
+  vec3 c=alb*(1.-mt)*up*occ+far;
+#endif
+  if(ss>0.){ float ed=pow(1.-nv,3.); c+=ss*alb*vec3(.4,.16,.14)*uSky*occ+envir(reflect(-V,N),.2,uSky*1.8,uSide*1.6)*(.035+.5*ed)*occ+(alb+.03)*uSky*ed*sat(N.z*.6+.5)*2.2*ao; }
+  // moonlight. Under the roof hardly any gets through, so there is next to nothing to soften and three samples do
+  if(uSunDir.w>0.){ vec4 s=uSun*vec4(P+N*.05,1.); vec3 q=s.xyz*.5+.5; float sh=0.,g=1.,r0=ign(gl_FragCoord.xy)*6.28; if(uLid>.5){ g=0.; vec2 q2=P.xy-uSunDir.xy/uSunDir.z*P.z; for(int i=0;i<6;i++){ vec2 d=q2-uGap[i].xy; d=vec2(d.x*.8+d.y*.6,d.y*.8-d.x*.6); vec2 e2=uGap[i].zw-abs(d); g=max(g,smoothstep(0.,.3,e2.x)*smoothstep(0.,.3,e2.y)*(.35+.65*smoothstep(.06,.14,abs(fract(d.x*1.1)-.5)))); } g=.05+.95*g; }
+    int n=g>.06?10:3; for(int i=0;i<n;i++){ float t=sqrt((float(i)+.5)/float(n))*1.6/2048.*1.6; r0+=2.39996; sh+=texture(uSunMap,vec3(q.xy+vec2(cos(r0),sin(r0))*t,q.z-.0012)); } sh*=g*10./float(n); c+=brdf(alb,b.z,mt,N,V,uSunDir.xyz,.1)*uSunCol*sh*.1*mix(1.,ao,.6); }
   vec3 em=e.rgb*e.rgb*12.; o=vec4((c+em)*e.a,0.); }`;
 // Point lights are boxes on screen, so each one only costs the pixels it can reach
 export const LIGHT_VS = `${CAM}
@@ -164,7 +182,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/uRes; float z=texture(gz,uv).r; if(z>=.9999
   float j=ign(gl_FragCoord.xy);
   if(d2<R*R){ vec4 a=texture(g0,uv),b=texture(g1,uv); who=step(3.,b.z); b.z-=who*4.; vec3 N=deoct(b.xy); float w=d2/(R*R); w=sat(1.-w*w); float at=w*w/(d2*.9+.35); vec3 l=normalize(L); float s=1.;
 #ifdef SHADOW
-    at=w*w/(d2*.9+uNear);     s=lit(P+N*.045+l*.02,j);
+    at=w*w/(d2*.9+uNear);     s=dot(N,l)>-.12||b.w<-.01?lit(P+N*.045+l*.02,j):0.;
 #endif
     vec3 al=a.rgb*a.rgb; if(s>0.) c=brdf(al,b.z,max(b.w,0.),N,VC,l,.12)*fC.rgb*at*s*mix(.55,1.,a.a); if(b.w<-.01) c+=flesh(al,-b.w,N,VC,l)*fC.rgb*at*mix(.35,1.,s)*mix(.4,1.,a.a); }
   // glow in the dusty air between the camera and the surface
@@ -210,10 +228,10 @@ void main(){ vec3 n=normalize(vec3(dot(r0,vN),dot(r1,vN),dot(r2,vN))); float f=p
 export const DOWN_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uFirst; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; }
 void main(){ vec3 a=s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.),b=s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.),c=s(0.,-2.)+s(0.,2.)+s(-2.,0.)+s(2.,0.); vec3 r=a*.125+b*.03125+c*.0625+s(0.,0.)*.125; if(uFirst>0.){ float l=max(r.r,max(r.g,r.b)); r*=smoothstep(.55,2.2,l); r=min(r,vec3(24.)); } o=vec4(r,1.); }`;
 export const UP_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uK; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; } void main(){ vec3 c=s(0.,0.)*4.+(s(1.,0.)+s(-1.,0.)+s(0.,1.)+s(0.,-1.))*2.+s(1.,1.)+s(-1.,1.)+s(1.,-1.)+s(-1.,-1.); o=vec4(c/16.*uK,1.); }`;
-export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx; uniform float uSharp,uGrain; out vec4 o;
+export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx,uGone; uniform float uSharp,uGrain; out vec4 o;
 vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
 void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w<=0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
-  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
+  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u-uGone).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
 /** Makes the finished picture as big as the screen when fewer pixels were drawn. Left to the browser it would only be smeared out. This looks at which way an edge runs, takes more from
     along it than from across it, and then brings the fine detail back up. uOff: the part of a pixel the camera has moved that the picture has not. */
 export const FIT_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uIn,uOff; uniform float uSharp,uGrain,uTime; out vec4 o;
@@ -238,7 +256,8 @@ export const JOIN_FS = `in vec2 uv; uniform sampler2D uT,uOld,uMv,gz; uniform ve
 float lum(vec3 c){ return dot(c,vec3(.25,.5,.25)); } vec3 ycc(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 rgb(vec3 c){ return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z); }
 float sat1(float x){ return clamp(x,0.,1.); } vec3 sq(vec3 c){ return c/(1.+lum(c)); } vec3 un(vec3 c){ return c/max(1.-lum(c),1e-3); }
 void main(){
-  vec2 x=uv*uIn+uJit,c0=floor(x)+.5; ivec2 ic=ivec2(c0),mx=ivec2(uIn)-1; float k=uOut.x/uIn.x; vec3 sum=vec3(0),m1=vec3(0),m2=vec3(0); float W=0.,best=0.,zb=2.,re=0.; ivec2 at=ic;
+  vec2 x=uv*uIn+uJit,c0=floor(x)+.5; ivec2 ic=ivec2(c0),mx=ivec2(uIn)-1;
+  float k=uOut.x/uIn.x; vec3 sum=vec3(0),m1=vec3(0),m2=vec3(0); float W=0.,best=0.,zb=2.,re=0.; ivec2 at=ic;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 q=clamp(ic+ivec2(i,j),ivec2(0),mx); vec4 t=texelFetch(uT,q,0); vec3 c=ycc(sq(max(t.rgb,0.))); vec2 d=(c0+vec2(i,j)-x); float r=dot(d,d),w=exp(-2.3*r*max(1.,k*.8)); sum+=c*w; W+=w; best=max(best,exp(-2.*r*k*k)); m1+=c; m2+=c*c; re=max(re,t.a*step(r,1.2)); float z=texelFetch(gz,q,0).r; if(z<zb){ zb=z; at=q; } }
   vec3 cur=sum/W; m1/=9.; vec3 dev=sqrt(max(m2/9.-m1*m1,0.)); vec4 mv=texelFetch(uMv,at,0); vec2 pv=uv-uPan-mv.xy; float still=1.-smoothstep(.0,.004,length(mv.xy)),moves=step(1.5,length(mv.xy*uOut));
   if(uKeep<.5||any(lessThan(pv,vec2(0)))||any(greaterThan(pv,vec2(1)))){ o=vec4(un(rgb(cur)),1.+moves*64.); return; }

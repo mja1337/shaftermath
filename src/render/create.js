@@ -11,7 +11,7 @@ let solid = null, flat = null;
 /** What Auto starts from, how far up it may go (see GLRenderer.steps), how many million pixels to begin with, and the lowest of the RUNGS in pace.js it may go down to. A phone has a small screen, a battery and a much slower graphics chip. pace.js finds the sharpness that suits it from there, but on a screen that small the lowest steps save next to nothing and turn everybody into a smudge. */
 export const START = (phone) => (phone ? { q: 'medium', cap: 1, room: 2, last: 3 } : { q: 'high', cap: 2 });
 /** The size of picture that suited each window before, so the next visit starts there instead of finding it again. Only the last few are kept. */
-const settle = (key, rung) => { const all = { ...settings.sizes }; delete all[key]; all[key] = rung; settings.sizes = Object.fromEntries(Object.entries(all).slice(-6)); solid.known = settings.sizes; saveSettings(); };
+const settle = (key, rung) => { const all = { ...settings.sizes }; delete all[key]; all[key] = rung; settings.sizes = Object.fromEntries(Object.entries(all).slice(-12)); solid.known = settings.sizes; saveSettings(); };
 
 /** again is called if the graphics card gives up part-way through, so the game can carry on in 2D. */
 export function createRenderer(canvas, again) {

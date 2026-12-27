@@ -64,14 +64,14 @@ export class GLX {
     gl.bindTexture(target, tex);
     const levels = o.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;
     if (o.layers) gl.texStorage3D(target, levels, gl[F[0]], w, h, o.layers); else gl.texStorage2D(target, levels, gl[F[0]], w, h);
-    const filter = o.nearest ? gl.NEAREST : gl.LINEAR;
+    const filter = o.nearest || fmt === 'r32f' ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, o.mips ? gl.LINEAR_MIPMAP_LINEAR : filter);
     const wrap = o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrap);
     if (o.compare) { gl.texParameteri(target, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(target, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
     if (o.mips && this.aniso) gl.texParameterf(target, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, this.maxAniso));
     return { tex, target, w, h, fmt };
   }
-  formats = { rgba8: ['RGBA8'], rgba16f: ['RGBA16F'], r11: ['R11F_G11F_B10F'], r8: ['R8'], rg8: ['RG8'], rg16f: ['RG16F'], r16f: ['R16F'], d24: ['DEPTH_COMPONENT24'], d16: ['DEPTH_COMPONENT16'] };
+  formats = { rgba8: ['RGBA8'], rgba16f: ['RGBA16F'], r11: ['R11F_G11F_B10F'], r8: ['R8'], rg8: ['RG8'], rg16f: ['RG16F'], r16f: ['R16F'], r32f: ['R32F'], d24: ['DEPTH_COMPONENT24'], d16: ['DEPTH_COMPONENT16'] };
 
   /** A framebuffer over existing or new textures. */
   target(w, h, fmts, o = {}) {

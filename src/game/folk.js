@@ -38,7 +38,7 @@ export function settle(L, id, r = rng) {
   const [dx, dy] = crack.dir ? [Math.sign(crack.x - 0.5 - v.cx), 0] : [0, Math.sign(crack.y - 0.5 - v.cy)], outside = (s) => s && (s.x - crack.x) * dx + (s.y - crack.y) * dy > 0.5;
   L.mons = L.mons.filter((m) => {
     if (m.vault !== v) return true;
-    for (let i = 0; i < 12; i++) { const s = nearestFree(L, crack.x + dx * r.range(1.5, 3) + (dy ? r.range(-2, 2) : 0), crack.y + dy * r.range(1.5, 3) + (dx ? r.range(-2, 2) : 0), Math.min(m.r, 0.42), 2); if (outside(s) && findPath(L, L.start.x, L.start.y, s.x, s.y)) { m.x = s.x; m.y = s.y; delete m.vault; return true; } }
+    for (let i = 0; i < 12; i++) { const s = nearestFree(L, crack.x + dx * r.range(1.5, 3) + (dy ? r.range(-2, 2) : 0), crack.y + dy * r.range(1.5, 3) + (dx ? r.range(-2, 2) : 0), Math.min(m.r, 0.42), 2); if (outside(s) && findPath(L, L.start.x, L.start.y, s.x, s.y)) { m.x = s.x; m.y = s.y; delete m.vault; m.guards = true; return true; } }
     return false;
   });
   return o;

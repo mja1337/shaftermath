@@ -28,6 +28,7 @@ import { MEMOS, cleanBook } from '../data/memos.js';
 import { FOLK } from '../data/folk.js';
 import { cleanFolk, sought, mealStats, settle, knocking, leave, farewell, moveIn, news } from './folk.js';
 import { DIM, BREAK_NOISE } from '../data/senses.js';
+import { ROOM, doorOf, makeRoom } from './arrive.js';
 import { exposure, hear, rouse } from './senses.js';
 import { SCENERY, LAST_LIGHT } from '../data/scenery.js';
 import { itemColor, itemName, isCorker, CORKER_COLOR } from './items.js';
@@ -113,7 +114,7 @@ export class Game {
       if (floor && run.daily) seeded(dug ^ Math.imul(floor + 3, 0x2545f491), () => spawnFloor(L, L.mlvl)); else if (floor) spawnFloor(L, L.mlvl);
       if (floor) { for (const s of this.stars(floor)) seat(L, L.mlvl, s); for (const id of this.missing(floor)) settle(L, id); }
       const copied = [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)]; // the Replacement copies one of whoever is in the game
-      for (const m of L.mons) { m.id = ++this.ids.n; bend(m, rules); if (m.key === 'double') m.kit = kitOf(copied[(dug + floor) % copied.length]); }
+      for (const m of L.mons) { m.id = ++this.ids.n; m.home = { x: m.x, y: m.y }; bend(m, rules); if (m.key === 'double') m.kit = kitOf(copied[(dug + floor) % copied.length]); }
       if (nth(floor)) setQuota(L, run.met); else if (bossOf(floor) && this.opened(floor)) openShaft(L);
     }
     return L;
@@ -140,10 +141,10 @@ export class Game {
     this.party?.leaving();
     const L = this.level = this.floorAt(floor); this.timers = []; L.projs = []; L.areas = [];
     this.layBodies(); this.gates();
-    const lift = L.objs.find((o) => o.type === 'lift');
-    const at = via.x ? via : via === 'exit' && L.exit ? L.exit : via === 'lift' && lift ? { x: lift.x, y: lift.y + 1.3 } : L.start, [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]][this.me];
+    if (this.auth) makeRoom(L, via, this.party?.who(floor), this.time); // a guest's host has done it already
+    const at = doorOf(L, via), [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]][this.me];
     const to = nearestFree(L, at.x + ox, at.y + oy, 0.32) || L.start;
-    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: 1.2, chill: 0, lift: 0, mark: null, stand: null, dug: null });
+    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: ROOM.safe, chill: 0, stamped: 0, lift: 0, mark: null, stand: null, dug: null });
     this.pets = this.pets.filter((t) => !t.fixed);
     this.pets.forEach((t, i) => Object.assign(t, nearestFree(L, to.x + Math.cos(i) * 0.8, to.y + Math.sin(i) * 0.8, 0.3) || to));
     this.flowAt = ''; L.mapDirty = true; this.sightT = 0; this.lastHit = null;

@@ -1,6 +1,7 @@
 // Co-op. Everyone runs their own character in their own browser, so moving, aiming and menus never wait for anyone.
 // The host's browser also runs the monsters, on every floor that has a player on it, and passes messages between the others.
 import { stood } from '../game/forms.js';
+import { makeRoom } from '../game/arrive.js';
 import { FOLK } from '../data/folk.js';
 import { nth, DEEPEST, floorLabel, FIRST } from '../data/depth.js';
 import { sumOn } from '../data/overtime.js';
@@ -201,7 +202,7 @@ export class Host extends Party {
       case 'look': { const look = K.cleanLook(d[0]); if (look) { this.setAlly(a.seat, look); this.all(['ally', a.seat, K.packLook(look.hero)], a); } break; }
       case 'go': {
         const f = K.floor(d[0]), gaveUp = a.p.dead && nth(a.sub) && !f; if (f !== ARENA && !G.reachable(f)) { this.note(`${a.hero.name} wanted ${lower(f)}, but it is shut`); this.say(a, 'shut'); if (a.sub && a.sub !== ARENA) this.resend(a); /* they have not been listening while they waited */ break; }
-        const L = G.floorAt(f); this.note(`${a.hero.name} goes ${f === ARENA ? 'to a duel' : f ? `to ${lower(f)}` : 'to town'}`); a.sub = f; a.floor = -1; a.off = a.same = null; this.settle(); if (gaveUp) G.fallen(a.seat);
+        const L = G.floorAt(f), via = Array.isArray(d[2]) ? { x: K.num(d[2][0], 1, L.w), y: K.num(d[2][1], 1, L.h) } : d[2]; a.p.stamped = 0; if (f && f !== ARENA) makeRoom(L, via, this.who(f, a), G.time); this.note(`${a.hero.name} goes ${f === ARENA ? 'to a duel' : f ? `to ${lower(f)}` : 'to town'}`); a.sub = f; a.floor = -1; a.off = a.same = null; this.settle(); if (gaveUp) G.fallen(a.seat);
         this.say(a, 'floor', f && f !== ARENA ? K.packFloor(L, d[1] === true) : { floor: 0 }, [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y])); break; }
       case 'fx': {
         const batch = Array.isArray(d[0]) ? d[0] : [];
@@ -266,6 +267,8 @@ export class Host extends Party {
   gone(L, m) { m.told = L.floor; this.on(L.floor, ['gone', m.id]); }
   born(L, mons) { this.on(L.floor, ['born', mons.map(K.packMonster)]); }
   newRun() { const { run } = this.G; this.note(`New shift: Threat Level ${run.tier}, seed ${run.seed}${run.rules.length ? `, rules ${run.rules.join(', ')}` : ''}${run.job ? `, contract ${run.job.id}` : ''}${run.daily ? `, daily ${run.daily}` : ''}${run.over ? ', Overtime' : ''}`); this.views.clear(); for (const a of this.team.values()) { a.sub = 0; a.floor = -1; this.say(a, 'run', K.packRun(this.G.run)); } }
+  /** Where the players already on a floor are, when somebody else arrives. @param a who that is, or nobody if it is the host */
+  who(f, a = null) { const { G } = this, l = [...this.team.values()].filter((o) => o !== a && o.sub === f).map((o) => (o.floor === f ? o.p : { x: -99, y: -99 })); return a && G.level.floor === f ? [G.p, ...l] : l; }
   leaving() { if (this.stream.length) { this.on(this.G.level.floor, ['fx', this.stream]); this.stream = []; } }
   arrived() { const f = this.G.level.floor, v = this.views.get(f); this.note(`${this.G.hero.name} (host) goes ${f === ARENA ? 'to a duel' : f ? `to ${lower(f)}` : 'to town'}`); if (v?.stream.length) this.on(f, ['fx', v.stream]); this.views.delete(f); this.settle(); }
 
@@ -348,7 +351,7 @@ export class Guest extends Party {
   /** Town is the same for everyone, so you are there at once. A mine floor comes from the host. */
   travel(floor, via) {
     const here = !floor || floor === ARENA; this.leaving(); if (!here && this.going) return;
-    this.going = here ? null : { floor, via }; this.asked++; this.q.push(['go', floor, Boolean(this.G.levels[floor])]);
+    this.going = here ? null : { floor, via }; this.asked++; this.q.push(['go', floor, Boolean(this.G.levels[floor]), via?.x ? K.neat([via.x, via.y]) : via]);
     if (here) this.G.arrive(floor, via);
   }
 
