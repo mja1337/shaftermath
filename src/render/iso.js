@@ -15,7 +15,9 @@ export function shade(c, k) {
 }
 export function rgba(c, a) { const [r, g, b] = parse(c); return `rgba(${r},${g},${b},${a})`; }
 
-export function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; }
+/** Who paints: the graphics card, or with true the processor. What one has painted is slow to use for the other, so everything made from here on is for the one in charge (see flat.js). */
+let hand = false; export function paintBy(on) { if (hand !== on) { hand = on; glows.clear(); } }
+export function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); if (hand) c.getContext('2d', { willReadFrequently: true }); return c; }
 
 const glows = new Map();
 /** Soft round glow, cached per colour. */

@@ -20,6 +20,11 @@ export function due(heroes, risky = forgets()) {
   const { lv } = read(), gap = risky ? GAP.forgets : GAP.keeps; let best = null, most = gap - 1;
   for (const h of heroes) { const behind = h.level - (Number(lv[h.id]) || 1); if (!h.dead && behind > most) { most = behind; best = h; } } return best;
 }
+const OPEN = 'shaftermath.open';
+/** Leaves a note that a game is being played, and takes it away when that stops: what is { mins, floor, on, team } or nothing. A phone that runs short of memory closes a page without telling it, and then the note is still there. */
+export function playing(what) { try { if (what) localStorage.setItem(OPEN, JSON.stringify(what)); else localStorage.removeItem(OPEN); } catch { /* nothing is stored here */ } }
+/** The note of a game that was cut off, once. */
+export function cutOff() { try { const v = JSON.parse(localStorage.getItem(OPEN)); playing(null); return v && typeof v === 'object' ? { mins: Math.max(0, Math.round(Number(v.mins) || 0)), floor: Math.max(0, Math.round(Number(v.floor) || 0)), on: String(v.on || '').slice(0, 40), team: Number(v.team) || 1 } : null; } catch { return null; } }
 /** Asks the browser not to clear the saves when it runs short of room. Most decide by themselves. Firefox puts the question to the player, so there it waits until they ask for a backup. */
 export async function hold(asked = false) { try { if (device().firefox && !asked) return false; if (await navigator.storage.persisted()) return true; return await navigator.storage.persist(); } catch { return false; } }
 /** "today", "yesterday" or "12 days ago". */

@@ -43,6 +43,16 @@ test('a button remembers its finger, and lets go of everything when a panel open
   T.down(1, 600, 300, { slot: 1 }); T.down(2, 90, 300, { stick: true }); T.letGo(); assert.ok(!T.held.size && !T.stick); T.move(1, 0, 0); T.up(1); T.up(2); assert.equal(T.take().done.length, 0);
 });
 
+test('a finger is followed even when what it landed on is redrawn, and one that the phone forgot to mention is let go', () => {
+  class Node { constructor(up) { this.up = up; this.isConnected = true; this.on = []; } addEventListener(k, fn) { this.on.push([k, fn]); } hear(k, e) { for (const [q, fn] of this.on) if (q === k) fn(e); } }
+  const doc = new Node(), stick = new Node(doc), key = new Node(doc), { touch: T } = clock(), taps = []; T.listen({ first() {}, press() {}, tap: (x) => taps.push(x), zone: (el) => (el === stick ? { stick: true } : el === key ? { slot: 1 } : { sheet: true }) }, doc);
+  const down = new Map(), tell = (k, id, el, x = 100) => { const t = { identifier: id, target: el, clientX: x, clientY: 200 }; if (k === 'touchstart') down.set(id, t); if (k === 'touchend') down.delete(id); const e = { changedTouches: [t], touches: [...down.values()], cancelable: true, preventDefault() {} }; if (el.isConnected) doc.hear(k, e); el.hear(k, e); };
+  tell('touchstart', 1, stick); tell('touchmove', 1, stick, 150); assert.equal(T.l.m, 1); stick.isConnected = false; tell('touchmove', 1, stick, 60); assert.ok(T.l.x < 0, 'still steering'); tell('touchend', 1, stick); assert.equal(T.stick, null);
+  tell('touchstart', 2, key); assert.ok(T.held.has(1)); key.isConnected = false; tell('touchend', 2, key); assert.ok(!T.held.has(1), 'not held for good'); assert.equal(T.take().done.length, 1, 'once');
+  const page = new Node(doc); tell('touchstart', 3, page); page.isConnected = false; tell('touchend', 3, page, 101); assert.deepEqual(taps, [101], 'a tap on a panel counts, and only once'); assert.equal(T.sheets.size, 0);
+  stick.isConnected = key.isConnected = page.isConnected = true; tell('touchstart', 4, stick); tell('touchstart', 5, page); down.clear(); tell('touchstart', 6, key); assert.equal(T.stick, null); assert.equal(T.sheets.size, 0); assert.ok(T.held.has(1)); tell('touchend', 6, key); tell('touchstart', 7, stick); assert.ok(T.stick, 'and the stick can be taken again');
+});
+
 test('mouse events that a browser makes up after a touch are known for what they are', () => {
   const c = clock(); assert.equal(c.touch.echo(), false); c.touch.down(1, 5, 5); c.touch.up(1); c.t += 300; assert.ok(c.touch.echo()); c.t += 2000; assert.equal(c.touch.echo(), false, 'a real mouse works again soon after');
 });

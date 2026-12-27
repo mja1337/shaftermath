@@ -46,6 +46,10 @@ Monsters keep pace with you: the further you are ahead of a floor, the harder th
 
 Scenery stops bullets, so use it. Rocks break, some walls are weaker than they look, and monsters burn as well as you do.
 
+## On an older computer
+
+Turn **Graphics** down on the title screen. Try Low first, then Classic 2D, which works out for itself how to run smoothly on that computer. The first time, that can take ten seconds.
+
 ## Play with friends
 
 Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up to four can play.
@@ -55,10 +59,10 @@ Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up 
 There is nothing to download, and nothing goes through a server.
 
 1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite friends by link**. There is a link for each friend, up to three. Send each friend their own.
-2. Each friend opens theirs, picks a character, and sends back the reply they are given. They keep the page open.
+2. Each friend opens theirs, or copies it and pastes it under **Join a friend** on the title screen. They pick a character, and send back the reply they are given. They keep the page open.
 3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
 
-The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use the other way.
+The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so press and hold an invitation to copy it, and paste it under **Join a friend**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use the other way.
 
 ### From the host's computer
 

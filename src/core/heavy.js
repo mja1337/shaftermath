@@ -1,6 +1,7 @@
 // The heavy soundtrack: plays src/data/riffs.js. Clean guitars, a voice and a light drummer while it is quiet; two low guitars, a bass and the whole kit in a fight.
 // Every sound is recorded once, in the background, by a string, an amplifier and a loudspeaker made here. After that a note is only a recording played back, so the busiest riff costs next to nothing.
 import { clamp } from './util.js';
+import { handheld } from './touch.js';
 import { heavyFor, tuning } from '../data/riffs.js';
 import { chordAt, sounding } from '../data/songs.js';
 
@@ -34,6 +35,10 @@ const KIT = {
 /** Cymbals stay well back: this is where shots and warnings are heard. */
 const METAL = new Set(['hat', 'open', 'crash', 'china', 'ride']);
 
+/** A recording as it is kept. On a phone that is every other sample, which its speaker cannot tell apart, because the browser there closes a page that holds too much. */
+export function thin(ctx, buf, small = handheld()) {
+  if (!small) return buf; const d = buf.getChannelData(0), n = d.length >> 1, out = ctx.createBuffer(1, n, buf.sampleRate / 2), q = out.getChannelData(0); for (let i = 0; i < n; i++) q[i] = d[i * 2] * 0.5 + (d[i * 2 + 1] + (i ? d[i * 2 - 1] : 0)) * 0.25; return out;
+}
 export class Heavy {
   /** @param score the Score, which lends its choir and voices */
   constructor(ctx, B, score) {
@@ -77,23 +82,23 @@ export class Heavy {
       const buf = await x.startRendering(), d = buf.getChannelData(0); if (how.hold) { // a compressor that holds the note level, the thump of the palm on the bridge, and a gate that shuts behind it
         const a = Math.exp(-1 / (0.012 * rate)), from = Math.floor(0.03 * rate); let e = 0, top = 0; for (let i = 0; i < from; i++) top += d[i] * d[i]; const want = Math.sqrt(top / from); e = want * want;
         for (let i = 0; i < d.length; i++) { const T = i / rate; e = e * a + d[i] * d[i] * (1 - a); d[i] *= Math.min(4, (want / (Math.sqrt(e) + want * 0.02)) ** 0.75); if (how.thump) d[i] += Math.sin(2 * Math.PI * (78 * T + 0.62 * (1 - Math.exp(-T / 0.018)))) * want * 1.6 * how.thump * Math.exp(-T / 0.05) * Math.min(1, T / 0.003); if (T > how.hold) d[i] *= Math.exp(-(T - how.hold) / how.tail); }
-      } const soften = Math.floor((how.amp === 'clean' ? 0.004 : 0.0015) * rate); for (let i = 0; i < soften; i++) d[i] *= i / soften; this.tapes[name + n + (take ? 'b' : '')] = { buf: even(buf, 0.2, 0, Math.min(sec, name === 'chug' ? 0.1 : 0.3)), f };
+      } const soften = Math.floor((how.amp === 'clean' ? 0.004 : 0.0015) * rate); for (let i = 0; i < soften; i++) d[i] *= i / soften; this.tapes[name + n + (take ? 'b' : '')] = { buf: thin(this.ctx, even(buf, 0.2, 0, Math.min(sec, name === 'chug' ? 0.1 : 0.3))), f };
     };
     const drum = async (name) => {
       const [sec, play] = KIT[name], x = new Off(1, Math.ceil(sec * rate), rate), glue = x.createWaveShaper(), c = new Float32Array(1025); for (let i = 0; i < 1025; i++) c[i] = Math.tanh((i / 512 - 1) * 1.5); glue.curve = c; glue.connect(x.destination);
       const fall = (v, d) => { const g = x.createGain(); g.gain.setValueAtTime(v, 0); g.gain.exponentialRampToValueAtTime(0.0001, d); g.connect(glue); return g; }, pass = (type, f, q, to) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
       play({ tone(type, a, b, quick, d, v) { const o = x.createOscillator(); o.type = type; o.frequency.setValueAtTime(a, 0); o.frequency.exponentialRampToValueAtTime(b, quick); o.connect(fall(v, d)); o.start(); }, air: (type, f, q, d, v) => { const s = x.createBufferSource(); s.buffer = this.B.noise; s.connect(pass(type, f, q, fall(v, d))); s.start(0, Math.random()); }, metal(base, f, d, v) { const to = pass('bandpass', f, 0.6, pass('highpass', f * 0.6, 0.7, fall(v * 0.4, d))); for (const m of [1, 1.342, 1.721, 2.283, 2.963, 3.557, 4.111]) { const o = x.createOscillator(); o.type = 'square'; o.frequency.value = base * m; o.connect(to); o.start(); } } });
-      const buf = await x.startRendering(), d = buf.getChannelData(0); let top = 0; for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= 0.9 / top; this.tapes[name] = { buf, f: 1 };
+      const buf = await x.startRendering(), d = buf.getChannelData(0); let top = 0; for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= 0.9 / top; this.tapes[name] = { buf: thin(this.ctx, buf), f: 1 };
     };
     const lead = async (n) => { // a note that never ends, for the tune
       const x = new Off(1, Math.ceil((HELD + SEAM) * rate), rate), into = this.amp(x, 'high'); for (const w of [-0.04, 0.05]) { const o = x.createOscillator(), g = x.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(n + w); g.gain.value = 0.05; o.connect(g); g.connect(into); o.start(); }
-      const buf = await x.startRendering(), d = buf.getChannelData(0), seam = Math.floor(SEAM * rate), end = Math.floor(HELD * rate); for (let i = 0; i < seam && end + i < d.length; i++) { const q = i / seam; d[i] = d[i] * Math.sqrt(q) + d[end + i] * Math.sqrt(1 - q); } this.tapes[`lead${n}`] = { buf: even(buf, 0.2, 0.5, 1.5), f: hz(n) };
+      const buf = await x.startRendering(), d = buf.getChannelData(0), seam = Math.floor(SEAM * rate), end = Math.floor(HELD * rate); for (let i = 0; i < seam && end + i < d.length; i++) { const q = i / seam; d[i] = d[i] * Math.sqrt(q) + d[end + i] * Math.sqrt(1 - q); } this.tapes[`lead${n}`] = { buf: thin(this.ctx, even(buf, 0.2, 0.5, 1.5)), f: hz(n) };
     };
     return (this.ready = (async () => {
       try {
         for (const n of STRINGS.clean[0]) await string('clean', n, 0); for (const k of ['kick', 'snare', 'china', 'crash', 'hat']) await drum(k); for (const take of [0, 1]) for (const n of STRINGS.chug[0]) await string('chug', n, take); for (const n of STRINGS.bass[0]) await string('bass', n, 0);
         for (const take of [0, 1]) for (const name of ['ring', 'power']) for (const n of STRINGS[name][0]) await string(name, n, take); for (const k in KIT) if (!this.tapes[k]) await drum(k); for (const n of LEAD) await lead(n);
-        { const { buf } = this.tapes.crash, back = this.ctx.createBuffer(1, buf.length, rate); back.copyToChannel(buf.getChannelData(0).slice().reverse(), 0); this.tapes.rise = { buf: back, f: 1 }; } // a crash played backwards, to lead into something
+        { const { buf } = this.tapes.crash, back = this.ctx.createBuffer(1, buf.length, buf.sampleRate); back.copyToChannel(buf.getChannelData(0).slice().reverse(), 0); this.tapes.rise = { buf: back, f: 1 }; } // a crash played backwards, to lead into something
       } catch (e) { console.warn('Some of the music cannot be played here:', e); }
     })());
   }

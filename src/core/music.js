@@ -4,7 +4,7 @@
 import { clamp } from './util.js';
 import { chordAt, songFor, sounding } from '../data/songs.js';
 import { tuning } from '../data/riffs.js';
-import { Heavy } from './heavy.js';
+import { Heavy, thin } from './heavy.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), odds = (p) => Math.random() < p;
 const DORIAN = [0, 2, 3, 5, 7, 9, 10], AEOLIAN = [0, 2, 3, 5, 7, 8, 10], LYDIAN = [0, 2, 4, 6, 7, 9, 11], MIXO = [0, 2, 4, 5, 7, 9, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], HARSH = [0, 1, 4, 5, 7, 8, 10];
@@ -221,7 +221,7 @@ export class Score {
         const x = new Off(1, Math.ceil((HELD + SEAM) * rate), rate), gain = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; }, throat = x.createGain(); for (const [f, q, v] of MOUTHS[k]) { const b = x.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; throat.connect(b); b.connect(gain(v, x.destination)); }
         for (let i = 0; i < many; i++) { const o = x.createOscillator(), v = x.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + (i / (many - 1) - 0.5) * 0.36); v.frequency.value = 4.6 + i * 0.27; v.connect(gain(14, o.detune)); o.connect(gain(0.3, throat)); o.start(); v.start(); }
         const buf = await x.startRendering(), d = buf.getChannelData(0), seam = Math.floor(SEAM * rate), end = Math.floor(HELD * rate); let top = 0; for (let i = 0; i < seam && end + i < d.length; i++) { const q = i / seam; d[i] = d[i] * Math.sqrt(q) + d[end + i] * Math.sqrt(1 - q); } // the end runs into the beginning, so it can go round for as long as it likes
-        for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= 0.6 / (top || 1); this.tapes[k + n] = buf;
+        for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= 0.6 / (top || 1); this.tapes[k + n] = thin(this.ctx, buf);
       }
     } catch (e) { console.warn('Some of the music cannot be played here:', e); }
   }
@@ -256,6 +256,6 @@ export class Score {
     let lp = 0, top = 0; for (let i = 0; i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * (bright ? 0.7 : 0.45); d[i] = lp; } if (bright) { const at = Math.max(1, Math.floor(n * 0.13)), was = d.slice(0, n); for (let i = 0; i < n; i++) d[i] = was[i] - 0.8 * was[(i + n - at) % n]; } let mean = 0; for (let i = 0; i < n; i++) mean += d[i] / n; for (let i = 0; i < n; i++) d[i] -= mean;
     for (let i = n; i < len; i++) d[i] = keep * ((1 - w) * d[i - n] + w * (i > n ? d[i - n - 1] : d[0])); // w: how much edge it loses each time round
     for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(d[i])); const end = rate * 0.4; for (let i = 0; i < len; i++) d[i] = (d[i] / top) * 0.5 * Math.min(1, i / 60) * Math.min(1, (len - i) / end);
-    return { buf, f: rate / (n + w) };
+    return { buf: thin(this.ctx, buf), f: rate / (n + w) };
   }
 }

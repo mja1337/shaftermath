@@ -5,7 +5,8 @@ import { rollItem, makeChip } from '../src/game/items.js';
 import { autoPlace } from '../src/game/grid.js';
 import { sound } from '../src/game/check.js';
 import { pack, unpack, kindOf, page } from '../src/core/code.js';
-import { device, forgets, due, backedUp, ago, lastBackup } from '../src/core/keep.js';
+import { device, forgets, due, backedUp, ago, lastBackup, playing, cutOff } from '../src/core/keep.js';
+import { homeless, homeScreen, joinSteps, elsewhere, turned, thing } from '../src/ui/iphone.js';
 
 const browser = () => { const m = new Map(); globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => m.delete(k) }; return m; };
 let n = 0; const load = () => import(`../src/core/save.js?keep${++n}`);
@@ -47,4 +48,15 @@ test('a reminder comes when there is a good deal to lose, sooner where saves are
   browser(); const h = { id: 'a', level: 3, dead: false }, far = { id: 'b', level: 12, dead: false }; assert.equal(due([h], true), null); h.level = 4; assert.equal(due([h], true), h); assert.equal(due([h], false), null); assert.equal(due([h, far], false), far); assert.equal(due([{ ...far, dead: true }], true), null);
   assert.equal(lastBackup(), 0); backedUp([h, far], 777); assert.equal(lastBackup(), 777); assert.equal(due([h, far], true), null); far.level = 15; assert.equal(due([h, far], true), far); assert.equal(due([h, far], false), null);
   const noon = new Date(2026, 11, 27, 12).getTime(); assert.equal(ago(noon, noon), 'today'); assert.equal(ago(noon - 13 * 36e5, noon), 'yesterday'); assert.equal(ago(noon - 12 * 864e5, noon), '12 days ago');
+});
+test('a game the phone closed by itself is mentioned once, and one that was left in the usual way is not', () => {
+  browser(); assert.equal(cutOff(), null); playing({ mins: 12.4, floor: 3, on: 'auto, medium now', team: 2 }); assert.deepEqual(cutOff(), { mins: 12, floor: 3, on: 'auto, medium now', team: 2 }); assert.equal(cutOff(), null, 'once');
+  playing({ mins: 1, floor: 1 }); playing(null); assert.equal(cutOff(), null); for (const odd of ['{', '5', 'null', '"x"']) { localStorage.setItem('shaftermath.open', odd); assert.equal(cutOff(), null, odd); }
+});
+test('only an iPhone or iPad gets the Home Screen steps, and only until the game is started from there', () => {
+  const phone = on('iphone'), home = { ...phone, app: true }, mac = on('macSafari'), ui = { joining: { by: {}, name: '<Ada>' } }, bare = { joining: null };
+  assert.ok(homeless(phone)); assert.ok(!homeless(home)); assert.ok(!homeless(mac)); assert.equal(elsewhere(home), ''); assert.match(elsewhere(phone), /copyinvite/); assert.equal(joinSteps(mac), '');
+  assert.match(joinSteps(home, 'iPhone'), /Do not tap it/); assert.doesNotMatch(joinSteps(phone, 'iPhone'), /Do not tap it/); assert.match(homeScreen(true, 'iPad'), /Add to Home Screen/); assert.match(homeScreen(true), /Saves/); assert.doesNotMatch(homeScreen(false), /Saves/);
+  assert.match(turned(bare, phone, 'iPhone'), /Safari/); assert.doesNotMatch(turned(bare, home, 'iPhone'), /Safari/); assert.match(turned(ui, phone, 'iPhone'), /copyinvite/); assert.doesNotMatch(turned(ui, phone, 'iPhone'), /<Ada>/); assert.doesNotMatch(turned(ui, home, 'iPhone'), /copyinvite/); assert.equal(turned(bare, mac), '<i></i><b>Turn your phone sideways</b>');
+  assert.equal(thing({ navigator: { userAgent: UA.iphone } }), 'iPhone'); assert.equal(thing({ navigator: { userAgent: UA.macSafari } }), 'iPad');
 });

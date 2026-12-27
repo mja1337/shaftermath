@@ -73,7 +73,7 @@ test('steam hurts monsters as well, but only where it comes up, and nobody who i
 });
 test('low is slow and tough, high is quick and pays', () => {
   const { G, L } = hall(), m = put(G, 'clinker', 34), b = put(G, 'boilerhand', 33); L.psi = 10; const slow = pep(L, m), hard = temper(L, m); assert.ok(slow < 1 && hard < 1 && pep(L, b) < 1); L.psi = 50; assert.equal(pep(L, b), 1); L.psi = 90; assert.ok(high(L)); assert.ok(pep(L, m) > 1.2 && temper(L, m) > 1.2 && pep(L, b) > 1);
-  const pay = (psi) => { const { G, L } = hall(); let n = 0; for (let i = 0; i < 500; i++) { L.psi = psi; const m = put(G, 'boilerhand', 33.5); hurtMonster(G, m, { phys: 1e7 }, { src: 'player' }); n += L.items.length; L.items.length = 0; L.mons.length = 0; G.timers = []; } return n; }; const a = pay(50), z = pay(90); assert.ok(z > a * 1.3 && z < a * 1.8, `${a} things, then ${z}`);
+  const pay = (psi) => { const { G, L } = hall(); let n = 0; for (let i = 0; i < 2000; i++) { L.psi = psi; const m = put(G, 'boilerhand', 33.5); hurtMonster(G, m, { phys: 1e7 }, { src: 'player' }); n += L.items.length; L.items.length = 0; L.mons.length = 0; G.timers = []; } return n; }; const a = pay(50), z = pay(90); assert.ok(z > a * 1.3 && z < a * 1.8, `${a} things, then ${z}`);
 });
 test('no floor above has any pressure, and nothing there changes for it', () => { const G = start(); G.enter(15); const m = makeMonster('hewer', 20, 5, 5); assert.equal(pep(G.level, m), 1); assert.equal(temper(G.level, m), 1); assert.equal(gaugeLine(G.level), null); press(G, 50); assert.equal(G.level.psi, -1); });
 

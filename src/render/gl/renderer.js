@@ -86,11 +86,11 @@ export class GLRenderer extends Renderer {
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), fit: P(TRI, S.FIT_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
-    this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
+    this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x, this.phone); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
     this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
     this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
     this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
-    this.auto = false; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 2;
+    this.auto = false; this.behind = 0; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 2;
   }
   /** Gets everything ready a small piece at a time, so that neither the page nor its loading bar ever freezes. The models are made in the background meanwhile. */
   async wake() {
@@ -101,7 +101,7 @@ export class GLRenderer extends Renderer {
       while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
       tell('paint', 1);
     };
-    await Promise.all([paint(), this.assets.load((k) => tell('models', k))]); return studio;
+    await Promise.all([paint(), this.assets.load((k) => tell('models', k), Boolean(this.Q.lo))]); return studio;
   }
   /** Behind the title screen: the town at night, drifting slowly past. */
   idle(dt) {
@@ -109,10 +109,10 @@ export class GLRenderer extends Renderer {
     const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
-  /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save. */
+  /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save, and if not even Low at its smallest can do it, Classic 2D takes over. */
   balance() {
     const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; const d = this.pace.frame(ms, this.script), i = this.steps.indexOf(this.quality);
-    if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
+    if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); this.onDown?.(this.quality); } else if (this.auto && ++this.behind > 1) { this.behind = 0; this.onDown?.('classic'); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 1000) this.behind = 0; if (!d && this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
   }
   /** A new floor, or a fight that has just ended, is a good moment to try for full detail again. */
   eased(G) { const L = G.level, p = G.p, calm = Boolean(L.town) && !this.phone; if (calm !== this.calm) { this.calm = calm; this.sizeUp(); this.targets(); if (calm && this.kept >= 0) { this.lastPlace = L; this.crowd = 0; } } const foes = L.mons.reduce((n, m) => n + (m.life > 0 && m.state !== 'sleep' && Math.hypot(m.x - p.x, m.y - p.y) < 12), 0); if (L !== this.lastPlace || (foes < 2 && this.crowd > 5)) this.pace.fresh(); if (L !== this.lastPlace || foes < 2) this.crowd = 0; this.crowd = Math.max(this.crowd || 0, foes); this.lastPlace = L; }
@@ -125,8 +125,8 @@ export class GLRenderer extends Renderer {
   quads(q, data, n) { const { gl } = this; if (!n) return; gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW, 0, (n * q.st) / 4); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
 
   setQuality(q) {
-    this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.bounce = this.air = this.shape = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); } this.sized = ''; this.resize();
+    this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256 } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.bounce = this.air = this.shape = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); } this.sized = ''; this.resize();
   }
   resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; this.sizeUp(); this.targets(); }
   /** Another window, quality or kind of place: the pace starts again, from the step that suited it before if there is one. */
@@ -167,11 +167,12 @@ export class GLRenderer extends Renderer {
     const open = { ...L, tiles: L.tiles.slice(), view: null }; for (const o of L.objs) if (o.type === 'crack') open.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; this.prepare(open); const V = open.view;
     if (!L.view) this.prepare(L); e = { ready: false, stains: new WeakSet() }; this.levels.set(L, e); e.fine = fine; if (fine && this.surf && this.shape.ready) this.shape.set(placeOf(L), this.surf); // now, while there is nothing to see yet
     this.assets.level(e.plan = { fine, w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, no: L.town || L.arena ? 0 : L.floor || 0, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
-      if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * 32); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * (this.phone ? 16 : 32)); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.water = x.texture(L.w, L.h, 'rg8'); e.waterData = new Uint8Array(L.w * L.h * 2); e.sea = Boolean(L.water?.some((v) => v)); e.strips = x.texture(L.w, L.h, 'r8'); e.drips = e.extras.filter((d) => d.drip).map((d) => d.drip); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
       e.decor = e.extras.filter((d) => d.m).map((d) => ({ ...d, M: d.pitch ? mul(place(...d.p, 0, d.yaw), place(0, 0, 0, d.pitch, 0, 0, d.s)) : mat(d.yaw, ...d.p, d.s), glow: lin(d.glow) })); e.smoke = e.extras.filter((d) => d.smoke).map((d) => d.smoke);
     }).catch((err) => { console.error(err); e.failed = true; this.onLost?.(); });
-    for (const [k, v] of this.levels) if (k !== L && this.levels.size > 4) { if (v.ready) { v.free(); this.x.free(v.blood); this.gl.deleteTexture(v.vis.tex); this.gl.deleteTexture(v.water.tex); this.gl.deleteTexture(v.strips.tex); } this.levels.delete(k); }
+    for (const [k, v] of this.levels) if (k !== L && this.levels.size > (this.phone ? 2 : 4)) { // a phone's browser closes the page if it holds too much, and a floor is soon built again
+      if (v.ready) { v.free(); this.x.free(v.blood); this.gl.deleteTexture(v.vis.tex); this.gl.deleteTexture(v.water.tex); this.gl.deleteTexture(v.strips.tex); } this.levels.delete(k); }
     return null;
   }
 

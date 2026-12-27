@@ -14,7 +14,7 @@ import { Lobby, joinGame } from './net/lobby.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
 import { kindOf } from './core/code.js';
-import { hold } from './core/keep.js';
+import { hold, playing, cutOff } from './core/keep.js';
 import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
 import { Perf, Bench } from './ui/perf.js';
@@ -77,7 +77,7 @@ const ui = new UI(input, {
 });
 const benched = (R) => { bench = null; volume(); layout(); ui.benched(R); };
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
-function setRenderer() { renderer = createRenderer(canvas, () => { setRenderer(); layout(); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
+function setRenderer() { renderer = createRenderer(canvas, (why) => { setRenderer(); layout(); if (why === 'slow') ui.toast('This computer runs better in Classic 2D, so the game has switched to it. Performance in the menu has the other settings', '#9fe8ff'); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
 setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { setScore(settings.score); initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
@@ -127,8 +127,12 @@ function step(now) {
   const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
+  if (ui.touch && handheld() && (markT -= dt) <= 0) { markT = 4; mark(); }
 }
-let tellT = 0;
+let tellT = 0, markT = 0;
+/** On a phone: what is being played, for the title screen to mention if the phone closes the page in the middle of it. */
+const mark = (on = !document.hidden) => playing(G && on ? { mins: performance.now() / 60000, floor: G.level.floor, on: quality(), team: G.party?.size || 1 } : null);
+if (handheld()) { ui.cut = cutOff(); if (ui.cut) fault(new Error(`The phone closed the game last time: ${ui.cut.mins} min in, on ${ui.cut.floor ? `floor ${ui.cut.floor}` : 'the town'}, ${ui.cut.on}${ui.cut.team > 1 ? `, ${ui.cut.team} players` : ''}`)); addEventListener('pagehide', () => mark(false)); document.addEventListener('visibilitychange', () => mark()); }
 /** Moves the loading bar, and lifts it once the first pictures are up. Classic 2D has nothing to wait for. */
 function loading() {
   const r = renderer, scene = Math.min(1, r.shown / 3); if (r.loading) boot.tell(0.25 + 0.55 * r.progress + 0.1 * scene + 0.1 * dressed, r.ready ? 'Lighting the lamps' : r.stage);

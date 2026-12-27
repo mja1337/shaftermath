@@ -53,3 +53,8 @@ test('three friends each get a link of their own, a reply finds its place, and w
   team.delete(2); ui.fill(); await nap(); assert.equal(n, 4); assert.ok(seat(2).url && !seat(2).who); fail = true; await ui.answered(JSON.stringify({ id: seat(2).i.id })); assert.match(ui.problem, /friend 2/); assert.ok(ui.invite.help); ui.fill(); await nap(); assert.equal(seat(2).i.id, 'i5', 'a try that failed gets a new link');
   const tab = Object.assign(Object.create(UI.prototype), { G: null, screen: 'title', hooks: ui.hooks }); await tab.answered('{"id":"i5"}', 'http://x/#reply=abc'); assert.equal(tab.screen, 'passed'); assert.equal(tab.passed.said, 'taken'); assert.match(tab.passed.url, /#reply=abc$/);
 });
+test('an invitation can be pasted under Join a friend, and anything else says what is wrong with it', async () => {
+  const { UI } = await import('../src/ui/ui.js'), i = await new Invitation().open(), ui = Object.assign(Object.create(UI.prototype), { G: null, screen: 'joinin', problem: '' }); const code = await i.code(info);
+  await ui.arrive('see you at eight, bring crisps'); assert.equal(ui.screen, 'joinin'); assert.match(ui.problem, /no game link/); await ui.arrive(code.slice(0, code.length - 40)); assert.match(ui.problem, /Copy all of it/);
+  await ui.arrive(`Join me! http://x/${code} `); assert.equal(ui.screen, 'join'); assert.equal(ui.joining.name, 'Ada'); assert.equal(ui.problem, ''); i.close();
+});

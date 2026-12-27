@@ -40,11 +40,22 @@ export class Renderer {
     this.resize();
   }
   resize() {
-    const [w, h, dpr] = this.fixed || [window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1)]; // fixed: a size that is the same on every computer, for the benchmark
+    const [w, h, dpr] = this.fixed || [window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1) * (this.share || 1)]; // fixed: a size that is the same on every computer, for the benchmark
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
     this.zoom = clamp(Math.min(w / 1080, h / 640), 0.8, 2.4);
-    this.light.width = Math.ceil(w / 4); this.light.height = Math.ceil(h / 4);
+    this.light.width = Math.ceil(w / this.coarse); this.light.height = Math.ceil(h / this.coarse);
+  }
+  /** How many times smaller the darkness is painted. */
+  get coarse() { return 4; }
+  /** Something that never changes, like a floor tile. */
+  piece(s, x, y) { drawSprite(this.ctx, s, x, y); }
+  /** Lays the darkness, painted small, over the whole picture, and then the colour each lamp gives. glows: [x, y, reach, height, colour] */
+  darken(c, glows) {
+    const { ctx } = this, S = this.dpr * this.zoom; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(c, 0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(S, 0, 0, S, this.canvas.width / 2 - this.cam.x * S, this.canvas.height / 2 - this.cam.y * S); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.26;
+    for (const [x, y, r, z0, color] of glows) { const q = r * 34; ctx.drawImage(glowSprite(color), isoX(x, y) - q, isoY(x, y) - z0 - q * 0.62, q * 2, q * 1.24); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
   /** Nothing to show yet: a plain dark screen. */
   idle() { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.fillStyle = '#050608'; this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
@@ -74,21 +85,21 @@ export class Renderer {
     const { ctx } = this, L = G.level, p = G.p;
     if (!L.view || L.view.stale) this.prepare(L);
     const V = L.view, S = this.dpr * this.zoom, sh = G.shake;
-    this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
+    this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0); this.snap?.(S);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
     ctx.fillStyle = L.town ? '#0d0a0c' : '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(S, 0, 0, S, this.canvas.width / 2 - this.cam.x * S, this.canvas.height / 2 - this.cam.y * S);
     const halfW = this.w / 2 / this.zoom + 40, halfH = this.h / 2 / this.zoom + 80, visible = (x, y) => Math.abs(isoX(x, y) - this.cam.x) < halfW && Math.abs(isoY(x, y) - this.cam.y) < halfH;
 
     // Floor
-    const list = [], cx = p.x | 0, cy = p.y | 0, R = Math.ceil(halfW / 64 + halfH / 32) + 1, fade = Math.min(1, dt * 7);
+    const list = [], cx = p.x | 0, cy = p.y | 0, R = Math.ceil(halfW / 64 + halfH / 32) + 1, fade = Math.min(1, dt * 7); this.pieces?.(true);
     for (let y = Math.max(0, cy - R); y <= Math.min(L.h - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(L.w - 1, cx + R); x++) {
       const i = y * L.w + x;
       if (!L.explored[i] || (!L.tiles[i] && !V.wall[i]) || !visible(x + 0.5, y + 0.5)) continue;
       const lit = V.lit[i] = lerp(V.lit[i], L.seen[i] ? 1 : 0.3, fade);
-      if (L.tiles[i]) { ctx.globalAlpha = lit; drawSprite(ctx, floorSprite((L.slum ? UNDER[L.kind[i]] : L.zone === 4 && HEATED[L.kind[i]]) || L.kind[i], (x * 7 + y * 13 + ((x * y) % 5)) % 8, V.rail[i]), isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5)); } else list.push({ d: x + y + 1, w: i, x: x + 0.5, y: y + 0.5, a: lit });
+      if (L.tiles[i]) { ctx.globalAlpha = lit; this.piece(floorSprite((L.slum ? UNDER[L.kind[i]] : L.zone === 4 && HEATED[L.kind[i]]) || L.kind[i], (x * 7 + y * 13 + ((x * y) % 5)) % 8, V.rail[i]), isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5)); } else list.push({ d: x + y + 1, w: i, x: x + 0.5, y: y + 0.5, a: lit });
     }
-    if (L.zone === 1) this.drawWater(L, G.time, cx, cy, R, visible); if (L.zone === 4) this.drawFire(L, G.time, cx, cy, R, visible);
+    this.pieces?.(false); if (L.zone === 1) this.drawWater(L, G.time, cx, cy, R, visible); if (L.zone === 4) this.drawFire(L, G.time, cx, cy, R, visible);
     ctx.globalAlpha = 1;
     const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)], known = (e) => L.explored[(e.y | 0) * L.w + (e.x | 0)];
     for (const d of L.decals) if (known(d) && visible(d.x, d.y)) { ctx.fillStyle = rgba(d.c, 0.5); const sx = isoX(d.x, d.y), sy = isoY(d.x, d.y); for (let i = 0; i < 4; i++) { const g = d.a + i * 1.7, q = i ? d.s * 14 : 0; ctx.beginPath(); ctx.ellipse(sx + Math.cos(g) * q, sy + Math.sin(g) * q * 0.5, d.s * (i ? 8 : 18), d.s * (i ? 4 : 9), 0, 0, 7); ctx.fill(); } }
@@ -113,7 +124,7 @@ export class Renderer {
     list.sort((a, b) => a.d - b.d);
     for (const f of G.fx) if (f.k === 'ring' && seen(f)) this.drawFx(f);
     for (const e of list) {
-      if (e.w !== undefined) { ctx.globalAlpha = e.a; drawSprite(ctx, wallSprite(V.look[e.w], V.wall[e.w] === 2, (e.w * 7) % 5), isoX(e.x, e.y), isoY(e.x, e.y)); if (!L.town && L.floor && V.wall[e.w] !== 2 && (e.w * 2654435761 >>> 0) % 13 === 0) this.floorNo(L, e.w, isoX(e.x, e.y), isoY(e.x, e.y)); ctx.globalAlpha = 1; } else if (e.o) this.drawObj(e.o, G, e.a); else if (e.q) this.drawPile(e.q, G.time, e.a);
+      if (e.w !== undefined) { ctx.globalAlpha = e.a; this.piece(wallSprite(V.look[e.w], V.wall[e.w] === 2, (e.w * 7) % 5), isoX(e.x, e.y), isoY(e.x, e.y)); if (!L.town && L.floor && V.wall[e.w] !== 2 && (e.w * 2654435761 >>> 0) % 13 === 0) this.floorNo(L, e.w, isoX(e.x, e.y), isoY(e.x, e.y)); ctx.globalAlpha = 1; } else if (e.o) this.drawObj(e.o, G, e.a); else if (e.q) this.drawPile(e.q, G.time, e.a);
       else if (e.m) { if (e.m.hidden) e.m.def.burrows ? this.drawMound(L, e.m, G.time) : this.drawBait(e.m); else drawMonster(ctx, isoX(e.m.x, e.m.y), isoY(e.m.x, e.m.y), e.m, G.time, L.zone === 1 && wetAt(L, e.m.x, e.m.y)); }
       else if (e.h) { const u = e.h.p, x = isoX(u.x, u.y), y = isoY(u.x, u.y); if (!u.dead && L.zone === 1 && wetAt(L, u.x, u.y)) { wade(ctx, x, y, 12, 7, G.time, (X, Y) => drawHero(ctx, X, Y, e.h)); continue; } shadow(ctx, x, y, u.dead ? 18 : 13); if (u.dead) { ctx.save(); ctx.translate(x - 20, y - 4); ctx.rotate(1.45); drawHero(ctx, 0, 0, e.h); ctx.restore(); } else drawHero(ctx, x, y - (u.lift || 0) * 36, e.h); } else if (e.t) { ctx.globalAlpha = e.a ?? 1; drawPet(ctx, isoX(e.t.x, e.t.y), isoY(e.t.x, e.t.y), e.t, G.time); ctx.globalAlpha = 1; }
       else if (e.g) this.drawItem(e.g); else if (e.b) this.drawProj(e.b, G.time); else this.drawFx(e.f);
@@ -167,7 +178,7 @@ export class Renderer {
   /** Stones that came down. They stand like a wall, then slump into something you can walk over. */
   drawPile(q, time, a) {
     const { ctx } = this, up = standing(q), drop = Math.max(0, 0.22 + q.s * 0.14 - (time - q.born)) * 220, x = isoX(q.x, q.y) + (up && q.t < 1.4 ? Math.sin(time * 47 + q.s * 9) * 0.7 : 0), y = isoY(q.x, q.y); ctx.globalAlpha = a;
-    if (up) { drawSprite(ctx, propSprite({ type: 'rock', seed: q.s }), x, y - drop); ctx.save(); ctx.translate(x, y - 11 - drop * 1.3); ctx.scale(0.8, 0.8); drawSprite(ctx, propSprite({ type: 'rock', seed: (q.s * 7) % 1 }), 0, 0); ctx.restore(); } else for (let i = 0; i < 7; i++) { const g = i * 2.4 + q.s * 9, s = 3 + (i % 3) * 2; ctx.fillStyle = i % 2 ? '#6d5f50' : '#4f4539'; ctx.beginPath(); ctx.ellipse(x + Math.cos(g) * 13, y + Math.sin(g) * 6 - 1, s, s * 0.6, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+    if (up) { this.piece(propSprite({ type: 'rock', seed: q.s }), x, y - drop); ctx.save(); ctx.translate(x, y - 11 - drop * 1.3); ctx.scale(0.8, 0.8); drawSprite(ctx, propSprite({ type: 'rock', seed: (q.s * 7) % 1 }), 0, 0); ctx.restore(); } else for (let i = 0; i < 7; i++) { const g = i * 2.4 + q.s * 9, s = 3 + (i % 3) * 2; ctx.fillStyle = i % 2 ? '#6d5f50' : '#4f4539'; ctx.beginPath(); ctx.ellipse(x + Math.cos(g) * 13, y + Math.sin(g) * 6 - 1, s, s * 0.6, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
   }
   /** The Mole, on its way. */
   drawMound(L, m, time) {
@@ -193,7 +204,7 @@ export class Renderer {
     if (o.type === 'rubble') { const c = STUFF[SCENERY[o.was]?.[1]] || STUFF.stone; for (let i = 0; i < 6; i++) { const q = i * 2.4 + (o.seed || 0) * 9; ctx.fillStyle = shade(c, -0.1 - (i % 3) * 0.15); ctx.fillRect(x + Math.cos(q) * 11 - 3, y + Math.sin(q) * 5 - 3, 4 + (i % 3) * 2, 3 + (i % 2) * 2); } ctx.globalAlpha = 1; return null; }
     if (o.type === 'barrier' || o.type === 'cage') { this.drawFence(o); ctx.globalAlpha = 1; return null; }
     if (o.type === 'crack') { ctx.strokeStyle = '#120e0b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 9, y - 26); ctx.lineTo(x - 2, y - 16); ctx.lineTo(x - 7, y - 8); ctx.lineTo(x + 3, y + 2); ctx.moveTo(x - 2, y - 16); ctx.lineTo(x + 9, y - 21); ctx.stroke(); ctx.globalAlpha = 1; return null; }
-    if (o.type === 'portal') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { const k = Math.sin(G.time * (3 + i) + i * 2) * 3; ctx.strokeStyle = rgba(['#7fd8ff', '#3f8fff', '#dff6ff'][i], 0.75); ctx.lineWidth = 4 - i; ctx.beginPath(); ctx.ellipse(x, y - 30, 17 - i * 3 + k, 31 - i * 4 - k, 0, 0, 7); ctx.stroke(); } ctx.drawImage(glowSprite('#3f8fff'), x - 34, y - 66, 68, 74); ctx.globalCompositeOperation = 'source-over'; } else if (hasProp(o.type)) drawSprite(ctx, propSprite(o, G.level.zone, o.type === 'lift' && !liftOn(G.run, o) ? 'liftOff' : guise(o, G)), x, y); if (o.type === 'gauge') { const g = 2.36 + clamp(G.level.psi / 100, 0, 1) * 4.71; ctx.strokeStyle = '#c2301f'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x, y - 42); ctx.lineTo(x + Math.cos(g) * 7, y - 42 + Math.sin(g) * 7); ctx.stroke(); }
+    if (o.type === 'portal') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { const k = Math.sin(G.time * (3 + i) + i * 2) * 3; ctx.strokeStyle = rgba(['#7fd8ff', '#3f8fff', '#dff6ff'][i], 0.75); ctx.lineWidth = 4 - i; ctx.beginPath(); ctx.ellipse(x, y - 30, 17 - i * 3 + k, 31 - i * 4 - k, 0, 0, 7); ctx.stroke(); } ctx.drawImage(glowSprite('#3f8fff'), x - 34, y - 66, 68, 74); ctx.globalCompositeOperation = 'source-over'; } else if (hasProp(o.type)) this.piece(propSprite(o, G.level.zone, o.type === 'lift' && !liftOn(G.run, o) ? 'liftOff' : guise(o, G)), x, y); if (o.type === 'gauge') { const g = 2.36 + clamp(G.level.psi / 100, 0, 1) * 4.71; ctx.strokeStyle = '#c2301f'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x, y - 42); ctx.lineTo(x + Math.cos(g) * 7, y - 42 + Math.sin(g) * 7); ctx.stroke(); }
     ctx.globalAlpha = 1;
     return null;
   }
@@ -286,7 +297,7 @@ export class Renderer {
   }
 
   lighting(G, seen) {
-    const { lctx: g, light: c, ctx } = this, L = G.level, z = this.zoom / 4, W = c.width, H = c.height;
+    const { lctx: g, light: c, ctx } = this, L = G.level, z = this.zoom / this.coarse, W = c.width, H = c.height;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
     g.fillStyle = L.town ? 'rgba(6,14,18,.5)' : L.slum ? 'rgba(3,9,10,.77)' : L.zone === 1 ? 'rgba(2,10,12,.78)' : 'rgba(4,5,10,.8)'; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'destination-out';
@@ -308,11 +319,7 @@ export class Renderer {
     for (const i of L.items) if (i.beam && seen(i)) hole(i.x, i.y, 2.4, 10, 0.8);
     for (const m of L.mons) if (seen(m) && (m.def.look === 'angler' || m.def.look === 'jelly' || m.def.look === 'clutch')) hole(m.x, m.y, m.def.look === 'angler' ? 2.6 : 1.7, 24, 0.7, m.def.look === 'angler' ? '#ffb45a' : m.def.glow);
     for (const m of L.mons) if (m.def.boss && m.state !== 'sleep' && seen(m)) hole(m.x, m.y, 3.4, 20, 0.7, m.def.look === 'officer' || m.def.look === 'contractor' ? '#ffb84a' : '#ff4a2a');
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(c, 0, 0, this.canvas.width, this.canvas.height);
-    const S = this.dpr * this.zoom; ctx.setTransform(S, 0, 0, S, this.canvas.width / 2 - this.cam.x * S, this.canvas.height / 2 - this.cam.y * S);
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.26;
-    for (const [x, y, r, z0, color] of glows) { const q = r * 34; ctx.drawImage(glowSprite(color), isoX(x, y) - q, isoY(x, y) - z0 - q * 0.62, q * 2, q * 1.24); }
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    this.darken(c, glows);
     if (!L.town && !L.arena && !G.p.dead && (!G.p.lamp || G.p.stamped > 0)) { const r = G.p.shown * 45.2; ctx.globalAlpha = G.p.stamped > 0 ? 0.6 : hintOf(G.p, G.time) * 1.6; ctx.strokeStyle = G.p.stamped > 0 ? 'rgb(255,70,60)' : G.p.shown > NOTICE.dark ? 'rgb(255,150,70)' : 'rgb(110,170,255)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(isoX(G.p.x, G.p.y), isoY(G.p.x, G.p.y), r, r / 2, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } else G.p._ring = null; // how close is too close
   }
 
@@ -391,7 +398,7 @@ export class Renderer {
   }
   drawMap(G) {
     const L = G.level, { ctx } = this, T = 3;
-    if (!L.map) { L.map = makeCanvas((L.w + L.h) * T, ((L.w + L.h) * T) / 2); L.mapDirty = true; }
+    if (!L.map || L.map.by !== this.paints) { L.map = makeCanvas((L.w + L.h) * T, ((L.w + L.h) * T) / 2); L.map.by = this.paints; L.mapDirty = true; }
     const mx = (x, y) => (x - y + L.h) * T, my = (x, y) => ((x + y) * T) / 2;
     if (L.mapDirty) {
       L.mapDirty = false; const g = L.map.getContext('2d'); g.clearRect(0, 0, L.map.width, L.map.height);

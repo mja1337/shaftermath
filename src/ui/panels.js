@@ -98,7 +98,7 @@ export function talePanel({ tale: { pages, at, o, list, last: heard = 0 } }) {
 }
 /** Puts the Story button at the top of somebody's panel. */
 export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
-export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.touch ? `You have <span class="cr">${G.hero.credits.toLocaleString()} cr</span>` : ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
+export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
 
 export const SUPPLIES = { stim: ['', '', 18, 'stims'], cell: ['', '', 15, 'cells'], scan: ['Scan Charge', 'Reveals one unscanned item in the field', 20, 'scans'], beacon: ['Recall Beacon', 'Opens a way to town and back', 35, 'beacons'] };
 export const supplyPrice = (h, k, grade = 1) => Math.round(SUPPLIES[k][2] * (1 + (h.level - 1) * 0.09) * (GRADES[k]?.[grade - 1].price || 1));
@@ -106,7 +106,7 @@ export const supplyCap = (G, k) => ({ stim: G.S.stimCap, cell: G.S.stimCap, scan
 export function medicPanel(ui, G) {
   const h = G.hero, sold = soldGrade(h, G.run), rows = Object.entries(SUPPLIES).map(([k, [n, d, , key]]) => { const cap = supplyCap(G, k), graded = GRADES[k], better = graded && sold > h.grades[k], full = h[key] >= cap, p = supplyPrice(h, k, sold); return `<div class="offer"><div><b>${graded ? gradeName(k, sold) : n}</b><small>${graded ? gradeText(k, sold) : d}${better ? '. One of these brings all of yours up to the same' : ''}</small></div><span class="have">${h[key]}/${cap}</span>${btn('supply', full && !better ? 'Full' : `${p} cr`, { d: { k }, off: (full && !better) || h.credits < p })}</div>`; }).join('');
   const cost = RESPEC_COST(h.level);
-  return panel('left', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer"><div><b>Fill Everything</b><small>Tops up stims and cells, all of the best grade</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
+  return panel('left pairs', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer all"><div><b>Fill Everything</b><small>Tops up stims and cells, all of the best grade</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
     <div class="offer"><div><b>Neural Reset</b><small>Refunds every skill and attribute point</small></div>${btn('respec', ui.confirm === 'respec' ? 'Sure?' : `${cost} cr`, { off: h.credits < cost })}</div>`, 'Medic');
 }
 /** The kinds of item each class gets the most from. Anybody can wear a helmet or body armour. */
@@ -129,7 +129,7 @@ const TYPE_LABEL = { focus: 'Psi Focus', tool: 'Engineer Tool' };
 export function brokerPanel(ui, G) {
   const h = G.hero, reel = ui.reel;
   const items = Object.keys(TYPE_WEIGHT).map((t) => { const p = gamblePrice(h, t); return `<button class="crate" data-nav data-act="gamble" data-t="${t}" ${h.credits < p || reel?.spin ? 'aria-disabled="true"' : ''}><img src="${itemUrl({ base: `${t}1`, rarity: 'normal' })}" alt=""><b>${TYPE_LABEL[t] || BASES[`${t}1`].type}</b><small>${p.toLocaleString()} cr</small></button>`; }).join('');
-  return panel('left', 'Mr. Finch', `<p class="say">${ui.line}</p><div class="reels ${reel?.done ? 'done' : ''}" style="${reel?.done ? `--w:${itemColor(reel.it)}` : ''}">${[0, 1, 2].map((i) => `<div class="reel" data-reel="${i}"></div>`).join('')}</div><p class="won">${reel?.done ? `<b style="color:${itemColor(reel.it)}">${itemName(reel.it)}</b> is in your bag` : reel?.spin ? '' : 'Pick a crate. Every crate is at least magic.'}</p><div class="crates">${items}</div>`, 'Black Market');
+  return panel('left market', 'Mr. Finch', `<p class="say">${ui.line}</p><div class="reels ${reel?.done ? 'done' : ''}" style="${reel?.done ? `--w:${itemColor(reel.it)}` : ''}">${[0, 1, 2].map((i) => `<div class="reel" data-reel="${i}"></div>`).join('')}</div><p class="won">${reel?.done ? `<b style="color:${itemColor(reel.it)}">${itemName(reel.it)}</b> is in your bag` : reel?.spin ? '' : 'Pick a crate. Every crate is at least magic.'}</p>${ui.touch && reel?.done ? `<div class="card prize">${linesHtml(itemLines(reel.it, { level: h.level, attrs: G.S, setPieces: (id) => setPieces(h, id) }))}</div>` : ''}<div class="crates">${items}</div>`, 'Black Market');
 }
 /** The fight promoter: pick teammates, and see what they answer. */
 export function duelPanel(ui, G) {
@@ -141,8 +141,8 @@ export function duelPanel(ui, G) {
 }
 export function fabPanel(ui, G) {
   const n = {}; for (const e of G.hero.inv.items) if (e.it.chip) n[e.it.chip] = (n[e.it.chip] || 0) + 1;
-  const rows = CHIPS.slice(0, -1).map((c, i) => `<div class="offer ${n[c.id] ? '' : 'faint'}"><div><b class="chipname">3 × ${c.id}</b><small>You have ${n[c.id] || 0}</small></div><span class="have">makes ${CHIPS[i + 1].id}</span>${btn('fuse', 'Fuse', { d: { id: c.id }, off: (n[c.id] || 0) < 3 })}</div>`).join('');
-  return panel('left', 'Fabricator', `<p class="say">Three matching chips fuse into the next one up.</p><div class="scroll">${rows}</div>`);
+  const rows = CHIPS.slice(0, -1).map((c, i) => [c, i]).sort(([a], [b]) => (ui.touch ? ((n[b.id] || 0) >= 3) - ((n[a.id] || 0) >= 3) : 0)).map(([c, i]) => `<div class="offer ${n[c.id] ? '' : 'faint'}"><div><b class="chipname">3 × ${c.id}</b><small>You have ${n[c.id] || 0}</small></div><span class="have">makes ${CHIPS[i + 1].id}</span>${btn('fuse', 'Fuse', { d: { id: c.id }, off: (n[c.id] || 0) < 3 })}</div>`).join('');
+  return panel('left pairs', 'Fabricator', `<p class="say">Three matching chips fuse into the next one up.</p><div class="scroll">${rows}</div>`);
 }
 // The people you rescue. Each has one thing to offer
 export function surveyPanel(ui, G) {
@@ -160,7 +160,7 @@ function workPanel(ui, G, { who, title, sub, verb, price, empty, note }) {
   const h = G.hero, list = workable(G, who), it = ui.pick, on = list.includes(it), worn = [...Object.values(h.equip), ...Object.values(h.alt || {})];
   const rows = list.map((q, i) => btn('choose', `<img src="${itemUrl(q)}" alt=""><span><b style="color:${itemColor(q)}">${esc(itemName(q))}</b><small>${worn.includes(q) ? 'Worn' : 'In your bag'}${q.sockets ? ` · ${q.sockets} socket${q.sockets > 1 ? 's' : ''}` : ''}</small></span>`, { d: { i }, cls: `wide left-t pick ${q === it ? 'sel' : ''}` })).join('');
   const card = it ? `<div class="card work">${linesHtml(itemLines(it, { level: h.level, attrs: G.S, setPieces: (id) => setPieces(h, id) }))}</div><div class="row">${btn('work', on ? `${verb} for ${price(it).toLocaleString()} cr` : 'Nothing more to do', { cls: 'wide', off: !on || h.credits < price(it) })}</div>` : list.length ? `<div class="note center">${note}</div>` : '';
-  return panel('left', title, `<p class="say">${ui.line}</p>${list.length ? `<div class="scroll picks ${it ? 'few' : ''}">${rows}</div>` : `<p class="note">${empty}</p>`}${card}`, sub);
+  return panel('left works', title, `<p class="say">${ui.line}</p>${list.length ? `<div class="scroll picks ${it ? 'few' : ''}">${rows}</div>` : `<p class="note">${empty}</p>`}${card}`, sub);
 }
 export const drillPanel = (ui, G) => workPanel(ui, G, { who: 'brannigan', title: 'Brannigan', sub: 'Driller', verb: 'Drill a socket', price: drillPrice, empty: 'Bring something with room for a socket. Plain weapons, armour, helmets and shields are best.', note: 'Plain items can be filled with sockets. Anything better has room for one.' });
 export const rerollPanel = (ui, G) => workPanel(ui, G, { who: 'quill', title: 'Quill', sub: 'Tinkerer', verb: 'Roll new stats', price: rerollPrice, empty: 'Bring a scanned magic or rare item with no chips in it.', note: 'The item stays the same. All its stats are rolled again, for better or worse.' });

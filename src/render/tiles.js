@@ -7,6 +7,8 @@ const S = 2; // sprites are stored at 2x for sharp screens
 export const WALL_H = 50, LOW_H = 11;
 const cache = new Map();
 const memo = (key, make) => { let v = cache.get(key); if (!v) cache.set(key, v = make()); return v; };
+/** Makes them all again when next needed. */
+export const forgetSprites = () => cache.clear();
 const sprite = (w, h, ox, oy, paint) => { const c = makeCanvas(w * S, h * S), g = c.getContext('2d'); g.scale(S, S); g.translate(ox, oy); paint(g); return { c, w, h, ox, oy }; };
 export const drawSprite = (ctx, s, x, y) => ctx.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h);
 

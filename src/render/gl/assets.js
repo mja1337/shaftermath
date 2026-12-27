@@ -2,8 +2,8 @@
 import { MODELS, UI_MODELS } from './models.js';
 
 class Pool {
-  constructor() {
-    this.n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2)); this.idle = []; this.queue = []; this.jobs = new Map(); this.id = 0; this.all = [];
+  constructor(most) {
+    this.n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 4) - 2)); this.idle = []; this.queue = []; this.jobs = new Map(); this.id = 0; this.all = [];
     for (let i = 0; i < this.n; i++) {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
       w.onmessage = ({ data }) => { const j = this.jobs.get(data.id); this.jobs.delete(data.id); this.idle.push(w); this.next(); if (data.error) j.no(new Error(data.error)); else j.ok(data.r); };
@@ -12,18 +12,28 @@ class Pool {
     }
   }
   run(msg, first) { return new Promise((ok, no) => { const j = { msg: { ...msg, id: ++this.id }, ok, no }; if (first) this.queue.unshift(j); else this.queue.push(j); this.next(); }); }
+  /** Once every model is made, one worker is plenty for the floors to come. Each of the others would hold on to a good deal of memory for nothing. */
+  rest() { while (this.idle.length > 1) { const w = this.idle.pop(); w.terminate(); this.all.splice(this.all.indexOf(w), 1); } }
   next() { while (this.idle.length && this.queue.length) { const j = this.queue.shift(), w = this.idle.pop(); this.jobs.set(j.msg.id, j); w.postMessage(j.msg); } }
 }
 
+/** What the skill pictures are made from, so these are always sculpted in full. */
+const POSED = ['boots', 'chest2', 'gloves', 'grenade', 'marineHelm', 'meteor', 'module', 'psionHood', 'shield3', 'stim', 'blade3', 'hammer3', 'rifle3', 'tool3'];
+/** How much coarser the models are on a phone. */
+const LEAN = 1.35;
 export class Assets {
-  constructor(x) { this.x = x; this.pool = new Pool(); this.m = {}; this.done = 0; this.total = Object.keys(MODELS).length; }
-  /** Resolves when every model is ready to draw. */
-  load(onStep) {
+  /** lean: for a phone, whose browser closes the page without a word if it holds too much. Fewer models are made at once, and each is a little coarser, which its small screen does not show. */
+  constructor(x, lean = false) { this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
+  /** Resolves when every model is ready to draw. rough: only the simple ones, for a quality that draws no others. That is a fifth of the work, which on an old laptop is the difference between seconds and a minute. */
+  load(onStep, rough = false) {
     const names = Object.keys(MODELS).sort((a, b) => MODELS[a][0] - MODELS[b][0]);
-    const world = Promise.all(names.map(async (n) => { const [hi, lo] = await Promise.all([this.pool.run({ model: n }), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); this.m[n] = { hi: this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: hi.lo, hi3: hi.hi }; this.done++; onStep?.(this.done / this.total); }));
-    this.ui = Promise.all(Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })); this.ui.catch(() => {});
-    return world;
+    const world = Promise.all(names.map(async (n) => { let [hi, lo] = await Promise.all([rough ? null : this.full(n), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); if (rough && !lo.tris) hi = await this.full(n); const best = hi || lo; this.m[n] = { hi: hi && this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: best.lo, hi3: best.hi }; if (!hi) { this.m[n].hi = this.m[n].lo; this.rough.add(n); } this.done++; onStep?.(this.done / this.total); }));
+    const posed = rough ? world.then(() => this.finish(POSED)) : null; this.ui = Promise.all([posed, ...Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })]); this.ui.catch(() => {});
+    world.then(() => this.whole && this.finish(), () => {}); if (this.lean) Promise.all([world, this.ui]).then(() => this.pool.rest(), () => {}); return world;
   }
+  full(n) { return this.pool.run({ model: n, k: this.lean ? LEAN : 1 }); }
+  /** Sculpts what was left simple, for a higher quality. Until each is there, the simple one is drawn. */
+  finish(names) { if (!names) { this.whole = true; names = [...this.rough]; } return Promise.all(names.filter((n) => this.rough.delete(n)).map(async (n) => { this.m[n].hi = this.upload(await this.full(n)); })); }
   /** Mesh plus the slots that per-copy data will be plugged into. */
   upload(r) {
     const { gl } = this.x, vb = this.x.buffer(r.data), vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
