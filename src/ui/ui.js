@@ -53,7 +53,7 @@ const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator']
 const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
 export class UI {
   constructor(input, hooks) {
-    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
+    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, passed: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
     this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this);
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.touch.echo()) return; if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
@@ -65,7 +65,7 @@ export class UI {
       e.preventDefault(); initAudio(); this.input.use('mouse');
       if (e.button === 0 || e.button === 2) this.act(el, e.button === 2, e);
     });
-    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.name = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) this.arrive(e.target.value); if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; this.seal(); } });
+    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.name = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) this.arrive(e.target.value); if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; for (const s of this.invite.slots) if (s.i) { s.sent = false; this.seal(s); } } });
     $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); if (n && this.screen === 'saves') this.run('savesback'); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
     input.onDevice = (d) => { const was = document.body.dataset.device; document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; if (d === 'touch') { this.navKey = null; this.thumbs.build(); } if (d === 'touch' || was === 'touch') { this.hud = {}; this.hooks.layout(); } };
     input.onPad = (on, g) => { this.toast(on ? 'Controller connected' : 'Controller disconnected', '#9fe8ff'); if (on && g.mapping !== 'standard') this.toast('This browser does not know this controller’s layout. Try Chrome, Edge or Safari.', '#ffcf8a'); };
@@ -75,7 +75,7 @@ export class UI {
   get touch() { return this.input.device === 'touch'; }
   /** Never in co-op: the others are still playing. On a phone a panel covers the whole mine, so the mine waits for you. */
   get paused() { return !this.G?.party && (this.screenStops || (this.touch && (this.busy || this.upright))); }
-  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
+  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'passed' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
   /** The stash tab that is open. */
@@ -160,7 +160,7 @@ export class UI {
   closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
-    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
+    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join' || this.screen === 'passed') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
     else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); }
   }
 
@@ -466,13 +466,14 @@ export class UI {
       case 'friendsback': this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; }, (e) => { this.hosting = null; this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
       case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
-      case 'invite': this.problem = ''; this.ask(); click(); break;
+      case 'invite': this.problem = ''; this.invite ||= { slots: [{ n: 1 }, { n: 2 }, { n: 3 }] }; click(); break;
       case 'nohelp': this.invite.help = true; click(); break;
-      case 'sendinvite': this.pass(this.invite.url, 'Copied. Send it to your friend, and paste what they send back'); click(); break;
+      case 'sendinvite': { const s = this.invite.slots[d.i - 1]; if (s.failed) { s.failed = false; this.problem = ''; } else { this.pass(s.url, `Copied. Send it to friend ${s.n}, and open what they send back`); s.sent = true; } click(); break; }
+      case 'copyreply': this.pass(this.passed.url, 'Copied. Paste it under Play with friends, in the browser with your game in it'); click(); break;
       case 'sendreply': this.pass(this.reply.url, `Copied. Send it to ${this.joining.name}, and keep this page open`); click(); break;
       case 'kick': { const a = G.party?.team.get(+d.i); if (a) { a.link.send([['bye', 'removed']]); setTimeout(() => G.party?.lose(a), 100); } click(); break; }
       case 'joinlist': this.joining = this.found.game; this.problem = ''; this.screen = 'join'; click(); break;
-      case 'title': this.joining = this.asked = null; this.problem = ''; this.screen = 'title'; click(); break;
+      case 'title': this.joining = this.asked = this.passed = null; this.problem = ''; this.screen = 'title'; click(); break;
       case 'join': this.connect(d.id); click(); break;
       case 'joincancel': this.attempt = null; this.reply?.close(); if (this.reply) this.joining.spent = true; this.problem = this.reply ? `You stopped waiting. Ask ${this.joining.name} for a new link to join` : ''; this.reply = null; this.screen = 'join'; click(); break;
       case 'respawn': this.screen = null; G.respawn(); break;
@@ -501,23 +502,30 @@ export class UI {
     if (this.touch && navigator.share) navigator.share({ title: 'Shaftermath', url }).catch((e) => { if (e.name !== 'AbortError') put(); }); else put();
   }
   // ---------- inviting by link ----------
-  /** Makes a new invitation, for one friend. help and address stay as they were. */
-  async ask() { const v = this.invite = { help: this.invite?.help, address: this.invite?.address, url: '' }; this.dirty = true; try { v.i = await this.hooks.invite(); await this.seal(v); } catch (e) { if (this.invite === v) this.invite = null; this.problem = e.message; } this.dirty = true; }
-  /** Puts it into a link, again if an address was typed in. The field is being typed in, so only the first time is drawn. */
-  async seal(v = this.invite) { if (!v?.i) return; const code = await this.hooks.sealed(v.i, v.address); if (this.invite === v) v.url = page() + code; }
-  /** A friend's reply. It may have been opened in a new tab, which then hands it to the one with the game in it. */
-  async answered(json) {
-    const d = JSON.parse(json); if (!this.G || this.G.guest) { this.toast(await this.hooks.handOver(json) ? 'Passed on to your game in the other tab. You can close this one' : 'That reply belongs to a game that is not open in this browser. Paste it where the link was made', '#ffcf8a'); return; }
-    if (!this.hooks.waiting(d?.id)) { this.problem = 'That reply is for an earlier link. Send your friend the link above, and paste what they send back'; this.dirty = true; if (this.screen !== 'friends') this.toast('That reply is for an earlier link', '#ff9a8a'); return; }
-    if (this.invite) this.invite.busy = true; this.problem = ''; this.dirty = true;
-    try { await this.hooks.letIn(d); this.invite = null; if (this.screen !== 'friends') this.toast('Your friend is connected', '#9fe8ff'); } catch (e) { const help = this.invite; this.invite = { help: true, address: help?.address }; await this.ask(); this.problem = `${e.message}. Here is a new link to try again`; }
+  /** Keeps a link ready for everybody who is still to come, three at most, each for one friend. It looks again whenever the screen is drawn: a friend who has left, or a try that failed, makes room for a new link. */
+  fill() {
+    const v = this.invite, { G } = this; if (!v || !G || G.guest) return; const team = G.party ? [...G.party.team.values()] : [];
+    v.slots = v.slots.map((s) => { s.who = s.link && team.find((a) => a.link === s.link); if (s.who) s.in = true; return s.link && !s.who && (s.in || s.link.closed) ? { n: s.n } : s; });
+    for (const a of team) if (!v.slots.some((s) => s.who === a)) { const s = v.slots.find((q) => !q.link && !q.sent) || v.slots.find((q) => !q.link); if (s) Object.assign(s, { link: a.link, who: a, in: true, i: null }); }
+    for (const s of v.slots) if (!s.link && !s.failed) { if (!s.i && !s.making) this.ask(s); else if (s.url && !s.sent && s.size !== team.length) this.seal(s); }
+  }
+  /** Makes the link for one of them. */
+  async ask(s) { s.making = true; try { s.i = await this.hooks.invite(); await this.seal(s); } catch (e) { s.failed = true; s.i = null; this.problem = e.message; } s.making = false; this.dirty = true; }
+  /** Puts an invitation into a link, again if an address was typed in or somebody has joined since. The address field is being typed in, so that is not drawn. */
+  async seal(s) { const { i } = s; s.size = this.G?.party?.team.size || 0; const code = await this.hooks.sealed(i, this.invite?.address); if (s.i === i) s.url = page() + code; }
+  /** A friend's reply. It may have been opened in a new tab, which then hands it to the one with the game in it. text: the link as it came. */
+  async answered(json, text = '') {
+    const d = JSON.parse(json); if (!this.G || this.G.guest) { const said = await this.hooks.handOver(json); if (this.G) this.toast(said === 'taken' ? 'Passed on to your game in the other tab' : 'That reply is not for this game', '#ffcf8a'); else { this.passed = { said, url: page() + text.slice(text.indexOf('#')) }; this.screen = 'passed'; } return; }
+    const v = this.invite, s = v?.slots.find((q) => q.i && q.i.id === d?.id && !q.busy); if (!s || !this.hooks.waiting(d.id)) { this.problem = 'That reply is for a link that has been used already. Send that friend a link of their own'; this.dirty = true; if (this.screen !== 'friends') this.toast('That link has been used already', '#ff9a8a'); return; }
+    s.busy = true; this.problem = ''; this.dirty = true;
+    try { s.link = await this.hooks.letIn(d); s.i = null; s.busy = false; if (this.screen !== 'friends') this.toast(`Friend ${s.n} is connected`, '#9fe8ff'); } catch (e) { v.slots = v.slots.map((q) => (q === s ? { n: s.n } : q)); v.help = true; this.problem = `${e.message}. There is a new link for friend ${s.n}, to try again`; }
     this.navKey = null; this.dirty = true;
   }
   /** Somebody comes in by link, from the address bar or pasted on the Saves screen. While a game is running they wait at the title screen. */
   async arrive(text) {
     this.problem = ''; try {
-      const { kind, json } = await unpack(text); if (kind === 'reply') { await this.answered(json); this.dirty = true; return; }
-      if (kind === 'join' && this.screen === 'friends') throw new Error('That is an invitation. Paste what your friend sends back');
+      const { kind, json } = await unpack(text); if (kind === 'reply') { await this.answered(json, text); this.navKey = null; this.dirty = true; return; }
+      if (kind === 'join' && this.screen === 'friends') throw new Error('That is an invitation, for a friend to open. Paste what they send back');
       if (kind === 'join') { this.asked = readInvite(JSON.parse(json)); if (this.G) this.toast(`Save and quit to the title screen to join ${this.asked.name}`, '#9fe8ff'); else this.welcome(); this.navKey = null; this.dirty = true; return; }
       this.arrived = { hero: fromLink(json) };
       if (this.G) this.toast(`${this.arrived.hero.name} is waiting at the title screen`, '#9fe8ff'); else this.welcome();
@@ -530,7 +538,7 @@ export class UI {
   leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = this.invite = null; this.death = null; this.screen = 'title'; this.welcome(); this.lookT = 0; }
   /** Goes into a friend's game with this character. */
   connect(id) {
-    const attempt = this.attempt = {}; this.problem = ''; this.screen = 'connecting';
+    const attempt = this.attempt = {}; this.problem = ''; this.reply = null; this.screen = 'connecting';
     const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by ? `${e.message.replace(/\.$/, '')}. Ask ${this.joining.name} for a new link to try again` : e.message; if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
     if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
   }
@@ -544,8 +552,8 @@ export class UI {
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
     panels.innerHTML = G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open}${bag}`) : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
-    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
+    if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
+    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply', 'passed'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing) { const i = $('hero-name'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'saves', 'death'].includes(this.screen));

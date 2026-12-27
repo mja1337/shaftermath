@@ -41,3 +41,15 @@ test('while a friend is waiting to be pasted in, a failed try is not the end, bu
   const pc = new Pc({}), l = new Link(pc, false), is = (s) => { pc.connectionState = s; pc.onconnectionstatechange(); }; is('failed'); assert.equal(l.closed, false); pc.ch[0].onopen(); await l.open; is('failed'); assert.equal(l.closed, true);
   const now = new Link(new Pc({})); now.pc.connectionState = 'failed'; now.pc.onconnectionstatechange(); assert.equal(now.closed, true); const given = new Link(new Pc({}), false); given.close(); await assert.rejects(given.open, /Closed/);
 });
+test('three friends each get a link of their own, a reply finds its place, and whoever leaves makes room again', async () => {
+  globalThis.matchMedia ||= () => ({ matches: false, addEventListener() {} }); globalThis.location ||= { origin: 'http://x', pathname: '/', href: 'http://x/' };
+  const { UI } = await import('../src/ui/ui.js'), sent = [], open = new Set(); let n = 0; const link = () => ({ closed: false }), team = new Map(), nap = () => new Promise((ok) => setTimeout(ok, 5));
+  const ui = Object.assign(Object.create(UI.prototype), { G: { party: { team } }, screen: 'friends', invite: { slots: [{ n: 1 }, { n: 2 }, { n: 3 }] }, problem: '', toast: (t) => sent.push(t) });
+  let fail = false; ui.hooks = { invite: async () => { const i = { id: `i${++n}` }; open.add(i.id); return i; }, sealed: async (i, address) => `#join=${i.id}${address || ''}`, waiting: (id) => open.has(id), letIn: async (d) => { open.delete(d.id); if (fail) throw new Error('No luck'); return link(); }, handOver: async () => 'taken' };
+  const seat = (k) => ui.invite.slots[k - 1], comes = async (k, name) => { await ui.answered(JSON.stringify({ id: seat(k).i.id })); const a = { hero: { name }, link: seat(k).link, seat: k }; team.set(k, a); ui.fill(); return a; };
+  ui.fill(); ui.fill(); await nap(); assert.equal(n, 3, 'one each, however often the screen is drawn'); assert.equal(new Set(ui.invite.slots.map((s) => s.url)).size, 3);
+  const bix = await comes(2, 'Bix'); assert.equal(seat(2).who, bix); assert.ok(seat(1).i && seat(3).i, 'the other two links still stand'); await ui.answered(JSON.stringify({ id: 'i2' })); assert.match(ui.problem, /used already/);
+  await comes(3, 'Cy'); await comes(1, 'Dee'); ui.fill(); await nap(); assert.equal(n, 3, 'nobody else can come'); assert.ok(ui.invite.slots.every((s) => s.who));
+  team.delete(2); ui.fill(); await nap(); assert.equal(n, 4); assert.ok(seat(2).url && !seat(2).who); fail = true; await ui.answered(JSON.stringify({ id: seat(2).i.id })); assert.match(ui.problem, /friend 2/); assert.ok(ui.invite.help); ui.fill(); await nap(); assert.equal(seat(2).i.id, 'i5', 'a try that failed gets a new link');
+  const tab = Object.assign(Object.create(UI.prototype), { G: null, screen: 'title', hooks: ui.hooks }); await tab.answered('{"id":"i5"}', 'http://x/#reply=abc'); assert.equal(tab.screen, 'passed'); assert.equal(tab.passed.said, 'taken'); assert.match(tab.passed.url, /#reply=abc$/);
+});

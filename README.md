@@ -54,9 +54,9 @@ Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up 
 
 There is nothing to download, and nothing goes through a server.
 
-1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite with a link**, and sends the link to a friend.
-2. The friend opens it, picks a character, and sends back the reply they are given. They keep the page open.
-3. The host pastes the reply in, and the friend is in the game. Do the same again for each friend.
+1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite friends by link**. There is a link for each friend, up to three. Send each friend their own.
+2. Each friend opens theirs, picks a character, and sends back the reply they are given. They keep the page open.
+3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
 
 The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use the other way.
 

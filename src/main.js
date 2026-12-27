@@ -22,8 +22,8 @@ import { Perf, Bench } from './ui/perf.js';
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
 /** Invitations nobody has answered yet, and a line to other tabs of this browser, because a reply may be opened as a page of its own. */
-const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let taken = null;
-tabs.onmessage = ({ data }) => { if (data?.taken) taken?.(); else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ taken: true }); ui.answered(data.reply); } } };
+const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null;
+tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ said: 'taken' }); ui.answered(data.reply); } else if (G && !G.guest) tabs.postMessage({ said: 'spent' }); } };
 const controls = new Controls(input, null);
 let G = null, lobby = null, bench = null;
 const perf = new Perf();
@@ -51,9 +51,10 @@ const ui = new UI(input, {
   waiting: (id) => calls.has(String(id)),
   async letIn(d) {
     const i = calls.get(String(d?.id)), game = G; if (!i) throw new Error('That reply is for an earlier link'); calls.delete(i.id); const link = await i.accept(d);
-    if (G !== game || !G) { link.close(); throw new Error('You left the game'); } (G.party ||= new Host(G)).knock(link);
+    if (G !== game || !G) { link.close(); throw new Error('You left the game'); } (G.party ||= new Host(G)).knock(link); return link;
   },
-  handOver: (json) => new Promise((ok) => { tabs.postMessage({ reply: json }); taken = () => ok(true); setTimeout(() => ok(false), 900); }),
+  /** Asks the other tabs whose reply this is. Gives 'taken', 'spent' if a game is open there but that link has been used, or nothing. */
+  handOver: (json) => new Promise((ok) => { let last = ''; heard = (said) => { last = said; if (said === 'taken') ok(said); }; tabs.postMessage({ reply: json }); setTimeout(() => ok(last), 900); }),
   /** A friend answers an invitation. ready() gets what they have to send back. Then it waits for the host to paste it in. */
   async answer(id, by, wanted, ready) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone');
