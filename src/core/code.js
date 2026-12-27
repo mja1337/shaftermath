@@ -1,6 +1,8 @@
 // Things that travel as a link: a character on its way to another device, or an invitation to a game. Everything is in the part after the #,
 // which browsers never send to a server, so the only people who see it are the ones it is given to.
-const LINK = /#(hero|join|reply)=([zp])([\w-]+)/, MOST = 3e6, HOME = 'https://mja1337.github.io/shaftermath/';
+const LINK = /#(hero|join|reply|back)=([zp])([\w-]+)/, MOST = 3e6;
+/** Where the game is on the web. */
+export const HOME = 'https://mja1337.github.io/shaftermath/';
 
 const write64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const read64 = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -10,7 +12,7 @@ async function through(bytes, step) {
   for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > MOST) { r.cancel().catch(() => {}); throw new Error('Too much in that link'); } parts.push(value); }
   const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all;
 }
-/** @param kind 'hero', 'join' or 'reply'. Returns the end of the link, from the # on. */
+/** @param kind 'hero', 'join', 'reply', or 'back' for what the host's computer said to somebody with a code. Returns the end of the link, from the # on. */
 export async function pack(kind, data) {
   const raw = new TextEncoder().encode(JSON.stringify(data)); let small = null; try { small = await through(raw, new CompressionStream('deflate-raw')); } catch { /* an older browser: it goes as it is, about three times as long */ }
   return `#${kind}=${small ? 'z' : 'p'}${write64(small || raw)}`;

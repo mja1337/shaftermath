@@ -58,19 +58,11 @@ Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up 
 
 **Enter** opens the chat. Hold the **middle mouse button** or **V** for a ring of gestures, or hold down on a controller's direction pad: wave, call people over, ask for help, or taunt. On a phone, the speech button does both. **Menu**, **Chat** switches the chat off for you.
 
-### With a link
+In **Hardcore**, a friend can get you up as well. But if the whole team is down at once, it is over for all of you.
 
-There is nothing to download, and nothing goes through a server.
+### With a six-digit code
 
-1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite friends by link**. There is a link for each friend, up to three. Send each friend their own.
-2. Each friend opens theirs, or copies it and pastes it under **Join a friend** on the title screen. They pick a character, and send back the reply they are given. They keep the page open.
-3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
-
-The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so press and hold an invitation to copy it, and paste it under **Join a friend**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use the other way.
-
-### From the host's computer
-
-This way has a list of open games to join, and keeps a log. Only the host sets anything up.
+The quickest way. One code lets everybody in, and only the host sets anything up. No outside service is involved: the code says where the host's computer is on your Wi-Fi.
 
 **Host, first time only**
 
@@ -78,20 +70,36 @@ On this page choose **Code**, then **Download ZIP**, and unzip it.
 
 **Host, every time**
 
-1. Double-click **Play on Mac** or **Play on Windows**. The game opens in your browser. The first time, it may spend a minute or two downloading [Node.js](https://nodejs.org), which runs the game's server. That goes in the game's own folder, so deleting the folder removes it.
-2. Pick a character, then **Menu**, **Play with friends**, **Open to this Wi-Fi**.
-3. Keep the game open. Closing it ends the session for everyone.
-
-If something goes wrong, the host's computer has a log of the game in the `logs` folder, next to the file you double-clicked.
+1. Double-click **Play on Mac** or **Play on Windows**, and leave its window open. The first time, it may spend a minute or two downloading [Node.js](https://nodejs.org), which runs the game's helper. That goes in the game's own folder, so deleting the folder removes it.
+2. Play on the page it opens, or on the game's web page if your characters are there. Pick a character, then **Menu**, **Play with friends**, **Get a six-digit code**. In Safari, use the page it opens.
+3. Read the code out. Keep the game open, because closing it ends the session for everyone.
 
 **Everyone else**
 
-Open the address the host's game shows in Chrome or Edge, and click **Join**.
+Open the game as usual, choose **Join a friend**, type the code, and pick a character. A small window opens for a moment and closes by itself. The game remembers the code, and it mostly stays the same for the same host.
 
-The first time, your computer may ask about a downloaded file or about network access:
+If a browser or computer asks about devices on your network, allow it. If nobody answers, make sure nobody is on a guest network or a VPN, and that the host's firewall lets Node.js through.
+
+If it says the versions differ, everybody reloads the page. A host on the page that the helper opens may also need a fresh download. A host on the web page does not.
+
+If something goes wrong, the host's computer has a log of the game in the `logs` folder, next to the file you double-clicked.
+
+Friends can also open the address under the code, and click **Join** there. The game at that address has characters of its own.
+
+The first time, the host's computer may ask about a downloaded file or about network access:
 
 - **Mac:** if it refuses to open the file, go to **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
 - **Windows:** if it says it protected your PC, choose **More info**, then **Run anyway**. If the firewall asks, allow private networks.
+
+### With a link
+
+For when the host cannot run the helper. There is nothing to download, and nothing goes through a server.
+
+1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite friends by link**. There is a link for each friend, up to three. Send each friend their own.
+2. Each friend opens theirs, or copies it and pastes it under **Join a friend**, **I have a link instead** on the title screen. They pick a character, and send back the reply they are given. They keep the page open.
+3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
+
+The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
 
 ## Your characters
 

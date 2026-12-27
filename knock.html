@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shaftermath: joining</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 14px; padding: 20px; box-sizing: border-box; background: #0b0f12; color: #e8dcc0; font: 17px/1.45 system-ui, sans-serif; text-align: center; }
+  p { margin: 0; max-width: 26em; } button { padding: 12px 18px; font: inherit; color: #fff; background: #7a4a17; border: 1px solid #c58a3a; border-radius: 3px; } button[hidden] { display: none; }
+</style>
+</head>
+<body>
+<p id="say" role="status">Joining your friend’s game…</p>
+<button id="copy" hidden>Copy</button>
+<!-- The host's computer hands this out. A friend's game opens it for a moment to ask that computer for a way in, because a web page may not do so itself. See src/net/knock.js. -->
+<script type="module" src="src/net/window.js"></script>
+</body>
+</html>

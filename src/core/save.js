@@ -44,7 +44,7 @@ export const saveStash = () => write(K.stash, stashes);
 export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.soft) && soundGrid(s?.hard)) stashes = s; }
 globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
 
-export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', ...read(K.settings, {}) };
+export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', code: '', ...read(K.settings, {}) };
 export const saveSettings = () => write(K.settings, settings);
 
 /** Year first, so the files sort in order. No colons: Windows does not allow them in names. */

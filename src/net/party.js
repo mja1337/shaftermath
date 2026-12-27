@@ -41,7 +41,7 @@ import { hears, may, show } from '../game/talk.js';
 import * as K from './pack.js';
 
 /** Seconds between position updates, how long a move between two of them takes, and how long a silent player is kept. */
-const TICK = 0.05, GLIDE = 0.065, SILENT = 12;
+const TICK = 0.05, GLIDE = 0.065, SILENT = 12, LAST = 1.5; // LAST: seconds with everybody down before a Hardcore team is lost
 /** Seconds between looks at whether everyone sees the same floor, how many looks in a row have to find the same difference, and how soon a floor may be sent again. */
 const LOOK = 4, SURE = 3, MEND = 20;
 /** Seconds between lines in the log about how the connection is doing. */
@@ -186,19 +186,19 @@ export class Host extends Party {
     const { G } = this, look = kind === 'hi' && K.cleanLook(d);
     for (const a of [...this.team.values()]) if (look && a.quiet > 1.5 && a.hero.name === look.hero.name && a.hero.cls === look.hero.cls) this.lose(a, 'came back, so their old place was cleared'); // back after a crash, so what is left of them makes way
     const seat = [1, 2, 3].find((s) => !this.team.has(s));
-    const no = version !== K.VERSION ? 'That game is a different version. Reload the page on both computers.' : !look ? 'That character could not be read.' : !seat || this.size >= CROWD.max ? 'That game is full.' : look.hero.hardcore !== Boolean(G.hero.hardcore) ? `That is a ${G.hero.hardcore ? 'Hardcore' : 'normal'} game, so you need a ${G.hero.hardcore ? 'Hardcore' : 'normal'} character.` : null;
+    const no = version !== K.VERSION ? 'That game is a different version. Reload the page on both computers.' : G.wiped ? 'That whole team was lost to the mine.' : !look ? 'That character could not be read.' : !seat || this.size >= CROWD.max ? 'That game is full.' : look.hero.hardcore !== Boolean(G.hero.hardcore) ? `That is a ${G.hero.hardcore ? 'Hardcore' : 'normal'} game, so you need a ${G.hero.hardcore ? 'Hardcore' : 'normal'} character.` : null;
     if (no) { this.note(`Turned ${look ? look.hero.name : 'somebody'} away: ${no}`); c.link.send([['no', no]]); setTimeout(() => c.link.close(), 500); return; }
     c.link.send([['welcome', { seat, run: K.packRun(G.run), team: [[0, K.packLook(G.hero)], ...[...this.team.values()].map((a) => [a.seat, K.packLook(a.hero)])], portals: K.neat(G.portals) }]]);
     this.all(['ally', seat, K.packLook(look.hero)]); Object.assign(this.setAlly(seat, look), { link: c.link, owed: new Map(), gap: 0, rtt: 0, off: null, same: null, mended: -99 }); c.link.heavy = (kind, size) => this.note(`ERROR: a '${kind}' message to ${look.hero.name} is ${Math.round(size / 1024)} KB, which is far too big`); this.note(`${look.hero.name} joined: level ${look.hero.level} ${look.hero.cls}, seat ${seat}. ${this.size} playing`);
   }
   lose(a, why = 'removed') {
-    if (!this.team.has(a.seat)) return; this.note(`${a.hero.name} is out of the game: ${why}. They were ${a.sub ? `on ${lower(a.sub)}` : 'in town'}`); a.link.close(); this.dropAlly(a.seat); this.all(['left', a.seat]); this.ref.gone(a.seat);
+    if (!this.team.has(a.seat)) return; if (!a.p.dead) this.spared = true; this.note(`${a.hero.name} is out of the game: ${why}. They were ${a.sub ? `on ${lower(a.sub)}` : 'in town'}`); a.link.close(); this.dropAlly(a.seat); this.all(['left', a.seat]); this.ref.gone(a.seat);
     for (const { it, floor, x, y } of a.owed.values()) if (this.G.levels[floor]) this.place(floor, it, x, y); // they never got it, so it goes back where it was
   }
 
   receive() {
     for (const c of this.callers) { const l = c.link.drain(); if (l.length) { c.done = true; this.welcome(c, l[0]); if (l.length > 1) c.link.inbox.unshift(...l.slice(1)); } }
-    this.callers = this.callers.filter((c) => !c.done && !c.link.closed && (c.t += 1) < 1200);
+    this.callers = this.callers.filter((c) => !c.done && !c.link.closed && (c.t += 1) < 18000); // about five minutes, for somebody who has a character to pick or to make
     for (const a of [...this.team.values()]) {
       for (const m of a.link.drain()) { a.gap = Math.max(a.gap, a.quiet); a.quiet = 0; try { this.hear(a, m); } catch (e) { console.error(e); this.note(`ERROR at '${m[0]}' from ${a.hero.name}: ${e?.stack || e}`); if (m[0] === 'go') this.say(a, 'shut'); } if (!this.team.has(a.seat)) break; } // one bad message must not lose the rest
       if (a.link.closed || a.quiet > SILENT) this.lose(a, a.link.closed ? 'the connection closed' : `nothing heard for ${SILENT} seconds`);
@@ -294,8 +294,18 @@ export class Host extends Party {
   }
   claim(g) { this.grant(null, g.sid); }
 
+  /**
+   * Hardcore: once everybody is down, nobody can get anybody up, and the whole team is lost. It takes a moment, because somebody may just have been brought round.
+   * It has to be the mine that did it. If the last one standing leaves or drops out, the others stay down, and can still be helped by whoever joins.
+   */
+  lastStand(dt) {
+    const { G } = this; if (!G.hero.hardcore || G.wiped) return;
+    if ((!G.p.dead || G.level.arena) || [...this.team.values()].some((a) => !a.p.dead || a.sub === ARENA)) { this.fallen = 0; this.spared = false; return; }
+    if (this.spared || !this.team.size || (this.fallen = (this.fallen || 0) + dt) < LAST) return;
+    this.note('Everybody is down, so the whole Hardcore team is lost'); this.all(['wipe']); G.wipe();
+  }
   tick(dt) {
-    const { G } = this; this.glide(dt); this.settle(); this.ref.tick(dt); this.clockS = (this.clockS || 0) + dt; this.journal?.tick(dt); if (G.p.dead !== this.fell) { if (this.fell !== undefined) this.note(`${G.hero.name} (host) is ${G.p.dead ? 'down' : 'back up'}`); this.fell = G.p.dead; }
+    const { G } = this; this.glide(dt); this.settle(); this.lastStand(dt); this.ref.tick(dt); this.clockS = (this.clockS || 0) + dt; this.journal?.tick(dt); if (G.p.dead !== this.fell) { if (this.fell !== undefined) this.note(`${G.hero.name} (host) is ${G.p.dead ? 'down' : 'back up'}`); this.fell = G.p.dead; }
     if ((this.reportT -= dt) <= 0) { this.reportT = REPORT; if (this.team.size) { this.report(); this.all(['ping', Math.round(performance.now())]); } }
     const floors = new Map(); for (const a of this.team.values()) { a.quiet += dt; if (a.floor > 0 && a.floor !== ARENA && a.floor !== G.level.floor) floors.set(a.floor, [...(floors.get(a.floor) || []), a]); }
     for (const f of this.views.keys()) if (![...this.team.values()].some((a) => a.sub === f)) this.views.delete(f);
@@ -423,6 +433,7 @@ export class Guest extends Party {
       case 'lift': { const f = K.int(d[0], 1, DEEPEST); if (!this.run.lifts.includes(f)) this.run.lifts.push(f); G.message(`The lift on ${lower(f)} is unlocked`, '#9fe8ff'); G.ui.changed?.(); break; }
       case 'beacon': { const seat = K.int(d[0], 0, 3); if (seat !== this.me) G.setPortal(seat, d[1] ? { ...K.cleanPoint(d[1]), name: K.text(d[1].name, 14) } : null); break; }
       case 'run': { const { corpses } = this.run; this.run = Object.assign(K.cleanRun(d[0]), { corpses }); this.going = null; G.shifted(); break; }
+      case 'wipe': if (G.hero.hardcore) G.wipe(); break;
       case 'bye': this.end(d[0] === 'removed' ? 'removed' : 'ended'); break;
       case 'mote': this.moted(d[0], d[1], d[2]); break;
       case 'chat': this.said(d[0], d[1]); break;

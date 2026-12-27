@@ -79,6 +79,30 @@ test('hardcore: down is not dead until you give up', () => {
   assert.equal(G.ui.log.hero.dead, true, 'closing the browser does not cheat it'); Object.assign(H.p, { x: G.p.x, y: G.p.y }); run([H, G], REVIVE + 0.5); assert.equal(G.hero.dead, false); assert.equal(G.ui.log.hero.dead, false);
 });
 
+const fall = (...l) => l.forEach((G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, null); }), quiet = (...l) => l.forEach((G) => { G.level.mons = []; G.ui.wiped = () => { G.ui.log.wiped = true; }; });
+const hardTeam = (n) => { const H = hosting('marine', true), all = [H]; while (all.length < n) all.push(join(H, 'marine', `Friend ${all.length}`)); all.forEach((G) => G.enter(1)); run(all, 0.4); quiet(...all); all.forEach((G, i) => Object.assign(G.p, { x: H.level.start.x + i * 6, y: H.level.start.y })); return all; };
+
+test('hardcore: when the whole team is down it is over for all of them', () => {
+  const all = hardTeam(3), [H, A, B] = all; fall(H, A); run(all, 4); assert.ok(!all.some((G) => G.wiped), 'one is still standing'); fall(B); run(all, 1); assert.ok(!all.some((G) => G.wiped), 'it takes a moment'); run(all, 1.2);
+  for (const G of all) { assert.ok(G.wiped); assert.ok(G.ui.log.wiped); assert.equal(G.ui.log.hero.dead, true); assert.equal(G.down, null); G.revive(); assert.ok(G.p.dead, 'and nobody comes back from it'); }
+  assert.match(call(H, createHero('Late', 'marine', true)).reply[1], /lost to the mine/); H.party.close(); run(all, 0.3); assert.equal(A.ui.log.hero.dead, true, 'also after the game has closed');
+});
+
+test('hardcore: somebody in town, or brought round in time, saves the team', () => {
+  const all = hardTeam(3), [H, A, B] = all; B.enter(0); run(all, 0.3); fall(H, A); run(all, 4); assert.ok(!all.some((G) => G.wiped), 'help is still in town');
+  B.enter(1); run(all, 0.4); quiet(B); Object.assign(B.p, { x: A.p.x + 0.8, y: A.p.y, safe: 0 }); run(all, REVIVE + 0.5); assert.equal(A.p.dead, false); fall(B); run(all, 3); assert.ok(!all.some((G) => G.wiped)); assert.equal(A.hero.dead, false);
+});
+
+test('hardcore: a friend who drops out does not cost the others their characters', () => {
+  const all = hardTeam(2), [H, A] = all; fall(H); run(all, 0.5); A.party.close(); run(all, 3); assert.equal(H.party.size, 1); assert.ok(!H.wiped); assert.ok(H.down, 'still down, and still to be helped');
+  const B = join(H, 'marine', 'Back'); B.enter(1); run([H, B], 0.4); quiet(H, B); Object.assign(B.p, { x: H.p.x + 0.8, y: H.p.y }); run([H, B], REVIVE + 0.6); assert.equal(H.p.dead, false); assert.equal(H.hero.dead, false);
+  fall(H, B); run([H, B], 2.4); assert.ok(H.wiped && B.wiped, 'after that it counts again');
+});
+
+test('a normal team that is all down just wakes in town', () => {
+  const H = hosting(), G = join(H); H.enter(1); G.enter(1); run([H, G], 0.4); quiet(H, G); fall(H, G); run([H, G], 4); assert.ok(!H.wiped && !G.wiped); G.respawn(); run([H, G], 0.3); assert.equal(G.p.dead, false); assert.equal(H.p.dead, true);
+});
+
 test('an item dropped from a bag goes to whoever picks it up first, once', () => {
   const H = hosting(), G = join(H), it = rollItem({ ilvl: 9, rarity: 'rare' }); H.dropItem(it); run([H, G], 0.3);
   const a = H.level.items.find((g) => g.sid), b = G.level.items.find((g) => g.sid); assert.ok(a && b); const count = () => H.hero.inv.items.length + G.hero.inv.items.length, n = count();

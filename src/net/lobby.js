@@ -2,9 +2,12 @@
 import { Link } from './link.js';
 import { VERSION, packLook } from './pack.js';
 import { Journal } from './journal.js';
+import { PORT, codesOf } from './digits.js';
 
-const post = async (what, data, last = false) => {
-  const r = await fetch(`lan/${what}`, { method: 'POST', keepalive: last, /* it still goes out if the page is closing */ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), d = await r.json().catch(() => ({}));
+/** The small server on this computer, for a host who plays on the web page. Browsers let a page talk to its own computer. */
+export const HELPER = `http://localhost:${PORT}/`;
+const post = async (what, data, last = false, at = '') => {
+  const r = await fetch(`${at}lan/${what}`, { method: 'POST', keepalive: last, /* it still goes out if the page is closing */ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'The game’s local server did not answer');
   return d;
 };
@@ -22,10 +25,11 @@ export async function findGames() {
 
 /** The host's side: keeps the game open to the network and hands each new link to the party. */
 export class Lobby {
-  constructor(onLink, onClosed) { Object.assign(this, { onLink, onClosed, urls: [], key: null, last: '' }); }
+  /** @param at where the local server is, if it is not where this page came from */
+  constructor(onLink, onClosed, at = '') { Object.assign(this, { onLink, onClosed, at, urls: [], codes: [], key: null, last: '' }); }
   async open(info) {
-    const d = await post('open', { ...info, version: VERSION }); this.key = d.key; this.urls = d.urls; this.log = d.log || null; this.journal = new Journal((lines) => post('log', { key: d.key, lines }, true));
-    this.events = new EventSource(`lan/listen?key=${encodeURIComponent(d.key)}`);
+    const { at } = this, d = await post('open', { ...info, version: VERSION }, false, at).catch((e) => { if (at && e instanceof TypeError) throw Object.assign(new Error('The helper is not running on this computer yet'), { helper: true }); throw e; }); this.key = d.key; this.urls = d.urls; this.codes = codesOf(d.urls); this.log = d.log || null; this.journal = new Journal((lines) => post('log', { key: d.key, lines }, true, at));
+    this.events = new EventSource(`${at}lan/listen?key=${encodeURIComponent(d.key)}`);
     this.events.onmessage = (e) => this.meet(JSON.parse(e.data));
     this.events.onerror = () => { if (this.events.readyState === 2) this.close(true); };
   }
@@ -33,13 +37,13 @@ export class Lobby {
     const pc = connection(), link = new Link(pc);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
-      await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }); await link.open;
+      await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }, false, this.at); await link.open;
       if (this.key) this.onLink(link); else link.close();
-    } catch (e) { this.journal?.add(`Somebody tried to join, but the two computers could not connect: ${e?.message || e} (${pc.iceConnectionState}, ${pc.connectionState})`); link.close(); post('answer', { key: this.key, id }).catch(() => {}); }
+    } catch (e) { this.journal?.add(`Somebody tried to join, but the two computers could not connect: ${e?.message || e} (${pc.iceConnectionState}, ${pc.connectionState})`); link.close(); post('answer', { key: this.key, id }, false, this.at).catch(() => {}); }
   }
   /** Keeps the line on the join screen right: name, level and number of players. */
-  tell(info) { const s = JSON.stringify(info); if (!this.key || s === this.last) return; this.last = s; post('info', { ...info, key: this.key, version: VERSION }).catch(() => {}); }
-  close(gone = false) { if (!this.key) return; this.journal?.close(); this.events.close(); if (!gone) post('close', { key: this.key }).catch(() => {}); this.key = null; if (gone) this.onClosed(); }
+  tell(info) { const s = JSON.stringify(info); if (!this.key || s === this.last) return; this.last = s; post('info', { ...info, key: this.key, version: VERSION }, false, this.at).catch(() => {}); }
+  close(gone = false) { if (!this.key) return; this.journal?.close(); this.events.close(); if (!gone) post('close', { key: this.key }, false, this.at).catch(() => {}); this.key = null; if (gone) this.onClosed(); }
 }
 
 /** Joins the open game. @returns the link and the host's welcome */

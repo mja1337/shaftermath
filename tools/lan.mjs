@@ -1,6 +1,7 @@
 // Lets other computers on the same network open the game and join it. Closed until the player picks "Play with friends",
 // closed again when they stop. It only introduces the browsers to each other: the game itself never passes through here.
 import { reachable } from '../src/net/address.js';
+import { HOME } from '../src/core/code.js';
 import { createServer } from 'node:http';
 import { networkInterfaces, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,9 @@ const PRIVATE = [/^192\.168\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./], rank = (
 export const addresses = () => Object.values(networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal && rank(i.address) >= 0 && i.netmask !== '255.255.255.255').map((i) => i.address).sort((a, b) => rank(a) - rank(b));
 
 /** What other computers may load: the game, and nothing else in the folder. */
-export const SHARED = /^\/(index\.html|css\/[\w./-]+\.css|src\/[\w./-]+\.js|img\/[\w-]+\.webp)?$/;
+/** The game on the web. Its page may ask this computer to open a game to the network, so that the host can play there, with the characters they have there. */
+const SITE = new URL(HOME).origin;
+export const SHARED = /^\/(index\.html|knock\.html|css\/[\w./-]+\.css|src\/[\w./-]+\.js|img\/[\w-]+\.webp)?$/;
 const LIMIT = 64 * 1024, WAIT = 20000, GRACE = 5000;
 /** The logs of co-op games: what they are called, how many are kept, and how big one may get. */
 const LOG = /^co-op-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/, LOGS = 20, LOG_SIZE = 20e6;
@@ -39,13 +42,14 @@ export class Lan {
   /** Refuses pages from anywhere else that try to talk to this server through someone's browser. */
   trusted(req, near) {
     const host = (req.headers.host || '').toLowerCase(), name = host.replace(/:\d+$/, ''), { origin } = req.headers;
-    return (near ? ['localhost', '127.0.0.1', '[::1]'] : [...(this.game?.ips || []), ...this.names]).includes(name) && (!origin || origin.toLowerCase() === `http://${host}`);
+    return (near ? ['localhost', '127.0.0.1', '[::1]'] : [...(this.game?.ips || []), ...this.names]).includes(name) && (!origin || origin.toLowerCase() === `http://${host}` || (near && origin === SITE));
   }
 
   /** Answers a /lan/ request. near: it came in on the address only this computer can reach. */
   async handle(req, res, path, near) {
     const at = `${req.method} ${path.slice(5)}`, { game } = this;
     if (!this.trusted(req, near)) { reply(res, 403, { error: 'Not allowed' }); return; }
+    if (req.headers.origin === SITE) { res.setHeader('Access-Control-Allow-Origin', SITE); res.setHeader('Vary', 'Origin'); if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Private-Network': 'true' }).end(); return; } }
     if (at === 'GET games') { reply(res, 200, { host: near, games: game ? [game.info] : [] }); return; }
     if (at === 'GET listen' && near) { this.listen(req, res); return; }
     let d; try { if (req.method !== 'POST') throw new Error('method'); d = await body(req); } catch { reply(res, 400, { error: 'That request could not be read' }); return; }
@@ -55,7 +59,7 @@ export class Lan {
     if (at === 'POST log') { const g = [game, this.past].find((q) => q && q.key === d.key); reply(res, g && await this.record(g, d.lines) ? 200 : 409, {}); return; } // the last lines may arrive just after the game has closed
     if (!game || d.key !== game.key) { reply(res, 409, { error: 'That game is closed' }); return; }
     if (at === 'POST info') { game.info = about(d); reply(res, 200, {}); } else if (at === 'POST answer') {
-      const g = game.guests.get(d.id); game.guests.delete(d.id); if (g) { clearTimeout(g.timer); if (d.answer) reply(g.res, 200, { answer: reachable(word(d.answer, LIMIT), g.host) }); else reply(g.res, 409, { error: 'The host could not take you in' }); } reply(res, 200, {});
+      const g = game.guests.get(d.id); game.guests.delete(d.id); if (g) { clearTimeout(g.timer); if (d.answer) reply(g.res, 200, { answer: reachable(word(d.answer, LIMIT), g.host), info: game.info }); else reply(g.res, 409, { error: 'The host could not take you in' }); } reply(res, 200, {});
     } else if (at === 'POST close') { this.close(); reply(res, 200, {}); } else reply(res, 404, { error: 'Not here' });
   }
 

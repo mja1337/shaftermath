@@ -10,11 +10,12 @@ import { initAudio, setVolume, setScore, sleep } from './core/audio.js';
 import { Ears } from './ui/ears.js';
 import { loadHeroes, settings, saveSettings, freshStash } from './core/save.js';
 import { Host, Guest } from './net/party.js';
-import { Lobby, joinGame } from './net/lobby.js';
+import { Lobby, HELPER, greet, joinGame } from './net/lobby.js';
+import { Knock } from './net/knock.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
 import { kindOf } from './core/code.js';
-import { hold, playing, cutOff } from './core/keep.js';
+import { device, hold, playing, cutOff } from './core/keep.js';
 import { setAside } from './core/restore.js';
 import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
@@ -27,7 +28,7 @@ const input = new Input(canvas); let renderer = null;
 const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null, elsewhere = false;
 tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (data?.ask === 'open') { if (G) tabs.postMessage({ open: true }); } else if (data?.open) elsewhere = true; else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ said: 'taken' }); ui.answered(data.reply); } else if (G && !G.guest) tabs.postMessage({ said: 'spent' }); } };
 const controls = new Controls(input, null);
-let G = null, lobby = null, bench = null;
+let G = null, lobby = null, knock = null, bench = null;
 const perf = new Perf();
 /** The mouse wheel looks closer, except over a panel, where it scrolls. A trackpad says a pinch is the wheel with Ctrl held down, in small steps. */
 const near = new Near(settings.near); let nearT = 0;
@@ -48,7 +49,7 @@ const ui = new UI(input, {
   quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; hangUp(); expose(); },
   /** Opens your game to the network. */
   async host() {
-    const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); });
+    const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); }, ui.found?.off ? HELPER : '');
     await l.open(about()); if (G !== game) { l.close(); throw new Error('You left the game'); }
     lobby = l; const p = game.party = new Host(game); p.journal = l.journal; p.note(`Co-op game opened by ${game.hero.name}, level ${game.hero.level} ${game.hero.cls}. ${new Date().toLocaleString()}, game version ${VERSION}`); p.note(`Shift: Threat Level ${game.run.tier}, seed ${game.run.seed}, in ${game.level.floor ? `floor ${game.level.floor}` : 'town'}`); p.note(`Host's computer: ${machine(quality())}`); return l;
   },
@@ -67,6 +68,18 @@ const ui = new UI(input, {
   async answer(id, by, wanted, ready) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone');
     const a = await answer(by, hero); if (!wanted()) { a.close(); return; } ready(a); const { link, welcome } = await a.joined(); if (!wanted()) { link.close(); return; }
+    start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
+  },
+  /** Six digits: gets ready before they are typed, and knocks once they are. Gives the game that answered, with the line to it. */
+  ready() { if (!knock || knock.link.closed || knock.win) { knock?.close(); knock = new Knock(); } },
+  async knock(code) { this.ready(); const k = knock, game = await k.go(code, device().app && device().ios); if (knock === k) knock = null; return game; },
+  /** What the small window said, when the player had to carry it over. Returns whether anybody was waiting for it. */
+  knocked(d) { if (!knock?.paste) return false; knock.paste(d); return true; },
+  away() { knock?.close(); knock = null; },
+  /** Goes in with this character, over a line that is open already. */
+  async enter(id, line, wanted) {
+    const hero = alive(id); if (!hero) throw new Error('That character is gone'); if (line.closed) throw new Error('That game is closed');
+    const { link, welcome } = await greet(line, hero); if (!wanted()) { link.close(); return; }
     start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
   },
   /** Joins the open game on this network. wanted() is false once the player has given up waiting. */

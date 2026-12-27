@@ -492,9 +492,11 @@ export class Game {
     if (this.bodies.some((c) => c.floor)) this.message('Your gear is still on your body, where you fell.', '#ffcf8a'); if (news) this.message(news, GOLD);
     if (late && memo && memo.kind !== 'again') this.message(`New in the Accident Book: ${heading(memo.memo)}`, MEMOS[memo.memo.id].color);
   }
+  /** Hardcore, and the whole team is down. Nobody can get anybody up, so this is the end for all of them. The host decides when. */
+  wipe() { if (!this.p.dead || this.wiped) return; this.wiped = true; this.down = null; this.hero.dead = true; this.save(); sfx('death'); this.ui.wiped?.(); }
   /** A teammate got you up, gear and all. */
   revive() {
-    const { p, hero } = this; this.down = null; hero.dead = false; this.refresh();
+    const { p, hero } = this; if (this.wiped) return; this.down = null; hero.dead = false; this.refresh();
     Object.assign(p, { dead: false, rv: 0, life: this.S.maxLife * 0.4, energy: Math.max(p.energy, this.S.maxEnergy * 0.3), safe: 2 });
     ring(this, p.x, p.y, 2, '#7dffb0', 0.6, { thick: true, as: 'glad' }); flash(this, p.x, p.y, 2.4, '#7dffb0', 0.5); sfx('stim');
     this.save(); this.ui.revived?.();
