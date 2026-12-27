@@ -117,9 +117,12 @@ test('nonsense from another computer never breaks the game', () => {
   for (const X of [H, G]) for (const e of [X.p, X.p.life, ...X.level.mons]) assert.ok(typeof e === 'number' ? Number.isFinite(e) : Number.isFinite(e.x + e.y)); assert.equal(H.party.size, 2); assert.equal({}.polluted, undefined);
 });
 
+/** Which monsters can be walked to. On about one first floor in forty the nearest one is shut in a hidden space, and a player who only ever goes for the nearest would stand there all minute. */
+const reach = (G) => { const L = G.level, w = L.w, S = new Uint8Array(w * L.h), at = (o) => (o.y | 0) * w + (o.x | 0), q = [at(G.p)]; S[q[0]] = 1; while (q.length) { const i = q.pop(); for (const j of [i + 1, i - 1, i + w, i - w]) if (!S[j] && L.tiles[j] === 1 && !L.block[j]) { S[j] = 1; q.push(j); } } return (m) => { const i = at(m); return Boolean(S[i] || S[i + 1] || S[i - 1] || S[i + w] || S[i - w]); }; };
+
 test('a minute of four players fighting stays in step', () => {
   const H = hosting(), all = [H, join(H, 'psion'), join(H, 'engineer'), join(H, 'marine')]; all.forEach((G) => G.enter(1)); run(all, 0.4);
-  const ctl = (G) => { G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy; const m = G.level.mons.filter((q) => q.life > 0).sort((a, b) => Math.hypot(a.x - G.p.x, a.y - G.p.y) - Math.hypot(b.x - G.p.x, b.y - G.p.y))[0]; return m ? { ...idle(G), order: { type: 'use', slot: 0, target: m }, keepPath: true, held: [false, Math.random() < 0.05, false, false, false, false], aim: { x: m.x, y: m.y, target: m } } : idle(G); };
+  const ctl = (G) => { G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy; if (!((G.beat = (G.beat || 0) + 1) % 30) || !G.can) G.can = reach(G); const m = G.level.mons.filter((q) => q.life > 0 && G.can(q)).sort((a, b) => Math.hypot(a.x - G.p.x, a.y - G.p.y) - Math.hypot(b.x - G.p.x, b.y - G.p.y))[0]; return m ? { ...idle(G), order: { type: 'use', slot: 0, target: m }, keepPath: true, held: [false, Math.random() < 0.05, false, false, false, false], aim: { x: m.x, y: m.y, target: m } } : idle(G); };
   const ids = (G) => G.level.mons.filter((m) => m.life > 0).map((m) => m.id).sort((a, b) => a - b).join(); run(all, 60, ctl); for (const G of all) { assert.equal(ids(G), ids(H)); assert.ok(G.hero.kills > 5, `${G.me} has ${G.hero.kills} kills, ${G.level.mons.length} left, dead ${G.p.dead}`); for (const m of G.level.mons) assert.ok(Number.isFinite(m.x + m.life), JSON.stringify([m.key, m.x, m.life, m.id])); }
   assert.ok(all[1].party.link.sent / 60 < 60000, `a guest sends little: ${all[1].party.link.sent / 60}`); assert.ok(H.party.team.get(1).link.sent / 60 < 400000, `the host: ${H.party.team.get(1).link.sent / 60}`);
 });

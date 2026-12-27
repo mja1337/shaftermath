@@ -128,9 +128,15 @@ export const MODEL_VS = `${CAM}${MODEL_IN}
 #ifndef STUDIO
 ${PREV_IN}
 #endif
+#ifdef FIGURES
+flat out int fW; // whose part this is: their column in the table that figures.js fills in
+#endif
 uniform sampler2D uVis; uniform vec2 uLevel; uniform mat4 uStudio;
 out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec3 vA; flat out vec4 fT; flat out vec4 fR; flat out vec4 fG; flat out vec3 r0; flat out vec3 r1; flat out vec3 r2; flat out float fV; flat out float fL; flat out float fK;
 void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; vN=vec3(aN,1.-abs(aN.x)-abs(aN.y)); if(vN.z<0.) vN.xy=(1.-abs(vN.yx))*vec2(vN.x<0.?-1.:1.,vN.y<0.?-1.:1.); vN=normalize(vN); r0=i0.xyz; r1=i1.xyz; r2=i2.xyz; vC=vec4(pow(aC.rgb,vec3(2.2)),aC.a); vM=aM; fL=floor(aM.w*255.+.5); fK=1.; if(fL>63.){ fL-=64.; fK=.3; } vA=aA.xyz; fT=iT; fR=iR; fG=iG;
+#ifdef FIGURES
+  float q=floor(iR.a*.125+.001); fR.a=iR.a-q*8.; fW=int(q+.5);
+#endif
 #ifdef STUDIO
   fV=1.; gl_Position=uStudio*vec4(vP,1.);
 #else
@@ -145,6 +151,11 @@ ${GOUT}
 in vec2 vMv;
 #endif
 in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec3 vA; flat in vec4 fT; flat in vec4 fR; flat in vec4 fG; flat in vec3 r0; flat in vec3 r1; flat in vec3 r2; flat in float fV; flat in float fL; flat in float fK; uniform sampler3D uNoise;
+#ifdef FIGURES
+uniform sampler2D uWho; flat in int fW; vec4 w0,w1,w2,w3; // the light behind them and their soot; where it comes from and how bright it is; how high they are wet, how much, their dust, and who; the colour of the dust and what still glows
+// How far a bump of this noise leans, for folds and dents. l: the size of a step
+vec3 lean(vec3 p,float l){ float h=texture(uNoise,p).x; return (vec3(texture(uNoise,p+vec3(l,0,0)).x,texture(uNoise,p+vec3(0,l,0)).x,texture(uNoise,p+vec3(0,0,l)).x)-h)/l; }
+#endif
 void main(){
   if(fV<.02) discard; vec3 on=normalize(vN); vec4 a; vec3 b; vec2 rm; tri(fL,vO*2.1,on,a,b,rm);
   bool shell=fL==16.,meat=fL==17.,horn=fL==18.,organic=fL==12.||fL==4.||fL==8.||(fL>15.&&fL<25.); vec3 nz=texture(uNoise,vO*1.7+fL).xyz; vec3 base=vC.rgb*mix(vec3(1),fT.rgb,vC.a); vec3 alb=base*min(a.rgb*a.rgb*2.,vec3(1.6)); float rough=sat(mix(vM.x,rm.x,.45)),metal=vM.y,ao=vA.x; float glow=vM.z;
@@ -157,9 +168,32 @@ void main(){
     if(shell||horn){ float rub=smoothstep(.25,.8,vA.y+(a.a-.5)*.4+(nz.x-.5)*.35); alb=mix(alb,min(alb*2.1+vec3(.03,.026,.022),vec3(.75)),rub*.62); rough=mix(rough,.46,rub*.5); }
   }
   float grime=sat((1.-ao)*1.1+vA.z*.35)*(organic?.35:.6)*(.6+.8*nz.y); alb=mix(alb,alb*vec3(.22,.17,.13),grime*(1.-glow)); rough=mix(rough,.9,grime*.5);
-  vec3 n=on+b*(organic?.8:fL==11.?.55:.4); bool who=fR.a>3.; float fz=who?fR.a-4.:fR.a; if(fz>.01){ float ice=sat(fz*1.3-.35*nz.z); alb=mix(alb,vec3(.42,.66,.8)*(.7+.5*nz.x),ice*.85); rough=mix(rough,.1,ice); metal*=1.-ice; n+=(nz-.5)*.6*ice; }
+  vec3 n=on+b*(organic?.8:fL==11.?.55:.4); bool who=fR.a>3.;
+#ifdef FIGURES
+  w0=texelFetch(uWho,ivec2(fW,0),0); w1=texelFetch(uWho,ivec2(fW,1),0); w2=texelFetch(uWho,ivec2(fW,2),0); w3=texelFetch(uWho,ivec2(fW,3),0); bool fig=fW>0,cloth=fL==11.; float shine=fL==14.?1.:fL==10.?.42:fL==16.?.4:organic?.2:0.,dusty=0.,id=abs(w2.w),damp=0.,burnt=0.,hot=0.,fuzz=0.;
+  if(fig){ who=who||w2.w<0.;
+    if(cloth){ // it hangs in folds, which are darker inside, and has a nap that catches the light
+      vec3 q=vec3(vO.x*1.5+vO.z*1.6,vO.y*1.5-vO.z*1.2,vO.z*2.4+vO.x*1.3)+id,g=lean(q,.012); float f=texture(uNoise,q).x-.5,cr=1.-smoothstep(0.,.1,abs(f)); g*=sign(f)*(1.-smoothstep(.02,.2,abs(f))); g=vec3(g.x*1.5+g.z*1.3,g.y*1.5,g.x*1.6-g.y*1.2+g.z*2.4); g-=dot(g,on)*on; n-=g*.09; alb*=1.08-.36*cr; ao*=1.-.4*cr; fuzz=1.; }
+    else if(fL==14.||fL==10.){ // scratches, dents, and corners polished by use
+      vec3 g=lean(vO*2.3+id,.02); g-=dot(g,on)*on; n-=g*.075; float s=texture(uNoise,vO*vec3(9.,1.3,2.1)+id).y; float cut=smoothstep(.62,.7,s)*(1.-glow); alb=mix(alb,fL==10.?vec3(.4,.39,.38):alb*1.5+.04,cut*.24*fK); rough=clamp(rough*(fL==10.?.62:.55)+.16*(nz.y-.5),.1,1.); alb*=mix(.72,1.18,smoothstep(.3,.75,vA.y+.4*(nz.z-.5))); }
+    // what the place has left on them. Up: the part that faces the sky, where dust lies
+    float up=dot(r2,on)/max(length(r2),1e-3),z=vP.z;
+    dusty=w2.z*sat(.3+.75*max(up,0.)+.5*(1.-smoothstep(.05,.42,z))+(nz.x-.5)*1.1+(1.-ao)*.5)*(1.-glow); 
+    float wetA=floor(w3.a*.5+.01)*.05; hot=fract(w3.a*.5)*2.; float rim=w2.x+(nz.y-.5)*.09; damp=max(w2.y*(1.-smoothstep(rim-.03,rim+.035,z)),wetA*(.82+.18*smoothstep(.35,.6,nz.x)))*(1.-glow);
+    burnt=w0.a*smoothstep(.62-.42*w0.a,.92-.42*w0.a,texture(uNoise,vO*1.35+id*2.).y+.35*nz.x)*(1.-glow);
+    alb=mix(alb,w3.rgb*(.7+.6*nz.y),dusty*.72); rough=mix(rough,.95,dusty*.8); metal*=1.-dusty*.7;
+    alb=mix(alb,vec3(.012,.01,.009),burnt*.86); rough=mix(rough,.88,burnt*.7); metal*=1.-burnt*.75;
+    alb*=1.-damp*(cloth?.66:.42); rough=mix(rough,.22,damp*.9); n=mix(n,on+(nz-.5)*.1,damp*.6); shine=max(shine,damp*.9); }
+#endif
+  float fz=who?fR.a-4.:fR.a; if(fz>.01){ float ice=sat(fz*1.3-.35*nz.z); alb=mix(alb,vec3(.42,.66,.8)*(.7+.5*nz.x),ice*.85); rough=mix(rough,.1,ice); metal*=1.-ice; n+=(nz-.5)*.6*ice; }
   vec3 N=normalize(vec3(dot(r0,n),dot(r1,n),dot(r2,n))); float fr=pow(1.-sat(dot(N,VC)),2.5);
   vec3 gc=mix(vC.rgb,fG.rgb,vC.a); float face=sat(dot(N,VC)); float body=organic?.2*(.1+1.3*face*face)*(1.-.7*smoothstep(.48,.76,a.a))*(.5+nz.y):1.; if(organic){ gc=mix(gc*gc*.9,gc*1.05+vec3(.05,.04,.015)*face*face,face); alb=mix(alb,gc*(.1+.4*a.a),sat(glow*2.2)); } vec3 em=gc*glow*6.*fG.a*(.75+.5*nz.x)*body+fR.rgb*fr*(.75+.5*nz.y)+vec3(1.,.85,.7)*fT.a*(1.6+3.*fr)+vec3(.25,.6,.9)*fz*fr*1.2;
+#ifdef FIGURES
+  if(fig){ vec3 S=normalize(vec3(dot(r0,on),dot(r1,on),dot(r2,on))); float turn=1.-sat(dot(S,VC)),side=sat(dot(S,w1.xyz)*.8+.3); // the edge itself: thin, only on the side the light comes from, and on paint in the colour of the paint, or a blue marine turns white
+    em+=w0.rgb*(fL==10.?.35+alb*1.3:vec3(1.))*smoothstep(.56,.93,turn)*side*(.5+.5*ao)*(1.+.8*damp)*(1.-.6*burnt)*1.5; em+=w0.rgb*alb*fuzz*turn*turn*side*1.4*(1.-damp);
+    if(shine>0.){ float sp=pow(sat(dot(reflect(-VC,N),w1.xyz)),mix(90.,14.,sat(rough*1.6))); em+=w0.rgb*mix(fL==10.?alb*1.6+.12:vec3(1.),alb*2.,metal)*sp*shine*2.6*(.3+.7*ao)*(1.-dusty)*(1.-burnt); } // the lamp itself, seen in polished metal
+    if(hot>.01) { float q=burnt*(1.-burnt)*4.,s=texture(uNoise,vO*9.+id).x; em+=vec3(1.,.17,.02)*q*q*hot*hot*smoothstep(.64,.78,s)*2.2; } }
+#endif
 #ifdef STUDIO
   vec3 V=uEye,c=gc*gc*glow*2.6+gc*glow*.55; fr=pow(1.-sat(dot(N,V)),2.5);
   c+=brdf(alb,rough,metal,N,V,normalize(uKey),.1)*vec3(1.,.93,.82)*5.*(.35+.65*ao); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.9,.4,.15)),.2)*vec3(.45,.65,1.)*4.; c+=brdf(alb,rough,metal,N,V,normalize(vec3(.1,-.9,.5)),.2)*vec3(1.,.8,.6)*2.;

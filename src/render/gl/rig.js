@@ -5,10 +5,10 @@ const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2, clamp = (v, a, b) =>
 export const TIER = ['#8d9196', '#7396b4', '#6d7288', '#c6cbdc'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff'];
 const WHITE = [1, 1, 1], lighten = (c, k) => lin(c).map((v) => mix(v, 1, k));
 
-/** Collects parts for one frame. root places the whole creature; flash, rim and frost colour every part of it. who: a player, whom lamp haze must not hide (sent as 4 more frost). */
+/** Collects parts for one frame. root places the whole creature; flash, rim and frost colour every part of it. who: a player, whom lamp haze must not hide (sent as 4 more frost). fig: their column in the table of figures.js, on Ultra (8 more frost each). */
 export class Rig {
-  constructor(put) { this.put = put; this.flash = 0; this.rim = null; this.frost = 0; this.tint = WHITE; this.glow = WHITE; this.gk = 1; this.dip = 0; }
-  start(x, y, z, a, s, o = {}) { this.root = mat(a, x, y, z - this.dip, s); this.flash = o.flash || 0; this.rim = o.rim || null; this.frost = (o.frost || 0) + (o.who ? 4 : 0); this.tint = o.tint || WHITE; this.glow = o.glow || WHITE; this.gk = o.gk ?? 1; }
+  constructor(put) { this.put = put; this.flash = 0; this.rim = null; this.frost = 0; this.tint = WHITE; this.glow = WHITE; this.gk = 1; this.dip = 0; this.fig = 0; }
+  start(x, y, z, a, s, o = {}) { this.root = mat(a, x, y, z - this.dip, s); this.flash = o.flash || 0; this.rim = o.rim || null; this.frost = (o.frost || 0) + (o.who ? 4 : 0) + this.fig * 8; this.tint = o.tint || WHITE; this.glow = o.glow || WHITE; this.gk = o.gk ?? 1; }
   add(name, M, o) { this.put(name, mul(this.root, M), o?.tint || this.tint, o?.glow || this.glow, o?.gk ?? this.gk, this.flash, this.rim, this.frost); }
   /** Two-part limb from a to c. */
   limb(up, low, a, c, l1, l2, pole, o) { const j = joint(a, c, l1, l2, pole), P = pole; this.add(up, bone(a, j, l1, P), o); this.add(low, bone(j, c, l2, P), o); return j; }
