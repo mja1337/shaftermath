@@ -10,6 +10,7 @@ import { support } from '../render/create.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
+import { openCrate } from '../game/gamble.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST, recharge } from '../data/classes.js';
@@ -49,6 +50,8 @@ const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduc
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const KIT = { lamp: svg('<path d="M9 18h6M10 21h4M8.2 14.2a5.6 5.6 0 1 1 7.6 0c-.8.7-1 1.3-1 1.8H9.2c0-.5-.2-1.1-1-1.8z"/>'), noise: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>'), beacon: svg('<path d="M12 11v10M8 21h8M8.5 14.5a5 5 0 1 1 7 0M5.6 17.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>'), scan: svg('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/><path d="M8 9h8v6H8z" stroke-width="1.6"/>') };
 const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, notice: noticePanel, char: P.charPanel, skills: P.skillsPanel };
+/** How good a thing looks at a glance: by rarity, and one of a kind above all. */
+const worth = (it) => RARITY[it.rarity].rank + (isCorker(it) ? 1 : 0);
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 /** Seconds left on a boost. One that comes from where you stand is renewed all the time, so a number would only flicker. */
@@ -122,7 +125,7 @@ export class UI {
   reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   /** told: they have just told you a story, so the next one waits for another visit. */
   openPanel(id, told = false) {
-    this.confirm = null; this.reel = null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
+    this.confirm = null; this.reel = id === 'broker' && this.G.hero.crate ? { ...this.G.hero.crate, t: 1 } : null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     // The first thing anyone does is tell you their story. Their panel opens after it
     const pages = !told && this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
@@ -312,7 +315,11 @@ export class UI {
     if (G.hero.scans < 1) { G.warn('No scan charges. Sable scans for free in town.'); return; }
     G.hero.scans--; this.reveal(it); G.refresh();
   }
-  reveal(it) { it.known = true; const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); sfx(isCorker(it) ? 'drop_corker' : it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (isCorker(it)) { this.banner(itemName(it), 'One of a Kind', CORKER_COLOR); this.G.rumble(1, 1, 700); } else if (RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
+  /** It is yours now, and it counts. */
+  claim(it) { it.known = true; const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); }
+  /** The sound of a good one, and a banner for the best there are. */
+  cheer(it) { sfx(isCorker(it) ? 'drop_corker' : it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (isCorker(it)) { this.banner(itemName(it), 'One of a Kind', CORKER_COLOR); this.G.rumble(1, 1, 700); } }
+  reveal(it) { this.claim(it); this.cheer(it); if (!isCorker(it) && RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
   socket(it) {
     const { G } = this, h = G.hero;
     if (!canSocket(it, h.held)) { G.warn(it.known ? 'No empty sockets' : 'Scan it first'); return; }
@@ -351,25 +358,24 @@ export class UI {
   supply(G, k) { const h = G.hero, key = P.SUPPLIES[k][3], grade = soldGrade(h, G.run), p = P.supplyPrice(h, k, grade); if (h.credits < p) return false; h.credits -= p; if (h.grades[k]) G.upgrade(k, grade); h[key] = Math.max(h[key], Math.min(P.supplyCap(G, k), h[key] + 1)); return true; }
 
   gamble(type) {
-    const { G } = this, h = G.hero, price = P.gamblePrice(h, type);
-    if (this.reel?.spin) return;
-    if (h.credits < price) { G.warn('Not enough credits'); return; }
-    let it = rollItem({ ilvl: h.level + 3, type, boost: 2, mf: 60 });
-    if (it.rarity === 'normal') it = rollItem({ ilvl: h.level + 3, type, rarity: 'magic' });
-    if (!autoPlace(h.inv, it)) { G.warn('No room in your bag'); return; }
+    const { G } = this, h = G.hero, price = P.gamblePrice(h, type); if (this.reel?.spin) return;
+    if (h.crate) { G.warn('Choose one of these three first'); return; } if (h.credits < price) { G.warn('Not enough credits'); return; }
     // The roll is already decided and saved. The reels only reveal it.
-    h.credits -= price; G.save();
-    this.reel = { it, type, spin: true, t: 0, stop: [0.7, 1.15, 1.75], shown: [0, 0, 0], tick: 0 }; this.dirty = true;
+    h.credits -= price; h.crate = openCrate(h.level, type); G.save();
+    this.reel = { ...h.crate, spin: true, t: 0, stop: [0.7, 1.15, 1.75], shown: [0, 0, 0], tick: 0 }; this.dirty = true;
   }
   spinReels(dt) {
-    const r = this.reel; if (!r) return;
-    const cells = this.els.panels.querySelectorAll('.reel'); if (!cells.length) return;
-    const face = (el, rarity, on) => { el.innerHTML = `<img src="${itemUrl(on ? { ...r.it, known: true } : { base: `${r.type}1`, rarity })}" alt="">`; el.style.setProperty('--w', RARITY[rarity].color); el.classList.toggle('stop', on); };
-    if (!r.spin) { if (!cells[0].firstChild) cells.forEach((c) => face(c, r.it.rarity, true)); return; }
-    r.t += dt; r.tick -= dt;
-    if (r.tick <= 0) { r.tick = 0.06 + r.t * 0.05; cells.forEach((c, i) => { if (r.t < r.stop[i]) face(c, rng.pick(['magic', 'rare', 'magic', 'set', 'unique']), false); }); sfx('reel'); }
-    cells.forEach((c, i) => { if (r.t >= r.stop[i] && !r.shown[i]) { r.shown[i] = 1; face(c, r.it.rarity, true); sfx('reel_stop', i / 2); } });
-    if (r.t > 1.95) { r.spin = false; r.done = true; this.reveal(r.it); this.line = { magic: '“Better than nothing. Barely.”', rare: '“Now that is worth the walk.”', set: '“There are more of those out there.”', unique: isCorker(r.it) ? '“No. No, no, no. Give that back.”' : '“...I should have charged more.”' }[r.it.rarity]; this.G.refresh(); }
+    const r = this.reel; if (!r) return; r.t += dt; if (!r.spin) return; const cells = this.els.panels.querySelectorAll('.reel'); if (!cells.length) return; r.tick -= dt;
+    if (r.tick <= 0) { r.tick = 0.06 + r.t * 0.05; cells.forEach((c, i) => { if (r.shown[i]) return; const q = rng.pick(['magic', 'rare', 'magic', 'set', 'unique']); c.innerHTML = `<img src="${itemUrl({ base: `${r.type}1`, rarity: q })}" alt="">`; c.style.setProperty('--w', RARITY[q].color); }); sfx('reel'); }
+    r.items.forEach((it, i) => { if (r.t < r.stop[i] || r.shown[i]) return; r.shown[i] = 1; this.dirty = true; sfx('reel_stop', i / 2); if (RARITY[it.rarity].rank > 1) this.cheer(it); });
+    if (r.t <= 1.95) return; const top = r.items.reduce((a, b) => (worth(b) > worth(a) ? b : a)); r.spin = false; r.t = 0; this.dirty = true; this.navKey = this.key({ dataset: { act: 'keep', i: '0' } });
+    this.line = { magic: '“Better than nothing. Barely.”', rare: '“Now that is worth the walk.”', set: '“There are more of those out there.”', unique: isCorker(top) ? '“No. No, no, no. Give that back.”' : '“...I should have charged more.”' }[top.rarity];
+  }
+  /** Takes one thing out of an open crate. The rest are gone. */
+  keep(i) {
+    const { G } = this, h = G.hero, r = this.reel, it = h.crate?.items[i]; if (!it || !r || r.spin || r.t < 0.25) return; // a moment's grace, for anyone still pressing the button that rolled
+    if (!autoPlace(h.inv, it)) { G.warn('No room in your bag. The crate can wait'); return; }
+    if (h.crate.items.some((o) => worth(o) > worth(it))) this.line = '“You are leaving that one here? I accept.”'; h.crate = null; r.took = i; this.claim(it); sfx('equip'); this.navKey = this.key({ dataset: { act: 'gamble', t: r.type } }); G.refresh(); G.save(); this.dirty = true;
   }
 
   // ---------- actions ----------
@@ -416,6 +422,7 @@ export class UI {
       case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
       case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip), ...Object.values(h.alt || {})]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
       case 'gamble': this.gamble(d.t); break;
+      case 'keep': this.keep(+d.i); break;
       case 'survey': { const p = surveyPrice(h); if (h.credits >= p && h.survey !== G.run.seed) { h.credits -= p; h.survey = G.run.seed; sfx('credits'); this.toast('Hidden rooms are on your map for this shift', '#c98bff'); G.save(); } break; }
       case 'meal': { const p = mealPrice(h); if (h.credits >= p && !(h.meal?.seed === G.run.seed && h.meal.id === d.k)) { h.credits -= p; h.meal = { id: d.k, seed: G.run.seed }; sfx('stim'); G.refresh(); G.save(); } break; }
       case 'choose': this.pick = P.workable(G, this.left)[+d.i] || null; click(); break;
@@ -451,6 +458,7 @@ export class UI {
       case 'perf': this.perfBack = this.screen; this.screen = 'perf'; click(); break;
       case 'perfback': this.screen = this.perfBack; click(); break;
       case 'perfshow': settings.perf = !settings.perf; saveSettings(); click(); break;
+      case 'moves': settings.moves = !(settings.moves ?? !CALM.matches); saveSettings(); this.hooks.graphics?.(); click(); break;
       case 'pixels': settings.pixels = settings.pixels === 'full' ? 'auto' : 'full'; saveSettings(); this.hooks.graphics?.(); click(); break;
       case 'bench': if (G?.party) break; click(); this.screen = 'bench'; this.hooks.bench(); break;
       case 'benchstop': this.hooks.benchStop(); break;
@@ -561,7 +569,7 @@ export class UI {
     this.hover = null; if (this.bind) this.was = this.bind; else if (this.was) { if (this.pad && this.left === 'skills') this.navKey = `learn|||||${this.was}|||||`; this.was = null; } // back to the skill it was about
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
-    panels.innerHTML = G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open}${bag}`) : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
+    panels.innerHTML = G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open && !bag && !this.tale && P.PAID.includes(this.left) ? P.withPurse(open, G.hero) : open}${bag}`) : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll, .crates')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
     if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'joinin' ? T.joinInScreen(this) : this.screen === 'iphone' ? homeScreen(loadHeroes().length > 0) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
     modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply', 'passed'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
@@ -606,6 +614,7 @@ export class UI {
         const it = d.act === 'slot' ? G.hero.equip[filledBy(G.hero, d.s)] : entryAt(this.gridOf(d.c), +d.x, +d.y)?.it, alt = pad ? 'X' : 'Right click';
         if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? 'A' : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
       } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: this.touch ? null : it.chips.length < it.sockets ? `${pad ? 'A' : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
+      else if (G && d.act === 'keep' && G.hero.crate?.items[+d.i]) html = itemTip(G, G.hero.crate.items[+d.i], { hint: this.touch ? null : `${pad ? 'A' : 'Click'}: keep this one`, chips: P.chipsOf(G.hero) });
       else if (G && d.act === 'bar' && G.hero.slots[+d.i]) { const s = SKILLS[G.hero.slots[+d.i]]; html = s.cls ? P.skillTip(this, G, s.id) : `<div class="card"><div style="color:#ffe0a0">Attack</div><div class="t-dim">${G.S.weapon.name}, ${G.S.dps} DPS</div></div>`; }
     }
     if (this.touch) { tip.style.cssText = ''; this.thumbs.detail(html); return; } if (tip.className) tip.className = '';

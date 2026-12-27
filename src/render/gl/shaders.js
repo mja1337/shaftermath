@@ -337,16 +337,26 @@ void main(){ vec3 n=normalize(vec3(dot(r0,vN),dot(r1,vN),dot(r2,vN))); float f=p
 export const DOWN_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uFirst; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; }
 void main(){ vec3 a=s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.),b=s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.),c=s(0.,-2.)+s(0.,2.)+s(-2.,0.)+s(2.,0.); vec3 r=a*.125+b*.03125+c*.0625+s(0.,0.)*.125; if(uFirst>0.){ float l=max(r.r,max(r.g,r.b)); r*=smoothstep(.55,2.2,l); r=min(r,vec3(24.)); } o=vec4(r,1.); }`;
 export const UP_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uK; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; } void main(){ vec3 c=s(0.,0.)*4.+(s(1.,0.)+s(-1.,0.)+s(0.,1.)+s(0.,-1.))*2.+s(1.,1.)+s(-1.,1.)+s(1.,-1.)+s(-1.,-1.); o=vec4(c/16.*uK,1.); }`;
-export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx,uGone; uniform float uSharp,uGrain; out vec4 o;
+export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx,uGone; uniform float uSharp,uGrain,uPush; uniform vec2 uLean; out vec4 o; // uPush: how much of the picture is shown, when it is enlarged, and uLean: which part
 #ifdef AIR
 uniform sampler2D uHeat; uniform vec2 uLag; uniform sampler3D uNoise;
 #endif
-vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
-void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w==0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
-#ifdef AIR
-  float hot=texture(uHeat,uv-uLag).r; if(hot>.01){ vec2 w=(uv*2.-1.)/uCam.zw+uCam.xy; vec3 n=texture(uNoise,vec3(w*vec2(1.15,.6)-vec2(0,uTime*.55),uTime*.21)).xyz; u+=(n.xy-.5)*hot*uAsp.yx*vec2(.0042/uAsp.x,.0034/uAsp.x); } // the air over a fire bends what is behind it
+#ifdef COAT
+uniform vec3 uShade,uBright; uniform vec4 uMix; // see coat.js
 #endif
-  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u-uGone).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
+vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
+void main(){ vec2 at=uPush==1.?uv:.5+(uv-.5)*uPush+uLean,u=at; for(int i=0;i<6;i++){ if(uShock[i].w==0.) continue; vec2 d=(at-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
+#ifdef AIR
+  float hot=texture(uHeat,at-uLag).r; if(hot>.01){ vec2 w=(at*2.-1.)/uCam.zw+uCam.xy; vec3 n=texture(uNoise,vec3(w*vec2(1.15,.6)-vec2(0,uTime*.55),uTime*.21)).xyz; u+=(n.xy-.5)*hot*uAsp.yx*vec2(.0042/uAsp.x,.0034/uAsp.x); } // the air over a fire bends what is behind it
+#endif
+  vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u-uGone).rgb;
+#ifdef COAT
+  c+=bl*uMix.w; c*=uExp*uTint; c=pow(aces(c),vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)),sa=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)); c=sat(mix(vec3(l),c,uSat*(1.+uMix.x*(1.-sa)*(1.-sa))));
+  c=mix(c,c*c*(3.-2.*c),.32+uMix.y*smoothstep(.08,.4,l)); vec3 g=c*mix(uShade,uBright,smoothstep(.06,.6,l)); c=g*dot(c,vec3(.3,.59,.11))/max(dot(g,vec3(.3,.59,.11)),1e-4); /* another colour, and exactly as bright */ c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*uMix.z;
+#else
+  c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5;
+#endif
+  c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
 /** Makes the finished picture as big as the screen when fewer pixels were drawn. Left to the browser it would only be smeared out. This looks at which way an edge runs, takes more from
     along it than from across it, and then brings the fine detail back up. uOff: the part of a pixel the camera has moved that the picture has not. */
 export const FIT_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uIn,uOff; uniform float uSharp,uGrain,uTime; out vec4 o;

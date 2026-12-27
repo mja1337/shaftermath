@@ -36,14 +36,14 @@ export class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
     this.light = makeCanvas(4, 4); this.lctx = this.light.getContext('2d');
-    this.bars = new WeakMap(); this.labels = []; this.mapMode = 1; this.corner = null; this.mapCanvas = null; this.cam = { x: 0, y: 0 };
+    this.bars = new WeakMap(); this.labels = []; this.mapMode = 1; this.near = null; this.push = 1; this.lean = { x: 0, y: 0 }; this.corner = null; this.mapCanvas = null; this.cam = { x: 0, y: 0 };
     this.resize();
   }
   resize() {
     const [w, h, dpr] = this.fixed || [window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1) * (this.share || 1)]; // fixed: a size that is the same on every computer, for the benchmark
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
-    this.zoom = clamp(Math.min(w / 1080, h / 640), 0.8, 2.4);
+    this.wide = clamp(Math.min(w / 1080, h / 640), 0.8, 2.4); this.zoom = this.wide * (this.near?.close || 1);
     this.light.width = Math.ceil(w / this.coarse); this.light.height = Math.ceil(h / this.coarse);
   }
   /** How many times smaller the darkness is painted. */
@@ -59,9 +59,13 @@ export class Renderer {
   }
   /** Nothing to show yet: a plain dark screen. */
   idle() { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.fillStyle = '#050608'; this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
-  /** World position under a point on the page. */
-  toWorld(px, py) { return unIso((px - this.w / 2) / this.zoom + this.cam.x, (py - this.h / 2) / this.zoom + this.cam.y); }
-  toPage(x, y, z = 0) { return { x: (isoX(x, y) - this.cam.x) * this.zoom + this.w / 2, y: (isoY(x, y) - z - this.cam.y) * this.zoom + this.h / 2 }; }
+  /** Follows the mouse wheel. wide: the size without it, zoom: the size things are drawn at. */
+  follow(dt) { const n = this.near; if (!n) return; n.step(dt, 'smooth'); this.zoom = this.wide * n.close; }
+  /** World position under a point on the page. push: how much the finished picture is enlarged, lean: how far it has slid while it is. */
+  toWorld(px, py) { const Z = this.zoom * this.push; return unIso((px - this.w / 2) / Z + this.cam.x + this.lean.x, (py - this.h / 2) / Z + this.cam.y + this.lean.y); }
+  toPage(x, y, z = 0) { const Z = this.zoom * this.push; return { x: (isoX(x, y) - this.cam.x - this.lean.x) * Z + this.w / 2, y: (isoY(x, y) - z - this.cam.y - this.lean.y) * Z + this.h / 2 }; }
+  /** The same in the picture as it is drawn, before any of that. */
+  drawnAt(x, y, z = 0) { return { x: (isoX(x, y) - this.cam.x) * this.zoom + this.w / 2, y: (isoY(x, y) - z - this.cam.y) * this.zoom + this.h / 2 }; }
 
   /** Works out which walls to draw, and how tall, once per level. */
   prepare(L) {
@@ -83,7 +87,7 @@ export class Renderer {
 
   draw(G, dt, ui) {
     const { ctx } = this, L = G.level, p = G.p;
-    if (!L.view || L.view.stale) this.prepare(L);
+    if (!L.view || L.view.stale) this.prepare(L); this.follow(dt);
     const V = L.view, S = this.dpr * this.zoom, sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0); this.snap?.(S);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
@@ -325,7 +329,7 @@ export class Renderer {
 
   /** Names, numbers and bars, drawn at page scale so text stays crisp. */
   overlay(G, ui, seen) {
-    const { ctx } = this, L = G.level, Z = this.zoom; ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const { ctx } = this, L = G.level, Z = this.zoom * this.push; ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const font = (n, w = 600) => { ctx.font = `${w} ${n}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; };
     for (const m of L.mons) {

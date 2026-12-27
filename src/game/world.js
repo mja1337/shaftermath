@@ -4,6 +4,7 @@
 //   auth   this browser decides what the monsters do (always, except for someone who joined)
 //   here   false for the host's view of a floor that only teammates are on
 //   allies teammates on this floor
+import { cleanCrate } from './gamble.js';
 import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
 import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor } from './hero.js';
@@ -66,7 +67,7 @@ export class Game {
   constructor(hero, ui, join = null) {
     Object.assign(this, { hero, ui, p: makePlayer(), pets: [], fx: [], floats: [], timers: [], levels: {}, time: 0, shake: 0, flow: null, flowAt: '', lastHit: null, portals: {}, warned: {}, sinceSave: 0, loud: 0 });
     Object.assign(this, { party: null, me: 0, auth: true, here: true, allies: [], crew: [], ids: { n: 0 }, wire: null, spot: this.p, down: null, duel: null, dare: null, wait: null, wins: {}, pit: 1, fines: {}, harm: [], cause: null, memo: null });
-    const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.fired = Math.max(0, Math.round(hero.fired) || 0); hero.book = cleanBook(hero.book); cleanFolk(hero); cleanGrades(hero); // lost: left behind in someone else's mine
+    const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.crate = cleanCrate(hero.crate); hero.fired = Math.max(0, Math.round(hero.fired) || 0); hero.book = cleanBook(hero.book); cleanFolk(hero); cleanGrades(hero); // lost: left behind in someone else's mine
     if (join) { this.party = join(this); this.bodies = lost; } else { hero.run.corpses.push(...lost); hero.away = []; }
     this.refresh();
     this.p.life = this.S.maxLife; this.p.energy = this.S.maxEnergy;

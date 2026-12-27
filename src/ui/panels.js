@@ -97,6 +97,9 @@ export function talePanel({ tale: { pages, at, o, list, last: heard = 0 } }) {
   return panel('left tale', esc(o.name), `${face}<h3 class="sec">${esc(title)}</h3><p class="tell">${esc(text)}</p><div class="row">${btn('page', 'Back', { d: { d: -1 }, off: !at && !list.length })}<span class="dots" aria-label="Page ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</span>${btn('page', last ? 'Done' : 'Next', { d: { d: 1, first: 1 }, cls: 'primary' })}</div>`, esc(o.title));
 }
 /** Puts the Story button at the top of somebody's panel. */
+/** Who takes credits. What you have is at the top of their panel, unless your bag is open next to it and says so already. */
+export const PAID = ['quartermaster', 'medic', 'broker', 'stash', 'wick', 'brannigan', 'pom', 'quill'];
+export const withPurse = (html, h) => html.replace('<button class="x"', `<span class="cr purse" title="Your credits">${h.credits.toLocaleString()} cr</span><button class="x"`);
 export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
 export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
 
@@ -127,9 +130,12 @@ export function codexPanel(ui, G) {
 export const gamblePrice = (h, type) => Math.round((55 + h.level * 24 + h.level ** 1.7 * 3) * (['implant', 'module'].includes(type) ? 1.7 : ['belt', 'gloves', 'boots', 'helm'].includes(type) ? 0.85 : 1.1));
 const TYPE_LABEL = { focus: 'Psi Focus', tool: 'Engineer Tool' };
 export function brokerPanel(ui, G) {
-  const h = G.hero, reel = ui.reel;
-  const items = Object.keys(TYPE_WEIGHT).map((t) => { const p = gamblePrice(h, t); return `<button class="crate" data-nav data-act="gamble" data-t="${t}" ${h.credits < p || reel?.spin ? 'aria-disabled="true"' : ''}><img src="${itemUrl({ base: `${t}1`, rarity: 'normal' })}" alt=""><b>${TYPE_LABEL[t] || BASES[`${t}1`].type}</b><small>${p.toLocaleString()} cr</small></button>`; }).join('');
-  return panel('left market', 'Mr. Finch', `<p class="say">${ui.line}</p><div class="reels ${reel?.done ? 'done' : ''}" style="${reel?.done ? `--w:${itemColor(reel.it)}` : ''}">${[0, 1, 2].map((i) => `<div class="reel" data-reel="${i}"></div>`).join('')}</div><p class="won">${reel?.done ? `<b style="color:${itemColor(reel.it)}">${itemName(reel.it)}</b> is in your bag` : reel?.spin ? '' : 'Pick a crate. Every crate is at least magic.'}</p>${ui.touch && reel?.done ? `<div class="card prize">${linesHtml(itemLines(reel.it, { level: h.level, attrs: G.S, setPieces: (id) => setPieces(h, id) }))}</div>` : ''}<div class="crates">${items}</div>`, 'Black Market');
+  const h = G.hero, reel = ui.reel, wait = Boolean(h.crate), choose = wait && !reel?.spin, took = reel?.items[reel.took];
+  const face = (it, i) => { const inner = `<img src="${itemUrl(it)}" alt=""><b>${esc(itemName(it))}</b>`, on = `class="reel stop ${took ? (i === reel.took ? 'kept' : 'passed') : ''}" data-reel="${i}" style="--w:${itemColor(it)}"`; return choose ? `<button ${on} data-nav data-act="keep" data-i="${i}">${inner}</button>` : `<div ${on}>${inner}</div>`; };
+  const reels = [0, 1, 2].map((i) => (reel?.items[i] && (!reel.spin || reel.shown[i]) ? face(reel.items[i], i) : reel && !reel.spin ? '' : `<div class="reel" data-reel="${i}"></div>`)).join('');
+  const items = Object.keys(TYPE_WEIGHT).map((t) => { const p = gamblePrice(h, t); return `<button class="crate" data-nav data-act="gamble" data-t="${t}" ${h.credits < p || wait ? 'aria-disabled="true"' : ''}><img src="${itemUrl({ base: `${t}1`, rarity: 'normal' })}" alt=""><b>${TYPE_LABEL[t] || BASES[`${t}1`].type}</b><small>${p.toLocaleString()} cr</small></button>`; }).join('');
+  const say = took ? `<b style="color:${itemColor(took)}">${esc(itemName(took))}</b> is in your bag` : choose ? '<b class="pick">Choose one to keep.</b> The others go back in the crate.' : reel?.spin ? '' : 'Pick a crate. There are three things in each, all at least magic, and you keep one.';
+  return panel(`left market ${choose ? 'choose' : ''}`, 'Mr. Finch', `<p class="say">${ui.line}</p><div class="reels ${took ? 'done' : ''}" style="${took ? `--w:${itemColor(took)}` : ''}">${reels}</div><p class="won">${say}</p>${ui.touch && took ? `<div class="card prize">${linesHtml(itemLines(took, { level: h.level, attrs: G.S, setPieces: (id) => setPieces(h, id) }))}</div>` : ''}<div class="crates">${items}</div>`, 'Black Market');
 }
 /** The fight promoter: pick teammates, and see what they answer. */
 export function duelPanel(ui, G) {

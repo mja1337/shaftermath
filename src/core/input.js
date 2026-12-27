@@ -12,7 +12,7 @@ export class Input {
   constructor(canvas) {
     this.mouse = { x: 0, y: 0, left: false, right: false, leftHit: false, rightHit: false, shift: false };
     this.keys = new Set(); this.hits = new Set();
-    this.device = 'mouse'; this.onDevice = null; this.onPad = null; this.capture = false;
+    this.device = 'mouse'; this.onWheel = null; this.onDevice = null; this.onPad = null; this.capture = false;
     this.pad = { on: false, l: { x: 0, y: 0, m: 0 }, r: { x: 0, y: 0, m: 0 }, held: new Array(17).fill(false), hit: new Array(17).fill(false), raw: null }; this.touch = new Touch();
     const m = this.mouse, move = (e) => { if (this.touch.echo()) return; if (Math.abs(e.clientX - m.x) + Math.abs(e.clientY - m.y) > 2) this.use('mouse'); m.x = e.clientX; m.y = e.clientY; m.shift = e.shiftKey; };
     addEventListener('mousemove', move);
@@ -20,6 +20,7 @@ export class Input {
     canvas.addEventListener('mousedown', (e) => { if (this.touch.echo()) return; move(e); this.use('mouse'); if (e.button === 0) m.left = m.leftHit = true; if (e.button === 2) m.right = m.rightHit = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) m.left = false; if (e.button === 2) m.right = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('wheel', (e) => this.onWheel?.(e), { passive: false });
     addEventListener('blur', () => { m.left = m.right = false; this.keys.clear(); });
     addEventListener('keydown', (e) => {
       m.shift = e.shiftKey;

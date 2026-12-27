@@ -37,7 +37,7 @@ export const tabPrice = (hero) => TAB_PRICES[tabsOf(hero).length - 1] ?? null;
 export function buyTab(hero) { const price = tabPrice(hero); if (price === null || hero.credits < price) return false; hero.credits -= price; (stashFor(hero).more ||= []).push(makeGrid(10, 10)); saveStash(); return true; }
 export const saveStash = () => write(K.stash, stashes);
 
-export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, ...read(K.settings, {}) };
+export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, ...read(K.settings, {}) };
 export const saveSettings = () => write(K.settings, settings);
 
 /** Year first, so the files sort in order. No colons: Windows does not allow them in names. */

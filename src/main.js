@@ -8,7 +8,7 @@ import { dress, paintIcons } from './ui/skin.js';
 import { openAlbum, printAlbum } from './render/icons.js';
 import { initAudio, setVolume, setScore, sleep } from './core/audio.js';
 import { Ears } from './ui/ears.js';
-import { loadHeroes, settings } from './core/save.js';
+import { loadHeroes, settings, saveSettings } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
 import { machine } from './net/journal.js';
@@ -18,6 +18,7 @@ import { hold, playing, cutOff } from './core/keep.js';
 import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
 import { Perf, Bench } from './ui/perf.js';
+import { Near } from './render/near.js';
 
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
@@ -27,6 +28,12 @@ tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (ty
 const controls = new Controls(input, null);
 let G = null, lobby = null, bench = null;
 const perf = new Perf();
+/** The mouse wheel looks closer, except over a panel, where it scrolls. A trackpad says a pinch is the wheel with Ctrl held down, in small steps. */
+const near = new Near(settings.near); let nearT = 0;
+input.onWheel = (e) => {
+  if (!G || ui.screen || bench || ui.touch || e.target.closest?.('.panel, .modal')) return; e.preventDefault(); if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const dy = e.deltaY * [1, 33, 400][e.deltaMode || 0]; if (near.turn(dy, e.ctrlKey && Math.abs(dy) < 40)) { clearTimeout(nearT); nearT = setTimeout(() => { settings.near = near.want; saveSettings(); }, 500); }
+};
 /** The loading screen, which index.html puts up before anything else has arrived. dressed: how much of the interface has its pictures. */
 let boot = globalThis.boot, dressed = 0;
 const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
@@ -77,7 +84,7 @@ const ui = new UI(input, {
 });
 const benched = (R) => { bench = null; volume(); layout(); ui.benched(R); };
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
-function setRenderer() { renderer = createRenderer(canvas, (why) => { setRenderer(); layout(); if (why === 'slow') ui.toast('This computer runs better in Classic 2D, so the game has switched to it. Performance in the menu has the other settings', '#9fe8ff'); }); controls.r = renderer; const r = renderer; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
+function setRenderer() { renderer = createRenderer(canvas, (why) => { setRenderer(); layout(); if (why === 'slow') ui.toast('This computer runs better in Classic 2D, so the game has switched to it. Performance in the menu has the other settings', '#9fe8ff'); }); controls.r = renderer; const r = renderer; r.near = near; r.moving = settings.moves ?? !matchMedia('(prefers-reduced-motion: reduce)').matches; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
 setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { setScore(settings.score); initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);

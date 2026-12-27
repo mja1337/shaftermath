@@ -8,7 +8,7 @@ import { equipProblem, filledBy, skillLock, spareEmpty } from '../game/hero.js';
 import { SKILLS } from '../data/classes.js';
 import { canPick, formOf, picksOf } from '../data/forms.js';
 import { CELL } from '../render/icons.js';
-import { btn, withStory } from './panels.js';
+import { btn, withStory, withPurse, PAID } from './panels.js';
 import { buyList, sellList } from './wares.js';
 import { itemTip } from './tooltip.js';
 import { turned } from './iphone.js';
@@ -19,8 +19,6 @@ export const verbFor = (o) => (!o ? '' : o.uidG ? 'Pick up' : VERB[o.type] || (o
 /** Panels with a second column, which says what you tapped and what you can do with it. */
 const DETAIL = ['quartermaster', 'stash', 'skills'];
 const NAME = { quartermaster: 'Buy', stash: 'Stash', archivist: 'Sable', broker: 'Finch', fabricator: 'Fabricator' };
-/** Who takes credits, so you can see what you have before you choose. */
-const PAID = ['quartermaster', 'medic', 'broker', 'stash', 'wick', 'brannigan', 'pom', 'quill'];
 /** How much bigger than on a desktop the squares of a bag are drawn, so that each is a fingertip wide (44 px). side: the narrowest the second column may get. */
 export const gridScale = (wide, side = 182) => Math.min(1.2, Math.max(0.9, (wide - side - 32) / (10 * CELL)));
 
@@ -61,7 +59,7 @@ export class Thumbs {
   tap(x, y) {
     const { ui } = this, el = document.elementFromPoint(x, y)?.closest('[data-act]'); if (!el || (ui.upright && !el.closest('#turn'))) return; const d = el.dataset, held = ui.G?.hero.held;
     if (d.act.startsWith('t-')) { if (el.getAttribute('aria-disabled') === 'true') sfx('error'); else this.run(d.act.slice(2), d); return; }
-    if (!['cell', 'slot', 'learn'].includes(d.act)) { ui.act(el, false); return; }
+    if (!['cell', 'slot', 'learn', 'keep'].includes(d.act)) { ui.act(el, false); return; }
     if (held) { const it = this.itemAt(el); if (it?.sockets) ui.act(el, false); else { sfx('error'); ui.G.warn('Tap an item with an empty socket'); } return; }
     const it = this.itemAt(el); this.sel = d.act === 'learn' ? { id: d.id } : it ? { it } : null; this.got = null; sfx('ui'); this.restore(); this.lies = ui.hover ? ui.key(ui.hover) : ''; ui.showTip();
   }
@@ -69,7 +67,7 @@ export class Thumbs {
   after(it) {
     const all = [...new Set([...this.ui.els.panels.querySelectorAll('.ware, .cell')].map((e) => this.itemAt(e)).filter(Boolean))], i = all.indexOf(it), to = all[i + 1] || all[i - 1]; return to ? { it: to } : null;
   }
-  itemAt(el) { const { ui } = this, h = ui.G.hero, d = el.dataset; if (d.act === 'slot') return h.equip[filledBy(h, d.s)]; const g = d.act === 'cell' && ui.gridOf(d.c); return g ? g.items.find((e) => { const b = baseOf(e.it); return +d.x >= e.x && +d.y >= e.y && +d.x < e.x + b.w && +d.y < e.y + b.h; })?.it : null; }
+  itemAt(el) { const { ui } = this, h = ui.G.hero, d = el.dataset; if (d.act === 'slot') return h.equip[filledBy(h, d.s)]; if (d.act === 'keep') return h.crate?.items[+d.i]; const g = d.act === 'cell' && ui.gridOf(d.c); return g ? g.items.find((e) => { const b = baseOf(e.it); return +d.x >= e.x && +d.y >= e.y && +d.x < e.x + b.w && +d.y < e.y + b.h; })?.it : null; }
 
   // ---------- panels, one at a time ----------
   /** The panel to show, of the one that is open and the bag beside it, with tabs to reach the other. */
@@ -78,27 +76,28 @@ export class Thumbs {
     if (ui.left !== this.was) { this.was = ui.left; this.side = 'left'; this.sel = this.got = this.sold = null; } const inBag = bag && (!left || this.side === 'bag'), own = !ui.tale && (!left || ui.left === 'char' || ui.left === 'skills');
     const nav = own ? tab('go', 'bag', 'Bag', inBag) + tab('go', 'char', 'Character', ui.left === 'char', h.attrPoints) + tab('go', 'skills', 'Skills', ui.left === 'skills', h.skillPoints || picksOf(h).length) : left && bag ? tab('side', 'left', NAME[ui.left], !inBag) + tab('side', 'bag', ui.left === 'quartermaster' ? 'Sell' : 'Your bag', inBag) : '';
     const voss = this.list = ui.left === 'quartermaster' && !ui.tale; if (voss) left = left.includes('data-act="retell"') ? withStory(buyList(ui, ui.G)) : buyList(ui, ui.G);
-    this.two = Boolean(inBag || (DETAIL.includes(ui.left) && !ui.tale)); let html = !inBag ? left : voss ? sellList(ui, ui.G) : bag; if (nav) html = html.replace(/<h2>.*?<\/h2>/, `<nav class="flip">${nav}</nav>`);
-    return PAID.includes(ui.left) && !ui.tale && (voss || !inBag) ? html.replace('<button class="x"', `<span class="cr purse">${h.credits.toLocaleString()} cr</span><button class="x"`) : html;
+    this.two = Boolean(inBag || ((DETAIL.includes(ui.left) || left?.includes('data-act="keep"')) && !ui.tale)); let html = !inBag ? left : voss ? sellList(ui, ui.G) : bag; if (nav) html = html.replace(/<h2>.*?<\/h2>/, `<nav class="flip">${nav}</nav>`);
+    return PAID.includes(ui.left) && !ui.tale && (voss || !inBag) ? withPurse(html, h) : html;
   }
   /** After a panel is drawn: the squares at their size, and the same thing still picked, wherever it has gone. */
   settle(scroll) {
     const { panels, tip } = this.ui.els, at = this.ui.busy ? `${this.ui.left}|${this.side}|${this.ui.bag}` : '', p = panels.firstElementChild; panels.classList.toggle('detail', Boolean(p && this.two)); panels.classList.toggle('list', Boolean(p && this.list)); tip.classList.toggle('wide', Boolean(p && this.list));
     if (at !== this.shown) { for (const t of this.ui.els.toasts.children) t.classList.add('old'); if (p && this.list && !this.sel) { const e = panels.querySelector('.ware'); if (e) this.sel = { it: this.itemAt(e) }; } } // what was said before is out of the way, and the first thing is open to read
     for (const e of panels.querySelectorAll('.grid, .doll')) e.style.marginBottom = `${Math.round(e.offsetHeight * (this.scale - 1)) + 8}px`;
+    const three = [...panels.querySelectorAll('[data-act="keep"]')].map((e) => this.itemAt(e)); if (three.length && !three.includes(this.sel?.it)) this.sel = { it: three[0] }; // the first of the three is open to read
     if (p) p.scrollTop = at === this.shown ? scroll : 0; this.shown = at; tip.classList.toggle('side', Boolean(p && this.two)); if (!p) this.sel = null; this.restore();
     const el = this.ui.hover, key = el && this.sel?.it ? this.ui.key(el) : ''; if (key && this.lies && key !== this.lies) el.scrollIntoView({ block: 'nearest' }); this.lies = key; // put on, taken off or sorted, so it follows
   }
   /** Finds what was picked. Nothing if it was sold, dropped or put where it cannot be seen. */
   restore() {
-    const { ui, sel } = this, { panels } = ui.els; let el = null; if (sel?.id) el = panels.querySelector(`[data-act="learn"][data-id="${sel.id}"]`); else if (sel?.it) el = [...panels.querySelectorAll('[data-act="cell"], [data-act="slot"]')].find((e) => this.itemAt(e) === sel.it) || null;
+    const { ui, sel } = this, { panels } = ui.els; let el = null; if (sel?.id) el = panels.querySelector(`[data-act="learn"][data-id="${sel.id}"]`); else if (sel?.it) el = [...panels.querySelectorAll('[data-act="cell"], [data-act="slot"], [data-act="keep"]')].find((e) => this.itemAt(e) === sel.it) || null;
     if (!el) this.sel = null; panels.querySelector('.picked')?.classList.remove('picked'); el?.classList.add('picked'); ui.setHover(el);
   }
   /** The second column: what it is, and what you can do with it. */
   detail(html) {
     const { ui } = this, { tip } = ui.els, { G } = ui, h = G?.hero, el = ui.hover, p = ui.els.panels.firstElementChild; tip.hidden = !(p && this.two) || Boolean(ui.bind); if (tip.hidden) return; const d = el?.dataset, it = el ? this.sel?.it : null, acts = []; // it may have just moved, and not be found again until the panel is redrawn
     const put = (act, label, o) => acts.push(btn(`t-${act}`, label, o));
-    if (h.held) { html = `<p class="note">Tap an item with an empty socket. ${h.held.chip} stays in it for good.</p>`; put('unhold', 'Not now'); } else if (it && d.act === 'slot') put('off', 'Take off'); else if (it && d.c === 'shop') { const p = it.back ?? itemPrice(it); const short = p - h.credits, full = !findSpot(h.inv, it); put('buy', short > 0 ? `${short.toLocaleString()} credits short` : full ? 'No room in your bag' : `Buy for ${p.toLocaleString()}`, { cls: 'primary', off: short > 0 || full }); } else if (it && d.c === 'stash') put('take', 'Put in bag', { cls: 'primary' });
+    if (h.held) { html = `<p class="note">Tap an item with an empty socket. ${h.held.chip} stays in it for good.</p>`; put('unhold', 'Not now'); } else if (it && d.act === 'slot') put('off', 'Take off'); else if (it && d.act === 'keep') { const full = !findSpot(h.inv, it); put('keep', full ? 'No room in your bag' : 'Keep this one', { cls: 'primary', off: full }); } else if (it && d.c === 'shop') { const p = it.back ?? itemPrice(it); const short = p - h.credits, full = !findSpot(h.inv, it); put('buy', short > 0 ? `${short.toLocaleString()} credits short` : full ? 'No room in your bag' : `Buy for ${p.toLocaleString()}`, { cls: 'primary', off: short > 0 || full }); } else if (it && d.c === 'stash') put('take', 'Put in bag', { cls: 'primary' });
     else if (it) {
       if (ui.left === 'quartermaster') put('sell', `Sell for ${sellPrice(it).toLocaleString()}`, { cls: 'primary' }); if (ui.left === 'stash') put('stash', 'Stash', { cls: 'primary' });
       if (!it.known) put('scan', `Scan (${h.scans} left)`, { cls: acts.length ? '' : 'primary', off: h.scans < 1 }); else if (it.chip) { if (!this.list) put('fit', 'Put in a socket', { cls: acts.length ? '' : 'primary' }); } else put('wear', 'Equip', { cls: acts.length ? '' : 'primary', off: Boolean(equipProblem(h, G.S, it)) }); if (!this.list) put('drop', 'Drop');
@@ -111,6 +110,7 @@ export class Thumbs {
     const { ui } = this, { G } = ui, h = G?.hero, it = this.sel?.it;
     switch (act) {
       case 'go': ui.dropHeldBack(); ui.bag = d.k === 'bag'; ui.left = d.k === 'bag' ? null : d.k; this.was = ui.left; this.sel = null; sfx('ui'); break;
+      case 'keep': ui.keep(h.crate?.items.indexOf(it)); this.sel = null; break;
       case 'side': ui.dropHeldBack(); this.side = d.k; this.sel = this.got = null; sfx('ui'); break;
       case 'swap': G.swapWeapons(true); break;
       case 'five': { const n = Math.min(5, h.attrPoints); h.attrPoints -= n; h.attrs[d.k] += n; sfx('ui'); G.refresh(); break; }

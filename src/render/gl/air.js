@@ -80,7 +80,7 @@ void main(){ o=vec4(0); oH=0.; float z=textureLod(uZ,uv,0.).r; if(z>=.9999) retu
 
 export class Air {
   constructor(x) {
-    this.x = x; const P = (f, d) => x.program(TRI, f, d); this.flow = P(FLOW_FS); this.press = P(PRESS_FS); this.mist = P(MIST_FS); this.glow = x.program(GLOW_VS, GLOW_FS); this.glowSh = x.program(GLOW_VS, GLOW_FS, '#define SHADOW'); this.base = P(BASE_FS, '#define BOUNCE\n#define AIR'); this.final = P(FINAL_FS, '#define AIR');
+    this.x = x; const P = (f, d) => x.program(TRI, f, d); this.flow = P(FLOW_FS); this.press = P(PRESS_FS); this.mist = P(MIST_FS); this.glow = x.program(GLOW_VS, GLOW_FS); this.glowSh = x.program(GLOW_VS, GLOW_FS, '#define SHADOW'); this.base = P(BASE_FS, '#define BOUNCE\n#define AIR'); this.final = P(FINAL_FS, '#define AIR\n#define COAT');
     this.list = [this.flow, this.press, this.mist, this.glow, this.glowSh, this.base, this.final]; this.was = new WeakMap(); this.n = this.due = 0; this.A = new Float32Array(AIR.stirs * 4); this.B = this.A.slice(); this.C = this.A.slice(); this.H = new Float32Array(AIR.hots * 4);
   }
   get ready() { const { gl, par } = this.x; return (this.built ||= this.list.every((p) => p.u || !par || gl.getProgramParameter(p.p, par.COMPLETION_STATUS_KHR))); }

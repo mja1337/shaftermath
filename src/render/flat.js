@@ -55,6 +55,8 @@ export class FlatRenderer extends Renderer {
   }
 
   // ---------- what the processor does its own way ----------
+  /** Everything is made to size beforehand, so it waits for the wheel to stop instead of making it all again for every size in between. */
+  follow(dt) { const n = this.near; if (!n) return; n.step(dt, this.byHand ? 'jump' : 'smooth'); this.zoom = this.wide * n.close; }
   /** Whole pixels only, so that whatever stands still can be copied instead of worked out again. */
   snap(S) { if (!this.byHand) return; const w = this.canvas.width / 2, h = this.canvas.height / 2; this.cam.x = (w - Math.round(w - this.cam.x * S)) / S; this.cam.y = (h - Math.round(h - this.cam.y * S)) / S; this.tx = Math.round(w - this.cam.x * S); this.ty = Math.round(h - this.cam.y * S); if (this.madeAt !== S) { this.made.clear(); this.madeAt = S; } }
   /** Floors, walls and props: made to size once, and copied from then on. */

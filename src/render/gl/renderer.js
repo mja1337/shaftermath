@@ -45,6 +45,8 @@ import { Air, mistOf, stirs } from './air.js';
 import { Shape, placeOf } from './shape.js';
 import { Fights, tumble, thrown } from './fights.js';
 import { Figures } from './figures.js';
+import { Coat } from './coat.js';
+import { Moves } from './moves.js';
 import { STONES } from './looks.js';
 
 const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1], GILT = [1.5, 1.05, 0.42], ICE = [0.45, 0.8, 1], CHAR = [0.32, 0.24, 0.2];
@@ -100,7 +102,7 @@ export class GLRenderer extends Renderer {
     const { x } = this, part = { build: 0, paint: 0, models: 0 }, tell = (k, v) => { part[k] = v; this.progress = part.build * 0.25 + part.paint * 0.15 + part.models * 0.6; this.stage = part.build < 1 ? 'Waking the graphics card' : part.paint < 1 ? 'Rusting the walls' : 'Waking the monsters'; };
     const studio = new Studio(this), brushes = painters(x); this.shadowLight(this.Q.taps); this.shadowLight(this.soft(true));
     const paint = async () => {
-      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values(), ...(this.bounce?.list || []), ...(this.air?.list || []), ...(this.shape?.list || []), ...(this.fights?.list || []), ...(this.figures?.list || [])], (k) => tell('build', k)); let ready = brushes;
+      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values(), ...(this.bounce?.list || []), ...(this.air?.list || []), ...(this.shape?.list || []), ...(this.fights?.list || []), ...(this.figures?.list || []), ...(this.coat?.list || [])], (k) => tell('build', k)); let ready = brushes;
       while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
       tell('paint', 1);
     };
@@ -109,7 +111,7 @@ export class GLRenderer extends Renderer {
   /** Behind the title screen: the town at night, drifting slowly past. */
   idle(dt) {
     if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
-    const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; this.zoom = this.wide; this.push = 1; this.lean.x = this.lean.y = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
   /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save, and if not even Low at its smallest can do it, Classic 2D takes over. */
@@ -129,9 +131,17 @@ export class GLRenderer extends Renderer {
 
   setQuality(q) {
     this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256 } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.figures?.free(); this.bounce = this.air = this.shape = this.fights = this.figures = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.figures ||= new Figures(x); this.assets.tiny(STONES); } this.sized = ''; this.resize();
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.figures?.free(); this.coat?.free(); this.bounce = this.air = this.shape = this.fights = this.figures = this.coat = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.figures ||= new Figures(x); this.coat ||= new Coat(x); this.assets.tiny(STONES); } this.sized = ''; this.resize();
   }
-  resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; this.sizeUp(); this.targets(); }
+  resize() { super.resize(); this.wide *= 1.3; this.zoom *= 1.3; if (!this.Q) return; this.sizeUp(); this.targets(); }
+  /** The small camera moves of Ultra. They slide and enlarge the finished picture, on top of the mouse wheel. */
+  move(G, dt) { const M = this.moves ||= new Moves(), { lean } = this; if (!this.coat || !this.near) { if (M.level) M.reset(null); lean.x = lean.y = 0; return; } M.step(G, dt, this.w / 2 / this.zoom, this.h / 2 / this.zoom, this.moving !== false); this.push *= M.push; lean.x = M.x; lean.y = M.y; }
+  /** Follows the mouse wheel. While it turns the finished picture is enlarged, and once it stops the mine is drawn sharply at the new size. */
+  follow(dt, L) {
+    const n = this.near; if (!n) return; if (L !== this.nearL) { this.nearL = L; n.settle(); } const was = this.wide * n.close; n.step(dt); this.push = n.push; const k = (this.wide * n.close) / this.zoom; if (Math.abs(k - 1) < 1e-6) return; this.zoom = this.wide * n.close;
+    const { J, eye } = this, i = this.tick & 1; this.cast = true; if (!this.keep || !eye || Math.abs(was / this.zoom - 1 / k) > 1e-6) { this.keep = false; return; }
+    this.x.scale(J[i], J[1 - i], k); J.reverse(); this.bounce?.recast(k); eye[2] = (U * this.zoom * 2) / this.w; eye[3] = (U * this.zoom * 2) / this.h; // what has been built up so far comes along, so nobody sees it change
+  }
   /** Another window, quality or kind of place: the pace starts again, from the step that suited it before if there is one. */
   sizeUp() { const key = this.sizeKey(), M = (this.w * this.h) / 1e6; if (this.sized === key) return; this.sized = key; this.pace.start(M * Math.min(this.dpr, this.Q.px) ** 2, M * Math.min(this.dpr, this.Q.out) ** 2, this.known?.[key], this.calm ? CALM : RUNGS); this.kept = this.known?.[key]; }
   /** The pictures to draw into, at the size the pace asks for. hold: a size that must not change, for the benchmark. full: the player wants every pixel. */
@@ -354,7 +364,7 @@ export class GLRenderer extends Renderer {
 
   // ---------- one frame ----------
   draw(G, dt, ui) {
-    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); const sh = G.shake;
+    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); this.follow(dt, L); this.move(G, dt); const sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? 1 : this.progress); return; }
@@ -417,7 +427,7 @@ export class GLRenderer extends Renderer {
 
     const bn = this.bounce?.ready ? this.bounce : null, air = airOf(L);
     // Little moves in town, so some of the work takes turns there: light rays and glow on one frame, the shadows of the lamps on the next. Nobody sees that they are a sixtieth of a second old, and what it saves goes into a sharper picture
-    const turn = L.town && this.keep, odd = Boolean(this.tick & 1), swap = this.keep && Boolean(Q.bounce); // down the mine only the rays and the glow swap, and only on Ultra
+    const turn = L.town && this.keep && !this.cast, odd = Boolean(this.tick & 1), swap = this.keep && !this.cast && Boolean(Q.bounce); this.cast = false; // down the mine only the rays and the glow swap, and only on Ultra
 
     const mood = L.zone === 2 ? { uSky: nth(L.floor) ? [0.04, 0.038, 0.066] : [0.036, 0.046, 0.066], uSide: nth(L.floor) ? [0.04, 0.026, 0.04] : [0.028, 0.032, 0.04], uVoid: [0.008, 0.01, 0.014] } : L.town ? { uSky: [0.05, 0.072, 0.082], uSide: [0.066, 0.042, 0.058], uVoid: [0.014, 0.024, 0.024] } : L.slum ? { ...SLUMS[L.like - 1] } : L.zone === 3 && !nth(L.floor) ? { ...SEAM[L.like - 13] } : L.zone === 4 && !nth(L.floor) ? { ...KETTLE[L.like - 17] } : [null, { uSky: [0.052, 0.058, 0.072], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] }, { uSky: [0.05, 0.06, 0.068], uSide: [0.036, 0.038, 0.034], uVoid: [0.01, 0.014, 0.014] }, { uSky: [0.062, 0.046, 0.062], uSide: [0.052, 0.03, 0.034], uVoid: [0.02, 0.008, 0.014] }, { uSky: [0.064, 0.046, 0.044], uSide: [0.058, 0.032, 0.024], uVoid: [0.022, 0.009, 0.006] }, { uSky: [0.05, 0.044, 0.074], uSide: [0.056, 0.026, 0.04], uVoid: [0.016, 0.006, 0.02] }, { uSky: [0.04, 0.066, 0.066], uSide: [0.026, 0.044, 0.04], uVoid: [0.006, 0.016, 0.016] }, { uSky: [0.05, 0.068, 0.061], uSide: [0.036, 0.046, 0.036], uVoid: [0.007, 0.015, 0.012] }, { uSky: [0.034, 0.063, 0.058], uSide: [0.024, 0.048, 0.036], uVoid: [0.004, 0.018, 0.014] }, { uSky: [0.036, 0.057, 0.071], uSide: [0.028, 0.04, 0.05], uVoid: [0.005, 0.014, 0.02] }, { uSky: [0.04, 0.05, 0.075], uSide: [0.046, 0.026, 0.046], uVoid: [0.012, 0.006, 0.02] }][nth(L.floor) ? (sea[0] ? 10 : 5) : sea[0] ? L.like + 1 : L.like] || { uSky: [0.05, 0.055, 0.07], uSide: [0.04, 0.034, 0.03], uVoid: [0.012, 0.012, 0.016] };
     if (!L.town) for (const k of ['uSky', 'uSide']) mood[k] = mood[k].map((v) => v * 1.75 * (0.42 + 0.58 * Math.min(1, power(L)))); // with the power off, what light there is comes from you and from what burns
@@ -437,7 +447,7 @@ export class GLRenderer extends Renderer {
     bn?.size(T.w, T.h, L.town); 
     const set = new Set(casters), plain = all.filter((l) => !set.has(l)), ld = this.ld ||= new Float32Array(8 * 512); plain.length = Math.min(plain.length, 512); plain.forEach((l, i) => ld.set([l.x, l.y, l.z, l.r, ...l.c, l.fog], i * 8));
     if (lungs) { // the air moves on one frame and is drawn on the next, together with the light that bounces
-      lungs.size(halfW * 0.7071, halfH * 0.7071); lungs.due += dt; if (odd || !lungs.now) { const pushed = stirs(G, seen, near, lungs.was, lungs.due, fx.blasts), k = L.zone === 2 ? this.shine * 0.45 : 0; lungs.step(L, haze, p, lungs.due, t % 1000, pushed, E.water, this.surf.noise, mood.uSky.map((v, i) => v + STRIPS[i] * k), (lamp, sharp, grid) => { x.use(lamp, grid); this.quads(this.ltVao, ld, plain.length); x.use(sharp, { ...grid, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }); lungs.due = 0; }
+      lungs.size((halfW * Z * 0.7071) / this.wide, (halfH * Z * 0.7071) / this.wide); lungs.due += dt; if (odd || !lungs.now) { const pushed = stirs(G, seen, near, lungs.was, lungs.due, fx.blasts), k = L.zone === 2 ? this.shine * 0.45 : 0; lungs.step(L, haze, p, lungs.due, t % 1000, pushed, E.water, this.surf.noise, mood.uSky.map((v, i) => v + STRIPS[i] * k), (lamp, sharp, grid) => { x.use(lamp, grid); this.quads(this.ltVao, ld, plain.length); x.use(sharp, { ...grid, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }); lungs.due = 0; }
     }
     const glow = bn?.run(cam, T.g, J[1 - (this.tick & 1)], pan, this.keep, air, swap && odd, lungs && ((uZ, w, h) => lungs.draw(cam, uZ, w, h, this.surf.noise, fx.hots)));
     x.bind(T.hdr); x.use(lungs ? lungs.base : bn ? bn.base : this.p.base, { ...cam, ...G4, ...glow, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [3.1, 3.3, 2.75], uLid: L.town ? 1 : 0, uGap: GAPS, uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT, uStrips: E.strips, uLevel: lv.uLevel, uHall: L.zone === 2 ? [...STRIPS, L.glow] : [0, 0, 0, 0], ...deep?.beyond }); x.full();
@@ -457,9 +467,9 @@ export class GLRenderer extends Renderer {
     // 6 finish
     const B = T.bloom, gone = this.glowGone ||= [0, 0]; gone[0] += pan[0]; gone[1] += pan[1]; if (!((turn ? odd : swap && !odd) && this.glowOf === B)) { this.glowOf = B; this.glowGone = [0, 0]; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = B.length - 1; i > 0; i--) { x.bind(B[i - 1]); x.use(this.p.up, { uT: B[i].tex[0], uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.95 }); x.full(); } gl.disable(gl.BLEND); }
-    const sk = new Float32Array(24); fx.shocks.slice(0, 6).forEach((s, i) => { const q = this.toPage(s.x, s.y, 10), k = s.t / 0.45; sk.set([q.x / this.w, 1 - q.y / this.h, (k * s.r * 1.3 * U * Z) / this.h, s.k ? (1 - k) * Math.min(1, k * 6) * Math.min(1, s.r * 0.45) * s.k : (1 - k) * s.r * 0.6], i * 4); }); const demo = G === this.demo, hurt = demo ? 0 : p.dead ? 0.5 : clamp(p.hurt * 2, 0, 1);
-    const F = this.F; x.bind(F || null, this.view.width, this.view.height); x.use(lungs ? lungs.final : this.p.final, { ...(lungs ? { uHeat: glow.uHeat, uLag: glow.uGone.slice(0, 2), uNoise: this.surf.noise } : {}), uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uGrain: F ? 0 : 0.018, uB: B[0].tex[0], uGone: this.glowGone, uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000 }); x.full();
-    if (F) { x.bind(null, this.view.width, this.view.height); x.use(this.p.fit, { uT: F.tex[0], uIn: [F.w, F.h], uOff: rest, uSharp: 0.4 + 0.9 * (1 - F.w / this.view.width), uGrain: 0.018, uTime: t % 1000 }); x.full(); } gl.depthMask(true);
+    const sk = new Float32Array(24); fx.shocks.slice(0, 6).forEach((s, i) => { const q = this.drawnAt(s.x, s.y, 10), k = s.t / 0.45; sk.set([q.x / this.w, 1 - q.y / this.h, (k * s.r * 1.3 * U * Z) / this.h, s.k ? (1 - k) * Math.min(1, k * 6) * Math.min(1, s.r * 0.45) * s.k : (1 - k) * s.r * 0.6], i * 4); }); const demo = G === this.demo, hurt = demo ? 0 : p.dead ? 0.5 : clamp(p.hurt * 2, 0, 1);
+    const F = this.F; x.bind(F || null, this.view.width, this.view.height); const coat = this.coat?.ready ? this.coat : null; x.use(lungs ? lungs.final : coat ? coat.final : this.p.final, { ...(this.coat ? this.coat.of(L) : {}), ...(lungs ? { uHeat: glow.uHeat, uLag: glow.uGone.slice(0, 2), uNoise: this.surf.noise } : {}), uT: cur.tex[0], uPx: [1 / out.w, 1 / out.h], uSharp: 0.55, uGrain: F ? 0 : 0.018, uB: B[0].tex[0], uGone: this.glowGone, uShock: sk, uTint: L.slum ? [1.0, 1.0, 0.99] : sea[0] ? [0.97, 1.01, 0.99] : L.zone === 2 ? [lerp(0.97, 1, L.glow), lerp(0.99, 1.01, L.glow), lerp(1.05, 0.97, L.glow)] : [1.03, 1, 0.96], uLift: L.slum ? [0.003, 0.009, 0.011] : sea[0] ? [0.002, 0.008, 0.011] : [0.004, 0.006, 0.012], uExp: L.town ? 1.35 : 1.6, uHurt: hurt, uSat: p.dead && !demo ? 0.35 : 1.1, uAsp: [this.w / this.h, 1], uCam: [cx, cy, sx, sy], uTime: t % 1000, uPush: 1 / this.push, uLean: [(this.lean.x * Z) / this.w, (-this.lean.y * Z) / this.h] }); x.full();
+    if (F) { x.bind(null, this.view.width, this.view.height); x.use(this.p.fit, { uT: F.tex[0], uIn: [F.w, F.h], uOff: this.push === 1 ? rest : [rest[0] * this.push, rest[1] * this.push], uSharp: 0.4 + 0.9 * (1 - F.w / this.view.width), uGrain: 0.018, uTime: t % 1000 }); x.full(); } gl.depthMask(true);
   }
 
   /** What the player can see, softened at the edges and remembered dimly. */

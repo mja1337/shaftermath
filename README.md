@@ -6,7 +6,7 @@ An action RPG in the slums under a steel city, and in the infested mine under th
 
 ## Controls
 
-Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
+Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. The **mouse wheel** looks closer. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
 
 **Every skill comes in two versions.** Put five points into one and you choose how it works from then on. Burst Fire can jump from enemy to enemy, or speed up while you stand your ground. A Sentry Turret can get up and walk beside you, or become one heavy gun. You can change your mind in town at any time, for nothing.
 

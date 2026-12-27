@@ -43,7 +43,7 @@ export class Bench {
   /** tell: (what, k) for the progress line. done: (result) when it is over. */
   constructor(r, tell, done) {
     Object.assign(this, { r, tell, done, i: 0, out: SCENES.map(([name]) => ({ name })), rules: [], draw: [] }); this.G = new Game(createHero('Benchmark', 'marine'), { died() {}, openPanel() {} }); this.G.hero.level = 20;
-    this.was = { q: r.quality, auto: r.auto }; r.auto = false; if (r.quality !== 'high') r.setQuality('high'); this.open();
+    this.was = { q: r.quality, auto: r.auto, near: r.near }; r.auto = false; r.near = null; r.push = 1; if (r.quality !== 'high') r.setQuality('high'); this.open();
   }
   get last() { return SCENES.length * 2; }
   /** Every scene twice: at the size that is the same for everybody, then at the full size of this window. */
@@ -69,7 +69,7 @@ export class Bench {
   }
   next(phase) { this.phase = phase; this.n = this.T = 0; this.skip = 4; }
   end(ok) {
-    const { r, out } = this, page = [r.w, r.h, r.dpr], mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); r.fixed = r.hold = null; r.times = 1; r.auto = this.was.auto; if (r.quality !== this.was.q) r.setQuality(this.was.q); else r.resize();
+    const { r, out } = this, page = [r.w, r.h, r.dpr], mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); r.fixed = r.hold = null; r.times = 1; r.auto = this.was.auto; r.near = this.was.near; if (r.quality !== this.was.q) r.setQuality(this.was.q); else r.resize();
     this.done(ok ? { scenes: out, hd: mean(out.map((s) => s.hd)), full: mean(out.map((s) => s.full)), rules: mean(this.rules), draw: mean(this.draw), window: page, size: this.size, card: card(r) } : null);
   }
 }

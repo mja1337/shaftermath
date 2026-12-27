@@ -55,6 +55,8 @@ export class Bounce {
     let from = now; for (const [to, uStep] of [[R[2], 1], [R[3], 2.6]]) { x.bind(to); x.use(this.smooth, { ...cam, uA: from.tex[0], uB: from.tex[1], uT: from.tex[2], uN, uPx, uStep }); x.full(); from = to; }
     this.gone = [0, 0, 0]; return this.last = { uBounce: from.tex[0], uMirror: from.tex[1], uReach: from.tex[2], uPrev: prev.tex[0], uPan: pan, uGone: this.gone, ...(M ? { uSteam: M.tex[0], uHeat: M.tex[1] } : {}), uGrid: [S.w, S.h], uGive: [air.warm, air.shine, air.dim] };
   }
+  /** The view is k times closer from now on. What was gathered comes along, so the light does not flicker. */
+  recast(k) { const { R, n } = this; if (!R || !this.had) return; const a = 1 - (n & 1), b = n & 1; this.x.scale(R[a], R[b], k); [R[a], R[b]] = [R[b], R[a]]; }
   clear() { for (const t of [this.S, ...(this.R || [])]) this.x.free(t); this.S = this.R = null; this.had = false; }
   free() { this.clear(); for (const p of this.list) this.x.gl.deleteProgram(p.p); }
 }

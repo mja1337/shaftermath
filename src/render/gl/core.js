@@ -86,6 +86,13 @@ export class GLX {
   }
   free(t) { if (!t) return; const { gl } = this; gl.deleteFramebuffer(t.fbo); t.own.forEach((x) => gl.deleteTexture(x.tex)); if (t.ownDepth) gl.deleteTexture(t.depth.tex); }
   bind(t, w, h) { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, t ? t.w : w, t ? t.h : h); }
+  /** Copies one target over another of the same size, k times as big from the middle out (or as small), for everything that was built up over many frames. */
+  scale(from, to, k) {
+    const { gl } = this, { w, h } = from, n = from.tex.length, mid = (s) => { const a = Math.round((w * (1 - s)) / 2), b = Math.round((h * (1 - s)) / 2); return [a, b, w - a, h - b]; }, all = [0, 0, w, h], src = k > 1 ? mid(1 / k) : all, dst = k > 1 ? all : mid(k);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo); gl.viewport(0, 0, w, h); for (let i = 0; i < n; i++) gl.clearBufferfv(gl.COLOR, i, [0, 0, 0, 0]);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fbo); for (let i = 0; i < n; i++) { gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.drawBuffers(to.tex.map((_, j) => (j === i ? gl.COLOR_ATTACHMENT0 + j : gl.NONE))); gl.blitFramebuffer(...src, ...dst, gl.COLOR_BUFFER_BIT, gl.LINEAR); }
+    gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.drawBuffers(to.tex.map((_, j) => gl.COLOR_ATTACHMENT0 + j));
+  }
   /** One triangle over the whole target. */
   full() { const { gl } = this; gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   buffer(data, target = this.gl.ARRAY_BUFFER, usage = this.gl.STATIC_DRAW) { const b = this.gl.createBuffer(); this.gl.bindBuffer(target, b); this.gl.bufferData(target, data, usage); return b; }
