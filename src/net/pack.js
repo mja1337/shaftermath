@@ -26,9 +26,10 @@ import { CYCLE } from '../data/office.js';
 import { knownDay } from '../data/daily.js';
 import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
+import { TALK } from '../data/motes.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 13;
+export const VERSION = 14;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -37,6 +38,8 @@ export const floor = (v) => (v === ARENA ? ARENA : int(v, 0, DEEPEST));
 export const hue = (v, d = '#ffffff') => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : d);
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 export const text = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max) : '');
+/** What somebody typed: one line, without marks that turn writing round or pile up over other lines. Cut between letters, never through the middle of one. */
+export const line = (v, max = TALK.max) => (typeof v === 'string' ? [...v.slice(0, max * 8).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/([\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})[\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+/g, '$1').replace(/\s+/g, ' ').trim()].slice(0, max).join('') : '');
 const round = (v) => Math.round(v * 1000) / 1000;
 /** Shortens numbers and drops anything that is not plain data. */
 export const neat = (v) => (typeof v === 'number' ? round(v) : Array.isArray(v) ? v.map(neat) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && typeof x !== 'function').map(([k, x]) => [k, neat(x)])) : typeof v === 'function' || v === undefined ? null : v);

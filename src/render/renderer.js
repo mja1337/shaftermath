@@ -1,14 +1,16 @@
 // Draws one frame: floor, sorted walls and actors, light, loot labels and the map.
 import { isoX, isoY, unIso, glowSprite, rgba, shade, makeCanvas, hintOf } from './iso.js';
 import { inMirror, mirrored, power } from '../game/memos.js';
-import { liftOn } from '../data/depth.js';
+import { liftOn, floorLabel, floorName, nth, ZONES } from '../data/depth.js';
+import { ways } from '../game/goals.js';
+import { wrap } from '../game/talk.js';
 import { MEMOS } from '../data/memos.js';
 import { UNDER, HEATED, floorSprite, wallSprite, propSprite, drawSprite, hasProp, PROP_LIGHT, drawStrip } from './tiles.js';
 import { drawHero, drawNpc, drawMonster, drawPet, shadow, wade, dial } from './actors.js';
 import { grated, lane } from '../game/kettle.js';
 import { itemCanvas } from './icons.js';
 import { CLASSES, SKILLS } from '../data/classes.js';
-import { ELITE_MODS } from '../data/monsters.js';
+import { ELITE_MODS, TIER_NAMES } from '../data/monsters.js';
 import { TITLE, GOLD } from '../data/star.js';
 import { SCENERY } from '../data/scenery.js';
 import { STUFF } from '../game/fx.js';
@@ -31,6 +33,9 @@ import { mapIcon, SIGN_OF, MAP_NAMES } from './mapicons.js';
 const MAP_FLOOR = ['#6b7f8c', '#7d95a6', '#8a8470', '#96607a', '#777', '#a8925a', '#8fa79c', '#64807e', '#8a7468', '#5f8a66', '#777', '#777', '#777', '#7486a0', '#a39e8a', '#a87850', '#66707c', '#a9b4ac', '#6fae86', '#b0724c'], MAP_WATER = '#2f7480';
 /** The Angler's bait, before anyone knows better. */
 const BAIT = '#d9a441';
+
+/** The line drawing of a sign, kept once it has been read. */
+const inks = new Map(), ink = (d) => { let p = inks.get(d); if (!p) inks.set(d, (p = new Path2D(d))); return p; };
 
 export class Renderer {
   constructor(canvas) {
@@ -343,7 +348,7 @@ export class Renderer {
         if (up) { font(10, 600); const w = m.mods.map((k) => ctx.measureText(ELITE_MODS[k].name).width + 7); let x = q.x - w.reduce((a, b) => a + b, 0) / 2; m.mods.forEach((k, i) => { say(ELITE_MODS[k].name, x + w[i] / 2, q.y - 8, ELITE_MODS[k].color); x += w[i]; }); }
       }
     }
-    for (const a of G.allies) if (seen(a.p)) this.nameTag(a, font, Z, L.arena);
+    for (const a of G.allies) if (seen(a.p)) this.nameTag(a, font, Z, L.arena); this.said = []; for (const a of G.allies) if (a.p.say && seen(a.p)) this.bubble(G, a.p, font, CLASSES[a.hero.cls].trim, 26); if (G.p.say && ui.showSay !== false) this.bubble(G, G.p, font, CLASSES[G.hero.cls].trim, 8);
     // Loot labels, nudged apart so none overlap
     this.labels = [];
     const small = (g) => g !== ui.focus && Boolean(g.it) && dull(G.hero, G.S, g.it); // what you have no use for keeps a small, dim name, so the rest stands out
@@ -378,6 +383,15 @@ export class Renderer {
     if (!p.dead) { this.lifeBar(p, q.x - w / 2, y, w, 4, foe ? ['#ffb09a', '#e0402c', '#5e120c'] : ['#b6ffb0', '#4fc65a', '#175a23']); return; } if (foe) return;
     const r = 15, cy = q.y + 12; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.beginPath(); ctx.arc(q.x, cy, r, 0, 7); ctx.stroke(); ctx.lineWidth = 3.5; ctx.strokeStyle = '#4a565f'; ctx.stroke(); if (p.rv > 0) { ctx.strokeStyle = '#7dffb0'; ctx.beginPath(); ctx.arc(q.x, cy, r, -Math.PI / 2, -Math.PI / 2 + p.rv * Math.PI * 2); ctx.stroke(); }
   }
+  /** What somebody just said, over their head. up: how far above it, to clear their name */
+  bubble(G, p, font, hue, up) {
+    const { ctx } = this, s = p.say, age = G.time - s.t, a = Math.min(1, age * 9, (s.for - age) * 2.5); if (!(a > 0)) return; const q = this.toPage(p.x, p.y, p.dead ? 30 : 62), small = Boolean(this.corner), size = small ? 12.5 : 14; font(size, 600); ctx.save(); ctx.globalAlpha = a;
+    const most = small ? 170 : 236, wide = (t) => ctx.measureText(t).width, l = s.lines ||= wrap(s.text, most, wide), art = s.art ? size * 1.9 : 0, row = size * 1.25, w = Math.max(...l.map(wide)) + 18 + art, h = Math.max(l.length * row, art && size * 1.5) + 10, x = clamp(q.x - w / 2, 6, Math.max(6, this.w - w - 6)), tip = clamp(q.x, x + 10, x + w - 10); let y = q.y - up - h - 7;
+    for (let i = 0; i < 4; i++) { const o = this.said.find((o) => x < o.x + o.w + 3 && o.x < x + w + 3 && y < o.y + o.h + 9 && o.y < y + h + 9); if (!o) break; y = o.y - h - 9; } y = Math.max(6, y); this.said.push({ x, y, w, h }); // people standing close together do not talk over each other
+    ctx.fillStyle = 'rgba(7,10,13,.92)'; ctx.strokeStyle = hue; ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(tip + 5, y + h); ctx.lineTo(tip, y + h + 6); ctx.lineTo(tip - 5, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (art) { const k = (size * 1.5) / 24; ctx.save(); ctx.translate(x + 7, y + h / 2 - 12 * k); ctx.scale(k, k); ctx.lineWidth = 1.9; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(ink(s.art)); ctx.restore(); }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2f6f8'; l.forEach((t, i) => ctx.fillText(t, x + 9 + art, y + h / 2 + (i - (l.length - 1) / 2) * row + 0.5)); ctx.restore();
+  }
   /** A small bar over a monster. The pale part shows the life it has just lost. */
   lifeBar(m, x, y, w, h, [hi, mid, lo]) {
     const { ctx } = this, k = clamp(m.life / (m.maxLife || 1), 0, 1); let g = this.bars.get(m) ?? 1; g = Math.max(k, g - Math.max(0.004, (g - k) * 0.07)); this.bars.set(m, g);
@@ -395,10 +409,24 @@ export class Renderer {
   floorNo(L, i, x, y) {
     const { ctx } = this, left = L.tiles[i + L.w], right = L.tiles[i + 1]; if (!left && !right) return; ctx.save(); ctx.translate(x + (left ? -16 : 16), y - 20); ctx.transform(1, left ? 0.5 : -0.5, 0, 1, 0, 0); ctx.font = '800 21px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha *= 0.34; ctx.fillStyle = '#e6dcc0'; ctx.fillText(L.floor, 0, 0); ctx.restore();
   }
-  /** What the signs mean, for those on the full map right now. */
-  mapKey(key) {
-    const { ctx } = this, all = Object.keys(MAP_NAMES).filter((n) => key.has(n)), k = Math.min(1.3, Math.max(0.8, this.h / 800)), row = 21 * k, x = Math.max(16 + (this.corner?.left || 0), this.w / 2 - 780 * k), H = all.length * row + 14 * k; let y = Math.max(16, this.h * 0.44 - H / 2); ctx.save(); ctx.font = `600 ${12.5 * k}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(5,8,10,.72)'; ctx.fillRect(x, y, Math.max(...all.map((n) => ctx.measureText(MAP_NAMES[n]).width)) + 44 * k, H); y += 7 * k + row / 2; for (const n of all) { mapIcon(ctx, n, x + 17 * k, y, 14 * k, key.get(n)); ctx.fillStyle = '#d5dfe6'; ctx.fillText(MAP_NAMES[n], x + 33 * k, y + 1); y += row; } ctx.restore();
+  /** What the signs mean, for those on the full map right now, under the name of the place. */
+  mapKey(key, G) {
+    const { ctx } = this, { floor, zone } = G.level, far = nth(floor), W = ways(G), lost = [W.lift === 'lost' && ['lift', 'Lift: not found yet'], W.down === 'lost' && ['down', 'Way down: not found yet']].filter(Boolean), head = [far ? floorLabel(floor) : `${floorLabel(floor)} · ${floorName(floor)}`, `${far ? '' : `${ZONES[zone].name} · `}${TIER_NAMES[G.run.tier]}`], all = Object.keys(MAP_NAMES).filter((n) => key.has(n)), k = Math.min(1.3, Math.max(0.8, this.h / 800)), row = 21 * k, x = Math.max(16 + (this.corner?.left || 0), this.w / 2 - 780 * k), H = (all.length + lost.length) * row + 58 * k; let y = Math.max(16, this.h * 0.44 - H / 2); ctx.save(); ctx.font = `600 ${12.5 * k}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(5,8,10,.72)'; ctx.fillRect(x, y, Math.max(...head.map((t, i) => ctx.measureText(t).width * (i ? 1 : 1.18)), ...lost.map(([, t]) => ctx.measureText(t).width + 26 * k), ...all.map((n) => ctx.measureText(MAP_NAMES[n]).width + 26 * k)) + 20 * k, H); const small = ctx.font; y += 16 * k; ctx.font = small.replace(/[\d.]+px/, `${14.5 * k}px`); ctx.fillStyle = '#ffe0a8'; ctx.fillText(head[0], x + 10 * k, y); ctx.font = small; y += 18 * k; ctx.fillStyle = '#9fb0bb'; ctx.fillText(head[1], x + 10 * k, y); y += 15 * k + row / 2;
+    for (const [n, t] of lost) { this.unknown(n, x + 17 * k, y, 14 * k); ctx.fillStyle = '#9fb0bb'; ctx.fillText(t, x + 33 * k, y + 1); y += row; }
+    for (const n of all) { mapIcon(ctx, n, x + 17 * k, y, 14 * k, key.get(n)); ctx.fillStyle = '#d5dfe6'; ctx.fillText(MAP_NAMES[n], x + 33 * k, y + 1); y += row; } ctx.restore();
+  }
+  /** A sign for something you have not found: its shape in grey, with a question mark. */
+  unknown(name, x, y, size) { const { ctx } = this; ctx.save(); mapIcon(ctx, name, x, y, size, '#4d5b66'); ctx.font = `800 ${size * 0.95}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = size * 0.24; ctx.lineJoin = 'round'; ctx.strokeStyle = '#05070a'; ctx.strokeText('?', x + size * 0.36, y + size * 0.2); ctx.fillStyle = '#ffe0a8'; ctx.fillText('?', x + size * 0.36, y + size * 0.2); ctx.restore(); }
+  /** Along the top of the small map: the floor, and whether you have found the lift and the way down. A phone's map has no room for the last one. */
+  mapHead(G, x, y, w, small) {
+    const { ctx } = this, L = G.level, W = ways(G), s = small ? 12 : 14, at = (i) => x + w - 13 - i * 21, my = y + 12; if (L.arena) return; ctx.save(); ctx.fillStyle = 'rgba(4,7,10,.62)'; ctx.fillRect(x, y, w, 23);
+    ctx.font = `700 ${small ? 12 : 13}px "Eurostile", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#e8dcc0'; ctx.fillText(floorLabel(L.floor), x + 8, my + 0.5);
+    if (W.down && !small) { if (W.down === 'lost') this.unknown('down', at(0), my, s); else if (W.down === 'shut') mapIcon(ctx, 'lock', at(0), my, s, '#ff5c4a'); else mapIcon(ctx, 'down', at(0), my, s, '#ffcf5a'); }
+    if (W.lift) { const i = W.down && !small ? 1 : 0, now = W.lift === 'on'; if (now && L.liftSaid === 'off') L.liftLit = G.time; L.liftSaid = W.lift; const lit = G.time - (L.liftLit ?? -9), k = lit < 1.6 ? 1 - lit / 1.6 : 0;
+      if (k) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = k; ctx.drawImage(glowSprite('#6fd8ff'), at(i) - 20, my - 20, 40, 40); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+      if (W.lift === 'lost') this.unknown('lift', at(i), my, s); else mapIcon(ctx, now ? 'lift' : 'liftOff', at(i), my, s * (1 + k * 0.5), now ? '#6fd8ff' : '#ff9a6a'); }
+    ctx.restore();
   }
   drawMap(G) {
     const L = G.level, { ctx } = this, T = 3;
@@ -422,11 +450,12 @@ export class Renderer {
     const eyes = mirrored(L); for (const e of eyes) { ctx.strokeStyle = 'rgba(214,234,246,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx(e.x, e.y), my(e.x, e.y), 2.6, 0, 7); ctx.stroke(); }
     for (const m of L.mons) if (m.rival === undefined && !m.hidden && (G.S.knack?.eye || (m.state !== 'sleep' && L.seen[(m.y | 0) * L.w + (m.x | 0)]) || inMirror(L, eyes, m))) { if (m.star) put(m, 'star', GOLD); else if (m.def.boss) put(m, 'boss', '#ff5a3c', 1.25); else if (m.elite === 2 || m.def.unique) put(m, 'elite', '#ffb03c', 0.95); else dot(m, m.elite ? '#7f9dff' : '#ff4a3a', (m.elite ? 1.9 : 1.6) / Math.max(1, k * 0.7)); } // the leader of a pack has horns, the pack wears its blue
     for (const a of G.allies) { if (L.arena && !L.seen[(a.p.y | 0) * L.w + (a.p.x | 0)]) continue; dot(a.p, '#ffffff', 3.4); dot(a.p, a.p.dead ? '#ff3b2a' : CLASSES[a.hero.cls].color, 2.2); }
+    for (const q of [G.p, ...G.allies.map((a) => a.p)]) if (q.ping !== undefined) for (const d of [0, 0.5]) { const k = ((G.time - q.ping) * 0.9 + d) % 1; ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffcf5a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx(q.x, q.y), my(q.x, q.y), 3 + k * 13, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } // "over here" and "help"
     // You: an arrow the way you face
     { const a = Math.atan2((Math.cos(G.p.face) + Math.sin(G.p.face)) / 2, Math.cos(G.p.face) - Math.sin(G.p.face)); ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(5.5, 0); ctx.lineTo(-3.8, 3.6); ctx.lineTo(-2, 0); ctx.lineTo(-3.8, -3.6); ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = '#05070a'; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.shadowColor = '#7fd8ff'; ctx.shadowBlur = 8; ctx.fill(); ctx.restore(); }
     ctx.restore();
-    if (big && key.size) this.mapKey(key);
-    if (!big) { ctx.strokeStyle = 'rgba(120,160,180,.4)'; ctx.lineWidth = 1; ctx.strokeRect(ox + 0.5, oy + 0.5, w - 1, h - 1); }
+    if (big && !L.arena) this.mapKey(key, G);
+    if (!big) { this.mapHead(G, ox, oy, w, Boolean(C)); ctx.strokeStyle = 'rgba(120,160,180,.4)'; ctx.lineWidth = 1; ctx.strokeRect(ox + 0.5, oy + 0.5, w - 1, h - 1); }
   }
 }
 /** What a trap looks like once an Engineer has been at it. */

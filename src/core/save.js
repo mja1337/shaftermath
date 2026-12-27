@@ -5,7 +5,7 @@ import { matchProtocol } from '../game/items.js';
 import { sound, soundGrid } from '../game/check.js';
 import { backedUp, device } from './keep.js';
 import { handheld } from './touch.js';
-const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' };
+const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' }, GRAVES = 'shaftermath.graves';
 /** The game used to be called Blackseam. Saves from then are copied over once, and the old copy is left where it is. */
 const OLD = 'blackseam';
 try { for (const k in K) { const was = localStorage.getItem(`${OLD}.${k}`); if (was !== null && localStorage.getItem(K[k]) === null) localStorage.setItem(K[k], was); } } catch { /* no storage: nothing to bring over */ }
@@ -18,14 +18,18 @@ const unsaved = new Map(); let works = true;
 const read = (k, d) => { try { return parse(unsaved.get(k) ?? localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { const text = JSON.stringify(v); try { localStorage.setItem(k, text); unsaved.delete(k); return works = true; } catch { unsaved.set(k, text); return works = false; } };
 try { localStorage.setItem('shaftermath.check', '1'); localStorage.removeItem('shaftermath.check'); } catch { works = false; }
+/** Saves that were there but could not be read, such as ['heroes']. They are put to one side, so nothing is written over them. */
+export const damaged = ['heroes', 'stash'].filter((k) => { let text; try { text = localStorage.getItem(K[k]); } catch { return false; } if (text === null) return false; try { if (typeof (JSON.parse(text) ?? 0) === 'object') return false; } catch { /* half of it is missing */ } try { localStorage.setItem(`${K[k]}.damaged`, text); localStorage.removeItem(K[k]); } catch { /* no room for a second copy */ } return true; });
 /** Whether this browser is keeping saves. If not, the title screen says so before anyone makes a character. */
 export const canSave = () => works;
 
 export const loadHeroes = () => Object.values(read(K.heroes, {})).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-export function saveHero(hero) { const all = read(K.heroes, {}); hero.savedAt = Date.now(); all[hero.id] = hero; return write(K.heroes, all); }
+export function saveHero(hero) { const all = read(K.heroes, {}); hero.savedAt = Date.now(); all[hero.id] = hero; if (hero.hardcore) bury(hero.id, hero.dead); return write(K.heroes, all); }
+/** Hardcore characters who died. Going back to an earlier copy does not bring them back. */
+const bury = (id, dead) => { const l = read(GRAVES, []); if (l.includes(id) !== Boolean(dead)) write(GRAVES, dead ? [...l, id].slice(-60) : l.filter((q) => q !== id)); }; // a teammate may still get them up
 export function deleteHero(id) { const all = read(K.heroes, {}); delete all[id]; write(K.heroes, all); }
 
-const stashes = read(K.stash, null) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
+let stashes = read(K.stash, null) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
 /** Hardcore characters share their own stash, so gear cannot be passed to them. */
 export const stashFor = (hero) => (hero.hardcore ? stashes.hard : stashes.soft);
 /** The first tab is the stash everybody has. The ones that were bought hang off it, so a save from before there were tabs needs no change. */
@@ -36,8 +40,11 @@ export const tabPrice = (hero) => TAB_PRICES[tabsOf(hero).length - 1] ?? null;
 /** Pays for another tab. Returns whether it did. */
 export function buyTab(hero) { const price = tabPrice(hero); if (price === null || hero.credits < price) return false; hero.credits -= price; (stashFor(hero).more ||= []).push(makeGrid(10, 10)); saveStash(); return true; }
 export const saveStash = () => write(K.stash, stashes);
+/** Another tab has put something in the stash, or taken it out. Without this, the next thing done here would undo that. */
+export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.soft) && soundGrid(s?.hard)) stashes = s; }
+globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
 
-export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, ...read(K.settings, {}) };
+export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', ...read(K.settings, {}) };
 export const saveSettings = () => write(K.settings, settings);
 
 /** Year first, so the files sort in order. No colons: Windows does not allow them in names. */
@@ -50,6 +57,14 @@ export async function exportSave() {
   const text = JSON.stringify({ game: 'shaftermath', v: 1, heroes: read(K.heroes, {}), stash: stashes }), done = () => { backedUp(loadHeroes()); return true; };
   if (handheld() || device().ios) { try { const files = [new File([text], saveName(), { type: 'application/json' })]; if (navigator.canShare?.({ files })) { await navigator.share({ files }); return done(); } } catch (e) { if (e.name === 'AbortError') return false; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = saveName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return done();
+}
+/** Everything, as it is stored, or null if that cannot be read. Nothing is put together here, so it takes no time worth mentioning. */
+export function snapshot() { try { const heroes = unsaved.get(K.heroes) ?? localStorage.getItem(K.heroes), stash = unsaved.get(K.stash) ?? localStorage.getItem(K.stash), text = `{"game":"shaftermath","v":1,"heroes":${heroes ?? '{}'},"stash":${stash ?? 'null'}}`; JSON.parse(text); return text; } catch { return null; } }
+/** Puts the characters and the stash back as they were in such a copy. Characters made since then stay, and Hardcore ones who have died stay dead. Returns how many went back. */
+export function goBack(text) {
+  const d = parse(text); if (d?.game !== 'shaftermath' || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save'); const all = read(K.heroes, {}), gone = new Set(read(GRAVES, [])); let n = 0;
+  for (const h of Object.values(d.heroes)) if (sound(h) && !(h.hardcore && !h.dead && (gone.has(h.id) || all[h.id]?.dead))) { all[h.id] = h; n++; } write(K.heroes, all);
+  for (const k of ['soft', 'hard']) if (soundGrid(d.stash?.[k])) stashes[k] = { ...d.stash[k], more: (Array.isArray(d.stash[k].more) ? d.stash[k].more : []).filter(soundGrid).slice(0, TAB_PRICES.length) }; saveStash(); damaged.length = 0; return n;
 }
 /** What goes into a link: one character with all they wear and carry. The stash stays where it is. */
 export const forLink = (hero) => ({ game: 'shaftermath', v: 1, hero });

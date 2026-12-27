@@ -6,7 +6,7 @@ An action RPG in the slums under a steel city, and in the infested mine under th
 
 ## Controls
 
-Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. The **mouse wheel** looks closer. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
+Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. The **mouse wheel** looks closer. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox or PlayStation controller works too, and the game shows the names of its buttons. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
 
 **Every skill comes in two versions.** Put five points into one and you choose how it works from then on. Burst Fire can jump from enemy to enemy, or speed up while you stand your ground. A Sentry Turret can get up and walk beside you, or become one heavy gun. You can change your mind in town at any time, for nothing.
 
@@ -50,9 +50,13 @@ Scenery stops bullets, so use it. Rocks break, some walls are weaker than they l
 
 Turn **Graphics** down on the title screen. Try Low first, then Classic 2D, which works out for itself how to run smoothly on that computer. The first time, that can take ten seconds.
 
+**Fit Check** compares everything you find with what you wear, for your class and your skills: a green arrow means it is better for you, and the card says by how much. If you would rather work it out yourself, choose **Menu**, **Item advice: Classic**.
+
 ## Play with friends
 
 Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up to four can play.
+
+**Enter** opens the chat. Hold the **middle mouse button** or **V** for a ring of gestures, or hold down on a controller's direction pad: wave, call people over, ask for help, or taunt. On a phone, the speech button does both. **Menu**, **Chat** switches the chat off for you.
 
 ### With a link
 
@@ -95,6 +99,7 @@ Characters are kept in your browser, on your device, separately for each address
 
 Under **Saves**, on the title screen or in the menu:
 
+- **Go back** opens a restore point. The game makes one every five minutes while you play, and keeps the last six and the last one of each of the past three days. They are in the same browser, so they do not replace a backup.
 - **Back up everything** gives you one file with every character and the stash.
 - **Copy link**, or **Send** on a phone, moves a character to another browser or device. Open the link there. The copy you played last wins.
 

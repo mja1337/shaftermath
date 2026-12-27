@@ -3,7 +3,8 @@
 import { baseOf, itemArmour, itemColor, itemName, itemPrice, sellPrice, weaponDamage } from '../game/items.js';
 import { equipProblem, rivalsOf } from '../game/hero.js';
 import { itemUrl } from '../render/icons.js';
-import { esc } from './tooltip.js';
+import { fitFor, RANK } from '../game/fit.js';
+import { esc, advised, VERDICT } from './tooltip.js';
 import { panel } from './panels.js';
 
 /** The one number that says most about a thing, for a list: [what it is, how much]. Nothing for implants, modules and chips. */
@@ -18,14 +19,19 @@ export function gain(hero, it) {
   return f[1] - (worn ? figure(worn[1])[1] : 0);
 }
 const versus = (n) => (n === null ? '' : n > 0 ? ` <i class="up">▲ ${n}</i>` : n < 0 ? ` <i class="down">▼ ${-n}</i>` : ' <i>=</i>');
+/** The same from Fit Check: what it would do for you, in as few words as will do. */
+function verdict(hero, it) {
+  const f = fitFor(hero, it); if (!f) return ''; const [mark, words] = VERDICT[f.kind], [v, what] = f.dmg >= f.tough ? [f.dmg, 'damage'] : [f.tough, 'toughness'];
+  return ` <i class="${{ better: 'up', trade: 'mid', same: '' }[f.kind] ?? 'down'}">${mark} ${f.kind === 'better' && v > 0 ? `${v}% ${what}` : words.replace(/ for you$/, '')}</i>`;
+}
 function row(G, c, { it, x, y }, price, short) {
   const why = it.known && !it.chip ? equipProblem(G.hero, G.S, it) : null, f = figure(it), what = it.chip ? 'Data Chip' : !it.known ? 'Unscanned' : baseOf(it).kind;
-  return `<button class="ware ${why ? 'cant' : ''}" data-act="cell" data-c="${c}" data-x="${x}" data-y="${y}"><img src="${itemUrl(it)}" alt=""><span><b style="color:${itemColor(it)}">${esc(itemName(it))}</b><small>${esc(what)}${f ? ` · ${f[0]} ${f[1]}${versus(gain(G.hero, it))}` : ''}</small>${why && c === 'shop' ? `<small class="why">${esc(why)}</small>` : ''}</span><em class="${short ? 'short' : ''}">${price.toLocaleString()}</em></button>`;
+  return `<button class="ware ${why ? 'cant' : ''}" data-act="cell" data-c="${c}" data-x="${x}" data-y="${y}"><img src="${itemUrl(it)}" alt=""><span><b style="color:${itemColor(it)}">${esc(itemName(it))}</b><small>${esc(what)}${f ? ` · ${f[0]} ${f[1]}${advised() ? '' : versus(gain(G.hero, it))}` : ''}${advised() ? verdict(G.hero, it) : ''}</small>${why && c === 'shop' ? `<small class="why">${esc(why)}</small>` : ''}</span><em class="${short ? 'short' : ''}">${price.toLocaleString()}</em></button>`;
 }
 /** What Voss has, sorted by whether it is of use to you: what beats yours the most comes first. Then chips, what you sold them, and what you cannot use yet. */
 export function sorted(G, items) {
   const { hero } = G, heads = { now: [], chips: [], back: [], later: [] }, all = new Map(Object.entries(heads)), better = new Map();
-  for (const e of items) { const { it } = e; all.get(it.back !== undefined ? 'back' : it.chip ? 'chips' : equipProblem(hero, G.S, it) ? 'later' : 'now').push(e); const f = figure(it); better.set(e, (gain(hero, it) ?? 0) / Math.max(1, f?.[1] || 1)); }
+  for (const e of items) { const { it } = e; all.get(it.back !== undefined ? 'back' : it.chip ? 'chips' : equipProblem(hero, G.S, it) ? 'later' : 'now').push(e); const f = figure(it); const fit = advised() ? fitFor(hero, it) : null; better.set(e, advised() ? (fit ? RANK[fit.kind] * 100 + fit.score : 0) : (gain(hero, it) ?? 0) / Math.max(1, f?.[1] || 1)); }
   heads.now.sort((a, b) => better.get(b) - better.get(a) || itemPrice(b.it) - itemPrice(a.it)); heads.later.sort((a, b) => itemPrice(a.it) - itemPrice(b.it)); heads.back.reverse(); return heads;
 }
 const HEAD = { now: '', chips: 'Chips', back: 'Sold by you, for the same price', later: 'You cannot use these yet' };

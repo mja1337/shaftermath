@@ -21,11 +21,13 @@ export function due(heroes, risky = forgets()) {
   for (const h of heroes) { const behind = h.level - (Number(lv[h.id]) || 1); if (!h.dead && behind > most) { most = behind; best = h; } } return best;
 }
 const OPEN = 'shaftermath.open';
-/** Leaves a note that a game is being played, and takes it away when that stops: what is { mins, floor, on, team } or nothing. A phone that runs short of memory closes a page without telling it, and then the note is still there. */
+/** Leaves a note that a game is being played, and takes it away when that stops: what is { mins, floor, on, team, id, at } or nothing. A phone that runs short of memory closes a page without telling it, and then the note is still there. */
 export function playing(what) { try { if (what) localStorage.setItem(OPEN, JSON.stringify(what)); else localStorage.removeItem(OPEN); } catch { /* nothing is stored here */ } }
 /** The note of a game that was cut off, once. */
-export function cutOff() { try { const v = JSON.parse(localStorage.getItem(OPEN)); playing(null); return v && typeof v === 'object' ? { mins: Math.max(0, Math.round(Number(v.mins) || 0)), floor: Math.max(0, Math.round(Number(v.floor) || 0)), on: String(v.on || '').slice(0, 40), team: Number(v.team) || 1 } : null; } catch { return null; } }
+export function cutOff() { try { const v = JSON.parse(localStorage.getItem(OPEN)); playing(null); return v && typeof v === 'object' ? { mins: Math.max(0, Math.round(Number(v.mins) || 0)), floor: Math.max(0, Math.round(Number(v.floor) || 0)), on: String(v.on || '').slice(0, 40), team: Number(v.team) || 1, id: String(v.id || ''), at: Number(v.at) || 0 } : null; } catch { return null; } }
 /** Asks the browser not to clear the saves when it runs short of room. Most decide by themselves. Firefox puts the question to the player, so there it waits until they ask for a backup. */
 export async function hold(asked = false) { try { if (device().firefox && !asked) return false; if (await navigator.storage.persisted()) return true; return await navigator.storage.persist(); } catch { return false; } }
+/** The same for something that may have been a moment ago: "just now", "12 minutes ago", "3 hours ago", and after that by the day. */
+export const since = (at, now = Date.now()) => { const m = Math.max(0, Math.round((now - at) / 6e4)), h = Math.round(m / 60), s = (n, what) => `${n} ${what}${n === 1 ? '' : 's'} ago`; return m < 1 ? 'just now' : m < 60 ? s(m, 'minute') : h < 12 ? s(h, 'hour') : ago(at, now); };
 /** "today", "yesterday" or "12 days ago". */
 export const ago = (at, now = Date.now()) => { const d = (t) => { const x = new Date(t); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5; }, n = Math.max(0, d(now) - d(at)); return n < 1 ? 'today' : n < 2 ? 'yesterday' : `${n} days ago`; };

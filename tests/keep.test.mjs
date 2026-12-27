@@ -50,7 +50,7 @@ test('a reminder comes when there is a good deal to lose, sooner where saves are
   const noon = new Date(2026, 11, 27, 12).getTime(); assert.equal(ago(noon, noon), 'today'); assert.equal(ago(noon - 13 * 36e5, noon), 'yesterday'); assert.equal(ago(noon - 12 * 864e5, noon), '12 days ago');
 });
 test('a game the phone closed by itself is mentioned once, and one that was left in the usual way is not', () => {
-  browser(); assert.equal(cutOff(), null); playing({ mins: 12.4, floor: 3, on: 'auto, medium now', team: 2 }); assert.deepEqual(cutOff(), { mins: 12, floor: 3, on: 'auto, medium now', team: 2 }); assert.equal(cutOff(), null, 'once');
+  browser(); assert.equal(cutOff(), null); playing({ mins: 12.4, floor: 3, on: 'auto, medium now', team: 2 }); assert.deepEqual(cutOff(), { mins: 12, floor: 3, on: 'auto, medium now', team: 2, id: '', at: 0 }); assert.equal(cutOff(), null, 'once');
   playing({ mins: 1, floor: 1 }); playing(null); assert.equal(cutOff(), null); for (const odd of ['{', '5', 'null', '"x"']) { localStorage.setItem('shaftermath.open', odd); assert.equal(cutOff(), null, odd); }
 });
 test('only an iPhone or iPad gets the Home Screen steps, and only until the game is started from there', () => {

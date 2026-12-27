@@ -28,8 +28,8 @@ export class Thumbs {
   /** Adds the parts only a touch screen has, the first time they are needed. */
   build() {
     if (this.el) return; const { hud } = this.ui.els, el = this.el = document.createElement('div'); el.id = 'thumbs';
-    el.innerHTML = '<div class="ring"><i></i></div><button class="tb swap" data-t="swap" aria-label="Swap weapon set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg></button><button class="mapkey" data-t="map" aria-label="Map"></button><span class="verb"></span>';
-    hud.append(el); const q = (s) => el.querySelector(s); this.ring = q('.ring'); this.knob = q('.ring i'); this.swap = q('.swap'); this.map = q('.mapkey'); this.verb = q('.verb'); hud.querySelector('.hs').append(this.verb);
+    el.innerHTML = '<div class="ring"><i></i></div><button class="tb swap" data-t="swap" aria-label="Swap weapon set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg></button><button class="mapkey" data-t="map" aria-label="Map"></button><button class="mote" data-t="mote" aria-label="Wave, call for help or chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h16v11.5h-8.5L7 20v-4H4zM8.5 10.2v.1M12 10.2v.1M15.5 10.2v.1"/></svg></button><span class="verb"></span>';
+    hud.append(el); const q = (s) => el.querySelector(s); this.ring = q('.ring'); this.knob = q('.ring i'); this.swap = q('.swap'); this.map = q('.mapkey'); this.verb = q('.verb'); this.mote = q('.mote'); hud.querySelector('.hs').append(this.verb);
     const ui = document.getElementById('ui'), add = (id, html = '') => { const d = document.createElement('div'); d.id = id; d.innerHTML = html; ui.append(d); return d; };
     this.aim = add('aim'); this.turn = add('turn', '<div></div>').firstChild;
     this.round = [...hud.querySelectorAll('.hs, .sup'), this.swap];
@@ -40,6 +40,7 @@ export class Thumbs {
   zone(target, x, y) {
     const { ui } = this, el = target.closest ? target : target.parentElement; if (!el || el.closest('#boot, a, input')) return { leave: true };
     if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); // puts the keyboard away
+    if (ui.talk.ring) { const m = el.closest('#ring [data-m]'); return el.closest('#ring b') ? { sheet: true } : { act: m || this.el }; }
     if (!ui.G || ui.busy || ui.upright) return { sheet: true };
     const b = el.closest('.hs, .sup, [data-t], [data-act]') || this.close(x, y); if (b?.classList.contains('hs')) return { slot: +b.dataset.i };
     return b ? { act: b } : { stick: x < innerWidth * 0.46 };
@@ -51,7 +52,7 @@ export class Thumbs {
   }
   /** One of the buttons that do something at once. */
   press(el) {
-    const { ui } = this, { G } = ui, t = el.dataset.t;
+    const { ui } = this, { G } = ui, t = el.dataset.t; if (ui.talk.ring) { ui.talk.close(+(el.dataset.m ?? -1)); return; } if (t === 'mote') { ui.talk.open('touch'); return; }
     if (el.classList.contains('stim')) G.useStim('stim'); else if (el.classList.contains('power')) G.useStim('cell');
     else if (t === 'swap') { G.swapWeapons(); ui.dirty = true; } else if (t === 'map') { settings.map = settings.map === 2 ? 1 : 2; saveSettings(); sfx('ui'); } else ui.act(el, false);
   }
@@ -143,7 +144,7 @@ export class Thumbs {
     const { ui } = this, { G } = ui; if (!this.el || !G) return; const T = ui.input.touch, f = T.stick;
     ui.set('stick', f ? `${Math.round(f.cx)},${Math.round(f.cy)},${Math.round(f.x - f.cx)},${Math.round(f.y - f.cy)}` : '', (v) => { const [x, y, dx, dy] = v ? v.split(',') : []; this.ring.classList.toggle('on', Boolean(v)); this.ring.style.cssText = v ? `left:${x - TOUCH.ring}px;top:${y - TOUCH.ring}px;right:auto;bottom:auto` : ''; this.knob.style.transform = v ? `translate(${dx}px,${dy}px)` : ''; });
     ui.set('downs', [...T.held.keys()].join(), () => ui.h.slots.forEach((el, i) => el.classList.toggle('down', T.held.has(i)))); ui.set('bare', G.hero.slots.map((s) => (s ? 1 : 0)).join(''), () => ui.h.slots.forEach((el, i) => el.classList.toggle('bare', i > 0 && !G.hero.slots[i])));
-    ui.set('verb', verbFor(C.handy), (v) => { this.verb.textContent = v; this.verb.parentElement.classList.toggle('says', Boolean(v)); }); ui.set('swapt', !spareEmpty(G.hero), (v) => { this.swap.hidden = !v; });
+    ui.set('verb', verbFor(C.handy), (v) => { this.verb.textContent = v; this.verb.parentElement.classList.toggle('says', Boolean(v)); }); ui.set('swapt', !spareEmpty(G.hero), (v) => { this.swap.hidden = !v; }); ui.set('motet', Boolean(G.party), (v) => { this.mote.hidden = !v; });
     ui.set('mapt', `${Boolean(G.level.town)}|${settings.map === 2}`, () => { this.map.hidden = Boolean(G.level.town); this.map.textContent = settings.map === 2 ? 'Close map' : ''; document.body.classList.toggle('bigmap', settings.map === 2 && !G.level.town); });
     const r = !ui.busy && C.reticle, q = r && toPage(r.x, r.y); this.aim.classList.toggle('on', Boolean(q)); if (q) this.aim.style.transform = `translate(${q.x}px,${q.y}px)`;
   }

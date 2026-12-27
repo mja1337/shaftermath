@@ -242,7 +242,7 @@ export const sellPrice = (it) => Math.max(1, Math.round(itemPrice(it) * 0.22));
 
 /** Tooltip as a list of { t: text, c: css class or color }. `ctx` carries wearer info: meets(it), setCount(id). */
 export function itemLines(it, ctx = {}) {
-  const b = baseOf(it), L = [], add = (t, c = '') => L.push({ t, c });
+  const b = baseOf(it), L = [], add = (t, c = '', k) => L.push({ t, c, k }); // k: which stat a line is about
   add(itemName(it), itemColor(it));
   if (it.chip) {
     const c = CHIP[it.chip];
@@ -268,7 +268,7 @@ export function itemLines(it, ctx = {}) {
   for (const k in b.req) add(`Requires ${b.req[k]} ${STATS[k](0).slice(3)}`, ctx.attrs && ctx.attrs[k] < b.req[k] ? 'bad' : 'dim');
   if (!it.known) { add('Unscanned', 'bad'); return L; }
   const s = itemStats(it);
-  for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat');
+  for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat', k);
   for (const p of itemProcs(it)) add(fmtProc(p), 'stat');
   if (it.unique && UNIQUE[it.unique].knack) add(fmtKnack(UNIQUE[it.unique].knack), 'knack');
   if (it.protocol && PROTOCOL[it.protocol].knack) add(fmtKnack(PROTOCOL[it.protocol].knack), 'knack');

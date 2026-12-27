@@ -1,5 +1,6 @@
 // Turns mouse, pad or touch input into orders for the player. All of them drive the same six skill slots.
 import { BTN } from '../core/input.js';
+import { cap } from './buttons.js';
 import { Touch, TOUCH } from '../core/touch.js';
 import { alive } from '../game/combat.js';
 import { hasLOS, clearShot } from '../game/path.js';
@@ -12,9 +13,9 @@ import { RARITY } from '../game/items.js';
 import { dist, angleDiff } from '../core/util.js';
 
 export const PAD_SLOTS = [BTN.A, BTN.X, BTN.Y, BTN.B, BTN.RB, BTN.RT];
-export const PAD_LABEL = ['A', 'X', 'Y', 'B', 'RB', 'RT'], KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Space', 'Shift', '1', '2', '3', '4'], TOUCH_LABEL = ['Attack', '1', '2', '3', '4', '5'];
+export const KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Space', 'Shift', '1', '2', '3', '4'], TOUCH_LABEL = ['Attack', '1', '2', '3', '4', '5'];
 /** What to call the six skill slots, going by what the player is attacking with. */
-export const slotNames = (ui) => (ui.touch ? TOUCH_LABEL : ui.pad ? PAD_LABEL : ui.typed ? TYPED_LABEL : KEY_LABEL);
+export const slotNames = (ui) => (ui.touch ? TOUCH_LABEL : ui.pad ? ['A', 'X', 'Y', 'B', 'RB', 'RT'].map(cap) : ui.typed ? TYPED_LABEL : KEY_LABEL);
 const USABLE = ['npc', 'stash', 'fabricator', 'board', 'lift', 'up', 'down', 'chest', 'shrine', 'corpse', 'portal', 'sealed', 'notice', 'aidbox', 'fusebox', 'maskbox', 'relief', 'placard'];
 const usable = (o) => (USABLE.includes(o.type) && !o.gone && !((o.type === 'chest' || o.type === 'shrine' || o.type === 'fusebox') && o.open) && !o.used) || wanted(o);
 const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], board: [22, 30], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28], pump: [24, 30], box: [14, 20], shrine: [20, 34], notice: [22, 26], aidbox: [28, 20], fusebox: [28, 20], maskbox: [24, 26], extinguisher: [16, 22], relief: [26, 24], placard: [22, 24] };

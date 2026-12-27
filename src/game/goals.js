@@ -1,6 +1,6 @@
 // What there is to do now, in a few words, for the list under the map.
 import { jobText, finished, jobFloors } from '../data/contracts.js';
-import { FLOORS, ZONES, nth, zoneOf } from '../data/depth.js';
+import { FLOORS, ZONES, nth, zoneOf, liftOn } from '../data/depth.js';
 import { TIER_NAMES } from '../data/monsters.js';
 import { clockText } from '../data/daily.js';
 import { HOLD_TEXT, progress } from './contract.js';
@@ -27,6 +27,12 @@ function contract(G) {
   const J = jobText(job), floors = jobFloors(job), name = `${J.short} ${job.done.length}/${floors.length}`; if (finished(job)) return G.run.daily && !G.run.cleared.foreman ? { name: 'Contract done', say: 'Now the Foreman' } : null;
   if (T && !T.done) { const wait = T.on && HOLD_TEXT[T.id]?.[T.hold]; return { name, say: `${T.on && T.id !== 'boxes' ? `${J.thing} ${Math.floor(progress(T) * 100)}%` : J.find}${wait ? `. ${wait}` : ''}` }; }
   return { name, say: `Next: floor ${floors.find((f) => !job.done.includes(f))}` };
+}
+/** What you know of the ways off this floor. lift: 'lost' if you have not found it, 'off' if it is not running yet, or 'on'. down: 'lost', 'shut' or 'open'. It never says where they are. */
+export function ways(G) {
+  const L = G.level, out = {}, known = (o) => L.explored[(o.y | 0) * L.w + (o.x | 0)]; if (L.town || L.arena) return out;
+  for (const o of L.objs) if (o.type === 'lift') out.lift = liftOn(G.run, o) ? 'on' : known(o) ? 'off' : 'lost'; else if (o.type === 'down') out.down = known(o) || G.S.knack?.way ? 'open' : 'lost'; else if (o.type === 'sealed') out.down = known(o) ? 'shut' : 'lost';
+  return out;
 }
 /** Pay you have earned and not picked up, from this shift or an earlier one. Said for as long as Dot has it, and no longer. */
 const pay = (G) => { const n = G.hero.owed?.length; return n ? { name: n > 1 ? `Pay for ${n} contracts` : 'Contract done', say: G.level.town ? 'Dot has your pay, at the desk' : 'Dot in town has your pay' } : null; };

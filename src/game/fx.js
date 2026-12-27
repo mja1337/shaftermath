@@ -28,6 +28,14 @@ export function decal(G, x, y, c, s = 0.7) {
   if (d.length > 260) d.splice(0, 40);
   d.push({ x, y, c, s, a: R() * TAU });
 }
+/** Somebody reached a new level: a ring at their feet, and light that rises around them and goes where they go. Every computer does this for itself, so it is not passed on. p: their body. */
+export function glory(G, p) { const { wire } = G; G.wire = null; ring(G, p.x, p.y, 1.3, '#e8b93c', 0.6, { as: 'glad' }); flash(G, p.x, p.y, 1.5, '#d9a648', 0.5); G.wire = wire; p.risen = GLORY; p.riseT = 0; }
+const GLORY = 1.15;
+export function tickGlory(G, p, dt) {
+  if (!(p.risen > 0)) return; p.risen -= dt; p.riseT -= dt; const { wire } = G; G.wire = null;
+  while (p.riseT <= 0 && G.fx.length < MAX) { p.riseT += 0.028; const a = R() * TAU, d = 0.3 + R() * 0.28; G.fx.push({ k: 'p', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: 1 + R() * 12, vx: Math.cos(a + 1.6) * 0.35, vy: Math.sin(a + 1.6) * 0.35, vz: 46 + R() * 44, g: 12, t: 0, life: 0.5 + R() * 0.45, color: R() < 0.3 ? '#fff6d8' : '#ffd65c', size: 1.5 + R() * 1.5, glow: true }); }
+  if ((p.riseN = (p.riseN || 0) + 1) % 14 === 0) flash(G, p.x, p.y, 0.9, '#c9963c', 0.36); G.wire = wire;
+}
 /** What scenery is made of: the colour of its dust and splinters. */
 export const STUFF = { stone: '#8d7f6e', metal: '#8f969c', wood: '#a8834f', bone: '#c9b8a0', glass: '#bfe8ff', flesh: '#b0503c' };
 const STUFFS = Object.keys(STUFF);

@@ -7,7 +7,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | # | Topic | Decision |
 |---|-------|----------|
 | 1 | View | Isometric. Started as simple drawn shapes; now real-time 3D seen from the same fixed angle, with the 2D version kept as a fallback |
-| 2 | Controls | Click to move or WASD, plus full Xbox controller support (Bluetooth or USB), menus included. Thumbs on a phone, added later |
+| 2 | Controls | Click to move or WASD, plus full Xbox and PlayStation controller support (Bluetooth or USB), menus included. Thumbs on a phone, added later |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
 | 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
 | 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. All four are built |
@@ -63,6 +63,8 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 ## On a phone
 
 Hold it sideways. For now this is for one person in the first zone: co-op on phones and the balance of zones 2 to 5 have not been looked at. Most of it has only been tried with made-up touches on a computer. The first real iPhone in a co-op game found the shops awkward, and its browser closed the page part-way through, which is where the lists, the memory limits and the Home Screen steps below come from.
+
+With friends, the team is a row along the top, and the speech button under the map opens the gestures, with typing in the middle of the ring.
 
 Touch is a third input beside the mouse and the pad. The first finger on the glass switches to it, and a mouse, key or controller switches back, so nothing on a computer changes.
 
@@ -368,6 +370,27 @@ Every unique and every full set does something besides adding numbers. Some have
 
 The list under the map (`src/game/goals.js`) says what to do in plain words: the contract, somebody to rescue, the way to the next boss, the Overtime quota and the daily clock. There is always at least one entry until the last boss is dead, and at most four. An entry stays put while its numbers change, and lights up when it is new.
 
+The strip on the small map says which floor you are on, and whether the lift and the way down have been found (`ways` in `goals.js`). The full map says the same in words.
+
+## Fit Check
+
+`src/game/fit.js` answers one question: would wearing this be better for this character? It puts the thing on a copy of them, works out all their stats again (`computeStats`), and compares two numbers, damage and toughness. Set bonuses, both modules and a two-handed weapon taking the place of two things need no rules of their own.
+
+- **Damage** is the best mix of the skills on your bar that your energy and their recharging allow, plain attacks for the rest, and machines on top.
+- **Toughness** is how much monsters of your level have to throw at you: life, armour, block, resistances, healing, and a share for machines that draw fire.
+- **The verdict** is better, trade-off, about the same, worse, or not for your build. Anything that goes up in one and down in the other is a trade-off unless one side is tiny. Movement speed and rare finds have no number, but losing them is enough to stop it saying better.
+- **Special powers are named, never counted.** Nothing with a power you do not have is called worse, only a trade-off.
+- **Unscanned things say nothing**, so scanning keeps its surprise.
+- **Checked against fights.** `node tools/fit.mjs marine 16` puts random things on a bot and fights with and without them, next to what Fit Check says. Over five builds at levels 6, 16 and 32 it was wrong 3 times in 195, and the one of those that came up twice held up in a longer test. `tests/fit.test.mjs` keeps a small version of this. If you change what a skill does, change its line in `USE` or `CREW` too.
+
+Settings call it `advice`: `fit` or `classic`, which is the cards as they were before.
+
+## Saves
+
+- **Damaged saves** are set aside, never overwritten (`src/core/save.js`). Two tabs of the game add to the same stash instead of undoing each other.
+- **Restore points** (`src/core/restore.js`) are in IndexedDB, apart from the saves: one every five minutes of play, the last six, and one for each of the last three days. A Hardcore character who died does not come back with one.
+- **Closing the tab** asks first whenever a character is in play (`beforeunload`). Browsers choose the words, and phones do not ask.
+
 ## Layout
 
 | Folder | Holds |
@@ -395,6 +418,8 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 - **Links** (`src/net/invite.js`). Two browsers can only connect once each has the other's connection details. The local server passes them on, and without it people do, as a link in each direction. An `Invitation` is one offer for one friend, so four players need three. No outside service is asked for anything (`iceServers` is empty), so each browser knows only its own address on the network, and it does not work between homes. Browsers hide that address behind a made-up `.local` name. On a network that does not pass those on, the host can type in the real one. The friend's browser starts trying before the host has the reply, and a failed try is not the end until they have been connected once (`Link`). Whoever opens the encrypted line gives up after about three minutes without an answer, so `listen()` leaves that to the host, who only starts once the reply is there. `UI.fill()` keeps one invitation ready for everybody still to come, and makes a new one when a friend leaves or a try fails. A reply opened as a page of its own hands itself to the tab with the game in it. Phones can join but not host, because switching to another app pauses the page, and with it the game for everyone.
 - **The local server** (`tools/lan.mjs`) only hands out the game and introduces the browsers. It answers this computer alone until the host opens the game, then gives the network `index.html`, `css` and `src` and nothing else. It closes when the host stops.
 - **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check (one run of each size), groups of 2 to 4 took 19 to 22 minutes for the twelve floors of Threat Level Midnight. Players went down about once each in the group of three, all in Head Office, and never in the others. A lone bot took 47 minutes, so company is still a real help.
+- **Chat and gestures** (`src/game/talk.js`, `src/data/motes.js`, `src/ui/talk.js`). Lines are cleaned and cut to 140 letters on arrival, always shown as plain text, and never written to the log. The host has its own limit on how many each player can send, whatever their browser thinks. A gesture is seen on the same floor, and "Over here" and "Help" reach every floor and mark the map. Gestures change nothing in a fight.
+- **Levels** (`glory` in `fx.js`). A friend who gains a level gets a small ring of light and a quiet chime, and a line for those on other floors.
 - **Rewards.** Everyone on the floor gets full experience and rolls their own loot. Items dropped from a bag can be picked up by anyone, first come first served.
 - **Going down.** With teammates in the game you are down, not dead, until you give up. Someone standing next to you gets you up. The usual price (credits, gear on your body) is paid only if you give up. In Hardcore, giving up is final.
 - **Dueling** (`src/game/duel.js`, `src/net/referee.js`). With company, a fight promoter turns up in town. Challenge any teammates, and everyone who accepts goes to an arena: last one standing wins. Each opponent has a stand-in among the arena's monsters, so every skill works on them with no extra rules. Hits are scaled by `DUEL`, one hit takes a quarter of a life at most, and everyone gets two stims and two cells. Nothing is lost, even in Hardcore, and anyone taken from the mine gets a free beacon back.
@@ -509,6 +534,7 @@ Progressive metal with room in it. `src/data/riffs.js` holds the parts, `src/cor
 ## Next up
 
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
+- A real PlayStation controller: names and signs have only been tried with a made-up one
 - Co-op on real hardware: a second computer, Windows, and a controller on each
 - Invite links between two real computers, and from a phone: sending the reply means leaving the page for a moment, and a phone may pause it
 - A real phone: how fast it runs, how warm it gets, whether the buttons suit real thumbs, and whether an iPhone still closes the page

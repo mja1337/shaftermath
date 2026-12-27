@@ -7,7 +7,7 @@
 import { cleanCrate } from './gamble.js';
 import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
-import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor } from './hero.js';
+import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor, unspent } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
 import { FIRST, ZONES, nth, floorLabel, liftOn, zoneOf, bossOf } from '../data/depth.js';
@@ -43,7 +43,8 @@ import { tickClock, flicker } from './office.js';
 import { propGone, tickRoof } from './seam.js';
 import { fined, refund, kitOf, tickMotion, adjourn } from './staff.js';
 import { hurtMonster, hurtPlayer, hurtPet, explode, foesIn, alive, blastPlayers, runProcs } from './combat.js';
-import { updateFx, burst, flash, ring, float, smoke, chips } from './fx.js';
+import { tickTalk } from './talk.js';
+import { updateFx, burst, flash, ring, float, smoke, chips, glory, tickGlory } from './fx.js';
 import { trapsOnUs, disarm, SWITCHES } from './traps.js';
 import { standIns, tickDuel, knockedOut, goHome } from './duel.js';
 import { sfx, tap } from '../core/audio.js';
@@ -455,8 +456,8 @@ export class Game {
   levelUp() {
     const { p, hero } = this;
     this.refresh(); if (!p.dead) { p.life = this.S.maxLife; p.energy = this.S.maxEnergy; }
-    ring(this, p.x, p.y, 2.4, '#ffe45c', 0.7, { thick: true, as: 'glad' }); flash(this, p.x, p.y, 3, '#ffe9a0', 0.6); burst(this, p.x, p.y, '#ffe45c', 30, { glow: true, up: 160, life: 0.9 });
-    sfx('level'); this.banner(`Level ${hero.level}`, '5 attribute points, 1 skill point', '#ffe45c'); this.save();
+    glory(this, p); sfx('rise'); this.rose = this.time; if (this.party) this.party.lookT = 0; // the others see it at once
+    const n = unspent(hero), k = [n.attrs && `${n.attrs} attribute points`, n.skills && `${n.skills} skill point${n.skills > 1 ? 's' : ''}`].filter(Boolean).join(', '); this.banner(`Level ${hero.level}`, k ? `${k} to spend` : '', '#ffe45c'); this.save();
   }
   playerDied(killer) {
     const { p, hero, S } = this;
@@ -588,7 +589,7 @@ export class Game {
     this.live(false); if (step) this.jobDone(L.floor); if (this.auth && L.quota && !owing(L) && this.levels[L.floor] === L) this.quotaMet(L.floor); this.timeDaily(dt);
     if (this.down) this.waitForHelp(dt);
     this.updateItems(dt);
-    updateFx(this, dt); knocking(this, dt);
+    tickGlory(this, p, dt); tickTalk(this, p); if (this.party) for (const a of this.party.team.values()) { tickGlory(this, a.p, dt); tickTalk(this, a.p); } updateFx(this, dt); knocking(this, dt);
     this.party?.tick(dt);
     if (this.sinceSave > 20 && !this.p.dead) this.save();
   }

@@ -17,36 +17,37 @@ import { FORMS, FORM_AT, canPick, formOf, picksOf, skillIn } from '../data/forms
 import { tabsOf, tabPrice, TAB_PRICES } from '../core/save.js';
 import { slotNames } from './controls.js';
 import { GRADES, gradeName, gradeText, soldGrade } from '../data/supplies.js';
-import { esc, linesHtml } from './tooltip.js';
+import { esc, linesHtml, better } from './tooltip.js';
+import { cap } from './buttons.js';
 
 export const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
 export const panel = (side, title, body, sub = '') => `<section class="panel ${side}"><header><h2>${title}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}<button class="x" data-act="close" aria-label="Close">×</button></header>${body}</section>`;
 
-const itemDiv = (it, x, y, bad, w = 0, h = 0) => {
+const itemDiv = (it, x, y, bad, w = 0, h = 0, up = false) => {
   const b = baseOf(it), bw = b.w * CELL, bh = b.h * CELL;
   const ox = w ? (w - bw) / 2 : 0, oy = h ? (h - bh) / 2 : 0;
-  return `<div class="it r-${it.chip ? 'chip' : it.protocol ? 'protocol' : isCorker(it) ? 'corker' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}</div>`;
+  return `<div class="it r-${it.chip ? 'chip' : it.protocol ? 'protocol' : isCorker(it) ? 'corker' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}${up ? '<i class="up"></i>' : ''}</div>`;
 };
 export function gridHtml(G, name, grid) {
   let cells = '';
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) cells += `<div class="cell" data-nav data-act="cell" data-c="${name}" data-x="${x}" data-y="${y}" style="left:${x * CELL}px;top:${y * CELL}px"></div>`;
-  const items = grid.items.map((e) => itemDiv(e.it, e.x * CELL, e.y * CELL, !e.it.chip && e.it.known && equipProblem(G.hero, G.S, e.it))).join('');
+  const items = grid.items.map((e) => itemDiv(e.it, e.x * CELL, e.y * CELL, !e.it.chip && e.it.known && equipProblem(G.hero, G.S, e.it), 0, 0, better(G.hero, e.it))).join('');
   return `<div class="grid" data-grid="${name}" style="width:${grid.w * CELL}px;height:${grid.h * CELL}px">${items}${cells}<div class="ghost"></div><div class="mark"></div></div>`;
 }
 
 const DOLL = { helm: [160, 0, 80, 80], implant: [252, 36, 44, 44], weapon: [18, 28, 80, 120], chest: [160, 88, 80, 120], offhand: [302, 28, 80, 120], gloves: [18, 164, 80, 80], module1: [110, 210, 44, 44], belt: [160, 216, 80, 40], module2: [246, 210, 44, 44], boots: [302, 164, 80, 80] };
 export function invPanel(ui, G) {
   const h = G.hero, doll = Object.entries(DOLL).map(([s, [x, y, w, hh]]) => { const from = filledBy(h, s), it = h.equip[from]; return `<div class="slot ${from === s ? '' : 'twin'}" data-nav data-act="slot" data-s="${s}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px">${it ? '' : `<span>${SLOT_NAME[s]}</span>`}${it ? itemDiv(it, 0, 0, false, w, hh) : ''}</div>`; }).join('');
-  const sets = [18, 302].map((x) => `<div class="sets" style="left:${x}px">${['I', 'II'].map((n, i) => `<button data-nav data-act="set" data-i="${i}" data-s="${x}" class="${Boolean(i) === Boolean(h.set2) ? 'on' : ''}" aria-label="Weapon set ${i + 1}" title="Weapon set ${i + 1} (${ui.pad ? 'click the right stick' : 'X'} swaps)">${n}</button>`).join('')}</div>`).join('') + `<div class="swaps">${ui.pad ? 'RS' : 'X'} swaps</div>`, spare = ui.touch ? btn('t-swap', `Weapon set ${h.set2 ? 'II' : 'I'}`) : '';
+  const sets = [18, 302].map((x) => `<div class="sets" style="left:${x}px">${['I', 'II'].map((n, i) => `<button data-nav data-act="set" data-i="${i}" data-s="${x}" class="${Boolean(i) === Boolean(h.set2) ? 'on' : ''}" aria-label="Weapon set ${i + 1}" title="Weapon set ${i + 1} (${ui.pad ? 'click the right stick' : 'X'} swaps)">${n}</button>`).join('')}</div>`).join('') + `<div class="swaps">${ui.pad ? cap('RS') : 'X'} swaps</div>`, spare = ui.touch ? btn('t-swap', `Weapon set ${h.set2 ? 'II' : 'I'}`) : '';
   return panel('right', 'Inventory', `<div class="doll">${doll}${sets}</div>${gridHtml(G, 'inv', h.inv)}
-    <div class="row money"><span class="cr">${h.credits.toLocaleString()} cr</span><span title="Scan charges">Scans <b>${h.scans}</b></span><span title="Recall beacons">Beacons <b>${h.beacons}</b></span>${spare}${btn('sort', ui.pad ? 'Sort (Y)' : 'Sort')}</div>`);
+    <div class="row money"><span class="cr">${h.credits.toLocaleString()} cr</span><span title="Scan charges">Scans <b>${h.scans}</b></span><span title="Recall beacons">Beacons <b>${h.beacons}</b></span>${spare}${btn('sort', ui.pad ? `Sort (${cap('Y')})` : 'Sort')}</div>`);
 }
 /** Up to five tabs. The one after the last you own shows what it costs instead of what is in it. */
 export function stashPanel(ui, G) {
   const own = tabsOf(G.hero).length, price = tabPrice(G.hero), at = ui.tab, short = price - G.hero.credits, n = TAB_PRICES.length + 1;
   const tabs = `<div class="stabs">${Array.from({ length: n }, (_, i) => `<button data-nav data-act="stab" data-i="${i}" class="${i === at ? 'on' : ''} ${i >= own ? 'shut' : ''}" ${i > own ? 'aria-disabled="true"' : ''} aria-label="${i < own ? `Tab ${i + 1}` : `Tab ${i + 1}, not bought yet`}">${i < own ? i + 1 : i === own ? `${i + 1} · ${TAB_PRICES[i - 1] / 1000}k` : i + 1}</button>`).join('')}</div>`;
   if (at >= own) return panel('left', 'Stash Locker', `${tabs}<div class="newtab"><h3 class="sec">Tab ${at + 1}</h3><p>Another 100 squares, for all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters, for good.</p><p class="cost">${price.toLocaleString()} credits</p>${btn('buytab', 'Buy it', { cls: 'primary', off: short > 0 })}<p class="note">${short > 0 ? `You are ${short.toLocaleString()} credits short` : `You have ${G.hero.credits.toLocaleString()}`}</p></div>`);
-  return panel('left', 'Stash Locker', `${tabs}${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters${ui.pad ? ' · LB and RB change tab' : ''}</span>${btn('sortstash', 'Sort')}</div>`);
+  return panel('left', 'Stash Locker', `${tabs}${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters${ui.pad ? ` · ${cap('LB')} and ${cap('RB')} change tab` : ''}</span>${btn('sortstash', 'Sort')}</div>`);
 }
 
 export function charPanel(ui, G) {
@@ -56,7 +57,7 @@ export function charPanel(ui, G) {
   const w = S.weapon, g = (k) => S[k] || 0;
   return panel('left', esc(h.name), `<div class="scroll">
     <div class="kv wide"><span>Level ${h.level} ${c.name}${h.hardcore ? ' · Hardcore' : ''}</span><b>${h.xp.toLocaleString()} / ${xpFor(h.level).toLocaleString()} XP</b></div>
-    ${h.attrPoints ? `<div class="points">${h.attrPoints} attribute point${h.attrPoints > 1 ? 's' : ''} to spend${ui.touch ? '' : ` <small>${ui.pad ? 'X' : 'Right click'} adds 5</small>`}</div>` : ''}${attrs}
+    ${h.attrPoints ? `<div class="points">${h.attrPoints} attribute point${h.attrPoints > 1 ? 's' : ''} to spend${ui.touch ? '' : ` <small>${ui.pad ? cap('X') : 'Right click'} adds 5</small>`}</div>` : ''}${attrs}
     <div class="cols"><div>${r('Damage', `${Math.round(w.min)}-${Math.round(w.max)}${w.pellets > 1 ? ` ×${w.pellets}` : ''}`)}${r('Attacks / sec', w.speed.toFixed(2))}${r('Weapon DPS', S.dps)}${r('Critical', `${S.crit.toFixed(0)}% ×${S.critMult.toFixed(1)}`)}${r('Skill damage', `+${Math.round((S.spellMult - 1) * 100)}%`)}${r('Machine damage', `+${Math.round((S.minionMult - 1) * 100)}%`)}${r('Cast speed', `+${g('fcr')}%`)}${r('Life stolen', `${g('lifeSteal')}%`)}${r('Pierce chance', `${g('pierce')}%`)}</div>
     <div>${r('Life', S.maxLife)}${r('Energy', S.maxEnergy)}${r('Armour', S.armour)}${r('Block', `${S.block}%`)}${r('Move speed', `+${g('move')}%`)}${r('Rare tech', `+${g('mf')}%`)}${r('Credits', `+${g('cf')}%`)}${r('Life / sec', S.lifeRegen.toFixed(1))}${r('Cold slows you', `${(1.5 * (1 - Math.max(0, S.res.cryo) / 100)).toFixed(1)}s`)}</div></div>
     <div class="res"><span class="heat">Heat <b>${S.res.heat}%</b></span><span class="cryo">Cryo <b>${S.res.cryo}%</b></span><span class="volt">Volt <b>${S.res.volt}%</b></span><span class="toxin">Toxin <b>${S.res.toxin}%</b></span></div>
@@ -69,7 +70,7 @@ export function skillsPanel(ui, G) {
     const pts = h.skills[s.id] || 0, lock = skillLock(h, s.id), slot = h.slots.indexOf(s.id), eff = G.S.skill(s.id);
     return `${s.req ? `<i class="link ${h.skills[s.req] ? 'on' : ''}"></i>` : ''}<button class="skill ${pts ? 'known' : ''} ${lock ? '' : 'can'}" data-nav data-act="learn" data-id="${s.id}">${glyph(s.icon, s.el)}<span class="lvl ${eff > pts ? 'up' : ''}">${eff || pts}</span>${slot > 0 ? `<span class="key">${slotNames(ui)[slot]}</span>` : ''}</button><div class="sname">${s.name}</div>${version(ui, h, s.id)}`;
   }).join('')}</div>`).join(''), wait = picksOf(h);
-  return panel('left', 'Skills', `<div class="points ${h.skillPoints ? '' : 'none'}">${h.skillPoints} skill point${h.skillPoints === 1 ? '' : 's'} to spend</div>${wait.length ? `<button class="points choose" data-nav data-act="form" data-id="${wait[0]}">${wait.length > 1 ? `${wait.length} skills can work in a new way` : `${SKILLS[wait[0]].name} can work in a new way`}. Choose how</button>` : ''}<div class="tree">${cols}</div>${ui.touch ? '' : `<div class="note center">${ui.pad ? 'A learn · X assign to a button' : 'Click to learn · Right click or 1-4 to assign'}</div>`}`);
+  return panel('left', 'Skills', `<div class="points ${h.skillPoints ? '' : 'none'}">${h.skillPoints} skill point${h.skillPoints === 1 ? '' : 's'} to spend</div>${wait.length ? `<button class="points choose" data-nav data-act="form" data-id="${wait[0]}">${wait.length > 1 ? `${wait.length} skills can work in a new way` : `${SKILLS[wait[0]].name} can work in a new way`}. Choose how</button>` : ''}<div class="tree">${cols}</div>${ui.touch ? '' : `<div class="note center">${ui.pad ? `${cap('A')} learn · ${cap('X')} assign to a button` : 'Click to learn · Right click or 1-4 to assign'}</div>`}`);
 }
 /** Under a skill's name: the version you chose, or that there is one to choose. */
 function version(ui, h, id) {
@@ -83,7 +84,7 @@ export function formPicker(ui, G) {
   return `<div class="modal forms"><div class="fh">${glyph(s.icon, s.el)}<div><h2>${s.name}</h2><p>${now ? 'It works in one of two ways.' : 'You know it well enough to make it your own. Pick one of two ways it can work.'}</p></div></div><div class="pair">${cards}</div><div class="row"><span class="note">${now && !free ? 'You can change it in town. It costs nothing.' : 'You can change your mind in town at any time. It costs nothing.'}</span>${btn('bindcancel', now ? 'Close' : 'Not now')}</div></div>`;
 }
 export function skillTip(ui, G, id) {
-  const s = G.S.sk(id), h = G.hero, q = s.form, two = FORMS[id], ways = two && !q ? `<div class="t-hint">${canPick(h, id) ? (ui.touch ? 'Ready: choose one' : `Ready: ${ui.pad ? 'press A' : 'click'} to choose one`) : `At ${FORM_AT} points you choose one`}</div>${two.map((v) => `<div class="t-way">${sign(v.sign)}<span><b>${v.name}</b> ${esc(v.desc)}</span></div>`).join('')}` : '', pts = h.skills[id] || 0, l = pts ? G.S.skill(id) : 0, bonus = G.S.skillBonus, lock = skillLock(h, id);
+  const s = G.S.sk(id), h = G.hero, q = s.form, two = FORMS[id], ways = two && !q ? `<div class="t-hint">${canPick(h, id) ? (ui.touch ? 'Ready: choose one' : `Ready: ${ui.pad ? `press ${cap('A')}` : 'click'} to choose one`) : `At ${FORM_AT} points you choose one`}</div>${two.map((v) => `<div class="t-way">${sign(v.sign)}<span><b>${v.name}</b> ${esc(v.desc)}</span></div>`).join('')}` : '', pts = h.skills[id] || 0, l = pts ? G.S.skill(id) : 0, bonus = G.S.skillBonus, lock = skillLock(h, id);
   const out = G.pets.filter((t) => t.kind === id && t.life > 0).length, block = (lv, t, later) => `<div class="t-hint">${t}</div>${s.info(lv, G.S).map((x, i) => `<div class="${later ? 't-dim' : 't-stat'}">${esc(x)}${!later && !i && out && /^Up to/.test(x) ? `, ${out} out now` : ''}</div>`).join('')}${s.type === 'passive' ? '' : `<div class="t-dim">Energy: ${Math.round(s.cost(lv))}</div>${s.setup ? `<div class="t-dim">Takes ${Math.round(setupTime(s, G.S) * 10) / 10} seconds to set up, standing still</div>` : ''}${s.cd ? `<div class="t-dim">Recharges in ${Math.round(recharge(s, G.S) * 10) / 10} seconds</div>` : ''}`}`;
   return `<div class="card"><div style="color:#ffe0a0">${s.name}</div><div class="t-dim">${s.type === 'passive' ? 'Passive' : s.needs === 'gun' ? 'Needs a gun' : s.needs === 'melee' ? 'Needs a melee weapon' : 'Active'}</div>${q ? `<div class="t-way on">${sign(q.sign)}<span><b>${q.name}</b> ${esc(q.desc)}</span></div>` : `<div class="t-flavour">${esc(s.desc)}</div>`}${l ? block(l, `Level ${l}${bonus ? ` (${pts} + ${bonus})` : ''}`) : ''}${pts < s.max ? block((pts ? l : bonus) + 1, pts ? 'With one more point' : 'With your first point', pts > 0) : ''}${ways}${lock ? `<div class="t-bad">${lock}</div>` : ''}</div>`;
 }
@@ -101,7 +102,7 @@ export function talePanel({ tale: { pages, at, o, list, last: heard = 0 } }) {
 export const PAID = ['quartermaster', 'medic', 'broker', 'stash', 'wick', 'brannigan', 'pom', 'quill'];
 export const withPurse = (html, h) => html.replace('<button class="x"', `<span class="cr purse" title="Your credits">${h.credits.toLocaleString()} cr</span><button class="x"`);
 export const withStory = (html) => html.replace('<button class="x"', `${btn('retell', 'Story', { cls: 'retell' })}<button class="x"`);
-export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? 'A buy · X sells from your bag' : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
+export function shopPanel(ui, G) { return panel('left', 'Voss', `<p class="say">${ui.line}</p>${gridHtml(G, 'shop', ui.shop)}<div class="row"><span class="note">${ui.pad ? `${cap('A')} buy · ${cap('X')} sells from your bag` : 'Click to buy · Right click your bag to sell'}</span></div>`, 'Quartermaster'); }
 
 export const SUPPLIES = { stim: ['', '', 18, 'stims'], cell: ['', '', 15, 'cells'], scan: ['Scan Charge', 'Reveals one unscanned item in the field', 20, 'scans'], beacon: ['Recall Beacon', 'Opens a way to town and back', 35, 'beacons'] };
 export const supplyPrice = (h, k, grade = 1) => Math.round(SUPPLIES[k][2] * (1 + (h.level - 1) * 0.09) * (GRADES[k]?.[grade - 1].price || 1));
@@ -131,7 +132,7 @@ export const gamblePrice = (h, type) => Math.round((55 + h.level * 24 + h.level 
 const TYPE_LABEL = { focus: 'Psi Focus', tool: 'Engineer Tool' };
 export function brokerPanel(ui, G) {
   const h = G.hero, reel = ui.reel, wait = Boolean(h.crate), choose = wait && !reel?.spin, took = reel?.items[reel.took];
-  const face = (it, i) => { const inner = `<img src="${itemUrl(it)}" alt=""><b>${esc(itemName(it))}</b>`, on = `class="reel stop ${took ? (i === reel.took ? 'kept' : 'passed') : ''}" data-reel="${i}" style="--w:${itemColor(it)}"`; return choose ? `<button ${on} data-nav data-act="keep" data-i="${i}">${inner}</button>` : `<div ${on}>${inner}</div>`; };
+  const face = (it, i) => { const inner = `<img src="${itemUrl(it)}" alt=""><b>${esc(itemName(it))}</b>${choose && better(h, it) ? '<i class="up"></i>' : ''}`, on = `class="reel stop ${took ? (i === reel.took ? 'kept' : 'passed') : ''}" data-reel="${i}" style="--w:${itemColor(it)}"`; return choose ? `<button ${on} data-nav data-act="keep" data-i="${i}">${inner}</button>` : `<div ${on}>${inner}</div>`; };
   const reels = [0, 1, 2].map((i) => (reel?.items[i] && (!reel.spin || reel.shown[i]) ? face(reel.items[i], i) : reel && !reel.spin ? '' : `<div class="reel" data-reel="${i}"></div>`)).join('');
   const items = Object.keys(TYPE_WEIGHT).map((t) => { const p = gamblePrice(h, t); return `<button class="crate" data-nav data-act="gamble" data-t="${t}" ${h.credits < p || wait ? 'aria-disabled="true"' : ''}><img src="${itemUrl({ base: `${t}1`, rarity: 'normal' })}" alt=""><b>${TYPE_LABEL[t] || BASES[`${t}1`].type}</b><small>${p.toLocaleString()} cr</small></button>`; }).join('');
   const say = took ? `<b style="color:${itemColor(took)}">${esc(itemName(took))}</b> is in your bag` : choose ? '<b class="pick">Choose one to keep.</b> The others go back in the crate.' : reel?.spin ? '' : 'Pick a crate. There are three things in each, all at least magic, and you keep one.';

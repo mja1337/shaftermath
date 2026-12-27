@@ -8,13 +8,14 @@ import { dress, paintIcons } from './ui/skin.js';
 import { openAlbum, printAlbum } from './render/icons.js';
 import { initAudio, setVolume, setScore, sleep } from './core/audio.js';
 import { Ears } from './ui/ears.js';
-import { loadHeroes, settings, saveSettings } from './core/save.js';
+import { loadHeroes, settings, saveSettings, freshStash } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
 import { kindOf } from './core/code.js';
 import { hold, playing, cutOff } from './core/keep.js';
+import { setAside } from './core/restore.js';
 import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
 import { Perf, Bench } from './ui/perf.js';
@@ -23,8 +24,8 @@ import { Near } from './render/near.js';
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
 /** Invitations nobody has answered yet, and a line to other tabs of this browser, because a reply may be opened as a page of its own. */
-const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null;
-tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ said: 'taken' }); ui.answered(data.reply); } else if (G && !G.guest) tabs.postMessage({ said: 'spent' }); } };
+const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null, elsewhere = false;
+tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (data?.ask === 'open') { if (G) tabs.postMessage({ open: true }); } else if (data?.open) elsewhere = true; else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ said: 'taken' }); ui.answered(data.reply); } else if (G && !G.guest) tabs.postMessage({ said: 'spent' }); } };
 const controls = new Controls(input, null);
 let G = null, lobby = null, bench = null;
 const perf = new Perf();
@@ -37,7 +38,7 @@ input.onWheel = (e) => {
 /** The loading screen, which index.html puts up before anything else has arrived. dressed: how much of the interface has its pictures. */
 let boot = globalThis.boot, dressed = 0;
 const alive = (id) => { const hero = loadHeroes().find((h) => h.id === id); return hero && !hero.dead ? hero : null; };
-const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); expose(); };
+const start = (hero, join) => { G = new Game(hero, ui, join); ui.attach(G); asideT = 3; expose(); };
 const quality = () => `${settings.graphics}${renderer.quality ? `, ${renderer.quality} now` : ', Classic 2D'}`;
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
 
@@ -99,7 +100,11 @@ function layout() {
 }
 input.touch.listen({ zone: (el, x, y) => ui.thumbs.zone(el, x, y), first: () => input.use('touch'), press: (el) => ui.thumbs.press(el), tap: (x, y) => ui.thumbs.tap(x, y) }); if (handheld()) input.use('touch');
 addEventListener('resize', layout); layout();
-addEventListener('beforeunload', () => { if (!G) return; if (G.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else if (!G.p.dead) G.save(); G.party?.close(); });
+// Leaving the page. The browser asks first, in its own words, if anything here has been clicked or pressed. The answer may be to stay, so nothing is given up until the page really goes
+let leaving = false; const keep = () => { if (G && !G.p.dead) G.save(); };
+addEventListener('beforeunload', (e) => { if (!G) return; keep(); if (!leaving) { e.preventDefault(); e.returnValue = true; } });
+addEventListener('pagehide', () => { leaving = true; if (G?.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else keep(); G?.party?.close(); mark(false); });
+addEventListener('pageshow', (e) => { if (e.persisted && G) { leaving = true; location.reload(); } }); // the browser kept the page and brought it back, but everybody else has gone
 
 let last = performance.now(), trips = 0;
 /** One mistake in one frame must not stop the game, so the next frame always comes. */
@@ -134,19 +139,21 @@ function step(now) {
   const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
-  if (ui.touch && handheld() && (markT -= dt) <= 0) { markT = 4; mark(); }
+  if (G && (markT -= dt) <= 0) { markT = 4; mark(); }
+  if (G && !G.duel && (asideT -= dt) <= 0) { asideT = 30; setAside(); }
 }
-let tellT = 0, markT = 0;
-/** On a phone: what is being played, for the title screen to mention if the phone closes the page in the middle of it. */
-const mark = (on = !document.hidden) => playing(G && on ? { mins: performance.now() / 60000, floor: G.level.floor, on: quality(), team: G.party?.size || 1 } : null);
-if (handheld()) { ui.cut = cutOff(); if (ui.cut) fault(new Error(`The phone closed the game last time: ${ui.cut.mins} min in, on ${ui.cut.floor ? `floor ${ui.cut.floor}` : 'the town'}, ${ui.cut.on}${ui.cut.team > 1 ? `, ${ui.cut.team} players` : ''}`)); addEventListener('pagehide', () => mark(false)); document.addEventListener('visibilitychange', () => mark()); }
+let tellT = 0, markT = 0, asideT = 0;
+/** What is being played, for the title screen to mention if the page goes away in the middle of it. A phone may close one that is hidden, and that is no accident. */
+const mark = (on = !leaving && (!document.hidden || !handheld())) => playing(G && on ? { mins: performance.now() / 60000, floor: G.level.floor, on: quality(), team: G.party?.size || 1, id: G.hero.id, at: Date.now() } : null);
+// The note may belong to a game that is still open in another tab, so that is asked first
+tabs.postMessage({ ask: 'open' }); setTimeout(() => { if (elsewhere || G) return; ui.cut = cutOff(); ui.dirty = true; if (ui.cut) fault(new Error(`${handheld() ? 'The phone closed the game' : 'The game was cut off'} last time: ${ui.cut.mins} min in, on ${ui.cut.floor ? `floor ${ui.cut.floor}` : 'the town'}, ${ui.cut.on}${ui.cut.team > 1 ? `, ${ui.cut.team} players` : ''}`)); }, 300); document.addEventListener('visibilitychange', () => mark());
 /** Moves the loading bar, and lifts it once the first pictures are up. Classic 2D has nothing to wait for. */
 function loading() {
   const r = renderer, scene = Math.min(1, r.shown / 3); if (r.loading) boot.tell(0.25 + 0.55 * r.progress + 0.1 * scene + 0.1 * dressed, r.ready ? 'Lighting the lamps' : r.stage);
   if (r.loading && (scene < 1 || dressed < 1)) return; boot.off(); boot = null; document.getElementById('ui').inert = false;
 }
 // A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it
-document.addEventListener('visibilitychange', () => { input.touch.letGo(); if (!G?.party) sleep(document.hidden); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); else { freshStash(); ui.dirty = true; } input.touch.letGo(); if (!G?.party) sleep(document.hidden); });
 requestAnimationFrame(frame);
 // In co-op the others are still playing when this window is hidden, so the rules keep running without the picture
 new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {

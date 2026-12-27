@@ -36,6 +36,8 @@ import { KINDS } from '../game/traps.js';
 import { fitted } from '../game/stokers.js';
 import { sfx } from '../core/audio.js';
 import { angleDiff, clamp } from '../core/util.js';
+import { MOTES, TALK } from '../data/motes.js';
+import { hears, may, show } from '../game/talk.js';
 import * as K from './pack.js';
 
 /** Seconds between position updates, how long a move between two of them takes, and how long a silent player is kept. */
@@ -68,10 +70,15 @@ class Party {
   pace() { const q = this.G.pace; if (!q?.n) return [0, 0]; const l = [Math.round(q.sum / q.n), Math.round(q.worst)]; this.G.pace = null; return l; }
   wireFor() { return this.wire; }
   setAlly(seat, look) {
-    const old = this.team.get(seat), a = old || { seat, floor: -1, sub: 0, quiet: 0, q: [], pets: [], p: { x: 0, y: 0, r: 0.3, face: 0, walk: 0, moving: false, act: null, hurt: 0, barrier: 0, barrierMax: 1, dead: false, life: 1, rv: 0, lit: 0, glow: 1, shown: 0, seat } };
-    this.team.set(seat, Object.assign(a, look)); if (!old && this.G.level) this.G.gates(); if (!old) this.G.message(`${a.hero.name} joined the shift`, '#9fe8ff');
+    const old = this.team.get(seat), was = old?.hero.level, a = old || { seat, floor: -1, sub: 0, quiet: 0, q: [], pets: [], p: { x: 0, y: 0, r: 0.3, face: 0, walk: 0, moving: false, act: null, hurt: 0, barrier: 0, barrierMax: 1, dead: false, life: 1, rv: 0, lit: 0, glow: 1, shown: 0, seat } };
+    this.team.set(seat, Object.assign(a, look)); if (!old && this.G.level) this.G.gates(); if (!old) this.G.message(`${a.hero.name} joined the shift`, '#9fe8ff'); else if (a.hero.level > was) this.rose(a);
     return a;
   }
+  /** Somebody else reached a new level. You hear it wherever they are, and see it if they are on your floor. */
+  rose(a) { if (a.floor === this.G.level.floor && !a.p.dead) FX.glory(this.G, a.p); this.G.message(`${a.hero.name} reached level ${a.hero.level}`, '#ffe45c'); sfx('rise_far'); }
+  /** A teammate does one of the gestures on the ring, or says something. */
+  moted(seat, i, n) { const a = this.team.get(seat); if (a && Number.isInteger(i) && MOTES[i]) show(this.G, a, i, K.int(n, 0, 99), a.floor); }
+  said(seat, v) { const a = this.team.get(seat), text = K.line(v); if (a && text) hears(this.G, a, text, a.floor); }
   dropAlly(seat) { const a = this.team.get(seat); if (!a) return; this.team.delete(seat); delete this.G.portals[seat]; this.G.gates(); this.settle(); this.G.message(`${a.hero.name} left`, '#ffcf8a'); }
   settle() { this.G.allies = [...this.team.values()].filter((a) => a.floor === this.G.level.floor); }
   arrived() { this.settle(); }
@@ -158,6 +165,8 @@ export class Host extends Party {
   all(m, except) { for (const a of this.team.values()) if (a !== except) a.q.push(m); }
   on(floor, m, except) { for (const a of this.team.values()) if (a.sub === floor && a !== except) a.q.push(m); }
   tell(kind, d) { if (kind === 'beacon') this.all(['beacon', 0, d]); else this.all([kind, d]); }
+  mote(i, n) { this.all(['mote', 0, i, n]); }
+  chat(text) { this.all(['chat', 0, text]); }
   /** Sends someone the floor they are on again, as it is now. */
   resend(a) { const L = this.view(a.sub).level; this.say(a, 'mend', K.packFloor(L, true), [...(L.ground || [])].map(([sid, g]) => [sid, g.it, g.x, g.y]), K.packRun(this.G.run)); }
 
@@ -237,6 +246,9 @@ export class Host extends Party {
       case 'duel': this.ref.hear(a.seat, d); break;
       case 'smack': this.pass(a.seat, K.int(d[0], 0, 3), d.slice(1)); break;
       case 'bye': this.lose(a, 'they left'); break;
+      // Passed on to everyone, on every floor. A little more often than people can send them themselves, as the connection may hold a few up. What is said is not written in the log
+      case 'mote': if (Number.isInteger(d[0]) && MOTES[d[0]] && may(a.moted ||= [], G.time, 2, TALK.gap * 1.5)) { const n = K.int(d[1], 0, 99); this.moted(a.seat, d[0], n); this.all(['mote', a.seat, d[0], n], a); } break;
+      case 'chat': { const text = K.line(d[0]); if (text && may(a.spoke ||= [], G.time, TALK.many + 2, TALK.over)) { this.said(a.seat, text); this.all(['chat', a.seat, text], a); } break; }
       default:
     }
   }
@@ -334,6 +346,8 @@ export class Guest extends Party {
   oops(e) { if (this.errors++ < 20) this.q.push(['oops', String(e?.stack || e).replace(/\s*\n\s*/g, ' < ').slice(0, 800)]); }
   tell(kind, d) { if (kind !== 'noise' || !this.going) this.q.push([kind, K.neat(d)]); }
   duel(...m) { this.q.push(['duel', ...m]); }
+  mote(i, n) { this.q.push(['mote', i, n]); }
+  chat(text) { this.q.push(['chat', text]); }
   smack(seat, ...hit) { this.q.push(['smack', seat, ...K.neat(hit)]); }
   hurt(m, total, b) { this.q.push(['hurt', m.id, ...K.neat([total, b.stun || 0, b.freeze || 0, b.slow || 0, b.knock?.x || 0, b.knock?.y || 0, b.knock?.d || 0])]); }
   /** What you do while waiting for the next floor stays with you: the host already has you down as being there, and would break things on it. */
@@ -410,6 +424,8 @@ export class Guest extends Party {
       case 'beacon': { const seat = K.int(d[0], 0, 3); if (seat !== this.me) G.setPortal(seat, d[1] ? { ...K.cleanPoint(d[1]), name: K.text(d[1].name, 14) } : null); break; }
       case 'run': { const { corpses } = this.run; this.run = Object.assign(K.cleanRun(d[0]), { corpses }); this.going = null; G.shifted(); break; }
       case 'bye': this.end(d[0] === 'removed' ? 'removed' : 'ended'); break;
+      case 'mote': this.moted(d[0], d[1], d[2]); break;
+      case 'chat': this.said(d[0], d[1]); break;
       default:
     }
   }

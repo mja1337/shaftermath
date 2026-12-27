@@ -1,0 +1,25 @@
+// Does Fit Check agree with real fights? node tools/fit.mjs <build> <level> <items> <seconds> <fights>
+// Each line: what Fit Check says, and in brackets what the fights gave. They vary by 5 to 20 percent by themselves, Engineers most
+import { Game } from '../src/game/world.js';
+import { createHero, computeStats, equipItem, equipProblem, gainXp, slotFor } from '../src/game/hero.js';
+import { rollItem, baseOf, itemName } from '../src/game/items.js';
+import { makeMonster } from '../src/game/monsters.js';
+import { alive } from '../src/game/combat.js';
+import { nearestFree } from '../src/game/path.js';
+import { PLAN, manage, think, newMind } from './bot.mjs';
+import { fitOf } from '../src/game/fit.js';
+const [, , style = 'marine', L0 = 12, N0 = 8, SECS = 30, SEEDS = 4] = process.argv, lvl = +L0, plan = PLAN[style], cls = plan.cls || style, none = { died() {}, openPanel() {}, banner() {}, message() {}, quote() {} };
+const TYPES = ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module'], copy = (h) => JSON.parse(JSON.stringify(h));
+export function dress(style, lvl) { const plan = PLAN[style], hero = createHero('Bot', plan.cls || style); if (plan.cls) hero.style = style; hero.versions = 0; while (hero.level < lvl) gainXp(hero, 1e4); const G = new Game(hero, none); for (let i = 0; i < 26; i++) for (const t of [plan.types[i % plan.types.length], 'any']) { const it = rollItem({ ilvl: lvl, ...(t === 'any' ? {} : { type: t }), rarity: ['magic', 'rare', 'magic'][i % 3] }); it.known = true; hero.inv.items = [{ it, x: 0, y: 0 }]; manage(G); } manage(G); return G; }
+/** Monsters of your level that keep coming, against somebody who cannot die: how much damage is done. Then somebody who only stands there: how long they last. */
+export function fight(hero0, lvl, secs, seeds) { let done = 0, took = 0;
+  for (let s = 0; s < seeds; s++) { const hero = copy(hero0), G = new Game(hero, none); G.enter(1); const L = G.level, p = G.p; L.objs = L.objs.filter((o) => ['lift', 'stairs', 'up', 'down'].includes(o.type)); L.mons = []; L.traps = []; G.refresh(); let id = 5000, st = newMind(), n = 0; const kinds = ['miner', 'loader', 'cutter', 'spitter', 'drowned'], add = () => { const a = Math.random() * 6.28, r = 3.5 + Math.random() * 2, at = nearestFree(L, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 0.4) || p, m = makeMonster(kinds[n++ % kinds.length], lvl, at.x, at.y); Object.assign(m, { id: id++, state: 'chase', wake: true }); L.mons.push(m); };
+    const life = new Map(); hero.cells = 2; for (let t = 0; t < secs; t += 1 / 30) { while (L.mons.filter(alive).length < 5) add(); for (const m of L.mons) if (!life.has(m)) life.set(m, m.life); p.life = G.S.maxLife; hero.stims = 0; G.update(1 / 30, think(G, st, 1 / 30) || { move: null, held: [], aim: { x: p.x, y: p.y } }); for (const [m, v] of life) { done += Math.max(0, v - Math.max(0, m.life)); if (m.life > 0) life.set(m, m.life); else life.delete(m); } p.safe = 0; p.dead = false; L.items = []; }
+    { const hero = copy(hero0), G = new Game(hero, none); G.enter(1); const L = G.level, p = G.p; L.mons = []; L.traps = []; G.refresh(); p.life = G.S.maxLife; p.safe = 0; let k = 0; for (let i = 0; i < 4; i++) { const m = makeMonster(kinds[i], lvl, p.x + Math.cos(i * 1.57) * 0.9, p.y + Math.sin(i * 1.57) * 0.9); Object.assign(m, { id: id++, state: 'chase', wake: true, life: 1e9, maxLife: 1e9 }); L.mons.push(m); } let lost = 0; const T = 40; for (let t = 0; t < T; t += 1 / 30) { hero.stims = 0; p.life = G.S.maxLife; p.dead = false; G.update(1 / 30, { move: null, held: [], aim: { x: p.x, y: p.y } }); lost += Math.max(0, G.S.maxLife - p.life); } const t = (G.S.maxLife + Math.min(G.S.maxLife, G.S.lifeRegen * 12)) / (lost / T); took += t; }
+  } return { dmg: done / secs / seeds, tough: took / seeds }; }
+if (process.argv[1].endsWith('tools/fit.mjs')) {
+  const G = dress(style, lvl), hero = G.hero; hero.alt = { weapon: null, offhand: null }; const base = fight(hero, lvl, +SECS, +SEEDS * 5), rows = []; let tries = 0;
+  while (rows.length < +N0 && tries++ < 4000) { const wpn = rows.length % 2 === 0, it = rollItem({ ilvl: lvl + 2, type: wpn ? plan.types[tries % plan.types.length] : TYPES[tries % TYPES.length], rarity: ['magic', 'rare', 'normal', 'set', 'unique'][tries % 5] }); it.known = true; if (equipProblem(hero, G.S, it)) continue; const f = fitOf(hero, it); if (!f || (Math.abs(f.dmg) < 6 && Math.abs(f.tough) < 6 && Math.random() < 0.9)) continue;
+    const h = copy(hero), S = computeStats(h); h.inv.items = []; if (!equipItem(h, S, it, f.slot).ok) continue; const r = fight(h, lvl, +SECS, +SEEDS), d = Math.round((r.dmg / base.dmg - 1) * 100), t = Math.round((r.tough / base.tough - 1) * 100); rows.push({ what: itemName(it).slice(0, 24), slot: f.slot, kind: f.kind, dmg: f.dmg, real: d, tough: f.tough, realT: t }); }
+  console.log(`${style} ${lvl}: ${Math.round(base.dmg)} dmg/s, ${base.tough.toFixed(1)} s\n` + rows.map((r) => `  ${r.kind.padEnd(7)} dmg ${String(r.dmg).padStart(4)} (${String(r.real).padStart(4)})  tough ${String(r.tough).padStart(4)} (${String(r.realT).padStart(4)})  ${r.slot} ${r.what}`).join('\n'));
+}

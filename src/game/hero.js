@@ -92,6 +92,8 @@ export function skillLock(hero, id) {
   if (hero.skillPoints < 1) return 'No skill points';
   return null;
 }
+/** Points that could be spent now. One for a skill only counts if there is a skill to put it in. */
+export const unspent = (hero) => ({ attrs: hero.attrPoints, skills: hero.skillPoints > 0 && classSkills(hero.cls).some((s) => !skillLock(hero, s.id)) ? hero.skillPoints : 0 });
 export function learnSkill(hero, id) {
   if (skillLock(hero, id)) return false;
   hero.skillPoints--;
@@ -192,10 +194,10 @@ export function dull(hero, S, it) {
 }
 
 /** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */
-export function equipFromGrid(hero, S, grid, it) {
+export function equipFromGrid(hero, S, grid, it, slot) {
   const undo = { equip: { ...hero.equip }, inv: [...hero.inv.items], grid: [...grid.items] };
   if (!removeItem(grid, it)) return { ok: false };
-  const res = equipItem(hero, S, it);
+  const res = equipItem(hero, S, it, slot);
   if (res.ok && (!res.out || autoPlace(grid, res.out))) return res;
   hero.equip = undo.equip; hero.inv.items = undo.inv; grid.items = undo.grid;
   return { ok: false, why: res.why || 'No room to swap' };

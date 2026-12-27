@@ -82,7 +82,7 @@ const ui = (o) => ({ still: 0, here: 0, ...o }), ids = (G, told = {}, u = ui(), 
 test('hints come one at a time, when they are needed, and only once', () => {
   const G = start(), told = {}; assert.equal(ids(G, told, ui({ still: 1 })), undefined, 'somebody who is moving needs no help'); assert.equal(ids(G, told, ui({ still: 6 })), 'move'); told.move = true; assert.equal(ids(G, told, ui({ still: 6 })), undefined);
   const g = put(G, rollItem({ ilvl: 3, rarity: 'magic', type: 'boots' }), 2); assert.equal(ids(G, told), 'loot'); G.pickUp(g); G.level.items = [put(G, plain('chest'), 1)]; assert.equal(ids(G, told), 'scan', 'somebody who has picked something up knows how'); G.level.items = []; told.loot = true; told.scan = true;
-  G.hero.level = 2; G.hero.attrPoints = 5; assert.equal(ids(G, told), 'points'); told.points = true; G.full = true; assert.equal(ids(G, told, ui(), false), 'full', 'even while it keeps saying there is no room'); G.full = false; assert.equal(ids(G, told), undefined); G.hero.attrPoints = 10; assert.equal(ids(G, told), 'saved'); assert.equal(ids(G, told, ui({ nagged: 2 })), undefined); G.hero.attrPoints = 0;
+  G.hero.level = 2; G.hero.attrPoints = 5; assert.equal(ids(G, told), 'points'); told.points = true; G.full = true; assert.equal(ids(G, told, ui(), false), 'full', 'even while it keeps saying there is no room'); G.full = false; assert.equal(ids(G, told), 'saved'); G.hero.attrPoints = 0; assert.equal(ids(G, told), undefined);
   G.full = true; assert.equal(ids(G, told), 'full'); told.full = true; G.wore = true; assert.equal(ids(G, told, ui(), false), undefined, 'not on top of something else'); assert.equal(ids(G, told), 'wear');
 });
 
@@ -92,11 +92,11 @@ test('nobody has to read in a fight, except how to stay alive', () => {
 });
 
 test('people who know the game are left alone', () => {
-  const G = start(); G.hero.level = 20; G.p.life = 1; G.full = G.wore = true; G.hero.attrPoints = 5; put(G, plain('helm'), 1); assert.equal(ids(G, {}, ui({ still: 99 })), undefined);
+  const G = start(); G.hero.level = 20; G.p.life = 1; G.full = G.wore = true; put(G, plain('helm'), 1); assert.equal(ids(G, {}, ui({ still: 99 })), undefined);
 });
 
 test('every hint makes sense with keys and with a controller, and names keys that exist', () => {
   const G = start(); assert.equal(new Set(HINTS.map((h) => h.id)).size, HINTS.length); assert.ok(HINT.gap > HINT.show);
-  for (const h of HINTS) for (const pad of [false, true]) { const s = h.say(G, pad); assert.ok(s.length > 20 && s.length < 175, `${h.id} ${s.length}`); assert.ok(!/undefined|NaN/.test(s)); for (const [, k] of s.matchAll(/\[(.+?)\]/g)) assert.ok((pad ? ['A', 'X', 'LB', 'View', 'D-pad up', 'D-pad left', 'D-pad right'] : ['Q', 'T', 'F', 'I', 'C', 'K', 'X', 'L', 'W', 'A', 'S', 'D', 'Space', 'Shift', 'Esc']).includes(k), `${h.id}: ${k}`); }
+  for (const h of HINTS) for (const pad of [false, true]) { const s = h.say(G, pad); assert.ok(s.length > 20 && s.length < 175, `${h.id} ${s.length}`); assert.ok(!/undefined|NaN/.test(s)); for (const [, k] of s.matchAll(/\[(.+?)\]/g)) assert.ok((pad ? ['A', 'X', 'LB', 'View', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'] : ['V', 'Enter', 'Q', 'T', 'F', 'I', 'C', 'K', 'X', 'L', 'W', 'A', 'S', 'D', 'Space', 'Shift', 'Esc']).includes(k), `${h.id}: ${k}`); }
   assert.ok(SLOTS.length === 10);
 });

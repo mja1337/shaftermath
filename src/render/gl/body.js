@@ -54,6 +54,19 @@ const MOVES = {
   kneel: keys({ t: 0, kn: 1, z: 0.15, cp: 0.5, hp: 0.1, h: [0.2, 0.09, -0.2], d: [0.8, -0.1, -0.5], o: [0.22, -0.08, -0.26] }, { t: 1 }),
   dash: keys({ t: 0, cp: 0.72, z: 0.1, hp: -0.4, cy: 0.35, h: [-0.12, 0.22, -0.08], d: [-0.5, 0.4, 0.6], o: [0.24, -0.02, -0.06] }, { t: 1 }),
 };
+/** The gestures of the ring. The main hand stays where it was, with whatever is in it, unless a piece says own. */
+export const GESTURES = {
+  wave: keys({ t: 0 }, { t: 0.14, e: 'o', cr: 0.05, hy: -0.12, hp: -0.06, o: [0.06, -0.2, 0.24] }, ...[0.26, 0.38, 0.5, 0.62, 0.74].map((t, i) => ({ t, cr: i % 2 ? 0.04 : 0.08, o: i % 2 ? [0.06, -0.17, 0.27] : [0.05, -0.35, 0.21] })), { t: 1, cr: 0, hy: 0, hp: 0, o: [0.04, -0.2, -0.26] }),
+  thumbs: keys({ t: 0 }, { t: 0.2, e: 'o', cp: 0.04, cy: 0.1, o: [0.1, -0.15, -0.14] }, { t: 0.36, e: 'i', cp: 0.08, cy: 0.22, hp: 0.14, o: [0.31, -0.14, 0.03] }, { t: 0.5, hp: -0.06, o: [0.29, -0.14, 0] }, { t: 0.62, hp: 0.12, o: [0.31, -0.14, 0.04] }, { t: 0.78, hp: 0 }, { t: 1, cp: 0, cy: 0, hp: 0, o: [0.04, -0.2, -0.26] }),
+  here: keys({ t: 0 }, ...[0.12, 0.3, 0.48, 0.66].map((t, i) => (i % 2 ? { t, e: 'i', cy: 0.12, cp: 0.08, o: [0.05, -0.12, 0.05] } : { t, e: 'o', cy: 0.28, cp: -0.06, hp: -0.1, o: [0.16, -0.24, 0.27] })), { t: 0.82, e: 'o', cy: 0.28, o: [0.16, -0.24, 0.27] }, { t: 1, cy: 0, cp: 0, hp: 0, o: [0.04, -0.2, -0.26] }),
+  help: keys({ t: 0, own: 1 }, ...[0.1, 0.24, 0.38, 0.52, 0.66, 0.8].map((t, i) => (i % 2 ? { t, z: 0.03, j: 0, h: [0.05, 0.13, 0.3], d: [0, -0.3, 1], o: [0.05, -0.13, 0.3] } : { t, z: 0, j: 0.045, cp: -0.08, hp: -0.2, h: [0.03, 0.33, 0.2], d: [0, 0.6, 0.8], o: [0.03, -0.33, 0.2] })), { t: 1, z: 0, j: 0, cp: 0, hp: 0, h: [0.12, 0.17, -0.14], d: [0.5, 0, 0.85], o: [0.04, -0.2, -0.26] }),
+  bow: keys({ t: 0, own: 1 }, { t: 0.2, e: 'o', cp: -0.08, hp: -0.1, h: [0.1, 0.3, 0.05], d: [0.5, 0.6, 0.5], o: [0.18, -0.12, -0.08] }, { t: 0.42, cp: 0.92, x: -0.05, z: 0.02, hp: 0.34, h: [-0.1, 0.32, -0.02], d: [-0.5, 0.8, 0.1], o: [0.13, 0.05, -0.16] }, { t: 0.66 }, { t: 0.88, cp: 0, x: 0, z: 0, hp: 0, h: [0.12, 0.2, -0.14], d: [0.5, 0, 0.85], o: [0.1, -0.16, -0.2] }, { t: 1 }),
+  laugh: keys({ t: 0 }, { t: 0.12, e: 'o', cp: -0.2, hp: -0.3, o: [0.13, -0.02, -0.22] }, ...[0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82].map((t, i) => ({ t, z: i % 2 ? 0 : 0.028, cp: i % 2 ? -0.22 : -0.07 + i * 0.03, hp: i % 2 ? -0.32 : -0.16, cr: i % 2 ? 0.03 : -0.03 })), { t: 1, z: 0, cp: 0, hp: 0, cr: 0, o: [0.04, -0.2, -0.26] }),
+  clap: keys({ t: 0, own: 1, h: [0.16, 0.16, -0.08], d: [0.25, 0.15, 1], o: [0.16, -0.2, -0.08] }, ...[0.14, 0.24, 0.38, 0.48, 0.62, 0.72].map((t, i) => (i % 2 ? { t, hp: 0.06, o: [0.17, -0.25, -0.04] } : { t, e: 'i', hp: 0.14, h: [0.2, 0.08, -0.06], o: [0.2, 0.025, -0.06] })), { t: 0.86, hp: 0.05 }, { t: 1, hp: 0, h: [0.12, 0.17, -0.14], d: [0.5, 0, 0.85], o: [0.04, -0.2, -0.26] }),
+  taunt_marine: keys({ t: 0, own: 1 }, { t: 0.16, e: 'o', cp: -0.16, z: 0.02, hp: -0.12, h: [0.02, 0.36, -0.06], d: [0.3, 0.8, 0.4], o: [0.02, -0.36, -0.06] }, { t: 0.34 }, ...[0.44, 0.52, 0.6, 0.68].map((t, i) => (i % 2 ? { t, cp: -0.12, o: [0.22, -0.1, -0.04] } : { t, e: 'i', cp: 0.02, o: [0.125, 0.04, -0.07] })), { t: 0.82, cp: -0.14, o: [0.24, -0.22, 0] }, { t: 1, cp: 0, z: 0, hp: 0, h: [0.12, 0.17, -0.14], d: [0.5, 0, 0.85], o: [0.04, -0.2, -0.26] }),
+  taunt_psion: keys({ t: 0, own: 1 }, { t: 0.3, e: 'o', j: 0.17, cp: -0.14, hp: 0.16, h: [0.1, 0.32, -0.08], d: [0.2, 0.3, 1], o: [0.1, -0.32, -0.08] }, { t: 0.5, j: 0.2, hp: 0.2, cr: 0.05 }, { t: 0.7, j: 0.16, cr: -0.05, o: [0.3, -0.12, -0.02] }, { t: 0.84, e: 'i', j: 0, z: 0.05, cp: 0.05, cr: 0 }, { t: 1, z: 0, cp: 0, hp: 0, h: [0.12, 0.17, -0.14], d: [0.5, 0, 0.85], o: [0.04, -0.2, -0.26] }),
+  taunt_engineer: keys({ t: 0 }, { t: 0.12, e: 'o', hy: 0.5, hp: 0.2, cy: 0.1, o: [0.13, 0.13, 0.06] }, ...[0.2, 0.28, 0.36, 0.44, 0.52].map((t, i) => ({ t, o: i % 2 ? [0.12, 0.13, 0.07] : [0.18, 0.2, 0.0] })), { t: 0.66, e: 'o', hy: 0, hp: -0.12, cp: -0.08, cr: 0.08, o: [0.18, -0.3, -0.04] }, { t: 0.84 }, { t: 1, cp: 0, cr: 0, cy: 0, hp: 0, o: [0.04, -0.2, -0.26] }),
+};
 /** Which set piece goes with a skill. Plain attacks take turns, so nobody swings the same way twice running. */
 const SKILL = { rail: 'brace', slam: 'slam', grenade: 'lob', gas: 'lob', drone: 'toss', stims: 'jab', rally: 'shout', overclock: 'type', repair: 'type', immolate: 'nova', flare: 'call', shard: 'fan', nova: 'nova', barrier: 'guard', blink: 'tuck', ember: 'thrust', spark: 'flick', chain: 'thrust', walker: 'kneel', turret: 'kneel', flamer: 'kneel', pylon: 'kneel', mine: 'kneel', fix: 'kneel' };
 const SWINGS = { hammer: ['sweep', 'smash'], strike: ['chop', 'smash'], any: ['slash', 'back', 'slash', 'chop'] }, GUNS = { rifle: 1, shotgun: 1, pistol: 1 }, KICK = { rifle: 1.15, shotgun: 2.3, pistol: 1.4 };
@@ -110,7 +123,7 @@ function live(b, p, time, K, gun) {
     const l = local(f.x, f.y); return { x: l[0], y: l[1], z: f.z, a: diff(b.face, f.a), p: f.p, down: f.t >= 1 };
   });
   b.on = going;
-  b.idle = going || p.act || p.dead || p.hurt > 0 || abs(b.lag) > 0.3 ? 0 : b.idle + dt; b.dead = p.dead ? b.dead + dt : max(0, min(b.dead, 0.66) - dt * 1.3);
+  b.idle = going || p.act || p.mote || p.dead || p.hurt > 0 || abs(b.lag) > 0.3 ? 0 : b.idle + dt; b.dead = p.dead ? b.dead + dt : max(0, min(b.dead, 0.66) - dt * 1.3);
   // A fresh blow, a fresh shot and a fresh action
   if (p.hurt > 0.12 && !(b.was.hurt > 0.12 && b.was.hurt >= p.hurt)) { const a = p.hitA === undefined || p.hitA === null ? 0 : p.hitA - b.face, k = (p.act ? 6 : 10.5) * max(0.25, 1 - 3 * hypot(b.hitF.x, b.hitS.x)); b.hitF.v -= cos(a) * k; b.hitS.v -= sin(a) * k; b.sagZ.v += 0.7; } b.was.hurt = p.hurt;
   const act = p.act; if (act && (!b.act || act.t < b.was.t - 0.07 || act.id !== b.act.id || act.look !== b.act.look)) { b.turnNo++; b.shots = 0; b.move = undefined; } b.act = act; b.was.t = act ? act.t : 0;
@@ -151,13 +164,13 @@ export function hero(R, G, o = {}) {
 
   // What the set piece asks for, and how much of it
   // The body follows a set piece a moment late, so the piece runs ahead by just as much, and the blow lands when it should
-  const quick = act || p.dash ? max(34, act ? 15 / act.dur : 0, act ? 5.5 / max(0.05, act.fireAt ?? act.dur * 0.15) : 0) : 12;
+  const show = !act && !p.dash && !p.dead && p.mote && GESTURES[p.mote.id], quick = show ? 22 : act || p.dash ? max(34, act ? 15 / act.dur : 0, act ? 5.5 / max(0.05, act.fireAt ?? act.dur * 0.15) : 0) : 12;
   let q = null, k = 0; const base = { z: 0.012 * b.aim, x: 0, yy: 0, py: 0, cy: gun && gun !== 'pistol' ? 0.3 * b.aim : 0.06 * b.aim, cp: 0.05 * b.aim, cr: 0, hp: 0, hy: 0, j: 0, kn: 0 };
   if (p.dash) { q = sample(MOVES.dash, 0); k = 1; } else if (act && !p.dead) {
     if (b.move === undefined) b.move = moveFor(b, act, wt); const L = b.move && MOVES[b.move], hit = act.fireAt ?? act.dur * (act.look === 'shoot' ? 0.15 : 0.38);
     if (L) { const slow = b.move === 'kneel', lead = min(1, hit / 0.14), at = act.t + 1 / quick, t = slow ? 0 : at < hit ? 0.4 * (1 - lead + (lead * at) / max(0.01, hit)) : min(1, 0.4 + (0.6 * (at - hit)) / max(0.01, act.dur - hit)); q = sample(L, t); k = slow ? 1 : min(1, act.t / min(0.06, hit * 0.5 + 0.001), (1 - t) / 0.16 + 0.05); if (slow) { const s = time * 13; q.h = [0.2 + sin(s) * 0.02, 0.09 - cos(s * 0.31) * 0.05, -0.2 + max(0, sin(s)) * 0.075]; q.d = [0.8, -0.1, -0.5 + max(0, sin(s)) * 0.7]; q.hy = sin(time * 2.1) * 0.12; } }
     if (b.move === 'brace') { q.h = null; }
-  }
+  } else if (show) { const age = time - p.mote.t, t = clamp(age / p.mote.dur, 0, 1); q = sample(show, t); k = min(1, age / 0.12, ((1 - t) * p.mote.dur) / 0.3); if (!show[0].own) q.h = null; }
   k = clamp(k, 0, 1); const first = !b.q; if (first) b.q = { ...base, h: null, d: null, o: null }; const Q = b.q, soft = first ? 1 : 1 - exp(-dt * quick);
   for (const n of NUM) Q[n] = mix(Q[n], q ? mix(base[n], q[n], k) : base[n], soft);
 
@@ -190,9 +203,9 @@ export function hero(R, G, o = {}) {
   // Hands: at rest, on the run, ready, and then the set piece
   const [h0, d0, o0, h1, d1, o1] = hold(wt, two, b, time, K, { shield }), av = gun ? b.aim : b.aim * (1 - 0.55 * mv); let h = m3(way(X, h0), h1, av), d = m3(way(X, d0), d1, av), off = m3(way(X, o0), o1, av);
   if (fd > 0 && !dead) { if (cls === 'engineer') { off = m3(off, [0.2, -0.02, -0.11], fd); } else if (gun && gun !== 'pistol') { h = m3(h, [0.16, 0.1, -0.14], fd); d = m3(d, [0.35, -0.75, 0.62], fd); const l = hypot(...d); off = h.map((v, i) => v + (d[i] / l) * mix(0.19, 0.08 + 0.1 * sin(fid * 3) ** 2, fd)); } else { h = m3(h, [0.2, 0.08, -0.05], fd); d = m3(d, [0.25, 0.1, 1], fd); } }
-  if (q && k > 0) { if (q.h) { h = m3(h, way(X, q.h), k); d = m3(d, way(X, q.d), k); } if (!(two && !gun) && q.h) off = m3(off, way(X, q.o), shield && b.move !== 'nova' ? k * 0.45 : k); }
-  if (two && !gun && (act?.look === 'swing' || av > 0.5) && !p.dash) { const l = hypot(...d) || 1; off = h.map((v, i) => v - (d[i] / l) * 0.115); }
-  if (!Q.h) { Q.h = h; Q.d = d; Q.o = off; } const fast = first ? 1 : 1 - exp(-dt * (act || p.dash ? max(40, 18 / (act?.dur || 1)) : 15)); Q.h = m3(Q.h, h, fast); Q.d = m3(Q.d, d, fast); Q.o = m3(Q.o, off, fast);
+  if (q && k > 0) { if (q.h) { h = m3(h, way(X, q.h), k); d = m3(d, way(X, q.d), k); } if (show || (!(two && !gun) && q.h)) off = m3(off, way(X, q.o), shield && !show && b.move !== 'nova' ? k * 0.45 : k); }
+  if (two && !gun && (act?.look === 'swing' || av > 0.5) && !p.dash && !show) { const l = hypot(...d) || 1; off = h.map((v, i) => v - (d[i] / l) * 0.115); }
+  if (!Q.h) { Q.h = h; Q.d = d; Q.o = off; } const fast = first ? 1 : 1 - exp(-dt * (act || p.dash ? max(40, 18 / (act?.dur || 1)) : show ? 26 : 15)); Q.h = m3(Q.h, h, fast); Q.d = m3(Q.d, d, fast); Q.o = m3(Q.o, off, fast);
   h = Q.h; d = Q.d; off = Q.o; if (gun && rec) { h = [h[0] - rec * 0.05, h[1], h[2] + rec * 0.012]; d = [d[0], d[1], d[2] + rec * 0.16]; if (two) off = [off[0] - rec * 0.05, off[1], off[2] + rec * 0.034]; }
   let hand = sum(mid, h), other = sum(mid, off); if (tip) { hand = m3(hand, sum(mid, way(X, [away < 0 ? -0.07 : 0.07, 0.29, 0.06])), ease(tip)); other = m3(other, sum(mid, way(X, [away < 0 ? -0.07 : 0.08, -0.26, 0.16])), ease(tip)); hand[2] = max(0.05, hand[2]); other[2] = max(0.05, other[2]); } hand[2] = max(0.04, hand[2]);
   const L = []; for (const [s, to] of [[1, hand], [-1, other]]) { // the shoulder goes some of the way with the hand
