@@ -1,5 +1,6 @@
 // Co-op. Everyone runs their own character in their own browser, so moving, aiming and menus never wait for anyone.
 // The host's browser also runs the monsters, on every floor that has a player on it, and passes messages between the others.
+import { stood } from '../game/forms.js';
 import { FOLK } from '../data/folk.js';
 import { nth, DEEPEST, floorLabel, FIRST } from '../data/depth.js';
 import { sumOn } from '../data/overtime.js';
@@ -107,7 +108,7 @@ class Party {
         case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
         case 'alert': { const m = this.monster(a[0]); if (m) m.alertT = G.time; break; }
         case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;
-        case 'aid': if (!G.p.dead && !G.duel && a[3] === 'rally' && Math.hypot(K.num(a[0]) - G.p.x, K.num(a[1]) - G.p.y) < K.num(a[2], 0, 12)) G.buff('rally', K.num(a[4], 1, 60), K.cleanStats(a[5])); break;
+        case 'aid': if (!G.p.dead && !G.duel && a[3] === 'rally' && Math.hypot(K.num(a[0]) - G.p.x, K.num(a[1]) - G.p.y) < K.num(a[2], 0, 12)) stood(G, K.num(a[4], 1, 60), K.cleanStats(a[5])); break;
         case 'broke': { const o = L.objs.find((x) => x.i === a[0] && breaks(x)), was = o?.type; if (o) { G.clearProp(o); if (was === 'crate') G.scatter(rollDrops('crate', L.mlvl, G.luck()), o.x, o.y); else G.spoils(was, o); } break; }
         case 'dent': { const o = L.objs.find((x) => x.i === a[0] && SCENERY[x.type]); if (o) { o.hp = K.num(a[1], 0.01, 20, 1); o.hitT = G.time; } break; }
         case 'task': if (!G.auth) heedJob(G, a.map((v) => (typeof v === 'boolean' ? v : K.num(v, 0, 1e3)))); break;

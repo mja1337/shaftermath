@@ -23,6 +23,6 @@ export class Journal {
 
 /** The browser, the system and the screen, in a few words. Nothing that says whose computer it is. */
 export function machine(quality = '') {
-  const ua = globalThis.navigator?.userAgent || '', b = /(Edg|OPR|Firefox|Chrome|Version)\/(\d+)/.exec(ua.replace(/Chrome\/\d+.*(?=(Edg|OPR)\/)/, '')), name = { Edg: 'Edge', OPR: 'Opera', Version: 'Safari' }[b?.[1]] || b?.[1] || 'a browser';
-  return `${name} ${b?.[2] || ''} on ${/Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'a Mac' : /Linux|X11/.test(ua) ? 'Linux' : 'something else'}, window ${globalThis.innerWidth || 0}x${globalThis.innerHeight || 0}, ${globalThis.navigator?.hardwareConcurrency || '?'} cores, graphics ${quality || 'unknown'}`;
+  const ua = globalThis.navigator?.userAgent || '', b = /(EdgiOS|EdgA|Edg|OPR|FxiOS|Firefox|CriOS|Chrome|Version)\/(\d+)/.exec(ua.replace(/Chrome\/\d+.*(?=(EdgA|Edg|OPR)\/)/, '')), name = { Edg: 'Edge', EdgA: 'Edge', EdgiOS: 'Edge', OPR: 'Opera', Version: 'Safari', CriOS: 'Chrome', FxiOS: 'Firefox' }[b?.[1]] || b?.[1] || 'a browser';
+  return `${name} ${b?.[2] || ''} on ${/iPhone|iPod/.test(ua) ? 'an iPhone' : /iPad/.test(ua) || (/Mac/.test(ua) && globalThis.navigator?.maxTouchPoints > 1) ? 'an iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'a Mac' : /Linux|X11/.test(ua) ? 'Linux' : 'something else'}, window ${globalThis.innerWidth || 0}x${globalThis.innerHeight || 0}${globalThis.devicePixelRatio > 1 ? ` at ${+globalThis.devicePixelRatio.toFixed(2)}x` : ''}, ${globalThis.navigator?.hardwareConcurrency || '?'} cores, graphics ${quality || 'unknown'}`;
 }

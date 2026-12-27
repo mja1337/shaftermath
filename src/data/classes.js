@@ -4,7 +4,7 @@ export const sd = (base, l) => base * (1 + 0.9 * (l - 1) + 0.11 * (l - 1) ** 2);
 /** The same for what machines deal and withstand. It grows more slowly, because higher levels also bring more machines. */
 export const machineSd = (base, l) => base * (1 + 0.62 * (l - 1) + 0.06 * (l - 1) ** 2);
 const r1 = (v) => Math.round(v * 10) / 10;
-const dmgText = (base, l, S, el, minion) => {
+export const dmgText = (base, l, S, el, minion) => {
   const v = minion ? machineSd(base, l) * S.minionMult : sd(base, l) * S.spellMult;
   return `${Math.round(v * 0.8)}-${Math.round(v * 1.2)} ${el}`;
 };
@@ -82,12 +82,12 @@ skill('psion', 2, 2, 'chain', 'Chain Lightning', { cd: 2.5, req: 'blink', cost: 
 export const droneCount = (l) => Math.min(5, 1 + Math.floor(l / 4));
 export const turretCount = (l) => 2 + Math.floor(l / 6);
 /** The line on the card: how many you can run at once, with whatever your gear adds. s: your stats. */
-const upTo = (n, s, name) => { const most = n + (s?.knack?.crew || 0); return `Up to ${most} ${name}${most > 1 ? 's' : ''}`; };
+export const upTo = (n, s, name) => { const most = n + (s?.knack?.crew || 0); return `Up to ${most} ${name}${most > 1 ? 's' : ''}`; };
 /** The Engineer's way of stopping a crowd, in seconds. Every other class has one, and without it the swarm simply closes in. */
 export const PYLON_SLOW = 1.2, MINE_STUN = 0.8;
 /** Every machine but a mine comes down hard. dmg: base damage, r: radius in tiles, stun: seconds. It gives a full energy tank a use once every machine is out. */
 export const LANDING = { dmg: 5, r: 1.8, stun: 0.35 };
-const landText = (l, s) => `Lands for ${dmgText(LANDING.dmg, l, s, '', true).trim()}, stuns ${LANDING.stun} seconds`;
+export const landText = (l, s) => `Lands for ${dmgText(LANDING.dmg, l, s, '', true).trim()}, stuns ${LANDING.stun} seconds`;
 /** Repair Swarm: how much of a hit on you a drone or the Siege Walker takes. base and per level, most: the limit, reach: how close it has to be, in tiles. */
 export const SHARE = { base: 0.05, per: 0.005, most: 0.2, reach: 5 };
 export const shareOf = (l) => (l > 0 ? Math.min(SHARE.most, SHARE.base + SHARE.per * l) : 0);

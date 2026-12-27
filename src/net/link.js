@@ -4,8 +4,8 @@ const PART = 15000, LIMIT = 4e6;
 const HUGE = 3e5;
 
 export class Link {
-  /** @param pc an RTCPeerConnection that has not been offered yet */
-  constructor(pc) {
+  /** @param pc an RTCPeerConnection that has not been offered yet @param now it is about to connect. If not, it waits for a person to pass something on, and soon() says when that has happened */
+  constructor(pc, now = true) {
     this.inbox = []; this.closed = false; this.sent = 0; this.parts = []; this.size = 0; this.pc = pc; if (!pc) return;
     this.a = pc.createDataChannel('a', { negotiated: true, id: 0 }); this.b = pc.createDataChannel('b', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
     this.a.onmessage = (e) => {
@@ -15,8 +15,8 @@ export class Link {
     };
     this.b.onmessage = (e) => { if (typeof e.data === 'string' && e.data.length < LIMIT) this.take(e.data, true); };
     this.a.onclose = () => { this.closed = true; };
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.closed = true; };
-    this.open = new Promise((ok, no) => { this.a.onopen = () => ok(this); setTimeout(() => no(new Error('No answer')), 20000); }); this.open.catch(() => {});
+    let up = false; pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || (pc.connectionState === 'failed' && (now || up))) this.closed = true; }; // until then, one side has been trying alone and gives up now and again
+    this.open = new Promise((ok, no) => { this.a.onopen = () => { up = true; ok(this); }; this.late = () => setTimeout(() => no(new Error('No answer')), 20000); this.off = no; if (now) this.late(); }); this.open.catch(() => {});
   }
   take(s, fast) {
     let d; try { d = JSON.parse(s); } catch { return; }
@@ -32,7 +32,9 @@ export class Link {
     const s = JSON.stringify(list); if (this.weigh(list, s)) return; this.sent += s.length; for (let i = 0; i < s.length; i += PART) this.a.send((i + PART < s.length ? '+' : '.') + s.slice(i, i + PART));
   }
   fast(d) { if (this.closed || this.b.readyState !== 'open' || this.b.bufferedAmount >= 60000) return; const s = JSON.stringify(d); this.sent += s.length; this.b.send(s); }
-  close() { this.closed = true; this.pc?.close(); }
+  /** From now on the other side should answer within seconds. */
+  soon() { this.late(); return this.open; }
+  close() { this.closed = true; this.pc?.close(); this.off?.(new Error('Closed')); }
 }
 
 /** Two ends of a line inside one program, for tests. Everything is still turned into text and back. */

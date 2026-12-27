@@ -1,12 +1,14 @@
 // The player's body: orders, walking, and the timing of attacks and skills.
-import { SKILLS, recharge, setupTime } from '../data/classes.js';
+import { recharge, setupTime } from '../data/classes.js';
 import { EFFECT } from './skills.js';
+import { V } from '../data/forms.js';
+import { fly, rush } from './forms.js';
 import { again, onSpend, onTheHouse } from './knacks.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
-import { weaponHit, hurtMonster, foesIn, alive, hitProps } from './combat.js';
+import { weaponHit, hurtMonster, foesIn, alive, hitProps, cloud } from './combat.js';
 import { loudness } from './senses.js';
 import { wetAt, splash, WADE } from './water.js';
-import { burst, float, smoke } from './fx.js';
+import { burst, flash, float, ring, smoke } from './fx.js';
 import { sfx } from '../core/audio.js';
 import { FIX, REACH } from './traps.js';
 import { clamp, dist, angleDiff, lerp } from '../core/util.js';
@@ -16,7 +18,7 @@ export const makePlayer = () => ({ x: 0, y: 0, r: 0.3, life: 1, energy: 1, face:
 const useReach = (G, sk, target) => {
   const w = G.S.weapon;
   if (sk.id === 'attack') return w.range + (target?.r || 0) + (w.melee ? 0 : -0.5);
-  return sk.aim === 'melee' ? w.range + (target?.r || 0) : Infinity;
+  return sk.aim === 'melee' ? (sk.far || w.range) + (target?.r || 0) : Infinity;
 };
 
 /** True if nothing is in the way of hitting the target from here. Scenery stops shots, but not blades and lightning. */
@@ -26,12 +28,12 @@ const open = (G, sk, t) => (G.S.weapon.ranged && sk.id === 'attack' ? clearShot 
 export function tryUse(G, slot, aim) {
   const { p, S, hero } = G, id = hero.slots[slot];
   if (!id || p.act || p.dash || p.dead) return null;
-  const sk = SKILLS[id], l = id === 'attack' ? 1 : S.skill(id), target = aim.target && (aim.target.def ? alive(aim.target) : !aim.target.gone) ? aim.target : null;
+  const sk = S.sk(id), f = S.form(id), l = id === 'attack' ? 1 : S.skill(id), target = aim.target && (aim.target.def ? alive(aim.target) : !aim.target.gone) ? aim.target : null;
   if (!l || G.level.town) return null;
   if (sk.needs === 'gun' && !S.weapon.gun) return G.warn(`${sk.name} needs a gun`);
   if (sk.needs === 'melee' && !S.weapon.melee) return G.warn(`${sk.name} needs a melee weapon`);
   if (p.cds[id] > 0) return null;
-  const cost = sk.cost(l);
+  const back = id === 'blink' && f === 2 && p.mark, cost = back ? 0 : sk.cost(l); if (back && !back.free) return null; // Return Ticket: let go first
   if (p.energy < cost) return G.warn('Not enough energy');
   if (target) {
     const reach = useReach(G, sk, target);
@@ -45,14 +47,15 @@ export function tryUse(G, slot, aim) {
     if (id !== 'blink' && id !== 'charge') while (d > 0.5 && !hasLOS(G.level, p.x, p.y, p.x + Math.cos(dir) * d, p.y + Math.sin(dir) * d)) d -= 0.25;
     x = p.x + Math.cos(dir) * d; y = p.y + Math.sin(dir) * d;
   }
-  const dur = sk.weaponSpeed ? 1 / S.weapon.speed : setupTime(sk, S) || sk.time / S.castMult, pay = () => { if (!cost || !onTheHouse(G)) { p.energy -= cost; if (cost) onSpend(G, cost); } if (sk.cd) p.cds[id] = recharge(sk, S); };
+  const dur = sk.weaponSpeed ? 1 / (S.weapon.speed * (id === 'burst' && f === 2 ? rush(G) : 1)) : setupTime(sk, S) || sk.time / S.castMult, pay = () => { if (!cost || !onTheHouse(G)) { p.energy -= cost; if (cost) onSpend(G, cost); } if (sk.cd) p.cds[id] = recharge(sk, S); };
   if (sk.aim !== 'self') p.face = dir;
   if (sk.setup) sfx('ratchet'); else pay(); // a machine is paid for once it stands
   p.path = null;
   if (p.intent && p.intent.type !== 'use') p.intent = null;
-  p.act = { id, slot, set: sk.setup ? { ...(nearestFree(G.level, x, y, 0.3) || { x, y }) } : null, t: 0, dur, fireAt: sk.setup ? dur - 0.02 : dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
+  const act = p.act = { id, slot, charge: sk.hold ? sk.hold / S.castMult : 0, k: 0, set: sk.setup ? { ...(nearestFree(G.level, x, y, 0.3) || { x, y }) } : null, t: 0, dur, fireAt: sk.setup ? dur - 0.02 : dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
     if (sk.setup) { if (p.energy < cost) return G.warn('Not enough energy'); pay(); }
-    const now = Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
+    if (act.aim) { x = act.aim.x; y = act.aim.y; } if (act.k > 0) { act.k = Math.min(act.k, p.energy / Math.max(1, cost * V.held.cost)); p.energy -= act.k * cost * V.held.cost; }
+    const now = act.aim ? p.face : Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target, f, sk, slot, k: act.k }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
   } };
   return 'ok';
 }
@@ -126,11 +129,12 @@ export function updatePlayer(G, ctl, dt) {
     const q = p.reel, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), step = Math.min(d, 12 * dt); q.t -= dt; Object.assign(p, { act: null, dash: null, path: null, intent: null });
     if (d < 1.5 || q.t <= 0 || moveBody(G.level, p, (dx / d) * step, (dy / d) * step) < step * 0.3) p.reel = null; return;
   }
+  if (p.dash?.leap) { fly(G, dt); return; }
   if (p.dash) {
     const d = p.dash; d.t -= dt;
     const want = Math.hypot(d.vx, d.vy) * dt, moved = moveBody(G.level, p, d.vx * dt, d.vy * dt);
     smoke(G, p.x, p.y, 1, '#c87a3c'); burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.5 });
-    const n = Math.hypot(d.vx, d.vy);
+    const n = Math.hypot(d.vx, d.vy); if (d.trail !== undefined && (d.trail += moved) >= V.burn.gap) { d.trail = 0; cloud(G, p.x, p.y, V.burn.r, ((S.weapon.min + S.weapon.max) / 2) * S.weapon.pellets * d.k * V.burn.share, V.burn.t, 'heat'); }
     for (const m of foesIn(G, p.x, p.y, 0.8)) if (!d.hit.has(m)) { d.hit.add(m); hurtMonster(G, m, weaponHit(S, d.k), { src: 'player', weapon: true, stun: 0.4, knock: { x: d.vx / n, y: d.vy / n, d: 1 } }); G.shake = Math.max(G.shake, 4); }
     hitProps(G, p.x, p.y, 0.5, 0);
     if (moved < want * 0.3) hitProps(G, p.x + (d.vx / n) * 0.6, p.y + (d.vy / n) * 0.6, 0.5, 3); // ran into something solid
@@ -145,6 +149,10 @@ export function updatePlayer(G, ctl, dt) {
   if (p.act?.set) { // putting a machine together. Walking off or doing something else puts a stop to it, and costs nothing. Keys that were already down get a moment to come up
     const a = p.act, busy = ctl.move || ctl.held.some((on, i) => on && i !== a.slot); if (!busy) a.still = true; if (ctl.order || (busy && (a.still || a.t > 0.6))) { p.act = null; float(G, p.x, p.y, 'Stopped', '#cfd8df', 12); }
     else { p.face = Math.atan2(a.set.y - p.y, a.set.x - p.x); if (Math.floor(a.t * 7) !== Math.floor((a.t + dt) * 7)) burst(G, a.set.x, a.set.y, '#ffd27a', 4, { glow: true, z: 4 + 18 * (a.t / a.dur), speed: 1.8 }); if (Math.floor(a.t / 0.62) !== Math.floor((a.t + dt) / 0.62) && a.t + 0.4 < a.dur) sfx('ratchet'); }
+  }
+  if (p.mark && !ctl.held[p.mark.slot]) p.mark.free = true;
+  if (p.act?.charge && !p.act.fired && p.act.t + dt >= p.act.fireAt && p.act.k < 1 && ctl.held[p.act.slot]) { // held back while it grows, and aimed until you let go
+    const a = p.act, { aim } = ctl; if (Math.hypot(aim.x - p.x, aim.y - p.y) > 0.3) { p.face = Math.atan2(aim.y - p.y, aim.x - p.x); a.aim = { x: aim.x, y: aim.y }; } a.k = Math.min(1, a.k + dt / a.charge); if ((a.beat = (a.beat || 0) - dt) <= 0) { a.beat = 0.09; const x = p.x + Math.cos(p.face) * 0.5, y = p.y + Math.sin(p.face) * 0.5; flash(G, x, y, 0.35 + a.k * 0.9, '#ff8a3c', 0.14); burst(G, x, y, '#ffb060', 1 + Math.round(a.k * 2), { glow: true, speed: 0.8 + a.k, z: 20, life: 0.3 }); } if (a.k >= 1) { ring(G, p.x, p.y, 0.7, '#ffd060', 0.25); sfx('charge_up', 0.5, 1.5, p); } shuffle(G, ctl.move, dt); return;
   }
   if (p.act) {
     const a = p.act; a.t += dt;
@@ -166,7 +174,7 @@ export function updatePlayer(G, ctl, dt) {
   else if (it.type === 'use') {
     const t = it.target;
     if (t.def ? !alive(t) : t.gone) { p.intent = null; return; }
-    const sk = SKILLS[G.hero.slots[it.slot]] || SKILLS.attack, reach = useReach(G, sk, t);
+    const sk = S.sk(G.hero.slots[it.slot] || 'attack'), reach = useReach(G, sk, t);
     if (dist(p, t) <= reach && open(G, sk, t)) { p.path = null; p.intent = null; tryUse(G, it.slot, { x: t.x, y: t.y, target: t }); }
     else if (!follow(G, dt, t.x, t.y, true)) p.intent = null;
   } else if (it.type === 'pick') {

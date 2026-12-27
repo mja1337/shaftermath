@@ -387,11 +387,11 @@ const POOLS = {
 function vaults(L, r, rooms, reserved, at, deep, office, slum, kettle) {
   const { w: W, h: H } = L, want = Math.max(1, (r.chance(0.85) ? 1 : 0) + (r.chance(0.35) ? 1 : 0)); // always one, in case somebody has to be found in it
   const solid = (x0, y0, x1, y1) => { if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) return false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L.tiles[at(x, y)]) return false; return true; };
-  for (let i = 0; i < 600 && L.vaults.length < want; i++) {
+  for (let i = 0; i < 600 || !L.vaults.length; i++) { if (L.vaults.length >= want || i > 9000) break; const tight = i >= 600; // no room found yet: a smaller one, on any side, for as long as it takes
     const o = r.pick(rooms); if (o.role === 'start' || o.role === 'boss') continue;
     // The two walls that face the camera are tried first, so the crack can be seen
-    const [dx, dy] = r.pick(i < 400 ? [[0, -1], [-1, 0]] : [[0, 1], [1, 0]]), w = r.int(5, 7), h = r.int(5, 7);
-    let x = dx ? o.cx : r.int(o.x + 1, o.x + o.w - 2), y = dy ? o.cy : r.int(o.y + 1, o.y + o.h - 2); if (!L.tiles[at(x, y)]) continue;
+    const [dx, dy] = r.pick(tight ? [[0, -1], [-1, 0], [0, 1], [1, 0]] : i < 400 ? [[0, -1], [-1, 0]] : [[0, 1], [1, 0]]), w = tight ? r.int(4, 5) : r.int(5, 7), h = tight ? r.int(4, 5) : r.int(5, 7);
+    let x = dx && !tight ? o.cx : r.int(o.x + 1, o.x + o.w - 2), y = dy && !tight ? o.cy : r.int(o.y + 1, o.y + o.h - 2); if (!L.tiles[at(x, y)]) continue;
     while (L.tiles[at(x, y)]) { x += dx; y += dy; }
     const front = at(x - dx, y - dy), px = x + dx, py = y + dy; if (L.block[front] || reserved.has(front) || L.traps.some((t) => Math.hypot(t.x - x - 0.5, t.y - y - 0.5) < t.r + 1)) continue;
     // Rock on both sides of the crack and the passage, and all round the hidden room

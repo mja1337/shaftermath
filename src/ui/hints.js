@@ -6,7 +6,10 @@ import { spareEmpty } from '../game/hero.js';
 import { working } from '../game/office.js';
 import { boils } from '../game/kettle.js';
 import { MEMOS } from '../data/memos.js';
+import { SKILLS } from '../data/classes.js';
+import { picksOf } from '../data/forms.js';
 import { dist } from '../core/util.js';
+import { forgets, lastBackup, GAP } from '../core/keep.js';
 
 /** What to look out for with each safety notice. */
 const MEMO_PROP = { boss: 'aidbox', crowd: 'barrier', big: 'mirror', heat: 'extinguisher', volt: 'fusebox', toxin: 'maskbox', shot: 'sandbag', blast: 'cage', crush: 'hatstand', cold: 'heater' };
@@ -16,6 +19,7 @@ const seen = (G, o) => G.level.seen[(o.y | 0) * G.level.w + (o.x | 0)], awake = 
 export const calm = (G) => !G.level.mons.some((m) => awake(m) && dist(m, G.p) < 9);
 const low = (G, k) => !G.level.town && G.p.life < G.S.maxLife * k, fresh = (G) => !G.hero.kills && G.hero.level === 1;
 export const HINTS = [
+  { id: 'backup', keep: 'browser', when: (G) => G.level.town && G.hero.level > GAP.forgets && !lastBackup() && forgets(), say: (G, pad, touch) => `This browser deletes saves you leave for about a week. ${pad || touch ? 'Open the menu' : 'Press [Esc]'}, then Saves, to keep a copy somewhere safe` },
   { id: 'heal', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && G.hero.stims > 0, say: (G, pad, touch) => `${touch ? 'Tap the red stim' : `Press [${pad ? 'LB' : 'Q'}]`} to heal. That uses a stim, and you have ${G.hero.stims}` },
   { id: 'retreat', keep: 'browser', basic: true, now: true, when: (G) => low(G, 0.5) && !G.hero.stims && G.hero.beacons > 0, say: (G, pad, touch) => `You are out of stims. ${touch ? 'Tap the beacon at the top left' : `Press [${pad ? 'D-pad up' : 'T'}]`} for a way back to town, where Doc Imre patches you up for free` },
   { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad, touch) => (touch ? 'Hold the big button to attack. The smaller one is your skill, and sliding off it aims' : pad ? '[A] attacks, and [X] uses your skill' : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
@@ -33,6 +37,7 @@ export const HINTS = [
   { id: 'exhibit', keep: 'browser', when: (G) => G.level.objs.some((o) => o.type === 'placard' && dist(o, G.p) < 6 && seen(G, o)), say: () => 'The Training Wing shows people what not to do, and most of it is you. Beat an exhibit about your own accident to certify that memo: you keep what helps and lose the catch' },
   { id: 'move', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && ui.still > 4, say: (G, pad, touch) => (touch ? 'Put your left thumb down anywhere on the left, and slide it to walk' : pad ? 'Walk with the left stick' : 'Click the ground to walk there, or use [W] [A] [S] [D]') },
   { id: 'lift', keep: 'browser', basic: true, when: (G, ui) => fresh(G) && G.level.town && ui.here > 30, say: () => 'When you are ready, the Mine Lift takes you down' },
+  { id: 'forms', keep: 'hero', soon: true, when: (G) => picksOf(G.hero).length > 0, say: (G, pad, touch) => `${SKILLS[picksOf(G.hero)[0]]?.name || 'A skill'} can work in a new way now. ${touch ? 'Open Skills' : `Press [${pad ? 'D-pad right' : 'K'}]`} and choose which` },
   { id: 'points', keep: 'browser', basic: true, when: (G) => G.hero.level > 1 && (G.hero.attrPoints || G.hero.skillPoints), say: (G, pad, touch) => `You have points to spend: ${touch ? 'the gold button at the top right makes you stronger, and the Skills tab beside it is for skills' : `[${pad ? 'D-pad left' : 'C'}] makes you stronger, [${pad ? 'D-pad right' : 'K'}] is for skills`}. It gets harder every floor, so do not save them` },
   { id: 'loot', keep: 'browser', basic: true, when: (G) => !G.picked && G.level.items.some((g) => g.kind === 'item' && g.t > 0.5 && seen(G, g) && dist(g, G.p) < 6), say: (G, pad, touch) => (touch ? 'Tap an item to pick it up, or walk up to it and use the big button' : pad ? 'Stand by an item and press [A] to pick it up' : 'Click an item to pick it up, or stand by it and press [F]') },
   { id: 'wear', keep: 'browser', basic: true, when: (G) => G.wore, say: (G, pad, touch) => `New gear goes straight on if its place is empty. To swap something, ${touch ? 'open your bag, tap it and choose Equip' : `press [${pad ? 'View' : 'I'}] and ${pad ? 'press [X] on' : 'right click'} it`}` },

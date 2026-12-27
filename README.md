@@ -8,6 +8,8 @@ An action RPG in the slums under a steel city, and in the infested mine under th
 
 Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox controller works too. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
 
+**Every skill comes in two versions.** Put five points into one and you choose how it works from then on. Burst Fire can jump from enemy to enemy, or speed up while you stand your ground. A Sentry Turret can get up and walk beside you, or become one heavy gun. You can change your mind in town at any time, for nothing.
+
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
 
 The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off.
@@ -46,7 +48,21 @@ Scenery stops bullets, so use it. Rocks break, some walls are weaker than they l
 
 ## Play with friends
 
-Everyone needs to be on the same Wi-Fi, each on their own computer. Only the host sets anything up.
+Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up to four can play.
+
+### With a link
+
+There is nothing to download, and nothing goes through a server.
+
+1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite with a link**, and sends the link to a friend.
+2. The friend opens it, picks a character, and sends back the reply they are given. They keep the page open.
+3. The host pastes the reply in, and the friend is in the game. Do the same again for each friend.
+
+The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use the other way.
+
+### From the host's computer
+
+This way has a list of open games to join, and keeps a log. Only the host sets anything up.
 
 **Host, first time only**
 
@@ -69,6 +85,17 @@ The first time, your computer may ask about a downloaded file or about network a
 - **Mac:** if it refuses to open the file, go to **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
 - **Windows:** if it says it protected your PC, choose **More info**, then **Run anyway**. If the firewall asks, allow private networks.
 
-Characters are kept in your browser, separately for each address. Use **Export save** and **Import save** to move them.
+## Your characters
+
+Characters are kept in your browser, on your device, separately for each address. Clearing the browser's data deletes them, and Safari does that by itself if you do not open the game for about a week.
+
+Under **Saves**, on the title screen or in the menu:
+
+- **Back up everything** gives you one file with every character and the stash.
+- **Copy link**, or **Send** on a phone, moves a character to another browser or device. Open the link there. The copy you played last wins.
+
+## Found a problem?
+
+Choose **Menu**, **Copy a report**, add what went wrong, and send it. It says what you were doing and what you play on, with no names in it.
 
 How the game is built is in [DESIGN.md](DESIGN.md).

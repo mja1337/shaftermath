@@ -12,11 +12,18 @@ import { loadHeroes, settings } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, joinGame } from './net/lobby.js';
 import { machine } from './net/journal.js';
+import { Invitation, answer } from './net/invite.js';
+import { kindOf } from './core/code.js';
+import { hold } from './core/keep.js';
+import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
 import { Perf, Bench } from './ui/perf.js';
 
 const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
+/** Invitations nobody has answered yet, and a line to other tabs of this browser, because a reply may be opened as a page of its own. */
+const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let taken = null;
+tabs.onmessage = ({ data }) => { if (data?.taken) taken?.(); else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ taken: true }); ui.answered(data.reply); } } };
 const controls = new Controls(input, null);
 let G = null, lobby = null, bench = null;
 const perf = new Perf();
@@ -28,15 +35,31 @@ const quality = () => `${settings.graphics}${renderer.quality ? `, ${renderer.qu
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
 
 const ui = new UI(input, {
-  play(id) { const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
-  quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; expose(); },
+  report: () => tell(G, { renderer, perf, deaths: ui.deaths, input: input.device }),
+  play(id) { hold(); const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
+  quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; hangUp(); expose(); },
   /** Opens your game to the network. */
   async host() {
     const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); });
     await l.open(about()); if (G !== game) { l.close(); throw new Error('You left the game'); }
     lobby = l; const p = game.party = new Host(game); p.journal = l.journal; p.note(`Co-op game opened by ${game.hero.name}, level ${game.hero.level} ${game.hero.cls}. ${new Date().toLocaleString()}, game version ${VERSION}`); p.note(`Shift: Threat Level ${game.run.tier}, seed ${game.run.seed}, in ${game.level.floor ? `floor ${game.level.floor}` : 'town'}`); p.note(`Host's computer: ${machine(quality())}`); return l;
   },
-  unhost() { G?.party?.close(); lobby?.close(); lobby = null; },
+  unhost() { G?.party?.close(); lobby?.close(); lobby = null; hangUp(); },
+  /** The same without a local server: a link there, a link back. Each invitation waits here until its reply comes. */
+  async invite() { const i = await new Invitation().open(); calls.set(i.id, i); return i; },
+  sealed: (i, address) => i.code(about(), address),
+  waiting: (id) => calls.has(String(id)),
+  async letIn(d) {
+    const i = calls.get(String(d?.id)), game = G; if (!i) throw new Error('That reply is for an earlier link'); calls.delete(i.id); const link = await i.accept(d);
+    if (G !== game || !G) { link.close(); throw new Error('You left the game'); } (G.party ||= new Host(G)).knock(link);
+  },
+  handOver: (json) => new Promise((ok) => { tabs.postMessage({ reply: json }); taken = () => ok(true); setTimeout(() => ok(false), 900); }),
+  /** A friend answers an invitation. ready() gets what they have to send back. Then it waits for the host to paste it in. */
+  async answer(id, by, wanted, ready) {
+    const hero = alive(id); if (!hero) throw new Error('That character is gone');
+    const a = await answer(by, hero); if (!wanted()) { a.close(); return; } ready(a); const { link, welcome } = await a.joined(); if (!wanted()) { link.close(); return; }
+    start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
+  },
   /** Joins the open game on this network. wanted() is false once the player has given up waiting. */
   async join(id, wanted) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone');
@@ -78,9 +101,9 @@ function frame(now) {
 }
 /** Logs the first of a run of errors. After half a second of nothing else, it tries Classic 2D, and then asks for a reload. */
 function stumble(e) {
-  if (!trips++) { console.error(e); G?.party?.oops(e); }
+  if (!trips++) { console.error(e); fault(e); G?.party?.oops(e); }
   if (trips === 30 && renderer.onLost) { G?.save(); renderer.onLost(e); ui.toast('The 3D picture stopped working, so this is Classic 2D. Reload the page to try 3D again', '#ffcf8a'); }
-  if (trips === 90) { G?.save(); ui.toast('Something is stuck. Your character is saved, so reload the page to carry on', '#ffcf8a'); }
+  if (trips === 90) { G?.save(); ui.toast('Something is stuck. Your character is saved. If you can, copy a report from the menu, then reload the page', '#ffcf8a'); }
 }
 function step(now) {
   if (G?.party) { const q = G.pace ||= { n: 0, sum: 0, worst: 0 }, ms = now - last; q.n++; q.sum += ms; q.worst = Math.max(q.worst, ms); }
@@ -119,6 +142,11 @@ new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmes
   for (let left = Math.min(gap, 0.5); left > 0.001 && G; left -= 1 / 30) G.update(Math.min(left, 1 / 30), controls.none(G));
   if (lobby && G && (tellT -= gap) <= 0) { tellT = 1; lobby.tell(about()); }
 };
+
+addEventListener('error', (e) => fault(e.error || e.message)); addEventListener('unhandledrejection', (e) => fault(e.reason));
+// Somebody opened a link with a character in it. It leaves the address bar at once, so loading the page again does not ask twice
+const visitor = () => { const link = location.hash; if (!kindOf(link)) return; history.replaceState(null, '', location.pathname + location.search); ui.arrive(link); };
+addEventListener('hashchange', visitor); visitor();
 
 /** Handy in the browser console, and for tests. */
 function expose() { globalThis.shaftermath = { get G() { return G; }, ui, input, renderer, controls, perf, get bench() { return bench; } }; }

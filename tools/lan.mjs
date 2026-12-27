@@ -1,5 +1,6 @@
 // Lets other computers on the same network open the game and join it. Closed until the player picks "Play with friends",
 // closed again when they stop. It only introduces the browsers to each other: the game itself never passes through here.
+import { reachable } from '../src/net/address.js';
 import { createServer } from 'node:http';
 import { networkInterfaces, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -19,8 +20,7 @@ const logName = (d = new Date()) => { const two = (n) => String(n).padStart(2, '
 const word = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), whole = (v, lo, hi) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : lo);
 const plain = (ip = '') => ip.replace(/^::ffff:/, ''), loop = (ip) => ip === '::1' || ip.startsWith('127.');
 
-/** Browsers hide their address behind a made-up name that some networks do not pass on. This adds the real one next to it. */
-export const reachable = (sdp, ips) => sdp.replace(/^a=candidate:(\S+) (\d+) (udp) (\d+) (\S+\.local) (\d+) (.*)$/gim, (line, id, part, kind, rank_, name, port, rest) => [line, ...ips.map((ip, i) => `a=candidate:${id}${i} ${part} ${kind} ${rank_} ${ip} ${port} ${rest}`)].join('\r\n'));
+export { reachable };
 
 const reply = (res, code, data) => { if (res.writableEnded) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
 async function body(req) {

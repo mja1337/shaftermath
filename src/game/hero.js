@@ -7,6 +7,7 @@ import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
 import { SET, UNIQUE, PROTOCOL } from '../data/named.js';
 import { addStats } from '../data/stats.js';
+import { cleanForms, formOf, skillIn, canPick, FORMS } from '../data/forms.js';
 import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf } from './items.js';
 import { makeGrid, autoPlace, removeItem } from './grid.js';
 import { clamp, uid, newSeed } from '../core/util.js';
@@ -26,7 +27,7 @@ export function createHero(name, cls, hardcore = false) {
   const c = CLASSES[cls];
   const hero = {
     v: 1, zones: ZONES.length, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
-    level: 1, xp: 0, attrPoints: 0, skillPoints: c.startSkills.length, attrs: { ...c.base }, skills: {},
+    level: 1, xp: 0, attrPoints: 0, skillPoints: c.startSkills.length, attrs: { ...c.base }, skills: {}, forms: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
     alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2, grades: { stim: 1, cell: 1 },
@@ -102,11 +103,15 @@ export function learnSkill(hero, id) {
   }
   return true;
 }
+/** Chooses a version of a skill. free: somewhere you may change your mind, which is in town. */
+export function pickForm(hero, id, f, free = true) {
+  if (!FORMS[id] || (f !== 1 && f !== 2) || !(canPick(hero, id) || (free && formOf(hero, id))) || hero.forms?.[id] === f) return false; hero.forms = { ...cleanForms(hero), [id]: f }; return true;
+}
 export function respec(hero) {
   const c = CLASSES[hero.cls];
   hero.skillPoints += Object.values(hero.skills).reduce((a, b) => a + b, 0);
   hero.attrPoints += ATTRS.reduce((a, k) => a + hero.attrs[k] - c.base[k], 0);
-  hero.attrs = { ...c.base }; hero.skills = {};
+  hero.attrs = { ...c.base }; hero.skills = {}; hero.forms = {};
   hero.slots = hero.slots.map((s) => (s === 'attack' ? s : null));
 }
 
@@ -222,11 +227,13 @@ export function computeStats(hero, buffs = []) {
 
   const bonus = (S.skillAll || 0) + (S[CLASS_SKILL_STAT[hero.cls]] || 0);
   const skill = (id) => (hero.skills[id] ? hero.skills[id] + bonus : 0);
-  for (const s of classSkills(hero.cls)) if (s.passive && skill(s.id)) addStats(S, s.passive(skill(s.id)));
+  const form = (id) => formOf(hero, id), sk = (id) => skillIn(id, form(id)); let field = 0;
+  for (const q of classSkills(hero.cls)) if (q.passive && skill(q.id)) { const s = sk(q.id); addStats(S, s.passive(skill(q.id))); if (s.knack) field += s.knack(skill(q.id))[1]; }
 
   const g = (k) => S[k] || 0;
-  const out = { ...S, procs, skill, skillBonus: bonus, knack: null };
+  const out = { ...S, procs, skill, form, sk, skillBonus: bonus, knack: null };
   for (const [id, v] of knacks) (out.knack ||= {})[id] = Math.max(out.knack[id] || 0, v ?? 1); // two of the same do not add up
+  if (field) (out.knack ||= {}).plating = (out.knack.plating || 0) + field; // but a field of your own adds to the one an item gives you
   for (const k of ATTRS) out[k] = hero.attrs[k] + g(k) + g('attrs');
   const L = hero.level - 1;
   out.maxLife = Math.max(1, Math.round((c.life + L * c.lifeLvl + (out.vitality - c.base.vitality) * 3 + g('life')) * (1 + g('lifePct') / 100)));

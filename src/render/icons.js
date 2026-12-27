@@ -97,6 +97,18 @@ const GLYPH = {
   mine: '<path d="M4 15c0-5 16-5 16 0z" class="f"/><path d="M3 18h18M12 6v4M7 8l1 2M17 8l-1 2"/>', gas: '<path d="M8 6h6v3l2 2v9H6v-9l2-2z" class="f"/><path d="M18 5c2 0 2 3 4 3M18 9c2 0 2 3 4 3M9 3h4"/>',
   overclock: '<circle cx="12" cy="13" r="8"/><path d="M12 13l5-5M9 2h6M12 2v3" /><circle cx="12" cy="13" r="2" class="f"/>',
 };
+/** The small marks for the two versions of a skill: what is different about it, at a glance. */
+const SIGNS = {
+  hop: '<path d="M2 14 7 5l4 8 5-9M16 4l-4 1M16 4l1 4"/>', plant: '<path d="M10 2v9M6 8l4 4 4-4M3 17h14"/>', many: '<g class="f"><circle cx="10" cy="4.500" r="2.500"/><circle cx="4.500" cy="14" r="2.500"/><circle cx="15.500" cy="14" r="2.500"/></g>', pull: '<path d="M2 10h5M5 7l3 3-3 3M18 10h-5M15 7l-3 3 3 3M10 2v3M10 18v-3"/>',
+  bank: '<path d="M3 17 9 4l5 11M14 15l-4-1M14 15l1-4M2 2h16"/>', one: '<circle cx="10" cy="10" r="5.500" class="f"/>', round: '<path d="M16.500 8A7 7 0 1 0 17 11.500M17.500 3.500v5h-5"/>', wave: '<path d="M3 5c4 3 4 7 0 10M8 4c5 4 5 8 0 12M13 3c6 5 6 9 0 14"/>',
+  fire: '<path d="M10 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 1-5 0-8z" class="f"/>', leap: '<path d="M2 16C5 3 13 3 16 13M12 11l4 3 2-5"/>', line: '<path d="M2 10h16" stroke-width="4"/>', speed: '<path d="M3 4l6 6-6 6M10 4l6 6-6 6"/>', heal: '<path d="M10 3v14M3 10h14" stroke-width="4"/>',
+  burst: '<path d="M10 1v5M10 14v5M1 10h5M14 10h5M4 4l3 3M13 13l3 3M16 4l-3 3M7 13l-3 3"/>', shield: '<path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5z" class="f"/>', frail: '<path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM11 4l-3 5 4 2-3 5"/>', split: '<path d="M2 10h6M8 10l8-7M8 10h9M8 10l8 7"/>', held: '<circle cx="10" cy="10" r="7.500"/><circle cx="10" cy="10" r="3" class="f"/>',
+  spread: '<circle cx="6" cy="13" r="4" class="f"/><circle cx="14.500" cy="6" r="2.500" class="f"/><circle cx="16" cy="14.500" r="1.500" class="f"/>', roll: '<circle cx="12.500" cy="10" r="5.500"/><path d="M1 7h4M1 12h4M12.500 10l3-3"/>', aim: '<circle cx="10" cy="10" r="6"/><path d="M10 1v5M10 14v5M1 10h5M14 10h5"/>', frost: '<path d="M10 2v16M3 6l14 8M17 6 3 14"/>',
+  mirror: '<path d="M16 2v16M3 5l10 5-10 5M3 15l4 1M3 15l1-4"/>', ball: '<circle cx="10" cy="10" r="4" class="f"/><path d="M10 6l-2-4M14 9l4-2M12 14l2 4M6 11l-4 2"/>', back: '<path d="M4 8h8a4.500 4.500 0 0 1 0 9H7M8 3 3 8l5 5"/>', loop: '<path d="M10 10C7 5 2 6 2 10s5 5 8 0 8-4 8 0-5 5-8 0z"/>',
+  fist: '<path d="M4 9V6h3V5h3v1h3v1h3v6l-3 4H7l-3-4z" class="f"/>', far: '<path d="M2 17C5 6 11 3 17 9M17 9l-1-5M17 9l-5 0"/><circle cx="3" cy="17" r="1.500" class="f"/>', legs: '<path d="M7 7h6v5H7zM7 10 2 7v9M13 10l5-3v9M8 12l-3 5M12 12l3 5"/>',
+};
+export const sign = (name) => `<svg class="sign" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SIGNS[name] || ''}</svg>`;
+export const hasSign = (name) => Object.hasOwn(SIGNS, name);
 export const EL_TINT = { phys: '#e6dcc0', heat: '#ff9450', cryo: '#86dcff', volt: '#cda8ff', toxin: '#a4ea6c' };
 let painter = null; const painted = new Map();
 /** Set by the 3D renderer: paints a skill icon. Without it, the line drawings above are used. */

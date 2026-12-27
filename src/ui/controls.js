@@ -7,7 +7,7 @@ import { GLOW } from '../data/senses.js';
 import { wanted } from '../game/contract.js';
 import { canDisarm, REACH } from '../game/traps.js';
 import { dull } from '../game/hero.js';
-import { SKILLS } from '../data/classes.js';
+import { formOf, skillIn } from '../data/forms.js';
 import { RARITY } from '../game/items.js';
 import { dist, angleDiff } from '../core/util.js';
 
@@ -156,7 +156,7 @@ export class Controls {
     const { fresh, done, taps } = T.take(), press = (i, hit) => { pad.held[PAD_SLOTS[i]] = true; if (hit) pad.hit[PAD_SLOTS[i]] = true; }; let pull = null, by = null, brace = false;
     if (this.thrown && !(this.tap[this.thrown.i] > 0)) this.thrown = null; if (this.thrown) { pull = this.thrown.pull; by = this.thrown.s; } // still on its way, so it keeps the aim it was given
     for (const f of [...T.held.values(), ...done]) {
-      const i = f.slot, s = SKILLS[hero.slots[i]], up = done.includes(f), drag = Touch.pull(f), aims = () => { if (drag) { pull = drag; by = s; } }; if (!s) continue;
+      const i = f.slot, s = hero.slots[i] && skillIn(hero.slots[i], formOf(hero, hero.slots[i])), up = done.includes(f), drag = Touch.pull(f), aims = () => { if (drag) { pull = drag; by = s; } }; if (!s) continue;
       if (!i || !placed(s)) { if (!up || fresh.includes(i)) press(i, fresh.includes(i)); if (!up) aims(); continue; }
       if (!up) { if (!f.on && f.far < TOUCH.far && T.age(f) > TOUCH.hold) { f.on = true; press(i, true); } if (f.on) { press(i); brace ||= Boolean(s.setup); } aims(); continue; } // a thumb resting on the stick must not undo what the other one is building
       if (f.on || (f.far >= TOUCH.far && !drag)) continue; pad.hit[PAD_SLOTS[i]] = true; if (drag) { this.thrown = { i, pull: drag, s }; pull = drag; by = s; }

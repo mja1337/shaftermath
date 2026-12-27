@@ -16,6 +16,7 @@ import { SHARE, shareOf } from '../data/classes.js';
 import { eased, foamed, hatted, snag, soothed, tally, warm } from './memos.js';
 import { MEMOS } from '../data/memos.js';
 import { temper } from './kettle.js';
+import { frailty, feed, ignite, mirrored, struck, braced } from './forms.js';
 import { edge, finish, onBlock, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
@@ -64,7 +65,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (v > topV) { topV = v; top = e; }
   }
   if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; total *= temper(G.level, m); const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
-  if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o);
+  if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o); if (o.src !== 'env') total *= frailty(G, m);
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
   }
@@ -85,7 +86,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (S.lifeSteal) G.p.life = Math.min(S.maxLife, G.p.life + (total * S.lifeSteal) / 100);
     if (S.energySteal) G.p.energy = Math.min(S.maxEnergy, G.p.energy + (total * S.energySteal) / 100);
   }
-  if (o.src === 'player' && !o.proc && !o.dot) { runProcs(G, 'hit', m); if (crit) runProcs(G, 'crit', m); onHit(G, m, crit); } else if (o.src === 'pet' && !o.proc && !o.dot) onMachineHit(G, m);
+  if (o.src === 'player' && !o.proc && !o.dot) { runProcs(G, 'hit', m); if (crit) runProcs(G, 'crit', m); onHit(G, m, crit); } else if (o.src === 'pet') { feed(G); if (!o.proc && !o.dot) onMachineHit(G, m); }
   if (m.mods?.includes('charged') && !o.dot && rng.chance(0.3)) sparks(G, m, 3);
   if (!o.dot) { G.lastHit = { m, t: 2.5 }; if (o.weapon) sfx(m.def.machine ? 'hit_metal' : CHITIN.includes(m.def.look) ? 'hit_bug' : 'hit', Math.min(1, (total / m.maxLife) * 1.5), 1, m); if (crit) sfx('crit', undefined, 0.9, m); }
   if (G.auth && m.life <= 0) G.killMonster(m, o);
@@ -152,7 +153,7 @@ export function explode(G, x, y, r, dmg, o = {}) {
     const a = Math.atan2(m.y - y, m.x - x);
     hurtMonster(G, m, d, { src: 'player', knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 }, ...o });
   }
-  hitProps(G, x, y, r, 3); G.noise(blastNoise(r), { x, y });
+  hitProps(G, x, y, r, 3); G.noise(blastNoise(r), { x, y }); ignite(G, x, y, r);
   // Walls caught in the blast lose a few stones
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + rng.range(0, 1); for (let d = 0.4; d < r; d += 0.3) if (isRock(G.level, x + Math.cos(a) * d, y + Math.sin(a) * d)) { G.scar(x + Math.cos(a) * (d - 0.3), y + Math.sin(a) * (d - 0.3), 3); break; } }
 }
@@ -166,13 +167,13 @@ export function frostNova(G, x, y, r, dmg, freeze, o = {}) {
   for (const m of foesIn(G, x, y, r)) hurtMonster(G, m, el('cryo', dmg), { src: 'player', freeze, slow: 2.5 + freeze, ...o });
 }
 export function chainArc(G, x, y, jumps, dmg, o = {}) {
-  let from = { x, y }; const hit = new Set();
+  let from = { x, y }; const hit = new Map();
   let next = o.first || null;
   for (let i = 0; i < jumps; i++) {
-    if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0];
+    if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0]; if (!next && o.loop) next = [...hit.keys()].filter((m) => alive(m) && hit.get(m) < o.loop && dist(m, from) < 4.5 && canSee(G, from, m)).sort((a, b) => hit.get(a) - hit.get(b) || dist(b, from) - dist(a, from))[0]; // round again
     if (!next) break;
     beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5 });
-    hit.add(next); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined });
+    hit.set(next, (hit.get(next) || 0) + 1); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined }); o.each?.(next);
     from = next; next = null;
   }
   if (hit.size) sfx('volt');
@@ -212,8 +213,9 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 }; if (o.dot && S.knack?.oven && dmg.heat) dmg = { ...dmg, heat: 0 };
   for (const e in dmg) total += parts[e] = e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
   if (!o.dot) total = Math.max(1, total - (S.dr || 0)); { const cap = o.cap || m?.def?.cap; if (cap) total = Math.min(total, S.maxLife * cap); }
-  total = soften(G, shielded(G, total, o), m) * soothed(G); const was = p.life;
+  total = soften(G, shielded(G, total, o), m) * soothed(G) * (1 - Math.min(60, (S.guard || 0) + braced(G)) / 100); const was = p.life;
   if (p.barrier > 0) {
+    if (o.shot && !G.level.arena) mirrored(G, m);
     const soak = Math.min(p.barrier, total);
     p.barrier -= soak; total -= soak;
     if (m && !m.def.boss) m.slow = Math.max(m.slow, 1.5);
@@ -228,18 +230,18 @@ export function hurtPlayer(G, dmg, m, o = {}) {
     burst(G, p.x, p.y, '#b3262a', 4, { z: 20 });
     if (total > S.maxLife * 0.12) { G.shake = Math.max(G.shake, 5); G.rumble?.(0.6, 0.4, 140); }
   }
-  if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); onStruck(G, was); }
+  if (m && !o.dot) { if (S.thorns && !o.area) hurtMonster(G, m, { phys: S.thorns }, { src: 'env' }); runProcs(G, 'struck', p); onStruck(G, was); struck(G); }
   if (p.life <= 0 && !spared(G)) G.playerDied(m);
 }
 /** With Repair Swarm, the drone or Siege Walker near you with the most life left takes a share of every hit, and loses as much of its life as you would have lost of yours. Returns what is left for you. */
 function shielded(G, total, o) {
   const k = shareOf(G.S.skill('repair')); if (!k || G.level.arena || !(total > 0)) return total;
-  let best = null; for (const t of G.pets) if (t.life > 0 && !t.fixed && dist(t, G.p) < SHARE.reach && (!best || t.life / t.maxLife > best.life / best.maxLife)) best = t; if (!best) return total;
+  let best = null; for (const t of G.pets) if (t.life > 0 && (t.kind === 'drone' || t.kind === 'walker') && !(t.steel > G.time) && dist(t, G.p) < SHARE.reach && (!best || t.life / t.maxLife > best.life / best.maxLife)) best = t; if (!best) return total;
   best.life -= (best.maxLife * total * k) / G.S.maxLife; best.flash = 0.1; if (!o.dot) beam(G, G.p.x, G.p.y, best.x, best.y, '#7dffd8', 0.15, { w: 1.5, jag: 0 });
   return total * (1 - k);
 }
 export function hurtPet(G, t, dmg) {
-  if (dmg.volt && G.level.fuse > 0) dmg = { ...dmg, volt: 0 };
+  if (t.steel > G.time) return; if (dmg.volt && G.level.fuse > 0) dmg = { ...dmg, volt: 0 };
   t.life -= TOTAL(dmg) * LURE.hurt * (1 - (G.S.knack?.ghost || 0) / 100); t.flash = 0.1;
   burst(G, t.x, t.y, '#ffc46b', 3, { glow: true });
 }

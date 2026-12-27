@@ -28,7 +28,7 @@ import { cleanDead } from '../game/hero.js';
 import { uid } from '../core/util.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 12;
+export const VERSION = 13;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -59,10 +59,10 @@ export const EFFECTS = {
   chips: (x, y, stuff, n) => [num(x), num(y), stuffOf(int(stuff, 0, 9)), int(n, 0, 20)],
   decal: (x, y, c, s) => [num(x), num(y), hue(c, '#5e1414'), num(s, 0, 4)],
 };
-const LOOKS = ['bullet', 'bolt', 'fire', 'ice', 'spark', 'acid', 'anchor', 'memo', 'steam'];
+const LOOKS = ['bullet', 'bolt', 'fire', 'ice', 'spark', 'acid', 'anchor', 'memo', 'steam', 'ball'];
 export const cleanShot = (o) => ({ x: num(o?.x), y: num(o?.y), dir: num(o?.dir), speed: num(o?.speed, 0.5, 40, 14), range: num(o?.range, 0.1, 40, 10), r: num(o?.r, 0.05, 1, 0.16), z: num(o?.z, 0, 80, 17), pierce: int(o?.pierce, 0, 50), look: LOOKS.includes(o?.look) ? o.look : 'bullet', color: hue(o?.color, '#ffe2a0'), erratic: Boolean(o?.erratic) });
 export const cleanLob = (o) => ({ x: num(o?.x), y: num(o?.y), x1: num(o?.x1), y1: num(o?.y1), z: num(o?.z, 0, 80, 16), color: hue(o?.color, '#6d7a5a') });
-export const cleanArea = (o) => { const t = num(o?.t, 0.01, 30); return { x: num(o?.x), y: num(o?.y), r: num(o?.r, 0.1, 10, 1), t, life: t, el: o?.el === 'toxin' ? 'toxin' : 'heat', marker: Boolean(o?.marker), meteor: Boolean(o?.meteor), color: hue(o?.color, '#ff8a3c'), team: 'x', dps: 0, harm: num(o?.harm, 0, 1e4), foe: num(o?.foe, 0, 1e6), tick: 0 }; };
+export const cleanArea = (o) => { const t = num(o?.t, 0.01, 30); return { x: num(o?.x), y: num(o?.y), r: num(o?.r, 0.1, 10, 1), t, life: t, el: ['toxin', 'cryo', 'haven'].includes(o?.el) ? o.el : 'heat', marker: Boolean(o?.marker), meteor: Boolean(o?.meteor), color: hue(o?.color, '#ff8a3c'), team: 'x', dps: 0, harm: num(o?.harm, 0, 1e4), foe: num(o?.foe, 0, 1e6), tick: 0 }; };
 
 // ---------- items ----------
 
@@ -100,17 +100,17 @@ const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
-    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0]), p.gait || 0, p.lit, p.mole || 0, a ? DEEDS.indexOf(a.id) : 0]);
+    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0, t.form || 0]), p.gait || 0, p.lit, p.mole || 0, a ? DEEDS.indexOf(a.id) : 0, p.lift || 0]);
 }
 /** Moves a teammate towards what they last told us. far: they went through a door, so jump there. */
 export function heedBody(a, d, due, far) {
   const p = a.p, x = num(d[0], 0, 200), y = num(d[1], 0, 200), bits = int(d[4], 0, 7), t = num(d[8], -1, 9);
   if (far || Math.hypot(x - p.x, y - p.y) > 3) Object.assign(p, { x, y, face: num(d[2]), walk: num(d[3]) });
   Object.assign(p, { tx: x, ty: y, tface: num(d[2]), twalk: num(d[3]), due, moving: Boolean(bits & 1), dead: Boolean(bits & 2), life: num(d[5], 0, 1), barrier: num(d[6], 0, 1), barrierMax: 1, hurt: num(d[7], 0, 1), rv: num(d[11], 0, 1) });
-  const dur = num(d[9], 0.05, 5, 0.4); const look = ACTS[int(d[10], 0, 2)], id = DEEDS[int(d[16], 0, DEEDS.length - 1)]; p.act = t >= 0 ? { t, dur, fireAt: dur * (look === 'shoot' ? 0.15 : 0.38), look, id } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60);
+  const dur = num(d[9], 0.05, 5, 0.4); const look = ACTS[int(d[10], 0, 2)], id = DEEDS[int(d[16], 0, DEEDS.length - 1)]; p.act = t >= 0 ? { t, dur, fireAt: dur * (look === 'shoot' ? 0.15 : 0.38), look, id } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60); p.lift = num(d[17], 0, 2);
   const old = new Map(a.pets.map((q) => [q.pid, q]));
   a.pets = list(d[12], 24).map((e) => {
-    const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, taunt: kind === 'walker', untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };
+    const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, form: int(e?.[8], 0, 2), taunt: kind === 'walker' && e?.[8] !== 2, untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };
     if (life < q.life - 0.001) q.flash = 0.1; if (e?.[7]) q.shot = 0.08;
     return Object.assign(q, { tx: px, ty: py, tface: num(e?.[4]), twalk: num(e?.[5]), due, life });
   });

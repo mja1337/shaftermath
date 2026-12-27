@@ -1,15 +1,20 @@
 // The interface: HUD, panels, held item, tooltips, and moving around menus with a pad.
 import { BTN } from '../core/input.js';
 import { sfx, setVolume, setScore, initAudio } from '../core/audio.js';
-import { settings, saveSettings, saveHero, deleteHero, tabsOf, tabPrice, buyTab, TAB_PRICES, saveStash, exportSave, importSave } from '../core/save.js';
+import { settings, saveSettings, saveHero, deleteHero, tabsOf, tabPrice, buyTab, TAB_PRICES, saveStash, exportSave, importSave, loadHeroes, forLink, fromLink, against, takeIn } from '../core/save.js';
+import { pack, unpack, page, copy } from '../core/code.js';
+import { hold } from '../core/keep.js';
+import { savesScreen, arriveScreen } from './saves.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
-import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, respec, xpFor } from '../game/hero.js';
+import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST, recharge } from '../data/classes.js';
+import { FORMS, canPick, picksOf } from '../data/forms.js';
+import { reshape } from '../game/forms.js';
 import { CHIPS } from '../data/named.js';
-import { itemUrl, supplyUrl, glyph, CELL } from '../render/icons.js';
+import { itemUrl, supplyUrl, glyph, sign, CELL } from '../render/icons.js';
 import { drawHero, drawMonster, drawNpc } from '../render/actors.js';
 import { makeMonster } from '../game/monsters.js';
 import { TITLE } from '../data/star.js';
@@ -27,6 +32,7 @@ import { report } from './perf.js';
 import { machine } from '../net/journal.js';
 import { CLASSES } from '../data/classes.js';
 import { findGames } from '../net/lobby.js';
+import { readInvite } from '../net/invite.js';
 import { ARENA, floorLabel } from '../data/depth.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
@@ -43,13 +49,15 @@ const KIT = { lamp: svg('<path d="M9 18h6M10 21h4M8.2 14.2a5.6 5.6 0 1 1 7.6 0c-
 const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, notice: noticePanel, char: P.charPanel, skills: P.skillsPanel };
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
+/** Seconds left on a boost. One that comes from where you stand is renewed all the time, so a number would only flicker. */
+const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
 export class UI {
   constructor(input, hooks) {
-    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
+    Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
     this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this);
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.touch.echo()) return; if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
-    root.addEventListener('mouseleave', () => this.setHover(null));
+    root.addEventListener('mouseleave', () => { if (this.input.device !== 'pad') this.setHover(null); }); // a mouse lying still counts as leaving when a window closes under it
     root.addEventListener('mousedown', (e) => {
       if (this.input.touch.echo()) return;
       const el = e.target.closest('[data-act]');
@@ -57,8 +65,8 @@ export class UI {
       e.preventDefault(); initAudio(); this.input.use('mouse');
       if (e.button === 0 || e.button === 2) this.act(el, e.button === 2, e);
     });
-    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.name = e.target.value; });
-    $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
+    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.name = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) this.arrive(e.target.value); if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; this.seal(); } });
+    $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); if (n && this.screen === 'saves') this.run('savesback'); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
     input.onDevice = (d) => { const was = document.body.dataset.device; document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; if (d === 'touch') { this.navKey = null; this.thumbs.build(); } if (d === 'touch' || was === 'touch') { this.hud = {}; this.hooks.layout(); } };
     input.onPad = (on, g) => { this.toast(on ? 'Controller connected' : 'Controller disconnected', '#9fe8ff'); if (on && g.mapping !== 'standard') this.toast('This browser does not know this controller’s layout. Try Chrome, Edge or Safari.', '#ffcf8a'); };
     this.buildHud();
@@ -67,7 +75,7 @@ export class UI {
   get touch() { return this.input.device === 'touch'; }
   /** Never in co-op: the others are still playing. On a phone a panel covers the whole mine, so the mine waits for you. */
   get paused() { return !this.G?.party && (this.screenStops || (this.touch && (this.busy || this.upright))); }
-  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
+  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
   /** The stash tab that is open. */
@@ -97,7 +105,7 @@ export class UI {
   rumble(a, b, c) { this.input.rumble(a, b, c); }
   save(hero) { if (!saveHero(hero) && !this.saveWarned) { this.saveWarned = true; this.toast('This browser is blocking saves. Export yours from the menu.', '#ff9a8a'); } }
   /** down: teammates can still help. The button waits a moment, so a press meant for the fight does not give up. */
-  died(info) { this.closeAll(); this.death = { ...info, wait: info.down }; this.screen = null; setTimeout(() => { if (!this.G?.p.dead) return; this.screen = 'death'; this.navKey = null; this.dirty = true; }, 1100); setTimeout(() => { if (this.death?.wait) { this.death.wait = false; this.dirty = true; } }, 3500); /* only then: drawing it again would file the memo twice */ }
+  died(info) { this.deaths.push({ by: info.killer || 'the mine', floor: this.G.level.floor, level: this.G.hero.level }); this.closeAll(); this.death = { ...info, wait: info.down }; this.screen = null; setTimeout(() => { if (!this.G?.p.dead) return; this.screen = 'death'; this.navKey = null; this.dirty = true; }, 1100); setTimeout(() => { if (this.death?.wait) { this.death.wait = false; this.dirty = true; } }, 3500); /* only then: drawing it again would file the memo twice */ }
   revived() { if (this.screen === 'death') this.screen = null; this.death = null; this.confirm = null; this.toast('You are back on your feet', '#7dffb0'); this.dirty = true; }
   hostGone(why) { this.hooks.alone(why); }
   /** News about a duel. When one starts, whatever you had open closes. */
@@ -152,7 +160,7 @@ export class UI {
   closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
-    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
+    if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
     else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); }
   }
 
@@ -189,8 +197,8 @@ export class UI {
   lookForGames(dt) {
     if (this.found?.off || (this.G && this.found) || (this.G && this.screen !== 'friends') || (!this.G && this.screen !== 'title' && this.screen !== 'join') || (this.lookT -= dt) > 0) return;
     this.lookT = 3; findGames().then((f) => {
-      const was = JSON.stringify(this.found); this.found = { ...f, host: f.host ?? this.found?.host }; if (this.screen === 'join' && f.game) this.joining = f.game;
-      if (this.screen === 'join' && !f.game && !this.problem) { this.problem = 'That game is closed.'; this.dirty = true; } if (JSON.stringify(this.found) !== was) this.dirty = true;
+      const was = JSON.stringify(this.found); this.found = { ...f, host: f.host ?? this.found?.host }; if (this.screen === 'join' && f.game && !this.joining?.by) this.joining = f.game;
+      if (this.screen === 'join' && !f.game && !this.problem && !this.joining?.by) { this.problem = 'That game is closed.'; this.dirty = true; } if (JSON.stringify(this.found) !== was) this.dirty = true;
     });
   }
   cycleMap() { settings.map = (settings.map + 1) % 3; saveSettings(); }
@@ -362,6 +370,8 @@ export class UI {
   }
 
   // ---------- actions ----------
+  /** Opens the two versions of a skill. */
+  choose(id) { this.bind = id; this.forms = true; this.navKey = null; sfx('ui'); this.dirty = true; }
   bindSkill(id, slot) {
     const h = this.G.hero; if (id !== 'attack' && (!h.skills[id] || SKILLS[id].type === 'passive')) { this.G.warn('Learn it first'); return; }
     const old = h.slots.indexOf(id); if (old >= 0) h.slots[old] = h.slots[slot];
@@ -386,7 +396,9 @@ export class UI {
       case 'codex': this.codex = d.k; click(); break;
       case 'buytab': if (buyTab(h)) { G.save(); sfx('credits'); G.message(`Stash tab ${this.tab + 1} is yours`, '#ffd76a'); } else sfx('error'); break;
       case 'attr': { const n = Math.min(second ? 5 : 1, h.attrPoints); h.attrPoints -= n; h.attrs[d.k] += n; click(); G.refresh(); break; }
-      case 'learn': if (second) { if (h.skills[d.id] && SKILLS[d.id].type !== 'passive') { this.bind = d.id; this.navKey = null; click(); } else G.warn(SKILLS[d.id].type === 'passive' ? 'Passives are always on' : 'Learn it first'); } else if (learnSkill(h, d.id)) { sfx('drop_magic'); G.refresh(); } else sfx('error'); break;
+      case 'learn': if (!second && canPick(h, d.id)) { this.choose(d.id); break; } if (second) { if (h.skills[d.id] && SKILLS[d.id].type !== 'passive') { this.bind = d.id; this.forms = false; this.navKey = null; click(); } else G.warn(SKILLS[d.id].type === 'passive' ? 'Passives are always on' : 'Learn it first'); } else if (learnSkill(h, d.id)) { sfx('drop_magic'); G.refresh(); if (canPick(h, d.id)) this.choose(d.id); } else sfx('error'); break;
+      case 'form': this.choose(d.id); break;
+      case 'formset': if (pickForm(h, d.id, +d.i, G.level.town && !G.duel)) { this.bind = null; reshape(G, d.id); sfx('protocol'); G.message(`${SKILLS[d.id].name}: ${FORMS[d.id][d.i - 1].name}`, '#8fd6ff'); G.save(); } else sfx('error'); break;
       case 'bindto': this.bindSkill(this.bind, +d.i); break;
       case 'bindcancel': this.bind = null; click(); break;
       case 'bar': this.toggle('skills'); break;
@@ -440,19 +452,29 @@ export class UI {
       case 'benchstop': this.hooks.benchStop(); break;
       case 'benchcopy': { const text = report(this.bench, machine().replace(/, window.*/, '')), said = () => this.toast('Copied', '#9fe8ff'), not = () => this.toast('The browser would not copy it', '#ff9a8a'); click(); navigator.clipboard?.writeText(text).then(said, not) ?? not(); break; }
       case 'numbers': settings.numbers = !settings.numbers; saveSettings(); click(); break;
-      case 'export': if (G) G.save(); exportSave(); break;
+      case 'export': if (G) G.save(); hold(true); exportSave().then((ok) => { if (ok) { this.toast('Backed up. Keep the file somewhere other than this device', '#9fe8ff'); this.dirty = true; } }); break;
+      case 'saves': if (G) G.save(); this.savesBack = this.screen; this.problem = ''; this.screen = 'saves'; this.wrap(); click(); break;
+      case 'savesback': this.screen = this.savesBack; this.problem = ''; click(); break;
+      case 'send': this.send(d.id); click(); break;
+      case 'takein': { const { hero: a } = this.arrived; if (takeIn(a)) this.toast(`${a.name} is here`, '#9fe8ff'); this.arrived = null; this.screen = this.joining ? 'join' : 'title'; sfx('lift'); break; }
+      case 'notnow': this.arrived = null; this.screen = this.joining ? 'join' : 'title'; click(); break;
+      case 'report': copy(this.hooks.report()).then((ok) => this.toast(ok ? 'Copied. Add what went wrong and send it' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'import': $('file').click(); break;
       case 'quit': this.leaveGame(); click(); break;
       case 'giveup': if (h.hardcore && this.confirm !== 'giveup') { this.confirm = 'giveup'; click(); break; } this.confirm = null; if (h.hardcore) this.leaveGame(); else { this.screen = null; G.respawn(); } break;
       case 'friends': this.problem = ''; this.screen = 'friends'; this.lookT = 0; click(); break;
-      case 'friendsback': this.screen = this.hosting ? null : 'pause'; click(); break;
+      case 'friendsback': this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; }, (e) => { this.hosting = null; this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
-      case 'unhost': this.hooks.unhost(); this.hosting = null; click(); break;
+      case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
+      case 'invite': this.problem = ''; this.ask(); click(); break;
+      case 'nohelp': this.invite.help = true; click(); break;
+      case 'sendinvite': this.pass(this.invite.url, 'Copied. Send it to your friend, and paste what they send back'); click(); break;
+      case 'sendreply': this.pass(this.reply.url, `Copied. Send it to ${this.joining.name}, and keep this page open`); click(); break;
       case 'kick': { const a = G.party?.team.get(+d.i); if (a) { a.link.send([['bye', 'removed']]); setTimeout(() => G.party?.lose(a), 100); } click(); break; }
       case 'joinlist': this.joining = this.found.game; this.problem = ''; this.screen = 'join'; click(); break;
-      case 'title': this.joining = null; this.problem = ''; this.screen = 'title'; click(); break;
+      case 'title': this.joining = this.asked = null; this.problem = ''; this.screen = 'title'; click(); break;
       case 'join': this.connect(d.id); click(); break;
-      case 'joincancel': this.attempt = null; this.screen = 'join'; click(); break;
+      case 'joincancel': this.attempt = null; this.reply?.close(); if (this.reply) this.joining.spent = true; this.problem = this.reply ? `You stopped waiting. Ask ${this.joining.name} for a new link to join` : ''; this.reply = null; this.screen = 'join'; click(); break;
       case 'respawn': this.screen = null; G.respawn(); break;
       case 'play': click(); this.hooks.play(d.id); break;
       case 'delete': if (this.confirm === d.id) { deleteHero(d.id); this.confirm = null; } else this.confirm = d.id; click(); break;
@@ -464,33 +486,69 @@ export class UI {
       case 'start': { const c = this.create, hero = createHero(c.name.trim() || T.randomName(), c.cls, c.hardcore); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
       default: return;
     }
-    if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'join', 'joincancel'].includes(d.act)) this.navKey = null;
+    if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
     this.dirty = true;
   }
 
+  /** Puts every character into a link while the Saves screen is open, because a browser only shares or copies right after a press. */
+  wrap() { const links = this.links = {}; for (const h of loadHeroes()) if (!h.dead) pack('hero', forLink(h)).then((code) => { links[h.id] = page() + code; }); }
+  send(id) {
+    this.pass(this.links[id], 'Copied. Send it to yourself and open it on the other device');
+  }
+  /** Hands a link over: a phone asks where it should go, anything else copies it. */
+  pass(url, said) {
+    if (!url) return; const put = () => copy(url).then((ok) => this.toast(ok ? said : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a'));
+    if (this.touch && navigator.share) navigator.share({ title: 'Shaftermath', url }).catch((e) => { if (e.name !== 'AbortError') put(); }); else put();
+  }
+  // ---------- inviting by link ----------
+  /** Makes a new invitation, for one friend. help and address stay as they were. */
+  async ask() { const v = this.invite = { help: this.invite?.help, address: this.invite?.address, url: '' }; this.dirty = true; try { v.i = await this.hooks.invite(); await this.seal(v); } catch (e) { if (this.invite === v) this.invite = null; this.problem = e.message; } this.dirty = true; }
+  /** Puts it into a link, again if an address was typed in. The field is being typed in, so only the first time is drawn. */
+  async seal(v = this.invite) { if (!v?.i) return; const code = await this.hooks.sealed(v.i, v.address); if (this.invite === v) v.url = page() + code; }
+  /** A friend's reply. It may have been opened in a new tab, which then hands it to the one with the game in it. */
+  async answered(json) {
+    const d = JSON.parse(json); if (!this.G || this.G.guest) { this.toast(await this.hooks.handOver(json) ? 'Passed on to your game in the other tab. You can close this one' : 'That reply belongs to a game that is not open in this browser. Paste it where the link was made', '#ffcf8a'); return; }
+    if (!this.hooks.waiting(d?.id)) { this.problem = 'That reply is for an earlier link. Send your friend the link above, and paste what they send back'; this.dirty = true; if (this.screen !== 'friends') this.toast('That reply is for an earlier link', '#ff9a8a'); return; }
+    if (this.invite) this.invite.busy = true; this.problem = ''; this.dirty = true;
+    try { await this.hooks.letIn(d); this.invite = null; if (this.screen !== 'friends') this.toast('Your friend is connected', '#9fe8ff'); } catch (e) { const help = this.invite; this.invite = { help: true, address: help?.address }; await this.ask(); this.problem = `${e.message}. Here is a new link to try again`; }
+    this.navKey = null; this.dirty = true;
+  }
+  /** Somebody comes in by link, from the address bar or pasted on the Saves screen. While a game is running they wait at the title screen. */
+  async arrive(text) {
+    this.problem = ''; try {
+      const { kind, json } = await unpack(text); if (kind === 'reply') { await this.answered(json); this.dirty = true; return; }
+      if (kind === 'join' && this.screen === 'friends') throw new Error('That is an invitation. Paste what your friend sends back');
+      if (kind === 'join') { this.asked = readInvite(JSON.parse(json)); if (this.G) this.toast(`Save and quit to the title screen to join ${this.asked.name}`, '#9fe8ff'); else this.welcome(); this.navKey = null; this.dirty = true; return; }
+      this.arrived = { hero: fromLink(json) };
+      if (this.G) this.toast(`${this.arrived.hero.name} is waiting at the title screen`, '#9fe8ff'); else this.welcome();
+    } catch (e) { if (this.screen === 'saves' || this.screen === 'friends') this.problem = e.message; else this.toast(e.message, '#ff9a8a'); }
+    this.navKey = null; this.dirty = true;
+  }
+  welcome() { if (this.asked) { this.joining = this.asked; this.asked = null; this.problem = ''; this.screen = 'join'; return; } const a = this.arrived; if (!a) return; a.how = against(a.hero); a.mine = loadHeroes().find((h) => h.id === a.hero.id); this.screen = 'arrive'; }
   /** The benchmark is over. R: what it found, or nothing if it was stopped. */
   benched(R) { if (R) this.bench = R; this.screen = 'perf'; this.navKey = null; this.dirty = true; }
-  leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = null; this.death = null; this.screen = 'title'; this.lookT = 0; }
+  leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = this.invite = null; this.death = null; this.screen = 'title'; this.welcome(); this.lookT = 0; }
   /** Goes into a friend's game with this character. */
   connect(id) {
     const attempt = this.attempt = {}; this.problem = ''; this.screen = 'connecting';
-    this.hooks.join(id, () => this.attempt === attempt).catch((e) => { if (this.attempt !== attempt) return; this.problem = e.message; this.screen = 'join'; this.navKey = null; this.dirty = true; });
+    const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by ? `${e.message.replace(/\.$/, '')}. Ask ${this.joining.name} for a new link to try again` : e.message; if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
+    if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
   }
 
   // ---------- drawing ----------
   render() {
     this.dirty = false;
     const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll')].map((s) => s.scrollTop), sheet = panels.firstElementChild?.scrollTop || 0, typing = document.activeElement?.id === 'hero-name';
-    this.hover = null;
+    this.hover = null; if (this.bind) this.was = this.bind; else if (this.was) { if (this.pad && this.left === 'skills') this.navKey = `learn|||||${this.was}|||||`; this.was = null; } // back to the skill it was about
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
     panels.innerHTML = G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open}${bag}`) : ''; panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? P.bindPicker(this, G) : '';
-    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
+    const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
+    modal.innerHTML = html; modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing) { const i = $('hero-name'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'death'].includes(this.screen));
+    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'saves', 'death'].includes(this.screen));
     this.hudDirty = true;
     // Put the highlight back where it was
     if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (this.touch) this.thumbs.settle(sheet); else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
@@ -602,8 +660,8 @@ export class UI {
     this.set('xp', Math.round((hero.xp / xpFor(hero.level)) * 1000) / 10, (v) => { E.xp.style.width = `${v}%`; });
     this.coach(dt); const lab = slotNames(this);
     E.slots.forEach((el, i) => {
-      const id = hero.slots[i], s = id && SKILLS[id], l = s ? (id === 'attack' ? 1 : S.skill(id)) : 0;
-      const arm = id === 'attack' ? S.weapon.type : ''; this.set(`s${i}`, `${id}|${lab[i]}|${arm}|${this.look}`, () => { el.querySelector('em').textContent = lab[i]; el.querySelector('.g').innerHTML = s ? glyph(s.icon, s.el, arm) : ''; });
+      const id = hero.slots[i], s = id && S.sk(id), l = s ? (id === 'attack' ? 1 : S.skill(id)) : 0;
+      const arm = id === 'attack' ? S.weapon.type : ''; this.set(`s${i}`, `${id}|${lab[i]}|${arm}|${this.look}|${s?.form?.name}`, () => { el.querySelector('em').textContent = lab[i]; el.querySelector('.g').innerHTML = s ? glyph(s.icon, s.el, arm) + (s.form ? sign(s.form.sign) : '') : ''; });
       const no = s && (p.energy < s.cost(l || 1) || (s.needs === 'gun' && !S.weapon.gun) || (s.needs === 'melee' && !S.weapon.melee)); this.set(`n${i}`, Boolean(no), (v) => el.classList.toggle('no', v));
       const cd = s?.cd && p.cds[id] > 0 ? Math.round(clamp(p.cds[id] / recharge(s, S), 0, 1) * 100) : 0; this.set(`c${i}`, cd, (v) => { const was = el.dataset.cd; el.dataset.cd = v; el.style.setProperty('--cd', v); if (!v && was > 0) el.classList.add('ready'); });
       this.set(`t${i}`, cd && p.cds[id] > 1 ? Math.ceil(p.cds[id]) : '', (v) => { el.querySelector('b').textContent = v; });
@@ -615,11 +673,11 @@ export class UI {
     this.set('lamp', `${lamp}|${pad}`, () => { E.lamp.hidden = E.noise.hidden = !below; E.lamp.className = `lamp ${lamp === 'Dark' ? 'dark' : lamp === 'In light' ? 'caught' : ''}`; E.lamp.querySelector('b').textContent = lamp === 'In light' ? '!' : ''; E.lamp.title = { Lit: 'Your lamp is on. They see you coming', Dark: 'Your lamp is out. They notice you only up close', 'In light': 'Your lamp is out, but something else is lighting you up' }[lamp] || ''; if (lamp) E.lamp.title += `. ${pad ? 'Click the left stick' : 'Press L'} to switch it`; E.lamp.setAttribute('aria-label', E.lamp.title); });
     this.set('noise', Math.ceil((G.loud / LOUDEST) * 4 - 0.15), (n) => { E.noise.title = E.noise.ariaLabel = n > 0 ? 'Noise you are making' : 'Quiet'; [...E.noise.querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < n)); });
     this.set('scans', hero.scans, () => this.count(E.scans, hero.scans, 'scan charge'));
-    this.set('tabs', `${pad}|${hero.attrPoints > 0}|${hero.skillPoints > 0}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', hero.skillPoints > 0); });
+    const learn = hero.skillPoints > 0 || picksOf(hero).length > 0; this.set('tabs', `${pad}|${hero.attrPoints > 0}|${learn}`, () => { const k = pad ? ['View', '◄', '►', 'Menu'] : ['I', 'C', 'K', 'Esc']; E.tabs.forEach((t, i) => { t.querySelector('em').textContent = k[i]; }); E.tabs[1].classList.toggle('new', hero.attrPoints > 0); E.tabs[2].classList.toggle('new', learn); });
     const todo = goals(G); this.set('task', JSON.stringify(todo), () => this.agenda(todo));
     const f = this.focus, m = f?.def && f.life > 0 ? f : G.level.mons.find((o) => o.def.boss && o.state !== 'sleep' && o.life > 0) || G.lastHit?.m;
     this.set('tn', m ? `${m.name}|${m.mods}|${m.lvl}` : '', (v) => { E.target.hidden = !v; if (!m) return; E.target.className = m.def.boss || m.def.unique ? 'boss' : m.star ? 'leader star' : m.elite === 2 ? 'leader' : m.elite ? 'champ' : ''; E.target.querySelector('b').textContent = m.name; E.target.querySelector('small').textContent = [m.star ? TITLE : m.def.title, ...m.mods.map((x) => x[0].toUpperCase() + x.slice(1)), m.elite === 2 ? m.def.name : '', `Level ${m.lvl}`].filter(Boolean).join(' · '); });
     if (m) this.set('tl', Math.round((m.life / m.maxLife) * 200) / 2, (v) => { for (const e of E.target.querySelectorAll('i, u')) e.style.width = `${clamp(v, 0, 100)}%`; });
-    this.set('bf', p.buffs.map((b) => `${b.id}${Math.ceil(b.t)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge', mask: 'gas' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${Math.ceil(b.t)}</b></div>`; }).join(''); });
+    this.set('bf', p.buffs.map((b) => `${b.id}${left(b)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge', mask: 'gas' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${left(b)}</b></div>`; }).join(''); });
   }
 }

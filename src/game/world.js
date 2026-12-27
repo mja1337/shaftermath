@@ -17,6 +17,7 @@ import { setQuota, owing, openShaft, overPay } from './overtime.js';
 import { placeJob, tickJob, glideJob, payDrops } from './contract.js';
 import { cleanStar, GOLD } from '../data/star.js';
 import { onKill, onStim, onCell, onCredits, bounce, tickKnacks } from './knacks.js';
+import { fallen, hop } from './forms.js';
 import { GRADES, FLAT, WAIT, cleanGrades, gradeAt, gradeName, gradeText } from '../data/supplies.js';
 import { placeShrine, bless } from './shrines.js';
 import { hire, seat, starDrops } from './star.js';
@@ -142,7 +143,7 @@ export class Game {
     const lift = L.objs.find((o) => o.type === 'lift');
     const at = via.x ? via : via === 'exit' && L.exit ? L.exit : via === 'lift' && lift ? { x: lift.x, y: lift.y + 1.3 } : L.start, [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]][this.me];
     const to = nearestFree(L, at.x + ox, at.y + oy, 0.32) || L.start;
-    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: 1.2, chill: 0 });
+    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: 1.2, chill: 0, lift: 0, mark: null, stand: null, dug: null });
     this.pets = this.pets.filter((t) => !t.fixed);
     this.pets.forEach((t, i) => Object.assign(t, nearestFree(L, to.x + Math.cos(i) * 0.8, to.y + Math.sin(i) * 0.8, 0.3) || to));
     this.flowAt = ''; L.mapDirty = true; this.sightT = 0; this.lastHit = null;
@@ -416,7 +417,7 @@ export class Game {
   learn(xp, lvl) { const { hero } = this, gap = hero.level - lvl, n = Math.round(xp * (gap > 5 ? Math.max(0.05, 1 - (gap - 5) * 0.16) : 1)), ups = gainXp(hero, n); if (ups) this.levelUp(ups); return n; }
   /** What a dead monster is worth to you. Teammates on the floor each get this in full. mine: you landed the blow. */
   reward(m, mine) {
-    const { hero, S } = this; this.learn(m.xp, m.lvl);
+    const { hero, S } = this; this.learn(m.xp, m.lvl); fallen(this, m);
     hero.kills++;
     if (mine && !this.p.dead) {
       if (S.lifeOnKill) this.p.life = Math.min(S.maxLife, this.p.life + S.lifeOnKill);
@@ -600,7 +601,7 @@ export class Game {
         if (b.t >= 1) { b.life = -1; b.land(b.x1, b.y1); } else b.life = 1;
         continue;
       }
-      b.life -= dt;
+      b.life -= dt; b.tick?.(dt);
       if (b.erratic) { const a = Math.atan2(b.vy, b.vx) + rng.range(-9, 9) * dt, v = Math.hypot(b.vx, b.vy); b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; }
       const steps = Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 0.25);
       for (let i = 0; i < steps && b.life > 0; i++) {
@@ -623,7 +624,7 @@ export class Game {
             const n = Math.hypot(b.vx, b.vy);
             hurtMonster(this, m, b.dmg(), { src: b.src || 'player', weapon: b.weapon, slow: b.slow, knock: b.weapon ? { x: b.vx / n, y: b.vy / n, d: 0.06 } : undefined });
             b.onHit?.(b.x, b.y, m);
-            if (b.pierce-- <= 0) { b.life = 0; bounce(this, b, m); }
+            if (b.pierce-- <= 0) { b.life = 0; if (b.hop) hop(this, b, m); else bounce(this, b, m); }
           }
         } else {
           if (!p.dead && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r) { const was = p.life; hurtPlayer(this, b.dmg, b.src, { shot: true }); b.life = 0; if (b.look === 'anchor' && p.life < was && !p.dead) { p.reel = { x: b.x0, y: b.y0, t: 0.7 }; sfx('chain'); } if (b.src?.def?.fines && p.life < was && !p.dead) fined(this, b.src); } else {
@@ -649,9 +650,9 @@ export class Game {
       }
       if (!a.dps || a.tick > 0) continue;
       a.tick = 0.25;
-      for (const m of foesIn(this, a.x, a.y, a.r)) hurtMonster(this, m, { [a.el]: a.dps * 0.25 }, { src: 'player', dot: true });
+      for (const m of foesIn(this, a.x, a.y, a.r)) { a.mark?.(m); hurtMonster(this, m, { [a.el]: a.dps * 0.25 }, { src: a.by || 'player', dot: true, slow: a.slow }); }
       const n = a.el === 'heat' ? 5 : 3;
-      for (let i = 0; i < n; i++) { const g = rng.range(0, 6.28), q = Math.sqrt(rng.next()) * a.r; if (a.el === 'heat') burst(this, a.x + Math.cos(g) * q, a.y + Math.sin(g) * q, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 1, { speed: 0.4, up: 90, g: 30, life: 0.7, size: 4.5, glow: true, z: 2 }); else smoke(this, a.x + Math.cos(g) * q, a.y + Math.sin(g) * q, 1, '#7fae3a'); }
+      for (let i = 0; i < n; i++) { const g = rng.range(0, 6.28), q = Math.sqrt(rng.next()) * a.r; if (a.el === 'heat') burst(this, a.x + Math.cos(g) * q, a.y + Math.sin(g) * q, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 1, { speed: 0.4, up: 90, g: 30, life: 0.7, size: 4.5, glow: true, z: 2 }); else if (a.el === 'cryo') burst(this, a.x + Math.cos(g) * q, a.y + Math.sin(g) * q, '#c8f2ff', 1, { speed: 0.3, up: 40, g: 30, life: 0.7, size: 2.5, glow: true, z: 2 }); else smoke(this, a.x + Math.cos(g) * q, a.y + Math.sin(g) * q, 1, '#7fae3a'); }
     }
     L.areas = L.areas.filter((a) => a.t > 0);
   }

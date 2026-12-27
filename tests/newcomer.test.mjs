@@ -97,6 +97,6 @@ test('people who know the game are left alone', () => {
 
 test('every hint makes sense with keys and with a controller, and names keys that exist', () => {
   const G = start(); assert.equal(new Set(HINTS.map((h) => h.id)).size, HINTS.length); assert.ok(HINT.gap > HINT.show);
-  for (const h of HINTS) for (const pad of [false, true]) { const s = h.say(G, pad); assert.ok(s.length > 20 && s.length < 175, `${h.id} ${s.length}`); assert.ok(!/undefined|NaN/.test(s)); for (const [, k] of s.matchAll(/\[(.+?)\]/g)) assert.ok((pad ? ['A', 'X', 'LB', 'View', 'D-pad up', 'D-pad left', 'D-pad right'] : ['Q', 'T', 'F', 'I', 'C', 'K', 'X', 'L', 'W', 'A', 'S', 'D', 'Space', 'Shift']).includes(k), `${h.id}: ${k}`); }
+  for (const h of HINTS) for (const pad of [false, true]) { const s = h.say(G, pad); assert.ok(s.length > 20 && s.length < 175, `${h.id} ${s.length}`); assert.ok(!/undefined|NaN/.test(s)); for (const [, k] of s.matchAll(/\[(.+?)\]/g)) assert.ok((pad ? ['A', 'X', 'LB', 'View', 'D-pad up', 'D-pad left', 'D-pad right'] : ['Q', 'T', 'F', 'I', 'C', 'K', 'X', 'L', 'W', 'A', 'S', 'D', 'Space', 'Shift', 'Esc']).includes(k), `${h.id}: ${k}`); }
   assert.ok(SLOTS.length === 10);
 });

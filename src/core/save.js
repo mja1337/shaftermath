@@ -2,6 +2,9 @@
 import { makeGrid } from '../game/grid.js';
 import { BASES } from '../data/bases.js';
 import { matchProtocol } from '../game/items.js';
+import { sound, soundGrid } from '../game/check.js';
+import { backedUp, device } from './keep.js';
+import { handheld } from './touch.js';
 const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' };
 /** The game used to be called Blackseam. Saves from then are copied over once, and the old copy is left where it is. */
 const OLD = 'blackseam';
@@ -42,20 +45,30 @@ export function saveName(d = new Date()) {
   const n = (v) => String(v).padStart(2, '0');
   return `shaftermath-${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}.json`;
 }
-export function exportSave() {
-  const blob = new Blob([JSON.stringify({ game: 'shaftermath', v: 1, heroes: read(K.heroes, {}), stash: stashes })], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = saveName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/** Everything in one file: all characters and the stash. A phone asks where to put it, because a download there is hard to find again. Returns whether it went anywhere. */
+export async function exportSave() {
+  const text = JSON.stringify({ game: 'shaftermath', v: 1, heroes: read(K.heroes, {}), stash: stashes }), done = () => { backedUp(loadHeroes()); return true; };
+  if (handheld() || device().ios) { try { const files = [new File([text], saveName(), { type: 'application/json' })]; if (navigator.canShare?.({ files })) { await navigator.share({ files }); return done(); } } catch (e) { if (e.name === 'AbortError') return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = saveName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return done();
 }
+/** What goes into a link: one character with all they wear and carry. The stash stays where it is. */
+export const forLink = (hero) => ({ game: 'shaftermath', v: 1, hero });
+/** The character in such a link, once it has been looked over. */
+export function fromLink(json) { const d = parse(json); if (d?.game !== 'shaftermath' || !sound(d.hero)) throw new Error('That is not a character this version of the game can read'); d.hero.name = d.hero.name.trim().slice(0, 14) || 'Someone'; return d.hero; }
+/** How an arriving character compares with the one here: 'new', 'newer', or 'older' if the one here has been played since, or is the same. */
+export const against = (h, all = read(K.heroes, {})) => (!Object.hasOwn(all, h.id) ? 'new' : (h.savedAt || 0) > (all[h.id].savedAt || 0) ? 'newer' : 'older');
+/** Lets an arriving character in, unless the copy here is as new. It keeps the time it was last played, so the newest copy wins wherever it goes next. */
+export function takeIn(h) { const all = read(K.heroes, {}); if (against(h, all) === 'older') return false; all[h.id] = h; write(K.heroes, all); return true; }
 /** Adds the characters in a save file. A character already here is replaced only if the file's copy is newer. */
 export function importSave(text) {
   const d = parse(text);
-  if (![OLD, 'shaftermath'].includes(d.game) || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save');
+  if (![OLD, 'shaftermath'].includes(d?.game) || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save');
   const all = read(K.heroes, {}); let n = 0;
-  for (const id in d.heroes) { const h = d.heroes[id]; if (!h?.equip || !h?.inv || !h?.cls) continue; if (!all[id] || (h.savedAt || 0) > (all[id].savedAt || 0)) { all[id] = h; n++; } }
+  for (const id in d.heroes) { const h = d.heroes[id]; if (sound(h) && against(h, all) !== 'older') { all[h.id] = h; n++; } }
   write(K.heroes, all);
   // A stash with anything in it is left alone. Tabs that were paid for, here or there, are kept either way.
   for (const k of ['soft', 'hard']) {
-    const mine = stashes[k], theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!theirs?.items) continue;
+    const mine = stashes[k], theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;
     if (![mine, ...had].some((g) => g.items.length)) stashes[k] = { ...theirs, more: got }; const to = (stashes[k].more ||= []); while (to.length < Math.max(had.length, got.length)) to.push(makeGrid(10, 10));
   }
   saveStash();

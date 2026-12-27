@@ -9,8 +9,8 @@ const post = async (what, data, last = false) => {
   return d;
 };
 /** No outside help: the two browsers talk straight to each other over the local network. */
-const connection = () => { if (!globalThis.RTCPeerConnection) throw new Error('This browser cannot connect to other players. Try Chrome or Edge.'); return new RTCPeerConnection({ iceServers: [] }); };
-const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') ok(); }); setTimeout(ok, 2500); });
+export const connection = () => { if (!globalThis.RTCPeerConnection) throw new Error('This browser cannot connect to other players. Try Chrome or Edge.'); return new RTCPeerConnection({ iceServers: [] }); };
+export const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') ok(); }); setTimeout(ok, 2500); });
 
 /** Is a game open on this network, and could this computer open one? off: the page did not come from the game's local server, so neither. */
 export async function findGames() {
@@ -49,6 +49,12 @@ export async function joinGame(hero) {
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
     const { answer } = await post('join', { offer: pc.localDescription.sdp }); await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     await link.open.catch(() => { throw new Error('Could not reach the host. Check that both computers are on the same Wi-Fi, and that no firewall is blocking the browser.'); });
+    return await greet(link, hero);
+  } catch (e) { link.close(); throw e; }
+}
+/** Says who you are and waits to be let in. Closes the line if that does not work out. @returns the link and the host's welcome */
+export async function greet(link, hero) {
+  try {
     link.send([['hi', VERSION, packLook(hero)]]);
     for (let i = 0; i < 100; i++) {
       const l = link.drain(), at = l.findIndex((m) => m[0] === 'welcome' || m[0] === 'no');

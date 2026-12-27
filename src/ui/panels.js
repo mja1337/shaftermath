@@ -12,7 +12,8 @@ import { sought } from '../game/folk.js';
 import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
 import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
-import { itemUrl, glyph, CELL } from '../render/icons.js';
+import { itemUrl, glyph, sign, CELL } from '../render/icons.js';
+import { FORMS, FORM_AT, canPick, formOf, picksOf, skillIn } from '../data/forms.js';
 import { tabsOf, tabPrice, TAB_PRICES } from '../core/save.js';
 import { slotNames } from './controls.js';
 import { GRADES, gradeName, gradeText, soldGrade } from '../data/supplies.js';
@@ -66,14 +67,25 @@ export function skillsPanel(ui, G) {
   const h = G.hero, c = CLASSES[h.cls], all = classSkills(h.cls);
   const cols = c.branches.map((b, i) => `<div class="branch"><h3>${b}</h3>${all.filter((s) => s.branch === i).map((s) => {
     const pts = h.skills[s.id] || 0, lock = skillLock(h, s.id), slot = h.slots.indexOf(s.id), eff = G.S.skill(s.id);
-    return `${s.req ? `<i class="link ${h.skills[s.req] ? 'on' : ''}"></i>` : ''}<button class="skill ${pts ? 'known' : ''} ${lock ? '' : 'can'}" data-nav data-act="learn" data-id="${s.id}">${glyph(s.icon, s.el)}<span class="lvl ${eff > pts ? 'up' : ''}">${eff || pts}</span>${slot > 0 ? `<span class="key">${slotNames(ui)[slot]}</span>` : ''}</button><div class="sname">${s.name}</div>`;
-  }).join('')}</div>`).join('');
-  return panel('left', 'Skills', `<div class="points ${h.skillPoints ? '' : 'none'}">${h.skillPoints} skill point${h.skillPoints === 1 ? '' : 's'} to spend</div><div class="tree">${cols}</div>${ui.touch ? '' : `<div class="note center">${ui.pad ? 'A learn · X assign to a button' : 'Click to learn · Right click or 1-4 to assign'}</div>`}`);
+    return `${s.req ? `<i class="link ${h.skills[s.req] ? 'on' : ''}"></i>` : ''}<button class="skill ${pts ? 'known' : ''} ${lock ? '' : 'can'}" data-nav data-act="learn" data-id="${s.id}">${glyph(s.icon, s.el)}<span class="lvl ${eff > pts ? 'up' : ''}">${eff || pts}</span>${slot > 0 ? `<span class="key">${slotNames(ui)[slot]}</span>` : ''}</button><div class="sname">${s.name}</div>${version(ui, h, s.id)}`;
+  }).join('')}</div>`).join(''), wait = picksOf(h);
+  return panel('left', 'Skills', `<div class="points ${h.skillPoints ? '' : 'none'}">${h.skillPoints} skill point${h.skillPoints === 1 ? '' : 's'} to spend</div>${wait.length ? `<button class="points choose" data-nav data-act="form" data-id="${wait[0]}">${wait.length > 1 ? `${wait.length} skills can work in a new way` : `${SKILLS[wait[0]].name} can work in a new way`}. Choose how</button>` : ''}<div class="tree">${cols}</div>${ui.touch ? '' : `<div class="note center">${ui.pad ? 'A learn · X assign to a button' : 'Click to learn · Right click or 1-4 to assign'}</div>`}`);
+}
+/** Under a skill's name: the version you chose, or that there is one to choose. */
+function version(ui, h, id) {
+  const f = formOf(h, id), q = f && FORMS[id][f - 1], wait = canPick(h, id); if (!f && !wait) return ''; const inner = f ? `${sign(q.sign)}${q.name}` : 'Choose', cls = `ver ${wait ? 'wait' : ''}`;
+  return ui.touch ? `<span class="${cls}">${inner}</span>` : `<button class="${cls}" data-nav data-act="form" data-id="${id}">${inner}</button>`;
+}
+/** The two versions side by side, with what each does in a sentence and its numbers below. */
+export function formPicker(ui, G) {
+  const id = ui.bind, h = G.hero, now = formOf(h, id), free = G.level.town && !G.duel, l = G.S.skill(id), s = SKILLS[id];
+  const cards = FORMS[id].map((q, i) => { const k = skillIn(id, i + 1), on = now === i + 1, off = !on && now && !free; return `<button class="form ${on ? 'on' : ''}" data-nav data-act="formset" data-id="${id}" data-i="${i + 1}" ${on || off ? 'aria-disabled="true"' : ''}><span class="top"><i>${sign(q.sign)}</i><b>${q.name}</b></span><span class="what">${esc(q.desc)}</span><span class="nums">${k.info(l, G.S).map((t) => `<small>${esc(t)}</small>`).join('')}${s.cost(l) ? `<small>Energy: ${Math.round(k.cost(l))}${k.cd ? `. Recharges in ${Math.round(recharge(k, G.S) * 10) / 10} seconds` : ''}</small>` : ''}</span><em>${on ? 'You use this one' : off ? 'Change it in town' : now ? 'Change to this' : 'Choose'}</em></button>`; }).join('');
+  return `<div class="modal forms"><div class="fh">${glyph(s.icon, s.el)}<div><h2>${s.name}</h2><p>${now ? 'It works in one of two ways.' : 'You know it well enough to make it your own. Pick one of two ways it can work.'}</p></div></div><div class="pair">${cards}</div><div class="row"><span class="note">${now && !free ? 'You can change it in town. It costs nothing.' : 'You can change your mind in town at any time. It costs nothing.'}</span>${btn('bindcancel', now ? 'Close' : 'Not now')}</div></div>`;
 }
 export function skillTip(ui, G, id) {
-  const s = SKILLS[id], h = G.hero, pts = h.skills[id] || 0, l = pts ? G.S.skill(id) : 0, bonus = G.S.skillBonus, lock = skillLock(h, id);
+  const s = G.S.sk(id), h = G.hero, q = s.form, two = FORMS[id], ways = two && !q ? `<div class="t-hint">${canPick(h, id) ? (ui.touch ? 'Ready: choose one' : `Ready: ${ui.pad ? 'press A' : 'click'} to choose one`) : `At ${FORM_AT} points you choose one`}</div>${two.map((v) => `<div class="t-way">${sign(v.sign)}<span><b>${v.name}</b> ${esc(v.desc)}</span></div>`).join('')}` : '', pts = h.skills[id] || 0, l = pts ? G.S.skill(id) : 0, bonus = G.S.skillBonus, lock = skillLock(h, id);
   const out = G.pets.filter((t) => t.kind === id && t.life > 0).length, block = (lv, t, later) => `<div class="t-hint">${t}</div>${s.info(lv, G.S).map((x, i) => `<div class="${later ? 't-dim' : 't-stat'}">${esc(x)}${!later && !i && out && /^Up to/.test(x) ? `, ${out} out now` : ''}</div>`).join('')}${s.type === 'passive' ? '' : `<div class="t-dim">Energy: ${Math.round(s.cost(lv))}</div>${s.setup ? `<div class="t-dim">Takes ${Math.round(setupTime(s, G.S) * 10) / 10} seconds to set up, standing still</div>` : ''}${s.cd ? `<div class="t-dim">Recharges in ${Math.round(recharge(s, G.S) * 10) / 10} seconds</div>` : ''}`}`;
-  return `<div class="card"><div style="color:#ffe0a0">${s.name}</div><div class="t-dim">${s.type === 'passive' ? 'Passive' : s.needs === 'gun' ? 'Needs a gun' : s.needs === 'melee' ? 'Needs a melee weapon' : 'Active'}</div><div class="t-flavour">${esc(s.desc)}</div>${l ? block(l, `Level ${l}${bonus ? ` (${pts} + ${bonus})` : ''}`) : ''}${pts < s.max ? block((pts ? l : bonus) + 1, pts ? 'With one more point' : 'With your first point', pts > 0) : ''}${lock ? `<div class="t-bad">${lock}</div>` : ''}</div>`;
+  return `<div class="card"><div style="color:#ffe0a0">${s.name}</div><div class="t-dim">${s.type === 'passive' ? 'Passive' : s.needs === 'gun' ? 'Needs a gun' : s.needs === 'melee' ? 'Needs a melee weapon' : 'Active'}</div>${q ? `<div class="t-way on">${sign(q.sign)}<span><b>${q.name}</b> ${esc(q.desc)}</span></div>` : `<div class="t-flavour">${esc(s.desc)}</div>`}${l ? block(l, `Level ${l}${bonus ? ` (${pts} + ${bonus})` : ''}`) : ''}${pts < s.max ? block((pts ? l : bonus) + 1, pts ? 'With one more point' : 'With your first point', pts > 0) : ''}${ways}${lock ? `<div class="t-bad">${lock}</div>` : ''}</div>`;
 }
 
 // ---------- town ----------

@@ -21,7 +21,10 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 ## Defaults chosen without asking
 
 - **No build step.** Plain JavaScript modules, no dependencies. GitHub Pages serves the folder as it is.
-- **Saves** live in the browser (localStorage), with export and import to a file.
+- **Saves** live in the browser (localStorage). A backup is one file with everything (`src/core/save.js`). A link carries one character, squeezed into the part of the address after `#`, which browsers never send to a server (`src/core/code.js`). `against()` compares when each copy was last played, and the later one wins.
+- **Safari forgets.** It deletes what a page has stored after a week without a visit, unless the game was opened from the Home Screen, which has its own separate store. `src/core/keep.js` knows which browsers do this, asks the others to keep the saves, and decides when the title screen offers a backup.
+- **Nothing from outside is trusted.** Every character from a file or a link goes through `sound()` in `src/game/check.js`, which refuses unknown classes, items and skills, impossible numbers, and any text that could be read as part of the page. A new field with free text in it needs a line there.
+- **Problem reports** (`src/ui/tell.js`) hold the place, the mine's number, the build, the device, frame times and recent errors. No names.
 - **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, twenty floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling.
@@ -41,6 +44,13 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Attack keys.** Space is the main attack, Shift or R the second. Shift with a click still means "attack without moving" for people who walk by clicking, so `second()` in `src/ui/controls.js` waits a moment to see which it is. R exists because five quick taps of Shift open Sticky Keys on Windows.
 - **Machines are helpers, not a wall** (`LURE` in `src/data/monsters.js`). Most of the swarm ignores them and goes for a player. Leaders and bosses always do. Only a Siege Walker still draws them, when it is much closer than you are. What machines deal and withstand grows more slowly per skill level (`machineSd`) than spells do.
 - **Strong skills recharge** (`cd` in `src/data/classes.js`). The plain attack and the first skill of every fighting branch are always there. Everything that hits harder takes 1 to 6 seconds, and the hardest hitters take longest. Hold the button and it goes off again as soon as it is ready. Cast speed shortens it, at half its strength (`recharge`). At first the Marine died nearly three times as often, because Railshot and Seismic Slam are most of what they do. Those two now hit harder and take 1.6 seconds, and leaders that heal do it 30% more slowly, because nobody can out-hit them with one skill any more.
+- **Every skill has two versions** (`src/data/forms.js`, 54 in all). Before, the last new skill came at level 8 of 54, and after that points only made numbers bigger. Now the fifth point in a skill asks how it should work from then on, so there is something new to decide about every five levels, and two Marines need not play alike.
+  - **The rules.** Five points of your own, so gear does not bring it forward. The first choice can be made anywhere, down in the mine too. Changing it is free, but only in town. Starting your skills over clears it.
+  - **Each version works differently, and you can see it.** It is never only a bigger number. Machines are built from different parts, a small mark on the skill bar says which one you have, and the choice shows both side by side with their numbers.
+  - **Where things are.** `forms.js` in `src/data` holds the names, the numbers (`V`, `KIT`) and what the cards say, so the card and the rule cannot disagree. `S.sk(id)` gives a skill as this character has it, and `S.form(id)` is 0, 1 or 2. What happens after the button is pressed (shots that jump or steer, ground that stays behind, being hit) is in `src/game/forms.js`.
+  - **In co-op** the player whose skill it is works everything out, as with every hit. Friends are only told which version a machine is, and how high somebody has jumped.
+  - **How they were balanced.** The aim: the two versions of a skill about as good as each other, and only a little better than the plain skill. Whole runs were no use for this, because one lucky weapon can halve the deaths. Instead, the same saved characters played their next floor twice with the plain skill and with each version: 15 of each style at levels 15 to 28, and 12 to 16 of each on Midnight. On Threat Level 1, one version means losing about 6 to 11% less life. A full set of them means about 15 to 30% less on Threat Level 1. On Midnight it runs from no difference (Psion, Engineer) to about 40% less (a Brawler with every first version). For scale, 7% more life and damage for every monster takes back about 15 to 18%.
+  - **What had to change.** Ricochet and Crusher were far too good. Full Circle and Aftershock were too, because of how long they stunned, not how hard they hit. Heavy Gun was worse than the turrets it replaces until it could knock things back, and Dig In was the wrong choice on Midnight until standing still also protected you. Part of the trouble was the bots: they counted guns left behind in other rooms as still in use.
 - **Machines are put together, not conjured** (`setup`). A drone takes 0.8 seconds and a Siege Walker 2, standing still, while it comes up out of the floor. In return both have nearly half as much life again. Longer than that (1.2 and 2.8) and the Engineer died twice as often, nearly always in the middle of a fight with a leader. Walking off or doing something else stops the work, and the energy is only spent once it stands. Turrets, pylons and mines are dropped as before, because they are what an Engineer does when cornered.
 - **What wrecks a machine** (`RUIN`, `SEEP` in `src/game/traps.js`): a live cable takes about a third of its life each time and stops it for a moment, steam nearly half of it per burst, and drones are not spared for flying. A Siege Walker that stands still in water starts to leak after four seconds. Wading through does nothing to it.
 - **How the Siege Walker moves** (`stroll()` in `src/game/skills.js`, `walker()` in `rig.js`). It follows at your heel, stands still when you do, and takes its time to start, stop and turn. Its steps come from the ground it really covers, so its feet do not slide, and its guns aim apart from its legs.
@@ -81,13 +91,16 @@ Touch is a third input beside the mouse and the pad. The first finger on the gla
 `npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
-- **Last check** (the first 16 floors on all three Threat Levels, 3 runs each, and 8 trips into Overtime with two finished characters of each style). With so few runs, a difference of two or three means nothing.
+- **Last check** (all 20 floors on all three Threat Levels, 5 runs each: 2 without skill versions, 3 with versions picked at random). Deaths in one run went from 7 to 89, so only the big differences mean anything. Runs with versions were no deadlier than runs without.
 
   | | Marine | Brawler | Psion | Engineer | Sapper |
   |---|---|---|---|---|---|
-  | Deaths in a whole run | 8.7 | 5 | 5.7 | 4 | 5.7 |
-  | Of those on Midnight | 2.3 | 0.7 | 1.3 | 2 | 4 |
-  | Overtime quotas met, fresh from Midnight | 2.8 | 6.4 | 6.4 | 3.9 | 5.5 |
+  | Deaths in a whole run | 26 | 35 | 27 | 44 | 53 |
+  | Of those on Midnight | 19 | 20 | 18 | 30 | 36 |
+  | Hours of play | 3.3 | 2.1 | 2.8 | 2.3 | 2.2 |
+
+  This is far deadlier than the check before it (4 to 9 deaths, on 16 floors). Since then the swarm keeps pace with you, monsters react sooner, and the strong skills recharge. On Midnight the Engineer and the Sapper now die about half as often again as the others, or more. That is worth a look of its own.
+- **Overtime quotas met, fresh from Midnight** (an older check, before those changes): Marine 2.8, Brawler 6.4, Psion 6.4, Engineer 3.9, Sapper 5.5.
 
 - **One dial for the whole game** (`HARDER` in `src/data/monsters.js`). It is at 1, which changes nothing. Play-testing first found the game too easy, so for a while it was 1.15: 15% harder on every floor and Threat Level, with about 7% more life and 7% more damage, because the two multiply. Then the swarm learned to keep pace with you (below), which was the better answer, and the flat 15% was taken back. Healing and experience are not touched by it.
   - **How it was checked.** The same 81 saved characters played the same floors four times in each version. With 7% on each they lost 15 to 18% more life and died 18% more often. With 15% on each they lost 35 to 50% more and died twice as often, so that was too much. One try per character was far too noisy to tell the two apart.
@@ -265,7 +278,7 @@ The numbers and lines are in `src/data/star.js`, the rules in `src/game/star.js`
 
 Four people are still alive in the mine, one to a floor, each walled into a hidden room. Who they are is in `src/data/folk.js`, and how they are found is in `src/game/folk.js`.
 
-- **Two a shift.** Only the next two can be found (`due()`), and that is settled when the shift starts (`hero.search`), so the town fills up over at least two shifts. Anyone missed is there again next time. Floors always have a hidden room for this.
+- **Two a shift.** Only the next two can be found (`due()`), and that is settled when the shift starts (`hero.search`), so the town fills up over at least two shifts. Anyone missed is there again next time. Floors always have a hidden room for this. When a cramped floor has no space for one, `vaults()` in `mapgen.js` looks again for a smaller spot (22 of 123,970 mines needed that).
 - **Finding them.** You are told of the knocking when you arrive. Within 13 tiles you hear it and see "knock knock" over the wall, so it works without sound. What was walled in with the treasure is asleep outside instead.
 - **What they bring.** Wick marks hidden rooms on the map for a shift. Brannigan drills sockets: plain items up to their limit, anything better just one. Auntie Pom sells one meal at a time, which lasts until you die or the shift ends. Quill re-rolls the stats of a magic or rare item. A test checks that neither drilling nor re-rolling can be farmed for credits.
 - **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
@@ -359,9 +372,9 @@ The list under the map (`src/game/goals.js`) says what to do in plain words: the
 | `src/game` | Rules: item rolls, hero stats, map generation, combat, skills, AI, world loop |
 | `src/render` | Drawing: picks 3D or Classic 2D (`create.js`), labels, bars, minimap, icons, and the Classic 2D look |
 | `src/render/gl` | The 3D engine: models, shaders, lighting, effects, and the pictures made from the models |
-| `src/net` | Co-op: finding a game (`lobby.js`), the direct link (`link.js`), who decides what (`party.js`), and checks on everything received (`pack.js`) |
+| `src/net` | Co-op: finding a game (`lobby.js`), inviting by link (`invite.js`), the direct link (`link.js`), who decides what (`party.js`), and checks on everything received (`pack.js`) |
 | `src/ui` | HUD, panels, title screen, controller menu navigation, and the phone version (`thumbs.js`). The lift and Dot's desk are in `shift.js` |
-| `src/core` | Input, touch, sound, music, saves, helpers |
+| `src/core` | Input, touch, sound, music, saves, links, helpers |
 | `tests` | Rule tests, run with `npm test` |
 | `Play on Mac.command`, `Play on Windows.bat` | Double-click to start the local server and open the game. They use the computer's Node.js, or download a pinned, checksum-checked copy into `.runtime`. To update it, change the version and the hashes from `SHASUMS256.txt` in both files |
 | `tools` | `npm start` runs it locally, `npm run odds` measures the loot, `npm run bot` plays it without a screen to compare classes, `npm run team` does the same with groups of one to four. `tools/photos` makes the pictures of items |
@@ -370,23 +383,26 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 
 ## Co-op
 
-**To play:** the host double-clicks `Play on Mac` or `Play on Windows` (or runs `npm start` and opens the address it prints), picks a character, then Menu, Play with friends, Open to this Wi-Fi. The others open the address shown there in Chrome or Edge and choose Join. Firefox does not allow controllers on plain `http` addresses.
+**To play with a link**, from the website or anywhere else: Menu, Play with friends, Invite with a link. The host sends a link, the friend sends one back, the host pastes it in.
+
+**To play from the host's computer:** the host double-clicks `Play on Mac` or `Play on Windows` (or runs `npm start` and opens the address it prints), picks a character, then Menu, Play with friends, Open to this Wi-Fi. The others open the address shown there in Chrome or Edge and choose Join. Firefox does not allow controllers on plain `http` addresses.
 
 - **Who decides what.** Every browser runs its own character completely, so moving and aiming never wait for the network. The host's browser runs the monsters on every floor that has a player on it, and passes messages between the others. Browsers talk directly (WebRTC data channels).
+- **Links** (`src/net/invite.js`). Two browsers can only connect once each has the other's connection details. The local server passes them on, and without it people do, as a link in each direction. An `Invitation` is one offer for one friend, so four players need three. No outside service is asked for anything (`iceServers` is empty), so each browser knows only its own address on the network, and it does not work between homes. Browsers hide that address behind a made-up `.local` name. On a network that does not pass those on, the host can type in the real one. The friend's browser starts trying before the host has the reply, and a failed try is not the end until they have been connected once (`Link`). Whoever opens the encrypted line gives up after about three minutes without an answer, so `listen()` leaves that to the host, who only starts once the reply is pasted. A reply opened as a page of its own hands itself to the tab with the game in it. Phones can join but not host, because switching to another app pauses the page, and with it the game for everyone.
 - **The local server** (`tools/lan.mjs`) only hands out the game and introduces the browsers. It answers this computer alone until the host opens the game, then gives the network `index.html`, `css` and `src` and nothing else. It closes when the host stops.
 - **Scaling** is `CROWD` in `src/data/monsters.js`, counted per floor. Extra players mean more life and damage, more monsters digging up when a pack wakes, and more help for the boss. Bosses and pack leaders gain less damage per hit, so they do not kill in one blow. Check changes with `npm run team`. On the last check (one run of each size), groups of 2 to 4 took 19 to 22 minutes for the twelve floors of Threat Level Midnight. Players went down about once each in the group of three, all in Head Office, and never in the others. A lone bot took 47 minutes, so company is still a real help.
 - **Rewards.** Everyone on the floor gets full experience and rolls their own loot. Items dropped from a bag can be picked up by anyone, first come first served.
 - **Going down.** With teammates in the game you are down, not dead, until you give up. Someone standing next to you gets you up. The usual price (credits, gear on your body) is paid only if you give up. In Hardcore, giving up is final.
 - **Dueling** (`src/game/duel.js`, `src/net/referee.js`). With company, a fight promoter turns up in town. Challenge any teammates, and everyone who accepts goes to an arena: last one standing wins. Each opponent has a stand-in among the arena's monsters, so every skill works on them with no extra rules. Hits are scaled by `DUEL`, one hit takes a quarter of a life at most, and everyone gets two stims and two cells. Nothing is lost, even in Hardcore, and anyone taken from the mine gets a free beacon back.
 - **Bodies left in a host's mine** stay with the character (`hero.away`) and turn up in their own town, so gear is never lost with someone else's game.
-- **Characters belong to an address.** A browser keeps saves per address, so if the host's address changes, friends need Export save and Import save to bring a character along.
+- **Characters belong to an address.** A browser keeps saves per address, so if the host's address changes, friends bring a character along with a link from Saves.
 - **Changing messages?** Raise `VERSION` in `pack.js`, and check every new field there. Never use anything received as it came.
 - **Staying in step.** Every four seconds each player sends a six-number summary of their floor. If the same difference turns up three times running, the host sends them the floor again (`check` and `mend` in `party.js`). In a normal game this should hardly ever happen, so each time is a line in the log.
 - **Nothing is lost on the way.** An item handed over is kept by the sender until the other side confirms it. If the connection drops in between, the sender gets it back. In the worst case an item is copied rather than lost. Someone who comes back after a crash takes over their own place at once.
 - **Repairs.** A floor that stays different from the host's for three checks is sent again (`resend` in `src/net/party.js`), and so is the floor of anyone who asked for one that was shut, because they stop listening while they wait. What a player broke, opened or switched off is kept for a few seconds and done again on top of a repair (`redo`), as the host may not have heard of it when the repair was sent. Anything new that changes a floor for good belongs in `LASTING`.
 - **The log.** While a game is open, the host's page writes down who joins and leaves and why, floor changes, traded items, deaths, bosses, connection and frame times every ten seconds, repairs, and errors on any player's computer (`src/net/journal.js`). The local server keeps it in the `logs` folder on the hosting computer, one file for each game, the newest 20. It holds character names and browser versions, but no addresses. The folder is not shared with the network or with git.
 - **Send only what is listed.** The picture code keeps its own things on monsters, scenery and stains. Sending a stain whole once made a floor over 4 MB, and the other browser hung up. `packFloor` names every field it sends, and `Link` reports any message that is far too big.
-- **Testing.** `tests/coop.test.mjs`, `tests/together.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach. `node tools/stress.mjs 3 20` plays fifteen sessions of three players, five zones on three Threat Levels, for 20 minutes each on a bad line, with crashes, reloads, lag, trades and duels, and compares what everyone sees. It has no pictures and no real connection, so also try a change in real browsers.
+- **Testing.** `tests/coop.test.mjs`, `tests/together.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach, and `tests/invite.test.mjs` the links. `node tools/stress.mjs 3 20` plays fifteen sessions of three players, five zones on three Threat Levels, for 20 minutes each on a bad line, with crashes, reloads, lag, trades and duels, and compares what everyone sees. It has no pictures and no real connection, so also try a change in real browsers.
 
 ## Graphics
 
@@ -454,8 +470,10 @@ Progressive metal with room in it. `src/data/riffs.js` holds the parts, `src/cor
 
 - A Psion alone against a leader that heals: it can take longer than the fight is worth
 - Co-op on real hardware: a second computer, Windows, and a controller on each
+- Invite links between two real computers, and from a phone: sending the reply means leaving the page for a moment, and a phone may pause it
 - A real phone: how fast it runs, how warm it gets, and whether the buttons suit real thumbs
-- Fourth skill tier per branch. The cap of 54 leaves points for it
+- The Engineer on Midnight, with drones or with mines: both die much more often there than the other classes
+- Fourth skill tier per branch. With two versions of every skill it is less needed than it was
 - What is under the Kettle: there is another floor below the fire, with a lamp on
 - A Hardcore death could give new characters an ‘In memory of’ memo
 - Balance from real play. The bots aim perfectly and never panic, so they compare classes well and say little about how hard the game is for people
