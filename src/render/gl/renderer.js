@@ -42,6 +42,7 @@ import { warded } from '../../game/combat.js';
 import * as S from './shaders.js';
 import { Bounce, airOf } from './bounce.js';
 import { Air, mistOf, stirs } from './air.js';
+import { Shape, placeOf } from './shape.js';
 
 const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1], GILT = [1.5, 1.05, 0.42], ICE = [0.45, 0.8, 1], CHAR = [0.32, 0.24, 0.2];
 /** px: pixels drawn per page pixel. out: pixels in the finished picture, built up over several frames. A Retina screen has 2. shadows: lamps that cast them. */
@@ -96,7 +97,7 @@ export class GLRenderer extends Renderer {
     const { x } = this, part = { build: 0, paint: 0, models: 0 }, tell = (k, v) => { part[k] = v; this.progress = part.build * 0.25 + part.paint * 0.15 + part.models * 0.6; this.stage = part.build < 1 ? 'Waking the graphics card' : part.paint < 1 ? 'Rusting the walls' : 'Waking the monsters'; };
     const studio = new Studio(this), brushes = painters(x); this.shadowLight(this.Q.taps); this.shadowLight(this.soft(true));
     const paint = async () => {
-      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values(), ...(this.bounce?.list || []), ...(this.air?.list || [])], (k) => tell('build', k)); let ready = brushes;
+      await x.settle([...brushes, studio.prog, ...Object.values(this.p), ...this.shadowP.values(), ...(this.bounce?.list || []), ...(this.air?.list || []), ...(this.shape?.list || [])], (k) => tell('build', k)); let ready = brushes;
       while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
       tell('paint', 1);
     };
@@ -125,7 +126,7 @@ export class GLRenderer extends Renderer {
 
   setQuality(q) {
     this.quality = q; const Q = this.Q = QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.bounce = this.air = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); } this.sized = ''; this.resize();
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.bounce = this.air = this.shape = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); } this.sized = ''; this.resize();
   }
   resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; this.sizeUp(); this.targets(); }
   /** Another window, quality or kind of place: the pace starts again, from the step that suited it before if there is one. */
@@ -156,13 +157,16 @@ export class GLRenderer extends Renderer {
     let l = this.inst.get(name); if (!l) this.inst.set(name, l = { n: 0, a: new Float32Array(NF * 16) }); if ((l.n + 1) * NF > l.a.length) { const a = new Float32Array(l.a.length * 2); a.set(l.a); l.a = a; }
     const a = l.a, i = l.n++ * NF, h = this.who; for (let k = 0; k < 12; k++) a[i + k] = a[i + 24 + k] = M[k]; if (h) { const j = h.n; h.n += 12; if (h.ok && h.was.length >= j + 12) for (let k = 0; k < 12; k++) a[i + 24 + k] = h.was[j + k]; for (let k = 0; k < 12; k++) h.now[j + k] = M[k]; } a[i + 12] = tint[0]; a[i + 13] = tint[1]; a[i + 14] = tint[2]; a[i + 15] = flash; if (rim) { a[i + 16] = rim[0]; a[i + 17] = rim[1]; a[i + 18] = rim[2]; } else a[i + 16] = a[i + 17] = a[i + 18] = 0; a[i + 19] = frost; a[i + 20] = glow[0]; a[i + 21] = glow[1]; a[i + 22] = glow[2]; a[i + 23] = gk;
   }
+  /** Whether a level gets walls and floors with a real shape: on Ultra, and only down the mine. The town has the least time to spare. */
+  shapely(L) { return Boolean(this.Q.bounce && this.air && !L.town && !L.arena); }
   /** The level's geometry. Built in the background, so the first call for a level returns nothing. */
   geometry(L) {
-    let e = this.levels.get(L); if (e) { if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
+    const fine = this.shapely(L); let e = this.levels.get(L); if (e) { if (e.ready && e.fine !== fine && !e.again) { e.again = true; this.assets.level({ ...e.plan, fine }).then((r) => { if (this.levels.get(L) !== e) return; const n = uploadLevel(this.x, r); e.free(); Object.assign(e, { floor: n.floor, wall: n.wall, top: n.top, fine, again: false }); }).catch((err) => { console.error(err); }); } // another setting: the old shape stays up until the new one is made
+      if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
     // Hidden rooms are built open, with a boulder in the doorway, so nothing has to be rebuilt when the wall comes down
     const open = { ...L, tiles: L.tiles.slice(), view: null }; for (const o of L.objs) if (o.type === 'crack') open.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; this.prepare(open); const V = open.view;
-    if (!L.view) this.prepare(L); e = { ready: false, stains: new WeakSet() }; this.levels.set(L, e);
-    this.assets.level({ w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, no: L.town || L.arena ? 0 : L.floor || 0, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
+    if (!L.view) this.prepare(L); e = { ready: false, stains: new WeakSet() }; this.levels.set(L, e); e.fine = fine; if (fine && this.surf && this.shape.ready) this.shape.set(placeOf(L), this.surf); // now, while there is nothing to see yet
+    this.assets.level(e.plan = { fine, w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, no: L.town || L.arena ? 0 : L.floor || 0, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
       if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * 32); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.water = x.texture(L.w, L.h, 'rg8'); e.waterData = new Uint8Array(L.w * L.h * 2); e.sea = Boolean(L.water?.some((v) => v)); e.strips = x.texture(L.w, L.h, 'r8'); e.drips = e.extras.filter((d) => d.drip).map((d) => d.drip); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
       e.decor = e.extras.filter((d) => d.m).map((d) => ({ ...d, M: d.pitch ? mul(place(...d.p, 0, d.yaw), place(0, 0, 0, d.pitch, 0, 0, d.s)) : mat(d.yaw, ...d.p, d.s), glow: lin(d.glow) })); e.smoke = e.extras.filter((d) => d.smoke).map((d) => d.smoke);
@@ -368,7 +372,7 @@ export class GLRenderer extends Renderer {
     this.eased(G); this.balance(); for (let i = 0; i < this.times; i++) this.paint(G, i ? 0 : dt, ui, E, seen); // more than once only in the benchmark
   }
   paint(G, dt, ui, E, seen) {
-    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom, haze = mistOf(L), lungs = haze && this.bounce?.ready && this.air?.ready ? this.air : null; fx.air = Boolean(lungs); this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.tris = 0; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
+    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom, haze = mistOf(L), lungs = haze && this.bounce?.ready && this.air?.ready && this.shape?.ready ? this.air : null; fx.air = Boolean(lungs); this.dt = dt; for (const l of this.inst.values()) l.n = 0; fx.begin(); this.tick++; this.tris = 0; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
     // The camera moves in whole pixels, so nothing that stands still is ever smeared by walking. The rest of the way is made up at the very end. You move with it, or you would be the one who is smeared
     const sx = (U * Z * 2) / this.w, sy = (U * Z * 2) / this.h, J = this.J, out = J[0], gx = 2 / (out.w * sx), gy = 2 / (out.h * sy), ex = this.cam.x / U, ey = -this.cam.y / U, cx = Math.round(ex / gx) * gx, cy = Math.round(ey / gy) * gy, rest = [(ex - cx) * sx * 0.5, (ey - cy) * sy * 0.5]; this.hero = p; this.slide = [(cx - ex) * 0.70711 - (cy - ey) * 1.41421, (ex - cx) * 0.70711 - (cy - ey) * 1.41421];
     const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
@@ -410,7 +414,7 @@ export class GLRenderer extends Renderer {
     // 1 surfaces
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); x.bind(T.g); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 1, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 3, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
     x.use(this.p.model, { ...cam, ...lv, ...surf }); this.models(buf, !Q.lo);
-    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) { gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); this.tris += c.count / 3; } }; x.use(this.p.wall, { ...cam, ...lv, ...surf, uDeep: sea[0], uPower: power(L), uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); x.use(this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uCoat: air.coat, uWet: air.pools + (L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015), uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5] }); mesh(E.floor);
+    const mesh = (m) => { gl.bindVertexArray(m.vao); for (const c of m.chunks) if (chunk(c)) { gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); this.tris += c.count / 3; } }; const deep = lungs && this.shape; if (deep) { deep.set(placeOf(L), this.surf); x.bind(T.g); gl.enable(gl.DEPTH_TEST); } x.use(deep ? deep.wall : this.p.wall, { ...cam, ...lv, ...surf, ...deep?.onWall, uDeep: sea[0], uPower: power(L), uMain: L.psi >= 0 ? pipeHue(L.whistle > 0 || L.steam > 0 ? 100 : L.psi) : [0, 0, 0] }); mesh(E.wall); if (E.top) mesh(E.top); x.use(deep ? deep.floor : this.p.floor, { ...cam, ...lv, ...surf, uBlood: E.blood.tex[0], uCoat: air.coat, uWet: air.pools + (L.slum ? (L.town ? 0.07 : 0.1) : sea[0] ? 0.04 : L.zone === 2 ? -0.3 : L.zone === 4 ? -0.12 : L.like === 3 ? 0.05 : 0.015), uHall: L.zone === 2 ? 1 : L.zone === 4 ? 2 : 0, uUnder: this.under(L, t), uWater: E.water, uSea: sea, uLay: sea[0] ? [21, 2, 22, 20] : L.zone === 2 ? [0, 29, 25, 26] : L.zone === 4 ? [34, 3, 20, 2] : L.slum ? [31, 2, 4, 30] : [0, 2, 4, 5], ...deep?.onFloor }); mesh(E.floor);
 
     // 2 shadows
     const mid = d0 / 1.22474, all = fx.lights.filter((l) => l.c[0] + l.c[1] + l.c[2] > 0.02 && near(l, l.r * 0.75)), casters = all.filter((l) => l.shadow).sort((a, b) => (b.shadow - a.shadow) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, Q.shadows); if (!(turn && !(this.tick & 1) && this.sameLamps(casters))) this.shadows(casters, E, L); this.cast = casters;
@@ -427,7 +431,7 @@ export class GLRenderer extends Renderer {
       lungs.size(halfW * 0.7071, halfH * 0.7071); lungs.due += dt; if (odd || !lungs.now) { const pushed = stirs(G, seen, near, lungs.was, lungs.due, fx.blasts), k = L.zone === 2 ? this.shine * 0.45 : 0; lungs.step(L, haze, p, lungs.due, t % 1000, pushed, E.water, this.surf.noise, mood.uSky.map((v, i) => v + STRIPS[i] * k), (lamp, sharp, grid) => { x.use(lamp, grid); this.quads(this.ltVao, ld, plain.length); x.use(sharp, { ...grid, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }); lungs.due = 0; }
     }
     const glow = bn?.run(cam, T.g, J[1 - (this.tick & 1)], pan, this.keep, air, swap && odd, lungs && ((uZ, w, h) => lungs.draw(cam, uZ, w, h, this.surf.noise, fx.hots)));
-    x.bind(T.hdr); x.use(lungs ? lungs.base : bn ? bn.base : this.p.base, { ...cam, ...G4, ...glow, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [3.1, 3.3, 2.75], uLid: L.town ? 1 : 0, uGap: GAPS, uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT, uStrips: E.strips, uLevel: lv.uLevel, uHall: L.zone === 2 ? [...STRIPS, L.glow] : [0, 0, 0, 0] }); x.full();
+    x.bind(T.hdr); x.use(lungs ? lungs.base : bn ? bn.base : this.p.base, { ...cam, ...G4, ...glow, uNoise: this.surf.noise, uAO: T.ao.tex[0], uPx: [1 / T.w, 1 / T.h], ...mood, uSunDir: L.town ? [...this.moonDir, 1] : [0, 0, 1, 0], uSunCol: [3.1, 3.3, 2.75], uLid: L.town ? 1 : 0, uGap: GAPS, uSunMap: this.moonMap?.depth || this.atlas.depth, uSun: this.moonM || IDENT, uStrips: E.strips, uLevel: lv.uLevel, uHall: L.zone === 2 ? [...STRIPS, L.glow] : [0, 0, 0, 0], ...deep?.beyond }); x.full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     x.use(this.p.light, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog }); this.quads(this.ltVao, ld, plain.length);
     const sp = this.shadowLight(this.soft(L.town)); x.use(sp, { ...cam, ...G4, uNoise: this.surf.noise, uRes: res, uFog: 0.0034 * Q.fog, uAtlas: this.atlas.depth }); gl.bindVertexArray(x.empty); for (const l of casters) { x.set({ uL: [l.x, l.y, l.z, l.r], uLC: [...l.c, l.fog], uSlot: l.slot, uSpread: l.spread, uSoft: l.shadow === 2 ? 0.0065 : 0.012, uNear: l.shadow === 2 ? 4 : 0.35 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
@@ -439,7 +443,7 @@ export class GLRenderer extends Renderer {
     if (fx.n) { const n = fx.n; x.use(this.p.splat, { ...cam, gz: T.g.depth, uNoise: this.surf.noise, uRes: res, uLP: lp, uLK: lk, uSky: L.zone === 2 ? mood.uSky.map((v, i) => v + STRIPS[i] * this.shine * 0.45) : mood.uSky }); this.quads(this.fxVao, fx.sorted(), n); }
 
     // 5 join
-    gl.disable(gl.BLEND); const cur = J[this.tick & 1], prev = J[1 - (this.tick & 1)]; x.bind(cur); x.use(this.p.join, { uT: T.hdr.tex[0], uOld: prev.tex[0], uMv: T.g.tex[3], gz: T.g.depth, uIn: res, uOut: [out.w, out.h], uJit: jit, uPan: pan, uKeep: this.keep ? 1 : 0 }); x.full(); this.keep = true;
+    gl.disable(gl.BLEND); const cur = J[this.tick & 1], prev = J[1 - (this.tick & 1)]; x.bind(cur); x.use(deep ? deep.join : this.p.join, { uSlow: deep ? deep.beyond.uFar[0] : 1, uT: T.hdr.tex[0], uOld: prev.tex[0], uMv: T.g.tex[3], gz: T.g.depth, uIn: res, uOut: [out.w, out.h], uJit: jit, uPan: pan, uKeep: this.keep ? 1 : 0 }); x.full(); this.keep = true;
 
     // 6 finish
     const B = T.bloom, gone = this.glowGone ||= [0, 0]; gone[0] += pan[0]; gone[1] += pan[1]; if (!((turn ? odd : swap && !odd) && this.glowOf === B)) { this.glowOf = B; this.glowGone = [0, 0]; for (let i = 0; i < B.length; i++) { const src = i ? B[i - 1] : cur; x.bind(B[i]); x.use(this.p.down, { uT: src.tex[0], uPx: [0.5 / B[i].w, 0.5 / B[i].h], uFirst: i ? 0 : 1 }); x.full(); }
@@ -455,7 +459,7 @@ export class GLRenderer extends Renderer {
     for (let i = 0; i < w * h; i++) if (L.tiles[i]) A[i] = L.explored[i] ? lerp(A[i], L.seen[i] ? (far ? 1 - soft(Math.hypot((i % w) + 0.5 - p.x, ((i / w) | 0) + 0.5 - p.y)) : 1) : dim, f) : 0;
     const max8 = (S, x, y, want) => { let m = 0; for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const j = b * w + a; if (Boolean(L.tiles[j]) === want && S[j] > m) m = S[j]; } return m; };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; B[i] = L.tiles[i] ? A[i] : max8(A, x, y, true); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let v = B[i]; if (!L.tiles[i] && v === 0) v = max8(B, x, y, false) * (L.town ? 0.75 : 0.4); d[i] = clamp(v, 0, 1) * 255; }
-    for (const m of [E.wall, E.floor]) for (const c of m.chunks) if (!c.on) { for (let y = Math.max(0, c.y - 1); y < Math.min(h, c.y + 11) && !c.on; y++) for (let x = Math.max(0, c.x - 1); x < Math.min(w, c.x + 11); x++) if (d[y * w + x] > 5) { c.on = true; break; } }
+    for (const m of [E.wall, E.floor, E.top]) if (m) for (const c of m.chunks) if (!c.on) { for (let y = Math.max(0, c.y - 1); y < Math.min(h, c.y + 11) && !c.on; y++) for (let x = Math.max(0, c.x - 1); x < Math.min(w, c.x + 11); x++) if (d[y * w + x] > 5) { c.on = true; break; } }
     const { gl } = this; gl.bindTexture(gl.TEXTURE_2D, E.vis.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, d); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); if (E.sea) this.flood(L, E);
   }
   /** How much of the strips' light reaches each tile, for uStrips. Walls take it from the brightest floor beside them. this.shine is what falls on you. */

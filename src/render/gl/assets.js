@@ -40,5 +40,5 @@ export class Assets {
 /** Level geometry on the card, in chunks that can be skipped when off screen. */
 export function uploadLevel(x, r) {
   const { gl } = x, up = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = x.buffer(m.data); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 24, 12); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.UNSIGNED_BYTE, true, 24, 16 + i * 4); } const ib = x.buffer(m.index, gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null); return { vao, vb, ib, chunks: m.chunks }; };
-  return { floor: up(r.floor), wall: up(r.wall), extras: r.extras, lights: r.lights, free() { for (const m of [this.floor, this.wall]) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); } } };
+  return { floor: up(r.floor), wall: up(r.wall), top: r.top && up(r.top), extras: r.extras, lights: r.lights, free() { for (const m of [this.floor, this.wall, this.top]) if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); } } };
 }
