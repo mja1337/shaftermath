@@ -10,7 +10,7 @@ const { sin, cos, max, min, abs, floor, atan2, random: R } = Math, hyp = Math.hy
 /** The kinds of mark, as MARK_FS knows them. */
 export const MARK = { glint: 0, hot: 1, wave: 2, crack: 3, frost: 4, volt: 5, ember: 6, scan: 7, pull: 8, fault: 9 };
 /** The most there may be of each at once. The oldest make room. */
-export const MOST = { marks: 72, sparks: 420, glints: 56, hot: 40, arcs: 26, loose: 90, rest: 130, ice: 90 };
+export const MOST = { marks: 72, sparks: 420, glints: 40, hot: 40, arcs: 26, loose: 90, rest: 130, ice: 90 };
 
 // ---------- marks: drawn onto whatever surface is there, wall, floor or machine, not on a flat sheet above it ----------
 const MARK_VS = `${CAM} layout(location=0) in vec4 iP; layout(location=1) in vec4 iC; layout(location=2) in vec4 iX; flat out vec4 fP; flat out vec4 fC; flat out vec4 fX;
@@ -81,13 +81,13 @@ export class Fights {
   flash(x, y, z, r, c, k, life = 0.22) { this.glows ||= []; if (this.glows.length > 14) this.glows.shift(); this.glows.push({ x, y, z, r, c, k, t: 0, life }); }
   /** A blast with a body: a white heart, lobes of fire that roll up and outwards in a dome, black smoke that follows, and hot bits that fly on. */
   blast(x, y, r, o = {}) {
-    const { fx } = this, k = fx.amount, { tint = [1, 0.2, 0.03], up = 1, smoke = 1, sparks = 1 } = o, B = 6 + r * 6;
+    const { fx } = this, k = fx.amount, { tint = [1, 0.2, 0.03], up = 1, smoke = 1, sparks = 1, scorch = 1.6 + r * 0.7 } = o, B = 6 + r * 6;
     fx.part({ x, y, z: 0.25, vz: 0.6, r0: r * 0.16, r1: r * 0.3, life: 0.1, c: [1, 0.78, 0.46], a: 1.5, soft: 0.5 });
     for (let i = 0; i < B * k * 1.7; i++) { const a = R() * 6.283, e = Math.asin(R() ** 0.7), v = r * rr(1.5, 3.4), h = cos(e), u = R(), soot = i % 5 > 2; fx.part({ x: x + cos(a) * r * 0.12, y: y + sin(a) * r * 0.12, z: 0.14 + u * 0.2, vx: cos(a) * h * v, vy: sin(a) * h * v, vz: (sin(e) * v * 0.62 + 0.4) * up, drag: 5.2, r0: r * rr(0.07, 0.12), r1: r * rr(0.17, 0.3), life: rr(0.24, 0.55), c: soot ? [0.2, 0.05, 0.012] : [1, 0.3 * u + tint[1], 0.07 * u + tint[2]], c1: soot ? [0.03, 0.015, 0.01] : [tint[0] * 0.34, tint[1] * 0.12, 0], a: soot ? 1.3 : rr(0.55, 1.05), noise: rr(0.6, 0.82), wait: soot ? rr(0.01, 0.06) : 0 }); }
     for (let i = 0; i < (6 + r * 5) * k * smoke; i++) { const a = R() * 6.283, v = r * rr(0.4, 1.7); fx.part({ x: x + cos(a) * r * 0.25, y: y + sin(a) * r * 0.25, z: rr(0.2, 0.6), vx: cos(a) * v, vy: sin(a) * v, vz: rr(0.6, 1.7) * up, drag: 2.1, r0: r * 0.14, r1: r * rr(0.34, 0.52), life: rr(0.8, 1.9), c: o.dirt || [0.06, 0.052, 0.047], a: 0.46, noise: 0.62, lit: 1, wait: rr(0.05, 0.16) }); }
     this.spray(x, y, 0.2, (12 + r * 8) * sparks, 'hot', null, { v: [r * 1.2, r * 3.4], up: [1.2, 5.2], life: [0.5, 1.3], lit: 0.4 });
     for (let i = 0; i < 9 * sparks * k; i++) { const a = R() * 6.283, v = r * rr(5, 9); fx.part({ x, y, z: 0.3, vx: cos(a) * v, vy: sin(a) * v, vz: rr(0.4, 3), drag: 5, r0: 0.014, life: rr(0.1, 0.22), c: [1, 0.6, 0.28], a: 1.9, streak: 0.024 }); } // shrapnel, too quick to follow
-    this.mark('ember', x, y, 0, r * 0.8, [1, 1, 1], 1, { life: 1.6 + r * 0.7, from: 1, fade: 1.4 }); this.wave(x, y, r * 1.35, [1, 0.5, 0.2], 0.6, 0.36, o.bend ?? 1); this.flash(x + 0.1, y + 0.1, 0.8, r * 3, [1, 0.42, 0.13], 12 + r * 5, 0.34); this.haze(x, y, 0.4, r * 0.5, 0.9);
+    this.mark('ember', x, y, 0, r * 0.8, [1, 1, 1], 1, { life: scorch, from: 1, fade: 1.4 }); this.wave(x, y, r * 1.35, [1, 0.5, 0.2], 0.6, 0.36, o.bend ?? 1); this.flash(x + 0.1, y + 0.1, 0.8, r * 3, [1, 0.42, 0.13], 12 + r * 5, 0.34); this.haze(x, y, 0.4, r * 0.5, 0.9);
   }
   /** Hot air that hangs about for a moment. */
   haze(x, y, z, r, life) { this.hazes ||= []; if (this.hazes.length > 7) this.hazes.shift(); this.hazes.push({ x, y, z, r, t: 0, life }); }
@@ -145,8 +145,8 @@ export class Fights {
   }
   /** Puts the solid pieces into the scene. put: the renderer's own. */
   models(put, near, dt) {
-    const one = (q) => { const h = max(0, 1 - q.t / 1.6) * q.hot, rim = h > 0.02 ? heat(h).map((v) => v * 2.2) : null; put(q, q.name, place(q.x, q.y, q.z + q.s * 0.02, q.a[0], q.a[1], q.a[2], q.s), q.tint || [1, 1, 1], [1, 1, 1], 0.3, 0, rim); }; for (const q of this.loose) one(q); for (const q of this.still || []) if (near(q, 0)) { if (q.hot) q.t += dt; one(q); }
-    for (const q of this.ice) if (q.t > 0) { const up = min(1, q.t / 0.07), out = max(0, (q.t - q.life * 0.7) / (q.life * 0.3)), h = up * (1 - out * out); const M = place(q.x, q.y, -0.02 - 0.34 * q.s * q.tall * (1 - h), q.lean, q.a, q.roll, q.s * (0.55 + 0.45 * up)); for (const i of [0, 4, 8]) { M[i] *= q.slim; M[i + 1] *= q.slim; M[i + 2] *= q.tall; } put(q, 'crystalS', M, [0.45, 0.62, 0.72], [0.35, 0.72, 1], 0.32); }
+    const one = (q) => { const h = max(0, 1 - q.t / 1.6) * q.hot, rim = h > 0.02 ? heat(h).map((v) => v * 2.2) : null; put(q, `${q.name}~`, place(q.x, q.y, q.z + q.s * 0.02, q.a[0], q.a[1], q.a[2], q.s), q.tint || [1, 1, 1], [1, 1, 1], 0.3, 0, rim); }; for (const q of this.loose) one(q); for (const q of this.still || []) if (near(q, 0)) { if (q.hot) q.t += dt; one(q); }
+    for (const q of this.ice) if (q.t > 0) { const up = min(1, q.t / 0.07), out = max(0, (q.t - q.life * 0.7) / (q.life * 0.3)), h = up * (1 - out * out); const M = place(q.x, q.y, -0.02 - 0.34 * q.s * q.tall * (1 - h), q.lean, q.a, q.roll, q.s * (0.55 + 0.45 * up)); for (const i of [0, 4, 8]) { M[i] *= q.slim; M[i + 1] *= q.slim; M[i + 2] *= q.tall; } put(q, 'crystalS~', M, [0.45, 0.62, 0.72], [0.35, 0.72, 1], 0.32); }
   }
   /** Fills in and draws every mark. They come before the warnings, so none of them can hide one. */
   draw(cam, G4, noise, res, quads, near) {

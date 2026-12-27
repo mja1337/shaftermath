@@ -1,7 +1,9 @@
 // How every skill looks on Ultra. The game labels an effect with the skill it belongs to (`as`), and the look of that name takes the place of
 // the plain ring or flash that the other settings draw. A look is told once, when its effect begins: S is the Fights it builds with
 // (fights.js), f the effect, c its colour. Nothing in here may look like a warning: those are the round markers in effects.js, and stay as they are.
-const { sin, cos, max, min, random: R, PI } = Math, TAU = PI * 2, rr = (a, b) => a + R() * (b - a), STONES = ['rock0', 'rock1', 'rock2'], SCRAP = ['scrap', 'bolts'];
+const { sin, cos, max, min, random: R, PI } = Math, TAU = PI * 2, rr = (a, b) => a + R() * (b - a), SCRAP = ['scrap', 'bolts'];
+/** What flies about when stone breaks. */
+export const STONES = ['rock0', 'rock1', 'rock2'];
 const EARTH = [0.2, 0.175, 0.15], VIOLET = [0.5, 0.3, 1], ICE = [0.42, 0.78, 1], WARM = [1, 0.66, 0.3], TEAL = [0.25, 0.85, 1], SLIME = [0.3, 0.46, 0.05];
 
 /** Bits of light that rise round somebody in a coil. */
@@ -58,7 +60,7 @@ export const LOOKS = {
   flame(S, f) { S.blast(f.x, f.y, f.r, { sparks: 0.6, smoke: 0.35 }); },
   ignite(S, f) { const r = f.r * 0.75; flames(S, f.x, f.y, r, 12 + 10 * r, { up: 1.5, size: 1.3 }); S.spray(f.x, f.y, 0.1, 10 * r, 'hot', null, { v: [0.4, 2], up: [1.5, 4.5], life: [0.6, 1.4], g: 5 }); S.mark('ember', f.x, f.y, 0, r * 1.15, [1, 1, 1], 1, { life: 5, from: 1, fade: 0.8 }); S.wave(f.x, f.y, r * 1.1, [1, 0.45, 0.16], 0.7, 0.4, 0.4); S.flash(f.x, f.y, 0.7, r * 2.6, [1, 0.42, 0.12], 14, 0.4); },
   /** A burning rock has come through the ceiling. */
-  skyfall(S, f) { const { x, y, r } = f; S.mark('crack', x, y, 0, r * 0.95, [1.3, 1, 0.8], 1.15, { life: 3.4, fast: 16, fade: 1.2, dir: 1 }); S.blast(x, y, r, { up: 1.35, smoke: 1.25, sparks: 1.6, bend: 1.3 }); S.throw(x, y, 0.35, 12, STONES, [0.08, 0.2], { v: [1.8, 5], up: [2.2, 5.5], hot: 1.5 }); S.wave(x, y, r * 1.8, [1, 0.6, 0.3], 0.7, 0.55, 0); S.dust(x, y, r, 18, EARTH, { up: 1.6, out: 0.6 }); S.mark('ember', x, y, 0, r * 0.6, [1.2, 1, 1], 1.2, { life: 4, from: 1 }); S.haze(x, y, 0.5, 1.4, 1.8); },
+  skyfall(S, f) { const { x, y, r } = f; S.mark('crack', x, y, 0, r * 0.95, [1.3, 1, 0.8], 1.15, { life: 3.4, fast: 16, fade: 1.2, dir: 1 }); S.blast(x, y, r, { up: 1.35, smoke: 1.25, sparks: 1.6, bend: 1.3, scorch: 4 }); S.throw(x, y, 0.35, 12, STONES, [0.08, 0.2], { v: [1.8, 5], up: [2.2, 5.5], hot: 1.5 }); S.wave(x, y, r * 1.8, [1, 0.6, 0.3], 0.7, 0.55, 0); S.dust(x, y, r, 18, EARTH, { up: 1.6, out: 0.6 }); S.haze(x, y, 0.5, 1.4, 1.8); },
   rock(S, f) { const { x, y, r } = f; S.mark('crack', x, y, 0, r * 0.8, [1.2, 1, 0.8], 1, { life: 2.2, fast: 16, dir: 1 }); S.blast(x, y, r, { up: 1.2, smoke: 0.7, sparks: 0.7, bend: 0.9 }); S.throw(x, y, 0.3, 4, STONES, [0.06, 0.13], { v: [1.5, 4], up: [2, 4.5], hot: 1.2 }); },
   chill(S, f) { S.mark('frost', f.x, f.y, 0, 1.5, ICE, 0.9, { life: 1.8, fast: 4, fade: 1.6 }); S.dust(f.x, f.y, 1.1, 14, [0.36, 0.52, 0.62], { a: 0.28 }); S.wave(f.x, f.y, 1.4, ICE, 0.5, 0.3, 0.3); S.flash(f.x, f.y, 0.7, 2.8, ICE, 9, 0.24); },
   /** Ice races out over the floor, and splinters of it stand up behind the edge. */

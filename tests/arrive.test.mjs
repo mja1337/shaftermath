@@ -22,7 +22,7 @@ test('however you come in, on every floor, nothing is near you or can see you', 
     const { G, L, n, life, shut } = fresh(f, via), p = G.p, at = `floor ${f} by ${via}`; assert.equal(L.mons.length, n, `${at}: none are missing`); assert.equal(Math.round(L.mons.reduce((s, m) => s + m.maxLife, 0)), Math.round(life));
     for (const m of loose(L)) { const d = gap(m, p); assert.ok(d > ROOM.near - 1, `${at}: a ${m.key} ${d.toFixed(1)} away`); assert.ok(d > ROOM.seen - 1 || !hasLOS(L, p.x, p.y, m.x, m.y), `${at}: a ${m.key} in sight, ${d.toFixed(1)} away`); }
     for (const m of L.mons) { assert.ok(isFree(L, m.x, m.y, 0.2) || m.def.boss || !m.def.speed, `${at}: a ${m.key} in a wall`); }
-    for (const [m, x, y, v, inside] of shut) { if (v) assert.ok(m.x === x && m.y === y, `${at}: whatever is walled in stays there`); assert.equal(Boolean(walled(L, m.x, m.y)), inside, `${at}: and nothing else gets in`); }
+    for (const [m, x, y, v, inside] of shut) { if (v) assert.ok(m.x === x && m.y === y, `${at}: whatever is walled in stays there`); assert.ok(inside || !walled(L, m.x, m.y), `${at}: and nothing else gets in`); /* one that stood by the door inside may be sent to another room */ }
     run(G, 3); assert.equal(awake(L).length, 0, `${at}: ${awake(L).map((m) => m.key)}`); assert.equal(p.dead, false);
   }
 });

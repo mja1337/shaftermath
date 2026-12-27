@@ -15,7 +15,8 @@ import { pair } from '../src/net/link.js';
 import { Effects } from '../src/render/gl/effects.js';
 import { place } from '../src/render/gl/core.js';
 import { Fights, MOST, MARK, kindOf, thrown, tumble } from '../src/render/gl/fights.js';
-import { LOOKS, ADDS } from '../src/render/gl/looks.js';
+import { LOOKS, ADDS, STONES } from '../src/render/gl/looks.js';
+import { MODELS } from '../src/render/gl/models.js';
 
 const ui = () => ({ banner() {}, message() {}, rumble() {}, changed() {}, openPanel() {}, save() {}, died() {}, revived() {}, hostGone() {} });
 const down = (cls = 'marine', floor = 6) => { const G = new Game(createHero('Test', cls), ui()); G.hero.run.seed = 7; G.hero.level = 24; G.refresh(); G.enter(floor); G.level.mons = []; return G; };
@@ -63,6 +64,12 @@ test('a shot leaves its mark where it ends: on the wall, and on a machine, which
 test('pieces of what broke tumble down and end up exactly where every other setting shows them', () => {
   const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`)), b = { x: 5.4, y: 6.2, from: [5, 6], a: 1.1, v: 0.4, s: 0.6 }; near(thrown(b, 0.6, 9), place(5.4, 6.2, 0, 0, 1.1, 0, 0.6)); near(tumble({ x: 5, y: 6 }, 2, 5.3, 6.1, 0.05, 0.8, 9), place(5.3, 6.1, 0.05, 0, 2, 0, 0.8)); assert.ok(thrown(b, 0.6, 0.2)[11] > 0.1, 'it flies');
   const G = down(); chips(G, G.p.x, G.p.y, 'stone', 12); assert.ok(G.level.bits.at(-1).from); const R = src('render/gl/renderer.js'); assert.equal(R.match(/\bo\._up =/g).length, 1, 'the lift alone keeps its height in _up: writing to it elsewhere leaves the lift dark');
+});
+
+test('stones and splinters are cheap: the simplest model there is, and no shadow for every lamp', () => {
+  const G = down('psion'), S = stage(), { p } = G, names = new Set(); S.frame(G); for (const as of ['nova', 'slam', 'frag', 'skyfall', 'plates']) { ring(G, p.x, p.y, 2, '#ffd9a0'); G.fx.at(-1).as = as; } for (let i = 0; i < 30; i++) { S.frame(G); S.F.models((o, name) => names.add(name), all, 0); }
+  assert.ok(names.size >= 6, [...names].join()); for (const n of names) { assert.ok(n.endsWith('~'), `${n} would be drawn like scenery, once more for each lamp`); assert.ok(MODELS[n.slice(0, -1)], n); } for (const n of STONES) assert.ok(names.has(`${n}~`), n);
+  assert.match(src('render/gl/renderer.js'), /if \(!v\.n \|\| k\.endsWith\('~'\)\) continue;/, 'lamps pass them over');
 });
 
 test('it is all for looks: it reads the game and never writes to it, and a name from the network is only a name', () => {

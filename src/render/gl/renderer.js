@@ -44,6 +44,7 @@ import { Bounce, airOf } from './bounce.js';
 import { Air, mistOf, stirs } from './air.js';
 import { Shape, placeOf } from './shape.js';
 import { Fights, tumble, thrown } from './fights.js';
+import { STONES } from './looks.js';
 
 const U = 45.2548, ZP = 1 / 39.2, NF = 36, STRIDE = NF * 4, WHITE = [1, 1, 1], GILT = [1.5, 1.05, 0.42], ICE = [0.45, 0.8, 1], CHAR = [0.32, 0.24, 0.2];
 /** px: pixels drawn per page pixel. out: pixels in the finished picture, built up over several frames. A Retina screen has 2. shadows: lamps that cast them. */
@@ -127,7 +128,7 @@ export class GLRenderer extends Renderer {
 
   setQuality(q) {
     this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256 } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.bounce = this.air = this.shape = this.fights = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); } this.sized = ''; this.resize();
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.bounce = this.air = this.shape = this.fights = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.assets.tiny(STONES); } this.sized = ''; this.resize();
   }
   resize() { super.resize(); this.zoom *= 1.3 * (this.near || 1); if (!this.Q) return; this.sizeUp(); this.targets(); }
   /** Another window, quality or kind of place: the pace starts again, from the step that suited it before if there is one. */
@@ -153,6 +154,7 @@ export class GLRenderer extends Renderer {
     if (!o) { this.who = null; return; } let h = this.past.get(o); if (!h) this.past.set(o, h = { t: -9, now: [], was: [], n: 0, ok: false });
     if (h.t !== this.tick) { const a = h.now; h.now = h.was; h.was = a; h.ok = h.t === this.tick - 1; h.t = this.tick; h.n = 0; } this.who = h; h.slide = o === this.hero ? this.slide : null;
   }
+  /** A name that ends in ~ is for something tiny: it gets the simplest model there is, and is too small to throw a shadow. */
   put(name, M, tint = WHITE, glow = WHITE, gk = 1, flash = 0, rim = null, frost = 0) {
     if (this.who?.slide) { M = M.slice(); M[3] += this.who.slide[0]; M[7] += this.who.slide[1]; }
     let l = this.inst.get(name); if (!l) this.inst.set(name, l = { n: 0, a: new Float32Array(NF * 16) }); if ((l.n + 1) * NF > l.a.length) { const a = new Float32Array(l.a.length * 2); a.set(l.a); l.a = a; }
@@ -483,11 +485,11 @@ export class GLRenderer extends Renderer {
   /** Copies every placed model to the card in one go. */
   upload() { const { gl } = this; let n = 0; for (const l of this.inst.values()) n += l.n; if (!this.big || this.big.length < n * NF) this.big = new Float32Array(Math.max(4096, n * NF * 1.5 | 0)); let o = 0; const at = []; for (const [k, l] of this.inst) if (l.n) { this.big.set(l.a.subarray(0, l.n * NF), o * NF); at.push([k, o, l.n]); o += l.n; } gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); gl.bufferData(gl.ARRAY_BUFFER, this.big, gl.STREAM_DRAW, 0, Math.max(NF, n * NF)); this.count = n; return at; }
   drawOne(m, first, n) { const { gl } = this; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn); for (let i = 0; i < 9; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, STRIDE, first * STRIDE + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, n); this.tris += (m.count / 3) * n; }
-  models(at, all) { for (const [k, o, n] of at) { const m = this.assets.m[k]; if (m) this.drawOne(all && !DEBRIS.has(k) ? m.hi : m.lo, o, n); } }
+  models(at, all) { for (const [k, o, n] of at) { const tiny = k.endsWith('~'), m = this.assets.m[k] || (tiny && this.assets.m[k.slice(0, -1)]); if (m) this.drawOne(all && !tiny && !DEBRIS.has(k) ? m.hi : m.lo, o, n); } }
 
   shadows(list, E, L) {
     const { gl, x } = this, A = this.atlas; x.bind(A); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 3); const cells = [[2, 0], [3, 0], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2]], q = A.w / 4; let s = 0; const data = []; let used = 0;
-    for (const l of list) { const c = l.shadow === 2 ? [0, 0, 2] : [...cells[s++], 1]; l.slot = [c[0] / 4, c[1] / 4, c[2] / 4, c[2] / 4]; l.rect = [c[0] * q, c[1] * q, c[2] * q]; l.spread = Math.min(4.2, (l.r * 0.96) / l.z); l.draws = []; for (const [k, v] of this.inst) { if (!v.n) continue; const first = used; for (let i = 0; i < v.n; i++) { const o = i * NF; if (Math.abs(v.a[o + 3] - l.x) > l.r + 0.7 || Math.abs(v.a[o + 7] - l.y) > l.r + 0.7) continue; if (k === 'lamp' && Math.hypot(v.a[o + 3] - l.x, v.a[o + 7] - l.y) < 0.3) continue; for (let j = 0; j < 12; j++) data.push(v.a[o + j]); used++; } if (used > first) l.draws.push([k, first, used - first]); } }
+    for (const l of list) { const c = l.shadow === 2 ? [0, 0, 2] : [...cells[s++], 1]; l.slot = [c[0] / 4, c[1] / 4, c[2] / 4, c[2] / 4]; l.rect = [c[0] * q, c[1] * q, c[2] * q]; l.spread = Math.min(4.2, (l.r * 0.96) / l.z); l.draws = []; for (const [k, v] of this.inst) { if (!v.n || k.endsWith('~')) continue; const first = used; for (let i = 0; i < v.n; i++) { const o = i * NF; if (Math.abs(v.a[o + 3] - l.x) > l.r + 0.7 || Math.abs(v.a[o + 7] - l.y) > l.r + 0.7) continue; if (k === 'lamp' && Math.hypot(v.a[o + 3] - l.x, v.a[o + 7] - l.y) < 0.3) continue; for (let j = 0; j < 12; j++) data.push(v.a[o + j]); used++; } if (used > first) l.draws.push([k, first, used - first]); } }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sdyn); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.length ? data : 12), gl.STREAM_DRAW);
     for (const l of list) { gl.viewport(l.rect[0], l.rect[1], l.rect[2], l.rect[2]); const u = { uL: [l.x, l.y, l.z, l.r], uSpread: l.spread, uIsSun: 0 }; x.use(this.p.shLevel, u); gl.bindVertexArray(E.wall.vao); for (const c of E.wall.chunks) if (c.on && c.x < l.x + l.r && c.x + 10 > l.x - l.r && c.y < l.y + l.r && c.y + 10 > l.y - l.r) gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, c.first * 4); x.use(this.p.shModel, u); this.shadowModels(l.draws, this.sdyn, 48); }
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);

@@ -23,7 +23,7 @@ const POSED = ['boots', 'chest2', 'gloves', 'grenade', 'marineHelm', 'meteor', '
 const LEAN = 1.35;
 export class Assets {
   /** lean: for a phone, whose browser closes the page without a word if it holds too much. Fewer models are made at once, and each is a little coarser, which its small screen does not show. */
-  constructor(x, lean = false) { this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
+  constructor(x, lean = false) { this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.specks = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
   /** Resolves when every model is ready to draw. rough: only the simple ones, for a quality that draws no others. That is a fifth of the work, which on an old laptop is the difference between seconds and a minute. */
   load(onStep, rough = false) {
     const names = Object.keys(MODELS).sort((a, b) => MODELS[a][0] - MODELS[b][0]);
@@ -34,6 +34,8 @@ export class Assets {
   full(n) { return this.pool.run({ model: n, k: this.lean ? LEAN : 1 }); }
   /** Sculpts what was left simple, for a higher quality. Until each is there, the simple one is drawn. */
   finish(names) { if (!names) { this.whole = true; names = [...this.rough]; } return Promise.all(names.filter((n) => this.rough.delete(n)).map(async (n) => { this.m[n].hi = this.upload(await this.full(n)); })); }
+  /** Simpler still, for bits that are only a few dots wide on the screen and lie about by the hundred. The name of each ends in ~. Until it is there, the usual simple one is drawn. */
+  tiny(names) { for (const n of names) if (!this.specks.has(n)) { this.specks.add(n); this.pool.run({ model: n, k: 5 }).then((r) => { const m = this.upload(r); this.m[`${n}~`] = { hi: m, lo: m, lo3: r.lo, hi3: r.hi }; }, () => {}); } }
   /** Mesh plus the slots that per-copy data will be plugged into. */
   upload(r) {
     const { gl } = this.x, vb = this.x.buffer(r.data), vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb);

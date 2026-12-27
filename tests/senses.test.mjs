@@ -18,7 +18,7 @@ const idle = (G) => ({ move: null, held: [false, false, false, false, false, fal
 const run = (all, s) => { for (let t = 0; t < s; t += D) for (const G of [all].flat()) G.update(D, idle(G)); };
 const bare = (L) => { L.mons = []; L.traps = []; L.objs = []; L.block.fill(0); L.seen.fill(1); for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) L.tiles[y * L.w + x] = x > 4 && y > 4 && x < 40 && y < 30 ? 1 : 0; };
 /** A bare hall 35 by 25 tiles, with the player at its west end. */
-const hall = (cls = 'marine') => { const G = new Game(createHero('Test', cls), ui()); G.enter(1); bare(G.level); Object.assign(G.p, { x: 10, y: 16, safe: 1e9 }); return G; };
+const hall = (cls = 'marine') => { const G = new Game(createHero('Test', cls), ui()); G.enter(1); bare(G.level); Object.assign(G.p, { x: 10, y: 16, safe: 1e9 }); G.level.hush = null; /* nobody notices a new arrival, and the lift may be right here */ return G; };
 const put = (G, key, x, y, o = {}) => { const m = Object.assign(makeMonster(key, 1, x, y), { id: ++G.ids.n, life: 1e6, maxLife: 1e6 }, o); G.level.mons.push(m); return m; };
 const lamp = (G, on) => { if (G.p.lamp !== on) G.toggleLamp(); };
 const prop = (G, type, x, y) => { const o = { type, x, y, i: G.level.objs.length }; G.level.objs.push(o); return o; };
