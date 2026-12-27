@@ -147,7 +147,7 @@ export function runProcs(G, on, at) {
 
 export function explode(G, x, y, r, dmg, o = {}) {
   const c = dmg.toxin ? '#b8e04a' : dmg.volt ? '#c9a2ff' : dmg.phys && !dmg.heat ? '#ffd9a0' : '#ff8a3c';
-  flash(G, x, y, r * 1.5, c, 0.3); ring(G, x, y, r, c, 0.35);
+  flash(G, x, y, r * 1.5, c, 0.3, 'lit'); ring(G, x, y, r, c, 0.35, { as: o.as || 'blast' });
   burst(G, x, y, c, Math.min(26, 10 + r * 5), { speed: r * 2.6, up: 90, glow: true, size: 3 });
   smoke(G, x, y, 5); decal(G, x, y, '#0c0a08', r * 0.55);
   sfx('explode', Math.min(1, r / 2.6), 1, { x, y }); G.shake = Math.max(G.shake, Math.min(7, r * 2));
@@ -165,7 +165,7 @@ export function hitProps(G, x, y, r, k = 1) {
   for (const o of [...G.level.objs]) if ((o.breakable || (k && SCENERY[o.type])) && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.dent(o, k);
 }
 export function frostNova(G, x, y, r, dmg, freeze, o = {}) {
-  ring(G, x, y, r, '#9be4ff', 0.45, { thick: true }); burst(G, x, y, '#c8f2ff', 24, { speed: r * 2.4, up: 30, g: 60, glow: true });
+  ring(G, x, y, r, '#9be4ff', 0.45, { thick: true, as: 'nova' }); burst(G, x, y, '#c8f2ff', 24, { speed: r * 2.4, up: 30, g: 60, glow: true });
   sfx('ice');
   for (const m of foesIn(G, x, y, r)) hurtMonster(G, m, el('cryo', dmg), { src: 'player', freeze, slow: 2.5 + freeze, ...o });
 }
@@ -175,7 +175,7 @@ export function chainArc(G, x, y, jumps, dmg, o = {}) {
   for (let i = 0; i < jumps; i++) {
     if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0]; if (!next && o.loop) next = [...hit.keys()].filter((m) => alive(m) && hit.get(m) < o.loop && dist(m, from) < 4.5 && canSee(G, from, m)).sort((a, b) => hit.get(a) - hit.get(b) || dist(b, from) - dist(a, from))[0]; // round again
     if (!next) break;
-    beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5 });
+    beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5, as: 'chain' });
     hit.set(next, (hit.get(next) || 0) + 1); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined }); o.each?.(next);
     from = next; next = null;
   }

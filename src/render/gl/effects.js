@@ -9,7 +9,7 @@ const HOT = (c) => { const v = lin(c); return v[0] > v[2] * 2.2 && v[0] > v[1] *
 const scale = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 export class Effects {
-  constructor() { this.sp = new Float32Array(16 * 6000); this.n = 0; this.parts = []; this.lights = []; this.ground = []; this.shocks = []; this.stamps = []; this.amount = 1; this.emit = new Map(); this.emitO = new WeakMap(); this.meteors = []; this.air = false; this.blasts = []; this.hots = []; }
+  constructor() { this.sp = new Float32Array(16 * 6000); this.n = 0; this.parts = []; this.lights = []; this.ground = []; this.shocks = []; this.stamps = []; this.amount = 1; this.emit = new Map(); this.emitO = new WeakMap(); this.meteors = []; this.fights = null; this.air = false; this.blasts = []; this.hots = []; }
   /** Pushes the air aside, and leaves smoke in it. Only where there is air that moves (air.js). */
   puff(x, y, r, out, smoke) { if (this.air && this.blasts.length < 40) this.blasts.push({ x, y, r, out, smoke }); }
   /** The air shimmers over this. r: how wide. */
@@ -83,7 +83,7 @@ export class Effects {
   gather(G, dt, seen, S) {
     const L = G.level, t = G.time;
     for (const f of G.fx) {
-      const fresh = !f._gl; f._gl = 1; const k = f.t / f.life, vis = seen(f); if (!vis && f.k !== 'beam') continue; const c = lin(f.color || '#ffffff');
+      const fresh = !f._gl; f._gl = 1; const k = f.t / f.life, vis = seen(f); if (!vis && f.k !== 'beam') continue; const c = lin(f.color || '#ffffff'); if (this.fights?.take(f, fresh, k, c)) continue;
       if (f.k === 'p') {
         const s = (f.size * PX) * 0.75, z = f.z * PX + 0.03; if (f.glow) { const vz = f.vz * PX, q = 0.035; this.splat(f.x, f.y, z, s * (1 - k * 0.6) * 0.62, [c[0] + 0.12, c[1] + 0.06, c[2] + 0.04], 3 * (1 - k * k), { ax: f.vx * q, ay: f.vy * q, az: vz * q }); } else { const q = 0.02; this.splat(f.x, f.y, z, s * (1 - k * 0.5) * 0.8, c, 1.5 * (1 - k * k), { lit: 1, ax: f.vx * q, ay: f.vy * q, az: f.vz * PX * q, soft: 0.1 }); }
       } else if (f.k === 'smoke') { const s = f.size * PX, z = f.z * PX, sd = f._s ??= R(); this.splat(f.x, f.y, z + 0.1, s * (0.95 + k * 1.6), scale(c, 0.8), 0.62 * (1 - k) * min(1, k * 8 + 0.3), { lit: 1, noise: 0.55, seed: sd, soft: 0.35 }); } else if (f.k === 'ring') {
@@ -96,7 +96,7 @@ export class Effects {
     for (const b of L.projs) if (seen(b)) this.proj(b, t, dt);
     for (const a of L.areas) if (seen(a)) this.area(a, t, dt);
     for (const o of L.traps) if (seen(o)) this.hazard(o, t, dt);
-    for (const s of this.shocks) s.t += dt; this.shocks = this.shocks.filter((s) => s.t < 0.45);
+    this.fights?.update(G, dt, seen); for (const s of this.shocks) s.t += dt; this.shocks = this.shocks.filter((s) => s.t < 0.45);
     this.simulate(dt, t);
   }
   cloud(x, y, r, c) { for (let i = 0; i < 16 * this.amount; i++) { const a = R() * 6.28, v = r * rr(0.6, 2.4); this.part({ x, y, z: rr(0.2, 0.5), vx: cos(a) * v, vy: sin(a) * v, vz: rr(0.1, 0.8), drag: 3, r0: r * 0.2, r1: r * 0.55, life: rr(0.7, 1.6), c, a: 0.5, lit: 1, noise: 0.6 }); } for (let i = 0; i < 12; i++) { const a = R() * 6.28; this.part({ x, y, z: 0.4, vx: cos(a) * rr(1, 4), vy: sin(a) * rr(1, 4), vz: rr(1, 3.5), g: 9, r0: 0.024, life: 0.8, c: scale(c, 1.6), a: 1.6, streak: 0.03 }); } }
@@ -168,9 +168,9 @@ export class Effects {
       const f = min(1, a.t * 1.5) * min(1, (a.life - a.t) * 4 + 0.1), n = a.r * a.r; this.shape(5, a.x, a.y, 0.045, a.r, [1, 0.62, 0.2], (0.5 + 0.12 * sin(t * 2.4)) * f); this.shape(6, a.x, a.y, 0.035, a.r, [1, 0.55, 0.16], 0.13 * f); this.light(a.x, a.y, 0.8, a.r * 1.5 + 1, [1, 0.68, 0.3], 5 * f, 0.15);
       this.every(a, 1.1 * n * f, dt, () => { const g = R() * 6.28, q = (0.75 + 0.25 * R()) * a.r; this.part({ x: a.x + cos(g) * q, y: a.y + sin(g) * q, z: 0.03, vz: rr(0.25, 0.6), r0: 0.013, life: rr(0.8, 1.5), c: [1, 0.66, 0.25], a: 1.5, fade: 1, wob: 0.6 }); }); return;
     }
-    const f = min(1, a.t * 2) * min(1, (a.life - a.t) * 5 + 0.2), hot = a.el === 'heat', n = a.r * a.r; this.shape(hot ? 2 : 3, a.x, a.y, 0.035, a.r, hot ? [1, 0.3, 0.05] : [0.34, 0.62, 0.06], hot ? 0.95 : 0.75, f);
+    const f = min(1, a.t * 2) * min(1, (a.life - a.t) * 5 + 0.2), hot = a.el === 'heat', n = a.r * a.r; this.shape(hot ? 2 : 3, a.x, a.y, 0.035, a.r, hot ? [1, 0.3, 0.05] : [0.34, 0.62, 0.06], hot ? 0.95 : 0.75, f, this.fights && !hot ? 1 : 0);
     const at = () => { const g = R() * 6.28, q = Math.sqrt(R()) * a.r * 0.92; return [a.x + cos(g) * q, a.y + sin(g) * q]; };
-    if (hot) { this.hot(a.x, a.y, 0.35, max(0.35, a.r * 0.75) * f + 0.01); this.every(a, 22 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.03, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.7, 1.7), r0: rr(0.07, 0.13), r1: 0.03, up: 0.09, life: rr(0.3, 0.7), c: [1, 0.38, 0.07], c1: [0.8, 0.08, 0.01], a: 1.2, noise: 0.42 }); }); this.every(a.x + a.y * 77, 2.2 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.6, vz: rr(0.5, 1), r0: 0.14, r1: 0.42, life: rr(0.9, 1.6), c: [0.05, 0.045, 0.04], a: 0.32, lit: 1, noise: 0.6 }); }); this.light(a.x + 0.1, a.y + 0.1, 0.6, a.r * 2.5 + 1, [1, 0.36, 0.08], (9 + sin(t * 17 + a.x) * 1.6 + sin(t * 29) * 1.1) * f, 1); } else { this.every(a, 5 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.08, 0.35), vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.03, 0.2), r0: 0.2, r1: 0.45, life: rr(1, 2), c: [0.24, 0.4, 0.05], a: 0.33, lit: 1, noise: 0.52, fade: 1 }); }); this.light(a.x, a.y, 0.5, a.r * 2 + 0.8, [0.45, 0.85, 0.12], 4.5 * f, 0.9); }
+    if (hot) { this.hot(a.x, a.y, 0.35, max(0.35, a.r * 0.75) * f + 0.01); this.every(a, 22 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.03, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.7, 1.7), r0: rr(0.07, 0.13), r1: 0.03, up: 0.09, life: rr(0.3, 0.7), c: [1, 0.38, 0.07], c1: [0.8, 0.08, 0.01], a: 1.2, noise: 0.42 }); }); this.every(a.x + a.y * 77, 2.2 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.6, vz: rr(0.5, 1), r0: 0.14, r1: 0.42, life: rr(0.9, 1.6), c: [0.05, 0.045, 0.04], a: 0.32, lit: 1, noise: 0.6 }); }); this.light(a.x + 0.1, a.y + 0.1, 0.6, a.r * 2.5 + 1, [1, 0.36, 0.08], (9 + sin(t * 17 + a.x) * 1.6 + sin(t * 29) * 1.1) * f, 1); } else { this.every(a, 5 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.08, 0.35), vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.03, 0.2), r0: 0.2, r1: 0.45, life: rr(1, 2), c: [0.24, 0.4, 0.05], a: 0.33, lit: 1, noise: 0.52, fade: 1 }); }); this.light(a.x, a.y, 0.5, a.r * 2 + 0.8, [0.45, 0.85, 0.12], (this.fights ? 2.4 : 4.5) * f, 0.9); }
   }
 
   simulate(dt, time) {

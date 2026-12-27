@@ -124,7 +124,7 @@ function begin(G, m, t, d, a) {
   if (kind === 'slam') { if (d > 3) return false; m.state = 'slam'; area(G, { x: m.x, y: m.y, r: 2.8, t: 0.85, marker: true, color, team: 'm' }); return true; }
   if (kind === 'dash') { if (d > 8) return false; m.state = 'aim'; m.dir = a; sfx('charge_up', undefined, 1, m); return true; }
   if (kind === 'haste') { m.fast = 5; m.special = 7; flash(G, m.x, m.y, 1.4, color); ring(G, m.x, m.y, 1.2, color, 0.4); sfx('stim', undefined, 1, m); return false; }
-  if (kind === 'shield') { m.ward = 4; m.special = 9; ring(G, m.x, m.y, 1.3, color, 0.5, { thick: true }); sfx('ice', undefined, 1, m); return false; }
+  if (kind === 'shield') { m.ward = 4; m.special = 9; ring(G, m.x, m.y, 1.3, color, 0.5, { thick: true, as: 'tell' }); sfx('ice', undefined, 1, m); return false; }
   if (kind === 'blink') { for (let i = 0; i < 12; i++) { const g = rng.range(0, 6.28), x = t.x + Math.cos(g) * 3.2, y = t.y + Math.sin(g) * 3.2; if (!isFree(G.level, x, y, 0.36) || !hasLOS(G.level, x, y, t.x, t.y)) continue; for (const q of [m, { x, y }]) { burst(G, q.x, q.y, color, 12, { glow: true }); flash(G, q.x, q.y, 1.2, color); } sfx('blink', undefined, 1, m); Object.assign(m, { x, y, special: 4, cd: Math.max(m.cd, 0.55) }); break; } return false; }
   m.state = 'aim'; m.dir = a; if (kind === 'beam') beam(G, m.x, m.y, m.x + Math.cos(a) * 9, m.y + Math.sin(a) * 9, '#ff5a5a', 0.45, { jag: 0, w: 0.8 }); return true;
 }
@@ -161,7 +161,7 @@ export function boardAI(G, m, dt, real = dt) {
   }
   look(m, a, dt); const can = (k) => m.def.seat === k || !all.some((o) => o.def.seat === k);
   if (see && can('gavel') && gaps.gavel <= 0 && d < 10) { gaps.gavel = POWERS.gavel.gap; const close = d < 3; m.aim = close ? { x: m.x, y: m.y, r: POWERS.gavel.reach } : { x: t.x, y: t.y, r: POWERS.gavel.far }; m.state = 'slam'; m.t = 0; area(G, { ...m.aim, t: 0.95 / mad, marker: true, color: '#ff4a2a', team: 'm' }); return; }
-  if (can('shield') && gaps.shield <= 0) { gaps.shield = POWERS.shield.gap; const weak = [...all].sort((p, q) => p.life / p.maxLife - q.life / q.maxLife)[0]; weak.ward = POWERS.shield.time; beam(G, m.x, m.y, weak.x, weak.y, '#ffe27a', 0.5, { jag: 0, w: 3 }); ring(G, weak.x, weak.y, 1.6, '#ffe27a', 0.6, { thick: true }); sfx('till', undefined, 1, m); }
+  if (can('shield') && gaps.shield <= 0) { gaps.shield = POWERS.shield.gap; const weak = [...all].sort((p, q) => p.life / p.maxLife - q.life / q.maxLife)[0]; weak.ward = POWERS.shield.time; beam(G, m.x, m.y, weak.x, weak.y, '#ffe27a', 0.5, { jag: 0, w: 3 }); ring(G, weak.x, weak.y, 1.6, '#ffe27a', 0.6, { thick: true, as: 'tell' }); sfx('till', undefined, 1, m); }
   if (can('temps') && gaps.temps <= 0) { gaps.temps = POWERS.temps.gap; m.state = 'call'; m.t = 0; G.shout(null, '“Send in the Temps.”', '#d8b0ff'); sfx('paper', undefined, 1, m); return; }
   if (d < m.def.range && (!m.def.ranged || clearShot(L, m.x, m.y, t.x, t.y))) { if (m.cd <= 0) { m.state = 'wind'; m.t = 0; } else if (m.def.ranged && d < 3.2) walkTo(G, m, m.x * 2 - t.x, m.y * 2 - t.y, dt); return; }
   chase(G, m, t, dt * mad);

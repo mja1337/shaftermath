@@ -121,7 +121,7 @@ export function tickJob(G, dt) {
   const T = G.level.task; if (!T || T.done || !T.at) return false;
   const was = `${T.on}${T.hold}`; G.spot = T.at; STEP[T.id](G, T, T.at, dt); T.ask = false;
   if (`${T.on}${T.hold}` !== was || T.done || (T.on && (T.tell = (T.tell || 0) - dt) <= 0)) { T.tell = 0.15; G.wire?.('task', T.k, T.on, HOLDS.indexOf(T.hold), T.done, T.quiet); }
-  if (T.done) { const { x, y } = T.at; settle(G, T); ring(G, x, y, 2.6, '#7dffb0', 0.8, { thick: true }); flash(G, x, y, 2.6, '#7dffb0', 0.5); sfx('job_step', undefined, 1, T.at); }
+  if (T.done) { const { x, y } = T.at; settle(G, T); ring(G, x, y, 2.6, '#7dffb0', 0.8, { thick: true, as: 'glad' }); flash(G, x, y, 2.6, '#7dffb0', 0.5); sfx('job_step', undefined, 1, T.at); }
   return T.done;
 }
 /** Loud enough to wake the neighbours, every other beat. */

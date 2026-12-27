@@ -282,7 +282,9 @@ void main(){ float r=length(q),an=atan(q.y,q.x),z=texture(gz,gl_FragCoord.xy/uRe
   if(t==0){ float w=mix(.02,.12,fX.z)*(1.-k*.6); a=exp(-pow((r-.96)/w,2.))+.35*smoothstep(.3,.96,r)*step(r,.96)*fX.z; a*=.55+.9*n.x; } // shock ring
   else if(t==1){ float e=smoothstep(px*2.+.012,0.,abs(r-.985)); float hex=smoothstep(.42,.5,abs(fract(r*4.-uTime*1.2)-.5)); float tick=step(.5,fract(an*3.8197+uTime*.5))*step(.9,r)*step(r,.96); a=e*1.6+step(r,.98)*(.09+.1*hex)+step(r,k)*.2+smoothstep(.06,0.,abs(r-k))*.8+tick*.9; a*=step(r,1.); } // danger marker, fills as it counts down
   else if(t==2){ float f=smoothstep(1.02,.55,r+(n.x-.5)*.7); float hot=smoothstep(.45,.8,n2.x*.7+n.y*.5); c=mix(vec3(.8,.1,.01),vec3(1.,.42,.08),hot); a=f*(.1+.75*hot)*k; cover=f*.6*k; } // burning ground
-  else if(t==3){ float f=smoothstep(1.02,.72,r+(n.x-.5)*.45); float bub=smoothstep(.62,.7,n2.y)*smoothstep(.8,.7,n2.y); a=f*(.28+.35*n.y+1.1*bub)*k; cover=f*.5*k; } // acid pool
+  else if(t==3){ float f=smoothstep(1.02,.72,r+(n.x-.5)*.45); float bub=smoothstep(.62,.7,n2.y)*smoothstep(.8,.7,n2.y); a=f*(.28+.35*n.y+1.1*bub)*k; cover=f*.5*k;
+    if(fX.z>.5){ vec2 e=mat2(.8,.6,-.6,.8)*vP.xy; vec3 g1=texture(uNoise,vec3(e*.27,uTime*.05)).xyz,g2=texture(uNoise,vec3(e.yx*.71+g1.xy*.5,uTime*.09)).xyz; float edge=r+(g1.x-.5)*.35,s=smoothstep(.34,.72,g2.x*.6+g1.y*.45); vec2 b=e*4.,id=floor(b); float h=fract(sin(dot(id,vec2(12.99,78.23)))*43758.55),ph=fract(uTime*(.35+h*.5)+h*7.),d=length(fract(b)-.5-(fract(h*vec2(17.3,41.7))-.5)*.4),ring=smoothstep(.045,0.,abs(d-ph*.27))*(1.-ph)*step(.55,h);
+      f=smoothstep(1.02,.9,edge); c*=mix(vec3(.55,.75,.5),vec3(1.15,1.05,1.),s); a=f*(.05+.24*s*s+.55*ring+.3*smoothstep(.66,.97,edge))*k; cover=f*.6*k; } } // acid pool. On Ultra it swirls, bubbles pop in it and its edge is clear
   else if(t==9){ float f=smoothstep(1.02,.8,r+(n.x-.5)*.4); float cr=smoothstep(.035,.0,abs(n2.x-.5))+.6*smoothstep(.03,.0,abs(n.y-.52)); float gl=smoothstep(.72,.95,n2.z); c=mix(vec3(.05,.13,.2),vec3(.5,.85,1.),clamp(cr*.8+gl,0.,1.)); a=f*(.32+.9*cr+.8*gl)*k; cover=f*.5*k; } // frozen ground
   else if(t==4){ float d=mod(an-fX.y+6.28318*2.,6.28318); float arc=fX.z,s=d/arc; float in1=step(d,arc); float rad=smoothstep(.5,.97,r)*smoothstep(1.02,.96,r); float st=.45+.9*texture(uNoise,vec3(r*3.,s*.7,fX.w)).x; a=in1*rad*rad*pow(s,2.2)*st*.9+in1*smoothstep(.05,0.,abs(r-.95))*pow(s,1.5)*1.6; } // blade trail
   else if(t==5){ float e=smoothstep(px*1.6+.05,.0,abs(r-.93)); a=e*step(.42,fract(an*1.2732+uTime*.35))*1.3+.12*smoothstep(1.,.5,r)*step(r,.95); } // target ring
@@ -306,7 +308,7 @@ export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec
 uniform sampler2D uHeat; uniform vec2 uLag; uniform sampler3D uNoise;
 #endif
 vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
-void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w<=0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
+void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w==0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
 #ifdef AIR
   float hot=texture(uHeat,uv-uLag).r; if(hot>.01){ vec2 w=(uv*2.-1.)/uCam.zw+uCam.xy; vec3 n=texture(uNoise,vec3(w*vec2(1.15,.6)-vec2(0,uTime*.55),uTime*.21)).xyz; u+=(n.xy-.5)*hot*uAsp.yx*vec2(.0042/uAsp.x,.0034/uAsp.x); } // the air over a fire bends what is behind it
 #endif

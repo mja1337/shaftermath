@@ -28,7 +28,7 @@ export function hop(G, b, m) {
 export function splinter(G, x, y, dir, hit, d) {
   const taken = new Set(hit ? [hit] : []); for (let i = 0; i < V.split.n; i++) {
     const q = nearest(G, x, y, V.split.reach, taken); if (q) taken.add(q); const a = q ? Math.atan2(q.y - y, q.x - x) : dir + (hit ? 0 : Math.PI) + (i - (V.split.n - 1) / 2) * 0.7;
-    shoot(G, { x, y, dir: a, speed: 10, range: V.split.reach, r: 0.12, team: 'p', dmg: () => el('heat', d * V.split.share), look: 'fire', color: '#ff8a3c', hits: new Set(hit ? [hit] : []), onHit: (u, v) => flash(G, u, v, 0.6, '#ff8a3c') });
+    shoot(G, { x, y, dir: a, speed: 10, range: V.split.reach, r: 0.12, team: 'p', dmg: () => el('heat', d * V.split.share), look: 'fire', color: '#ff8a3c', hits: new Set(hit ? [hit] : []), onHit: (u, v) => flash(G, u, v, 0.6, '#ff8a3c', 0.25, 'ember') });
   }
 }
 /** Seekers: turns a shot towards whatever is nearest to where it is heading. */
@@ -39,12 +39,12 @@ export const seeker = (G) => function steer(dt) {
 /** Ball Lightning: strikes what it passes. */
 export const crackle = (G, d) => function strike(dt) {
   this.next = (this.next ?? 0.1) - dt; if (this.next > 0) return; this.next = V.ball.every; let n = 0;
-  for (const m of foesIn(G, this.x, this.y, V.ball.r).filter((q) => canSee(G, this, q)).sort((a, b) => dist(a, this) - dist(b, this)).slice(0, V.ball.most)) { n++; beam(G, this.x, this.y, m.x, m.y, '#cbb0ff', 0.18, { w: 2 }); hurtMonster(G, m, el('volt', d), { src: 'player', proc: true }); }
+  for (const m of foesIn(G, this.x, this.y, V.ball.r).filter((q) => canSee(G, this, q)).sort((a, b) => dist(a, this) - dist(b, this)).slice(0, V.ball.most)) { n++; beam(G, this.x, this.y, m.x, m.y, '#cbb0ff', 0.18, { w: 2, as: 'spike' }); hurtMonster(G, m, el('volt', d), { src: 'player', proc: true }); }
   if (n) sfx('volt', 0.4, 1, this); else burst(G, this.x, this.y, '#cbb0ff', 2, { glow: true, speed: 2, z: 18 });
 };
 /** Runaway Rock: leaves fire behind it, and throws aside what it meets. */
 export function roll(G, x, y, dir, r, d) {
-  shoot(G, { x, y, dir, speed: V.roll.speed, range: V.roll.far, r: V.roll.r, z: 10, team: 'p', pierce: 99, heft: 3, look: 'fire', color: '#ff8a3c', dmg: () => el('heat', d * V.roll.share), onHit: (u, v, m) => { flash(G, u, v, 1.6, '#ff8a3c'); if (m) shove(G, m, { knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.7 } }); },
+  shoot(G, { x, y, dir, speed: V.roll.speed, range: V.roll.far, r: V.roll.r, z: 10, team: 'p', pierce: 99, heft: 3, look: 'fire', color: '#ff8a3c', dmg: () => el('heat', d * V.roll.share), onHit: (u, v, m) => { flash(G, u, v, 1.6, '#ff8a3c', 0.25, 'ember'); if (m) shove(G, m, { knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.7 } }); },
     tick(dt) { this.lay = (this.lay || 0) + dt * V.roll.speed; if (this.lay > 1) { this.lay = 0; cloud(G, this.x, this.y, 0.7, d * 0.12, 2, 'heat'); G.shake = Math.max(G.shake, 1.5); } } });
 }
 
@@ -62,10 +62,10 @@ function crack(G, dir, from, far, wide, step, hit, look) {
 }
 /** Shockwave: runs on from a Power Strike. hit: what the blow itself already caught. */
 export function wave(G, c, k, caught) {
-  crack(G, c.dir, 0.9, V.wave.far, V.wave.wide, 0.05, (m) => { if (!caught.includes(m)) hurtMonster(G, m, weaponHit(c.S, k * V.wave.share), { src: 'player', weapon: true, stun: 0.3 }); }, (x, y) => { ring(G, x, y, 0.75, '#ffd27a', 0.22); smoke(G, x, y, 1, '#8a7a66'); burst(G, x, y, '#ffd27a', 3, { up: 70, speed: 1.2, glow: true, z: 2 }); });
+  crack(G, c.dir, 0.9, V.wave.far, V.wave.wide, 0.05, (m) => { if (!caught.includes(m)) hurtMonster(G, m, weaponHit(c.S, k * V.wave.share), { src: 'player', weapon: true, stun: 0.3 }); }, (x, y) => { ring(G, x, y, 0.75, '#ffd27a', 0.22, { as: 'ripple' }); smoke(G, x, y, 1, '#8a7a66'); burst(G, x, y, '#ffd27a', 3, { up: 70, speed: 1.2, glow: true, z: 2 }); });
 }
 export function fault(G, c, k) {
-  crack(G, c.dir, 0.4, V.fault.far, V.fault.wide, 0.035, (m) => hurtMonster(G, m, weaponHit(c.S, k * V.fault.share), { src: 'player', weapon: true, stun: 1 }), (x, y) => { decal(G, x, y, '#0c0a08', 0.75); burst(G, x, y, '#ff9a4c', 5, { up: 130, speed: 1, glow: true, z: 2 }); burst(G, x, y, '#8a7a66', 4, { up: 150, speed: 1.6, z: 2 }); smoke(G, x, y, 1, '#6b6154'); G.shake = Math.max(G.shake, 5); });
+  crack(G, c.dir, 0.4, V.fault.far, V.fault.wide, 0.035, (m) => hurtMonster(G, m, weaponHit(c.S, k * V.fault.share), { src: 'player', weapon: true, stun: 1 }), (x, y) => { decal(G, x, y, '#0c0a08', 0.75); burst(G, x, y, '#ff9a4c', 5, { up: 130, speed: 1, glow: true, z: 2, as: 'fault', to: c.dir }); burst(G, x, y, '#8a7a66', 4, { up: 150, speed: 1.6, z: 2 }); smoke(G, x, y, 1, '#6b6154'); G.shake = Math.max(G.shake, 5); });
 }
 /** The furthest open floor you can see that way, up to d tiles off. Never inside rock or in a room you have not seen. */
 export function landing(G, dir, d) { const { p, level: L } = G; for (let k = d; k > 0.5; k -= 0.25) { const x = p.x + Math.cos(dir) * k, y = p.y + Math.sin(dir) * k; if (isFree(L, x, y, 0.32) && L.explored[(y | 0) * L.w + (x | 0)] && hasLOS(L, p.x, p.y, x, y)) return { x, y }; } return null; }
@@ -73,8 +73,8 @@ export function landing(G, dir, d) { const { p, level: L } = G; for (let k = d; 
 export function stood(G, t, stats) { if (t > 2 || !(G.p.buffs.find((b) => b.id === 'rally')?.t > 1.2)) G.buff('rally', t, stats); }
 /** Boost Jump, from the moment your feet leave the floor. */
 export function fly(G, dt) {
-  const { p } = G, d = p.dash, k = Math.min(1, 1 - (d.t -= dt) / d.dur); p.x = d.x0 + (d.x1 - d.x0) * k; p.y = d.y0 + (d.y1 - d.y0) * k; p.lift = Math.sin(k * Math.PI) * V.leap.high; if (k < 0.5) burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.2, z: 10 + p.lift * 40 }); if (d.t > 0) return;
-  p.dash = null; p.lift = 0; const r = V.leap.r; ring(G, p.x, p.y, r, '#ffcf8a', 0.4, { thick: true }); flash(G, p.x, p.y, r, '#ff9a4c', 0.25); burst(G, p.x, p.y, '#8a7a66', 22, { speed: r * 2, up: 110 }); smoke(G, p.x, p.y, 7, '#6b6154'); decal(G, p.x, p.y, '#15110d', r * 0.5);
+  const { p } = G, d = p.dash, k = Math.min(1, 1 - (d.t -= dt) / d.dur); p.x = d.x0 + (d.x1 - d.x0) * k; p.y = d.y0 + (d.y1 - d.y0) * k; p.lift = Math.sin(k * Math.PI) * V.leap.high; if (k < 0.5) burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.2, z: 10 + p.lift * 40, as: 'thrust', to: Math.atan2(d.y0 - d.y1, d.x0 - d.x1) }); if (d.t > 0) return;
+  p.dash = null; p.lift = 0; const r = V.leap.r; ring(G, p.x, p.y, r, '#ffcf8a', 0.4, { thick: true, as: 'land' }); flash(G, p.x, p.y, r, '#ff9a4c', 0.25, 'lit'); burst(G, p.x, p.y, '#8a7a66', 22, { speed: r * 2, up: 110 }); smoke(G, p.x, p.y, 7, '#6b6154'); decal(G, p.x, p.y, '#15110d', r * 0.5);
   for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(G.S, d.k * V.leap.share), { src: 'player', weapon: true, stun: V.leap.stun, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.4 } }); }
   hitProps(G, p.x, p.y, r, 2); G.shake = 8; G.rumble?.(1, 0.5, 200); sfx('slam');
 }
@@ -83,11 +83,11 @@ export function fly(G, dt) {
 /** Implosion: everything near slides into the middle, and then it goes off. */
 export function implode(G, x, y, r, go) {
   const reach = r + V.implode.more; G.wire?.('ring', x, y, reach, '#c9a2ff', 0.3, {}); sfx('charge', 0.6, 1.2, { x, y });
-  for (let i = 0; i < 4; i++) G.after(i * 0.14 + 0.01, () => { G.spot = { x, y }; ring(G, x, y, reach * (1 - i * 0.22), '#c9a2ff', 0.22, { thick: true }); for (const m of foesIn(G, x, y, reach)) { const d = dist(m, { x, y }); if (d > 0.5) shove(G, m, { knock: { x: (x - m.x) / d, y: (y - m.y) / d, d: Math.min(0.75, d - 0.4) } }); } });
+  for (let i = 0; i < 4; i++) G.after(i * 0.14 + 0.01, () => { G.spot = { x, y }; ring(G, x, y, reach * (1 - i * 0.22), '#c9a2ff', 0.22, { thick: true, as: 'pull' }); for (const m of foesIn(G, x, y, reach)) { const d = dist(m, { x, y }); if (d > 0.5) shove(G, m, { knock: { x: (x - m.x) / d, y: (y - m.y) / d, d: Math.min(0.75, d - 0.4) } }); } });
   G.after(V.implode.wait, () => { G.spot = { x, y }; go(); });
 }
 export function scatterBombs(G, x, y, r, d) {
-  for (let i = 0; i < V.cluster.n; i++) { const a = (i / V.cluster.n) * TAU + rng.range(-0.4, 0.4), k = rng.range(...V.cluster.out), at = hasLOS(G.level, x, y, x + Math.cos(a) * k, y + Math.sin(a) * k) ? { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k } : { x, y }; lob(G, { x, y, x1: at.x, y1: at.y, z: 4, land: (u, v) => explode(G, u, v, r * V.cluster.r, { heat: d * 0.6, phys: d * 0.4 }) }); }
+  for (let i = 0; i < V.cluster.n; i++) { const a = (i / V.cluster.n) * TAU + rng.range(-0.4, 0.4), k = rng.range(...V.cluster.out), at = hasLOS(G.level, x, y, x + Math.cos(a) * k, y + Math.sin(a) * k) ? { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k } : { x, y }; lob(G, { x, y, x1: at.x, y1: at.y, z: 4, land: (u, v) => explode(G, u, v, r * V.cluster.r, { heat: d * 0.6, phys: d * 0.4 }, { as: 'bomb' }) }); }
 }
 /** Wildfire: whatever burns to death leaves a fire of its own. */
 export const catches = (G, dps) => (m) => { if (m.rival === undefined) m.wild = { till: G.time + 0.5, dps }; };
@@ -97,7 +97,7 @@ export function ignite(G, x, y, r) {
   for (const a of G.level.areas) if (a.gas && a.t > 0 && Math.hypot(a.x - x, a.y - y) < r + a.r * 0.8) { a.t = 0; const { x: u, y: v, gas } = a; a.gas = 0; G.after(0.08, () => { G.spot = { x: u, y: v }; explode(G, u, v, V.flammable.r, { heat: gas * V.flammable.k }); flash(G, u, v, 5, '#9be564', 0.3); }); }
 }
 /** A monster has died near you. mine is not asked: what matters is that your fire was on it. */
-export function fallen(G, m) { const w = m.wild; if (!w || w.till < G.time || G.level.areas.filter((a) => a.mark).length >= V.wild.most) return; burning(G, m.x, m.y, V.wild.r, w.dps * V.wild.share, V.wild.t); flash(G, m.x, m.y, 1.6, '#ff8a3c'); sfx('fire', undefined, 0.8, m); }
+export function fallen(G, m) { const w = m.wild; if (!w || w.till < G.time || G.level.areas.filter((a) => a.mark).length >= V.wild.most) return; burning(G, m.x, m.y, V.wild.r, w.dps * V.wild.share, V.wild.t); flash(G, m.x, m.y, 1.6, '#ff8a3c', 0.25, 'ignite'); sfx('fire', undefined, 0.8, m); }
 
 // ---------- when something hits you ----------
 /** Burst Shell: the shell is gone, whether it was broken or ran out. */
@@ -109,7 +109,7 @@ export function mirrored(G, m) {
 /** Reactive Plates: a plate blows outwards. */
 export function struck(G) {
   const { p, S } = G; if (S.form('plating') !== 1 || G.level.arena || p.dead || G.time - (p.plateAt ?? -9) < V.react.wait) return; p.plateAt = G.time; const k = plateDmg(S.skill('plating')) / 100, r = V.react.r;
-  ring(G, p.x, p.y, r, '#ffcf8a', 0.3, { thick: true }); burst(G, p.x, p.y, '#dfe6ea', 12, { speed: r * 2.4, up: 60, life: 0.35 }); sfx('shell', undefined, 0.9); for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, k), { src: 'player', proc: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
+  ring(G, p.x, p.y, r, '#ffcf8a', 0.3, { thick: true, as: 'plates' }); burst(G, p.x, p.y, '#dfe6ea', 12, { speed: r * 2.4, up: 60, life: 0.35 }); sfx('shell', undefined, 0.9); for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, k), { src: 'player', proc: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
 }
 
 // ---------- machines ----------
@@ -127,7 +127,7 @@ export function fence(G, dt) {
   const { p, S, level: L } = G, all = G.pets.filter((t) => t.kind === 'pylon' && t.form === 1 && t.life > 0); if (all.length < 2 || (p.fenceT = (p.fenceT || 0) - dt) > 0) return; p.fenceT = V.fence.every;
   const pairs = all.slice(1).map((b, i) => [all[i], b]); if (all.length > 2) pairs.push([all[all.length - 1], all[0]]); let n = 0;
   for (const [a, b] of pairs) {
-    const len = dist(a, b); if (n >= V.fence.most || len > V.fence.reach || len < 0.3 || !hasLOS(L, a.x, a.y, b.x, b.y)) continue; n++; const c = (b.x - a.x) / len, s = (b.y - a.y) / len, d = machineSd(kitOf('pylon', 1).base, a.l) * S.minionMult * V.fence.share; beam(G, a.x, a.y, b.x, b.y, '#b99aff', V.fence.every + 0.06, { z: 20, z1: 20, w: 2.5 });
+    const len = dist(a, b); if (n >= V.fence.most || len > V.fence.reach || len < 0.3 || !hasLOS(L, a.x, a.y, b.x, b.y)) continue; n++; const c = (b.x - a.x) / len, s = (b.y - a.y) / len, d = machineSd(kitOf('pylon', 1).base, a.l) * S.minionMult * V.fence.share; beam(G, a.x, a.y, b.x, b.y, '#b99aff', V.fence.every + 0.06, { z: 20, z1: 20, w: 2.5, as: 'fence' });
     for (const m of [...L.mons]) { if (!alive(m) || m.hidden) continue; const along = (m.x - a.x) * c + (m.y - a.y) * s, off = Math.abs((m.x - a.x) * s - (m.y - a.y) * c); if (along > -0.2 && along < len + 0.2 && off < m.r + 0.3) hurtMonster(G, m, el('volt', d), { src: 'pet', slow: 1, proc: true }); }
   }
 }

@@ -1,5 +1,6 @@
 // Short-lived visuals. Gameplay never depends on anything in here.
 // In co-op, G.wire passes each one on to the teammates on the same floor.
+// as: the skill an effect belongs to. Only Ultra looks at it (render/gl/looks.js); every other setting draws the same thing either way. 'tell': this one tells the player something, so it stays a ring. to: which way that skill points.
 import { TAU } from '../core/util.js';
 import { isRock } from './path.js';
 const R = Math.random;
@@ -9,12 +10,12 @@ export function burst(G, x, y, color, n = 8, o = {}) {
   G.wire?.('burst', x, y, color, n, o);
   for (let i = 0; i < n && G.fx.length < MAX; i++) {
     const a = o.dir !== undefined ? o.dir + (R() - 0.5) * (o.spread ?? 1) : R() * TAU, v = (o.speed ?? 2.5) * (0.4 + R() * 0.8);
-    G.fx.push({ k: 'p', x, y, z: o.z ?? 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (o.up ?? 60) * (0.3 + R()), g: o.g ?? 220, t: 0, life: (o.life ?? 0.5) * (0.6 + R() * 0.7), color, size: (o.size ?? 2.5) * (0.6 + R() * 0.8), glow: o.glow });
+    G.fx.push({ k: 'p', x, y, z: o.z ?? 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (o.up ?? 60) * (0.3 + R()), g: o.g ?? 220, t: 0, life: (o.life ?? 0.5) * (0.6 + R() * 0.7), color, size: (o.size ?? 2.5) * (0.6 + R() * 0.8), glow: o.glow, as: i ? undefined : o.as, to: o.to });
   }
 }
 export const ring = (G, x, y, r, color, life = 0.35, o = {}) => { G.wire?.('ring', x, y, r, color, life, o); G.fx.push({ k: 'ring', x, y, r, color, t: 0, life, ...o }); };
-export const flash = (G, x, y, r, color, life = 0.25) => { G.wire?.('flash', x, y, r, color, life); G.fx.push({ k: 'flash', x, y, r, color, t: 0, life }); };
-export const swing = (G, x, y, dir, reach, color = '#ffffff', life = 0.18, arc = 1.9) => { G.wire?.('swing', x, y, dir, reach, color, life, arc); G.fx.push({ k: 'swing', x, y, dir, reach, color, arc, t: 0, life }); };
+export const flash = (G, x, y, r, color, life = 0.25, as) => { G.wire?.('flash', x, y, r, color, life, as); G.fx.push({ k: 'flash', x, y, r, color, t: 0, life, as }); };
+export const swing = (G, x, y, dir, reach, color = '#ffffff', life = 0.18, arc = 1.9, as) => { G.wire?.('swing', x, y, dir, reach, color, life, arc, as); G.fx.push({ k: 'swing', x, y, dir, reach, color, arc, t: 0, life, as }); };
 export const beam = (G, x0, y0, x1, y1, color, life = 0.18, o = {}) => { G.wire?.('beam', x0, y0, x1, y1, color, life, o); G.fx.push({ k: 'beam', x: x0, y: y0, x1, y1, color, t: 0, life, seed: R() * 1000, jag: 8, w: 2, z: 16, z1: 16, ...o }); };
 export const smoke = (G, x, y, n = 4, color = '#555') => { G.wire?.('smoke', x, y, n, color); for (let i = 0; i < n && G.fx.length < MAX; i++) G.fx.push({ k: 'smoke', x: x + (R() - 0.5) * 0.6, y: y + (R() - 0.5) * 0.6, z: 6 + R() * 10, vz: 14 + R() * 16, t: 0, life: 0.6 + R() * 0.7, color, size: 6 + R() * 9 }); };
 export function float(G, x, y, text, color = '#fff', size = 13) {
@@ -37,7 +38,7 @@ export function chips(G, x, y, stuff = 'stone', n = 3) {
   const L = G.level, bits = L.bits ||= [], c = STUFF[stuff];
   for (let i = 0; i < n * 2 + 2 && G.fx.length < MAX; i++) { const a = R() * TAU, v = 0.8 + R() * 2; G.fx.push({ k: 'p', x, y, z: 12 + R() * 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 30 + R() * 70, g: 260, t: 0, life: 0.35 + R() * 0.4, color: c, size: 1.4 + R() * 2 }); }
   for (let i = 0; i < Math.ceil(n / 3); i++) G.fx.length < MAX && G.fx.push({ k: 'smoke', x: x + (R() - 0.5) * 0.3, y: y + (R() - 0.5) * 0.3, z: 8 + R() * 8, vz: 8 + R() * 10, t: 0, life: 0.5 + R() * 0.4, color: c, size: 3 + R() * 3 });
-  for (let i = 0; i < n; i++) { const a = R() * TAU, d = 0.12 + R() * 0.45, q = { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, a: R() * TAU, s: 0.35 + R() * 0.5, m: stuff, v: R() }; if (R() < 0.45 && !isRock(L, q.x, q.y)) bits.push(q); }
+  for (let i = 0; i < n; i++) { const a = R() * TAU, d = 0.12 + R() * 0.45, q = { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, a: R() * TAU, s: 0.35 + R() * 0.5, m: stuff, v: R(), from: [x, y], born: G.time }; if (R() < 0.45 && !isRock(L, q.x, q.y)) bits.push(q); }
   if (bits.length > 150) bits.splice(0, 30);
 }
 /** The ground shakes for everyone on the floor. */

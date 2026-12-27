@@ -126,7 +126,7 @@ test('Do Not Press does something different each time, six ways, and never in to
 test('chests, ambushes, and going unnoticed', () => {
   const n = (more) => { const r = new RNG(4); let k = 0; for (let i = 0; i < 300; i++) k += rollDrops('chest', 10, { more, r }).filter((d) => d.kind === 'item' && !d.it.chip).length; return k / 300; }; near(n(1) - n(0), 1, 'one more'); near(n(undefined), n(0));
   const G = wearing(SETS.find((s) => s.id === 'nightshift').pieces.map((p) => p.id)); G.S.night = 0; const m = foe(G); m.state = 'sleep'; m.wake = false; near(hit(G, m), 210);
-  const shown = (gear) => { const G = wearing(gear); G.S.light = 0; G.p.safe = 1e9; run(G, 0.6); return G.p.shown; }; { const a = shown(['moleskin']), b = shown([]); assert.ok(a < b * 0.72, `${a} and ${b}`); }
+  const shown = (gear) => { const G = wearing(gear); G.S.light = 0; G.p.safe = 1e9; G.level.hush = null; /* nobody notices a new arrival by the lift */ run(G, 0.6); return G.p.shown; }; { const a = shown(['moleskin']), b = shown([]); assert.ok(a < b * 0.72, `${a} and ${b}`); }
 });
 test('the new procs', () => {
   const G = wearing([]), m = foe(G), cash = () => G.level.items.filter((g) => g.kind === 'credits').length, go = (on, fx, at = m) => { G.S.procs = [{ on, chance: 100, fx, power: 1 }]; const was = m.life; runProcs(G, on, at); return was - m.life; };

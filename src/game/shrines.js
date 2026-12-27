@@ -17,7 +17,7 @@ export function placeShrine(L, run) {
 export function bless(G, o) {
   if (o.open) return; o.open = true; const s = shrineOf(o);
   const wire = G.wire; G.wire = null; // everyone on the floor sees and hears it for themselves
-  sfx('shrine', undefined, 1, o); flash(G, o.x, o.y, 4, s.color, 0.7); ring(G, o.x, o.y, 3.4, s.color, 0.9, { thick: true }); burst(G, o.x, o.y, s.color, 34, { glow: true, up: 170, life: 1 });
+  sfx('shrine', undefined, 1, o); flash(G, o.x, o.y, 4, s.color, 0.7); ring(G, o.x, o.y, 3.4, s.color, 0.9, { thick: true, as: 'glad' }); burst(G, o.x, o.y, s.color, 34, { glow: true, up: 170, life: 1 });
   if (!G.p.dead && dist(o, G.p) <= SHRINE.near) {
     G.buff(s.id, SHRINE.time, s.stats); ring(G, G.p.x, G.p.y, 1.6, s.color, 0.6); G.banner(s.name, `${s.say[0].toUpperCase()}${s.say.slice(1)}, for a minute`, s.color); G.rumble(0.3, 0.6, 200);
   }

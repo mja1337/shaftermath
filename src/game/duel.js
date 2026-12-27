@@ -66,7 +66,7 @@ export function news(G, [what, ...d]) {
       if (!D) { G.message(seat < 0 ? 'The duel ended in a draw' : `${who} won the duel`, HUES.info); break; }
       Object.assign(D, { phase: 'over', t: DUEL.rest, winner: seat }); sfx('bell'); G.level.projs = []; G.level.areas = [];
       G.banner(seat < 0 ? 'A Draw' : seat === G.me ? 'You Win' : `${who} Wins`, late ? 'Time is up. Most life left wins.' : 'Back to town in a moment', seat === G.me ? HUES.win : HUES.bell);
-      if (seat === G.me) { sfx('level'); ring(G, G.p.x, G.p.y, 3, HUES.win, 0.8, { thick: true }); flash(G, G.p.x, G.p.y, 3.4, '#ffe9a0', 0.7); } break;
+      if (seat === G.me) { sfx('level'); ring(G, G.p.x, G.p.y, 3, HUES.win, 0.8, { thick: true, as: 'glad' }); flash(G, G.p.x, G.p.y, 3.4, '#ffe9a0', 0.7); } break;
     }
     default:
   }

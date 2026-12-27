@@ -246,7 +246,7 @@ export class Game {
     const { run, hero: h } = this, n = nth(floor), L = this.levels[floor]; if (!n || run.met >= floor) return; run.met = floor; if (this.auth) this.party?.tell('met', floor);
     if (!L) return; L.quota = null; const o = openShaft(L); if (L !== this.level) { this.save(); return; }
     const best = n > h.deep; if (best) h.deep = n;
-    if (o) { ring(this, o.x, o.y, 2.6, '#ffb45a', 0.8, { thick: true }); flash(this, o.x, o.y, 3, '#ffb45a', 0.6); }
+    if (o) { ring(this, o.x, o.y, 2.6, '#ffb45a', 0.8, { thick: true, as: 'glad' }); flash(this, o.x, o.y, 3, '#ffb45a', 0.6); }
     this.shake = Math.max(this.shake, 5); sfx('job_done'); this.scatter(overPay(n, L.mlvl), this.p.x, this.p.y);
     this.banner('Quota Met', best ? `New record: Overtime ${n}. The way down is open` : 'The way down is open', '#7dffb0'); this.save();
   }
@@ -454,7 +454,7 @@ export class Game {
   levelUp() {
     const { p, hero } = this;
     this.refresh(); if (!p.dead) { p.life = this.S.maxLife; p.energy = this.S.maxEnergy; }
-    ring(this, p.x, p.y, 2.4, '#ffe45c', 0.7, { thick: true }); flash(this, p.x, p.y, 3, '#ffe9a0', 0.6); burst(this, p.x, p.y, '#ffe45c', 30, { glow: true, up: 160, life: 0.9 });
+    ring(this, p.x, p.y, 2.4, '#ffe45c', 0.7, { thick: true, as: 'glad' }); flash(this, p.x, p.y, 3, '#ffe9a0', 0.6); burst(this, p.x, p.y, '#ffe45c', 30, { glow: true, up: 160, life: 0.9 });
     sfx('level'); this.banner(`Level ${hero.level}`, '5 attribute points, 1 skill point', '#ffe45c'); this.save();
   }
   playerDied(killer) {
@@ -494,7 +494,7 @@ export class Game {
   revive() {
     const { p, hero } = this; this.down = null; hero.dead = false; this.refresh();
     Object.assign(p, { dead: false, rv: 0, life: this.S.maxLife * 0.4, energy: Math.max(p.energy, this.S.maxEnergy * 0.3), safe: 2 });
-    ring(this, p.x, p.y, 2, '#7dffb0', 0.6, { thick: true }); flash(this, p.x, p.y, 2.4, '#7dffb0', 0.5); sfx('stim');
+    ring(this, p.x, p.y, 2, '#7dffb0', 0.6, { thick: true, as: 'glad' }); flash(this, p.x, p.y, 2.4, '#7dffb0', 0.5); sfx('stim');
     this.save(); this.ui.revived?.();
   }
   /** While you are down: a teammate standing close brings you round. */

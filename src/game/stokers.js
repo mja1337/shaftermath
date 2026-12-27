@@ -22,7 +22,7 @@ export function handsAI(G, m, dt) { return m.def.assembles ? wardenAI(G, m, dt) 
 function wardenAI(G, m, dt) {
   const L = G.level, t = pickTarget(G, m); m.blowT = (m.blowT ?? rng.range(0.6, 1.8)) - dt;
   if (m.state === 'aim') {
-    m.t += dt; if (t) look(m, toward(m, t), dt); if (m.t < WARDEN.aim) return true; m.state = 'chase'; m.blowT = WARDEN.gap * m.cdK; sfx('warden', undefined, 1, m); ring(G, m.x, m.y, 5, '#ffe45c', 0.5, { thick: true }); G.noise(WARDEN.reach, m);
+    m.t += dt; if (t) look(m, toward(m, t), dt); if (m.t < WARDEN.aim) return true; m.state = 'chase'; m.blowT = WARDEN.gap * m.cdK; sfx('warden', undefined, 1, m); ring(G, m.x, m.y, 5, '#ffe45c', 0.5, { thick: true, as: 'tell' }); G.noise(WARDEN.reach, m);
     for (const o of L.mons) if (o !== m && alive(o) && o.def.speed && !o.hidden && !o.post && o.vault === m.vault && dist(o, m) < WARDEN.reach && hasLOS(L, m.x, m.y, o.x, o.y)) { o.wake = true; o.haste = WARDEN.haste; } return true;
   }
   if (!t || m.state !== 'chase' || m.blowT > 0 || dist(m, t) > 10 || !hasLOS(L, m.x, m.y, t.x, t.y)) return false; m.state = 'aim'; m.t = 0; sfx('inhale', undefined, 1, m); return true;
@@ -65,7 +65,7 @@ function stokerAI(G, m, dt) {
 export function regulatorAI(G, m, dt) {
   const L = G.level, t = pickTarget(G, m); if (!t) return; const a = toward(m, t), d = dist(m, t) - t.r, hp = m.life / m.maxLife, open = high(L), fury = (hp < 0.34 ? 1.25 : hp < 0.67 ? 1.1 : 1) * (open ? 1.12 : 1);
   m.phase ||= 0; m.special = (m.special ?? 2.6) - dt * fury; m.t += dt * fury; m.list ||= repertoire(G.books, REGULATOR.reads.length);
-  if (open !== Boolean(m.wide)) { m.wide = open; sfx(open ? 'plates_open' : 'plates_shut', undefined, 1, m); if (open) { ring(G, m.x, m.y, 2.6, '#ffb45a', 0.5, { thick: true }); smoke(G, m.x, m.y, 8, PUFF); if (!m.taught) { m.taught = true; G.shout(null, 'The pressure is up, and its plates are open. Hit it now', '#7dffb0'); } } }
+  if (open !== Boolean(m.wide)) { m.wide = open; sfx(open ? 'plates_open' : 'plates_shut', undefined, 1, m); if (open) { ring(G, m.x, m.y, 2.6, '#ffb45a', 0.5, { thick: true, as: 'tell' }); smoke(G, m.x, m.y, 8, PUFF); if (!m.taught) { m.taught = true; G.shout(null, 'The pressure is up, and its plates are open. Hit it now', '#7dffb0'); } } }
   if (m.state !== 'surge' && m.phase < REGULATOR.reads.length && hp < REGULATOR.reads[m.phase]) { m.state = 'call'; m.t = 0; m.page = m.list[m.phase++]; readTo(G, m); }
   if (m.state === 'call') { look(m, a, dt, 3); if (m.t < 2.1) return; if (m.page) fitUp(G, m, m.page.id); m.page = null; m.state = 'chase'; m.cd = 0.6; m.special = 1.4; return; }
   if (m.state === 'aim') { if (m.t < REGULATOR.aim * 0.62) { m.dir = a; look(m, a, dt, 7); } if (rng.chance(dt * 16)) smoke(G, m.x + Math.cos(m.face) * 1.2, m.y + Math.sin(m.face) * 1.2, 1, PUFF); if (m.t > REGULATOR.aim) { m.state = 'surge'; m.t = 0; m.shots = 0; m.face = m.dir; sfx('jet', 1, 1, m); } return; }

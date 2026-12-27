@@ -46,14 +46,16 @@ export const cleanPoint = (q) => ({ floor: int(q?.floor, 0, DEEPEST), x: num(q?.
 
 // ---------- effects ----------
 
-const OPT = { z: 1, z1: 1, speed: 1, up: 1, g: 1, life: 1, size: 1, spread: 1, dir: 1, jag: 1, w: 1, glow: 1, thick: 1 };
-const extras = (o) => { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (has(OPT, k)) out[k] = typeof o[k] === 'boolean' ? o[k] : num(o[k], -500, 500); return out; };
+const OPT = { z: 1, z1: 1, speed: 1, up: 1, g: 1, life: 1, size: 1, spread: 1, dir: 1, jag: 1, w: 1, glow: 1, thick: 1, to: 1 };
+/** The name of a look, or nothing. */
+const tag = (v) => (typeof v === 'string' && /^[a-z]{2,12}$/.test(v) ? v : undefined);
+const extras = (o) => { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (has(OPT, k)) out[k] = typeof o[k] === 'boolean' ? o[k] : num(o[k], -500, 500); if (tag(o?.as)) out.as = o.as; return out; };
 /** One entry per kind of effect: turns received arguments into safe ones for the function of the same name in fx.js. */
 export const EFFECTS = {
   burst: (x, y, c, n, o) => [num(x), num(y), hue(c), int(n, 0, 40), extras(o)],
   ring: (x, y, r, c, life, o) => [num(x), num(y), num(r, 0, 20), hue(c), num(life, 0.01, 3), extras(o)],
-  flash: (x, y, r, c, life) => [num(x), num(y), num(r, 0, 20), hue(c), num(life, 0.01, 3)],
-  swing: (x, y, dir, reach, c, life, arc) => [num(x), num(y), num(dir), num(reach, 0, 10), hue(c), num(life, 0.01, 2), num(arc, 0, 7)],
+  flash: (x, y, r, c, life, as) => [num(x), num(y), num(r, 0, 20), hue(c), num(life, 0.01, 3), tag(as)],
+  swing: (x, y, dir, reach, c, life, arc, as) => [num(x), num(y), num(dir), num(reach, 0, 10), hue(c), num(life, 0.01, 2), num(arc, 0, 7), tag(as)],
   beam: (x0, y0, x1, y1, c, life, o) => [num(x0), num(y0), num(x1), num(y1), hue(c), num(life, 0.01, 2), extras(o)],
   smoke: (x, y, n, c) => [num(x), num(y), int(n, 0, 20), hue(c, '#555555')],
   chips: (x, y, stuff, n) => [num(x), num(y), stuffOf(int(stuff, 0, 9)), int(n, 0, 20)],

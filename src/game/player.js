@@ -133,7 +133,7 @@ export function updatePlayer(G, ctl, dt) {
   if (p.dash) {
     const d = p.dash; d.t -= dt;
     const want = Math.hypot(d.vx, d.vy) * dt, moved = moveBody(G.level, p, d.vx * dt, d.vy * dt);
-    smoke(G, p.x, p.y, 1, '#c87a3c'); burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.5 });
+    smoke(G, p.x, p.y, 1, '#c87a3c'); burst(G, p.x, p.y, '#ff9a4c', 2, { glow: true, speed: 1.5, as: 'thrust', to: Math.atan2(-d.vy, -d.vx) });
     const n = Math.hypot(d.vx, d.vy); if (d.trail !== undefined && (d.trail += moved) >= V.burn.gap) { d.trail = 0; cloud(G, p.x, p.y, V.burn.r, ((S.weapon.min + S.weapon.max) / 2) * S.weapon.pellets * d.k * V.burn.share, V.burn.t, 'heat'); }
     for (const m of foesIn(G, p.x, p.y, 0.8)) if (!d.hit.has(m)) { d.hit.add(m); hurtMonster(G, m, weaponHit(S, d.k), { src: 'player', weapon: true, stun: 0.4, knock: { x: d.vx / n, y: d.vy / n, d: 1 } }); G.shake = Math.max(G.shake, 4); }
     hitProps(G, p.x, p.y, 0.5, 0);
