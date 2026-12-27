@@ -9,8 +9,12 @@ const HOT = (c) => { const v = lin(c); return v[0] > v[2] * 2.2 && v[0] > v[1] *
 const scale = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 export class Effects {
-  constructor() { this.sp = new Float32Array(16 * 6000); this.n = 0; this.parts = []; this.lights = []; this.ground = []; this.shocks = []; this.stamps = []; this.amount = 1; this.emit = new Map(); this.emitO = new WeakMap(); this.meteors = []; }
-  reset() { this.parts.length = 0; this.shocks.length = 0; this.stamps.length = 0; this.emit.clear(); }
+  constructor() { this.sp = new Float32Array(16 * 6000); this.n = 0; this.parts = []; this.lights = []; this.ground = []; this.shocks = []; this.stamps = []; this.amount = 1; this.emit = new Map(); this.emitO = new WeakMap(); this.meteors = []; this.air = false; this.blasts = []; this.hots = []; }
+  /** Pushes the air aside, and leaves smoke in it. Only where there is air that moves (air.js). */
+  puff(x, y, r, out, smoke) { if (this.air && this.blasts.length < 40) this.blasts.push({ x, y, r, out, smoke }); }
+  /** The air shimmers over this. r: how wide. */
+  hot(x, y, z, r) { if (this.air) this.hots.push([x, y, z, r]); }
+  reset() { this.parts.length = this.blasts.length = 0; this.shocks.length = 0; this.stamps.length = 0; this.emit.clear(); }
 
   /** One Gaussian. axis stretches it, b is its thickness. lit: 0 gives light, 1 receives it. */
   splat(x, y, z, b, c, a, o = {}) {
@@ -23,11 +27,11 @@ export class Effects {
   every(key, rate, dt, fn) { const E = typeof key === 'object' ? this.emitO : this.emit; let v = (E.get(key) ?? R()) + rate * dt * this.amount; while (v >= 1) { v -= 1; fn(); } E.set(key, v); }
 
   fireball(x, y, z, r, tint = [1, 0.32, 0.06]) {
-    const k = this.amount; for (let i = 0; i < 9 * k + r * 5 * k; i++) { const a = R() * 6.28, u = R(), v = r * (0.5 + R()); this.part({ x: x + cos(a) * r * 0.15, y: y + sin(a) * r * 0.15, z: z + 0.1 + R() * 0.3, vx: cos(a) * v * 1.9, vy: sin(a) * v * 1.9, vz: u * r * 1.9, drag: 4.2, r0: r * 0.17, r1: r * 0.42, life: rr(0.28, 0.6), c: tint, c1: [tint[0] * 0.35, tint[1] * 0.08, 0.0], a: 1.5, noise: 0.75, hot: 1 }); }
+    this.puff(x, y, min(1.8, r * 0.8), 1.6, 1.1); const k = this.amount; for (let i = 0; i < 9 * k + r * 5 * k; i++) { const a = R() * 6.28, u = R(), v = r * (0.5 + R()); this.part({ x: x + cos(a) * r * 0.15, y: y + sin(a) * r * 0.15, z: z + 0.1 + R() * 0.3, vx: cos(a) * v * 1.9, vy: sin(a) * v * 1.9, vz: u * r * 1.9, drag: 4.2, r0: r * 0.17, r1: r * 0.42, life: rr(0.28, 0.6), c: tint, c1: [tint[0] * 0.35, tint[1] * 0.08, 0.0], a: 1.5, noise: 0.75, hot: 1 }); }
     for (let i = 0; i < 6 * k + r * 3 * k; i++) { const a = R() * 6.28, v = r * rr(0.3, 1); this.part({ x: x + cos(a) * r * 0.3, y: y + sin(a) * r * 0.3, z: z + 0.25 + R() * 0.4, vx: cos(a) * v, vy: sin(a) * v, vz: rr(0.5, 1.3), drag: 1.6, r0: r * 0.2, r1: r * 0.62, life: rr(0.9, 1.9), c: [0.05, 0.045, 0.042], a: 0.5, noise: 0.62, lit: 1, wait: 0.1 }); }
     for (let i = 0; i < 14 * k; i++) { const a = R() * 6.28, v = r * rr(1.4, 4); this.part({ x, y, z: z + 0.2, vx: cos(a) * v, vy: sin(a) * v, vz: rr(1.5, 4.5), g: 9, drag: 0.6, r0: 0.012, life: rr(0.35, 0.95), c: [1, 0.55, 0.16], a: 3, streak: 0.045, bounce: 1 }); }
   }
-  shock(x, y, r) { this.shocks.push({ x, y, r, t: 0 }); if (this.shocks.length > 6) this.shocks.shift(); }
+  shock(x, y, r) { this.puff(x, y, min(2.6, r * 0.7), 5, 0.25); this.shocks.push({ x, y, r, t: 0 }); if (this.shocks.length > 6) this.shocks.shift(); }
 
   /** Things that burn, drip or smoke all the time. */
   ambient(G, dt, near) {
@@ -52,7 +56,7 @@ export class Effects {
     if (L.psi >= 0) this.boil(G, L, t, dt);
     // Dust drifting through the light
     if (!L.town) this.every('dust', 5, dt, () => this.part({ x: G.p.x + rr(-6, 6), y: G.p.y + rr(-6, 6), z: rr(0.2, 1.7), vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(-0.05, 0.03), r0: 0.0085, life: rr(3, 6), c: deep ? [0.5, 0.75, 0.68] : office ? [0.75, 0.76, 0.7] : [0.75, 0.7, 0.6], a: 0.5, fade: 1, wob: 0.3, lit: 1 }));
-    this.every('haze', L.town ? 1.4 : 2.2, dt, () => this.part({ x: G.p.x + rr(-9, 9), y: G.p.y + rr(-9, 9), z: rr(0.05, 0.3), vx: rr(0.05, 0.22), vy: rr(-0.1, 0.05), r0: 0.7, r1: 1.5, flat: 1, life: rr(5, 8), c: L.town ? [0.1, 0.085, 0.09] : deep ? [0.06, 0.085, 0.082] : [0.075, 0.07, 0.068], a: L.town ? 0.12 : deep ? 0.24 : office ? 0.05 : 0.17, fade: 1, lit: 1, noise: 0.42, soft: 0.6 }));
+    if (!this.air) this.every('haze', L.town ? 1.4 : 2.2, dt, () => this.part({ x: G.p.x + rr(-9, 9), y: G.p.y + rr(-9, 9), z: rr(0.05, 0.3), vx: rr(0.05, 0.22), vy: rr(-0.1, 0.05), r0: 0.7, r1: 1.5, flat: 1, life: rr(5, 8), c: L.town ? [0.1, 0.085, 0.09] : deep ? [0.06, 0.085, 0.082] : [0.075, 0.07, 0.068], a: L.town ? 0.12 : deep ? 0.24 : office ? 0.05 : 0.17, fade: 1, lit: 1, noise: 0.42, soft: 0.6 }));
   }
   /** What comes up through the grating: a wisp here and there, then more, and then all of it. */
   boil(G, L, t, dt) {
@@ -101,10 +105,10 @@ export class Effects {
     const d = hyp(x1 - x0, y1 - y0, z1 - z0), n = max(3, min(26, Math.round(d / 0.24))); let px = x0, py = y0, pz = z0;
     for (let i = 1; i <= n; i++) { const q = i / n, j = i === n ? 0 : jag, s = (m) => sin(seed * m + i * 12.9898 * m) * j, X = x0 + (x1 - x0) * q + s(1.1), Y = y0 + (y1 - y0) * q + s(1.7), Z = z0 + (z1 - z0) * q + s(2.3), o = { ax: (X - px) * 0.36, ay: (Y - py) * 0.36, az: (Z - pz) * 0.36 }, mx = (X + px) / 2, my = (Y + py) / 2, mz = (Z + pz) / 2; this.splat(mx, my, mz, w * 3.6, c, a * 0.5, o); this.splat(mx, my, mz, w, [c[0] * 0.5 + 0.8, c[1] * 0.5 + 0.8, c[2] * 0.5 + 0.8], a * 2.2, o); px = X; py = Y; pz = Z; }
   }
-  beam(f, k, c) { const j = f.jag ? 0.05 + f.jag * 0.012 : 0, w = max(0.012, f.w * 0.0068), a = 1 - k; this.bolt(f.x, f.y, f.z * PX + 0.12, f.x1, f.y1, f.z1 * PX + 0.12, c, w, f.seed + Math.floor(f.t * 40) * 7, j, a * 1.5); const n = max(1, Math.round(hyp(f.x1 - f.x, f.y1 - f.y) / 1.6)); for (let i = 0; i <= n; i++) { const q = i / n; this.light(f.x + (f.x1 - f.x) * q, f.y + (f.y1 - f.y) * q, 0.65, 2.6, c, a * 9, 0.7); } this.splat(f.x1, f.y1, f.z1 * PX + 0.1, 0.16, c, a * 1.6); }
+  beam(f, k, c) { if (!f._puff) { f._puff = 1; this.puff(f.x, f.y, 0.34, 0.8, 0.14); } const j = f.jag ? 0.05 + f.jag * 0.012 : 0, w = max(0.012, f.w * 0.0068), a = 1 - k; this.bolt(f.x, f.y, f.z * PX + 0.12, f.x1, f.y1, f.z1 * PX + 0.12, c, w, f.seed + Math.floor(f.t * 40) * 7, j, a * 1.5); const n = max(1, Math.round(hyp(f.x1 - f.x, f.y1 - f.y) / 1.6)); for (let i = 0; i <= n; i++) { const q = i / n; this.light(f.x + (f.x1 - f.x) * q, f.y + (f.y1 - f.y) * q, 0.65, 2.6, c, a * 9, 0.7); } this.splat(f.x1, f.y1, f.z1 * PX + 0.1, 0.16, c, a * 1.6); }
 
   proj(b, t, dt) {
-    const z = (b.z + (b.h || 0)) * PX + 0.1, c = lin(b.color), v = hyp(b.vx || 0, b.vy || 0) || 1, ux = (b.vx || 0) / v, uy = (b.vy || 0) / v; b._s ??= R();
+    const z = (b.z + (b.h || 0)) * PX + 0.1, c = lin(b.color), v = hyp(b.vx || 0, b.vy || 0) || 1, ux = (b.vx || 0) / v, uy = (b.vy || 0) / v; b._s ??= R(); if (!b._puff) { b._puff = 1; this.puff(b.x, b.y, 0.32, 0.6, 0.1); }
     if (b.look === 'anchor') { this.light(b.x, b.y, z + 0.2, 1.8, [1, 0.85, 0.55], 2, 0.3); this.every(b, 30, dt, () => this.part({ x: b.x, y: b.y, z, vx: rr(-0.5, 0.5), vy: rr(-0.5, 0.5), vz: rr(0, 1), g: 6, r0: 0.014, life: 0.45, c: [0.4, 0.66, 0.64], a: 0.9 })); return; }
     if (b.look === 'memo') { if (R() < dt * 5) this.part({ x: b.x, y: b.y, z, vx: rr(-0.2, 0.2), vy: rr(-0.2, 0.2), vz: -0.1, g: 0.5, r0: 0.02, life: 0.8, c: [0.8, 0.78, 0.7], a: 0.8, lit: 1 }); this.light(b.x, b.y, z + 0.2, 1.6, [1, 0.95, 0.8], 2, 0.2); return; } // the page itself is a model
     if (b.look === 'steam') { for (let i = 0; i < 4; i++) { const q = i / 4; this.splat(b.x - ux * q * 0.5, b.y - uy * q * 0.5, z, 0.1 + q * 0.06, [0.75, 0.82, 0.8], 0.9 * (1 - q), { noise: 0.5, seed: (t * 2 + q + b._s) % 1, ax: ux * 0.08, ay: uy * 0.08 }); } this.every(b, 38, dt, () => this.part({ x: b.x, y: b.y, z, vx: ux * 1.2 + rr(-0.4, 0.4), vy: uy * 1.2 + rr(-0.4, 0.4), vz: rr(0.1, 0.6), drag: 2, r0: 0.09, r1: 0.32, life: rr(0.3, 0.6), c: [0.42, 0.46, 0.45], a: 0.3, lit: 1, noise: 0.5 })); this.light(b.x, b.y, z + 0.2, 2, [1, 0.9, 0.75], 2.5, 0.5); return; }
@@ -119,6 +123,7 @@ export class Effects {
   }
   /** A fire in an old drum. */
   drum(o, t, dt) {
+    this.hot(o.x, o.y, 0.7, 0.3);
     this.every(o, 26, dt, () => { const a = R() * 6.28, d = R() * 0.13; this.part({ x: o.x + cos(a) * d, y: o.y + sin(a) * d, z: 0.58, vx: rr(-0.06, 0.06), vy: rr(-0.06, 0.06), vz: rr(0.7, 1.25), drag: 0.6, r0: rr(0.07, 0.12), r1: 0.02, life: rr(0.3, 0.6), c: [1, rr(0.3, 0.48), 0.06], a: 0.85, noise: 0.45 }); });
     this.every(o.x * 31 + o.y, 4, dt, () => this.part({ x: o.x + rr(-0.1, 0.1), y: o.y + rr(-0.1, 0.1), z: 0.8, vx: rr(-0.1, 0.25), vy: rr(-0.15, 0.1), vz: rr(0.7, 1.5), r0: 0.0105, life: rr(0.9, 1.7), c: [1, 0.45, 0.12], a: 2, fade: 1, wob: 1.4 })); this.splat(o.x, o.y, 0.66, 0.2, [1, 0.42, 0.08], 0.5, { soft: 0.4 });
   }
@@ -144,7 +149,7 @@ export class Effects {
   }
   /** A vent that breathes: wisps, a hiss, then a column of steam. */
   steam(o, t, dt) {
-    const k = pulse(o, t), S = [0.3, 0.35, 0.345], puff = (r, v, q, life, a) => this.part({ x: o.x + rr(-0.26, 0.26), y: o.y + rr(-0.26, 0.26), z: 0.06, vx: rr(-q, q), vy: rr(-q, q), vz: v * rr(0.75, 1.15), drag: 1.5, r0: r, r1: r * 4, life: life * rr(0.8, 1.2), c: S, a, lit: 1, noise: 0.52 });
+    const k = pulse(o, t); if (k.out) this.hot(o.x, o.y, 0.5, 0.5); if (k.out && !o._puff) this.puff(o.x, o.y, o.r, 4, 0.2); o._puff = k.out; const S = [0.3, 0.35, 0.345], puff = (r, v, q, life, a) => this.part({ x: o.x + rr(-0.26, 0.26), y: o.y + rr(-0.26, 0.26), z: 0.06, vx: rr(-q, q), vy: rr(-q, q), vz: v * rr(0.75, 1.15), drag: 1.5, r0: r, r1: r * 4, life: life * rr(0.8, 1.2), c: S, a, lit: 1, noise: 0.52 });
     this.every(o, k.out ? 46 : k.warn ? 14 : 2, dt, () => (k.out ? puff(0.12, 4, o.r * 0.8, 0.85, 0.2) : k.warn ? puff(0.05, 1.8, 0.12, 0.55, 0.18) : puff(0.06, 0.45, 0.06, 1.7, 0.1)));
     if (k.warn) this.shape(5, o.x, o.y, 0.045, o.r, [1, 0.72, 0.42], 0.5 + k.rise * 0.5); if (k.out) { this.shape(5, o.x, o.y, 0.045, o.r, [1, 0.8, 0.6], 0.5); this.every(o.x + o.y * 53, 20, dt, () => this.part({ x: o.x + rr(-0.3, 0.3), y: o.y + rr(-0.3, 0.3), z: 0.1, vx: rr(-1, 1), vy: rr(-1, 1), vz: rr(1.5, 3.5), g: 7, r0: 0.013, life: 0.6, c: [0.6, 0.72, 0.7], a: 1, streak: 0.03 })); } this.light(o.x + 0.1, o.y + 0.1, 0.5, 2.2, [1, 0.8, 0.62], k.out ? 3.5 : k.warn ? 2 : 0.6, 0.6);
   }
@@ -165,7 +170,7 @@ export class Effects {
     }
     const f = min(1, a.t * 2) * min(1, (a.life - a.t) * 5 + 0.2), hot = a.el === 'heat', n = a.r * a.r; this.shape(hot ? 2 : 3, a.x, a.y, 0.035, a.r, hot ? [1, 0.3, 0.05] : [0.34, 0.62, 0.06], hot ? 0.95 : 0.75, f);
     const at = () => { const g = R() * 6.28, q = Math.sqrt(R()) * a.r * 0.92; return [a.x + cos(g) * q, a.y + sin(g) * q]; };
-    if (hot) { this.every(a, 22 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.03, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.7, 1.7), r0: rr(0.07, 0.13), r1: 0.03, up: 0.09, life: rr(0.3, 0.7), c: [1, 0.38, 0.07], c1: [0.8, 0.08, 0.01], a: 1.2, noise: 0.42 }); }); this.every(a.x + a.y * 77, 2.2 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.6, vz: rr(0.5, 1), r0: 0.14, r1: 0.42, life: rr(0.9, 1.6), c: [0.05, 0.045, 0.04], a: 0.32, lit: 1, noise: 0.6 }); }); this.light(a.x + 0.1, a.y + 0.1, 0.6, a.r * 2.5 + 1, [1, 0.36, 0.08], (9 + sin(t * 17 + a.x) * 1.6 + sin(t * 29) * 1.1) * f, 1); } else { this.every(a, 5 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.08, 0.35), vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.03, 0.2), r0: 0.2, r1: 0.45, life: rr(1, 2), c: [0.24, 0.4, 0.05], a: 0.33, lit: 1, noise: 0.52, fade: 1 }); }); this.light(a.x, a.y, 0.5, a.r * 2 + 0.8, [0.45, 0.85, 0.12], 4.5 * f, 0.9); }
+    if (hot) { this.hot(a.x, a.y, 0.35, max(0.35, a.r * 0.75) * f + 0.01); this.every(a, 22 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.03, vx: rr(-0.1, 0.1), vy: rr(-0.1, 0.1), vz: rr(0.7, 1.7), r0: rr(0.07, 0.13), r1: 0.03, up: 0.09, life: rr(0.3, 0.7), c: [1, 0.38, 0.07], c1: [0.8, 0.08, 0.01], a: 1.2, noise: 0.42 }); }); this.every(a.x + a.y * 77, 2.2 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: 0.6, vz: rr(0.5, 1), r0: 0.14, r1: 0.42, life: rr(0.9, 1.6), c: [0.05, 0.045, 0.04], a: 0.32, lit: 1, noise: 0.6 }); }); this.light(a.x + 0.1, a.y + 0.1, 0.6, a.r * 2.5 + 1, [1, 0.36, 0.08], (9 + sin(t * 17 + a.x) * 1.6 + sin(t * 29) * 1.1) * f, 1); } else { this.every(a, 5 * n * f, dt, () => { const [x, y] = at(); this.part({ x, y, z: rr(0.08, 0.35), vx: rr(-0.15, 0.15), vy: rr(-0.15, 0.15), vz: rr(0.03, 0.2), r0: 0.2, r1: 0.45, life: rr(1, 2), c: [0.24, 0.4, 0.05], a: 0.33, lit: 1, noise: 0.52, fade: 1 }); }); this.light(a.x, a.y, 0.5, a.r * 2 + 0.8, [0.45, 0.85, 0.12], 4.5 * f, 0.9); }
   }
 
   simulate(dt, time) {
@@ -179,7 +184,7 @@ export class Effects {
     }
     P.length = j;
   }
-  begin() { this.n = 0; this.lights.length = 0; this.ground.length = 0; this.meteors.length = 0; }
+  begin() { this.n = this.hots.length = 0; this.lights.length = 0; this.ground.length = 0; this.meteors.length = 0; }
   /** Far to near, so smoke layers correctly. */
   sorted() {
     const n = this.n, s = this.sp; if (!this.key || this.key.length < n) { this.key = new Float32Array(6000); this.ord = Array.from({ length: 6000 }, (_, i) => i); this.out = new Float32Array(16 * 6000); }

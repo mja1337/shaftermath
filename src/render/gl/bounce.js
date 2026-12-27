@@ -45,15 +45,15 @@ export class Bounce {
     const { x } = this, c = Math.max(calm ? CALM : CELL, Math.sqrt((w * h) / MOST)), W = Math.max(64, Math.round(w / c)), H = Math.max(40, Math.round(h / c)); if (this.S?.w === W && this.S.h === H) return; this.clear();
     this.S = x.target(W, H, ['r32f', 'rgba16f', x.thin]); this.R = [0, 1, 2, 3].map(() => x.target(W, H, ['rgba16f', 'rgba16f', 'r16f']));
   }
-  /** One frame of it. g: the surfaces, prev: the last picture, pan: how far the camera went, rest: the last result will do, moved along with the camera. Returns what the lighting step needs. */
-  run(cam, g, prev, pan, kept, air, rest) {
-    const go = this.gone, d0 = cam.uD0; go[0] += pan[0]; go[1] += pan[1]; go[2] += (d0 - this.d0) / 80; this.d0 = d0; if (rest && kept && this.had) return { ...this.last, uPrev: prev.tex[0], uPan: pan, uGone: go };
+  /** One frame of it. g: the surfaces, prev: the last picture, pan: how far the camera went, rest: the last result will do, moved along with the camera. mist: draws what hangs in the air, given how far away everything is. Returns what the lighting step needs. */
+  run(cam, g, prev, pan, kept, air, rest, mist) {
+    const go = this.gone, d0 = cam.uD0; go[0] += pan[0]; go[1] += pan[1]; go[2] += (d0 - this.d0) / 80; this.d0 = d0; if (rest && kept && this.had && Boolean(mist) === Boolean(this.last.uSteam)) return { ...this.last, uPrev: prev.tex[0], uPan: pan, uGone: go };
     const { x, R } = this, S = this.S, now = R[this.n & 1], old = R[1 - (this.n & 1)], uPx = [1 / S.w, 1 / S.h], [uZ, uN, uC] = S.tex, seen = { g3: g.tex[3] }; this.n++;
-    x.bind(S); x.use(this.small, { ...cam, ...seen, uPan: pan, g1: g.tex[1], g2: g.tex[2], gz: g.depth, uPrev: prev.tex[0], uPx }); x.full();
+    x.bind(S); x.use(this.small, { ...cam, ...seen, uPan: pan, g1: g.tex[1], g2: g.tex[2], gz: g.depth, uPrev: prev.tex[0], uPx }); x.full(); const M = mist?.(uZ, S.w, S.h);
     x.bind(R[2]); x.use(this.gather, { ...cam, uZ, uN, uC }); x.full();
     x.bind(now); x.use(this.keep, { ...cam, ...seen, uA: R[2].tex[0], uB: R[2].tex[1], uT: R[2].tex[2], uOA: old.tex[0], uOB: old.tex[1], uOT: old.tex[2], uPx, uGone: go, uKeep: kept && this.had ? 1 : 0 }); x.full(); this.had = true;
     let from = now; for (const [to, uStep] of [[R[2], 1], [R[3], 2.6]]) { x.bind(to); x.use(this.smooth, { ...cam, uA: from.tex[0], uB: from.tex[1], uT: from.tex[2], uN, uPx, uStep }); x.full(); from = to; }
-    this.gone = [0, 0, 0]; return this.last = { uBounce: from.tex[0], uMirror: from.tex[1], uReach: from.tex[2], uPrev: prev.tex[0], uPan: pan, uGone: this.gone, uGrid: [S.w, S.h], uGive: [air.warm, air.shine, air.dim] };
+    this.gone = [0, 0, 0]; return this.last = { uBounce: from.tex[0], uMirror: from.tex[1], uReach: from.tex[2], uPrev: prev.tex[0], uPan: pan, uGone: this.gone, ...(M ? { uSteam: M.tex[0], uHeat: M.tex[1] } : {}), uGrid: [S.w, S.h], uGive: [air.warm, air.shine, air.dim] };
   }
   clear() { for (const t of [this.S, ...(this.R || [])]) this.x.free(t); this.S = this.R = null; this.had = false; }
   free() { this.clear(); for (const p of this.list) this.x.gl.deleteProgram(p.p); }

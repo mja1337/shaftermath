@@ -135,8 +135,18 @@ void main(){ float z=texture(gz,uv).r; if(z>=.9999){o=1.;return;} vec3 P=unproj(
 export const BASE_FS = `${CAM}${GREAD}${BRDF} uniform sampler2D uAO; uniform vec2 uPx; uniform vec3 uSky,uSide,uVoid; uniform vec4 uSunDir; uniform vec3 uSunCol; uniform sampler2DShadow uSunMap; uniform mat4 uSun; uniform sampler2D uStrips; uniform vec4 uHall; uniform vec2 uLevel; uniform float uLid; uniform vec4 uGap[6]; in vec2 uv; out vec4 o;
 #ifdef BOUNCE
 uniform sampler2D uBounce,uMirror,uReach,uPrev; uniform vec2 uGrid,uPan; uniform vec3 uGive,uGone; // uGone: how far the camera went since the grid was worked out, which in town is only every other frame
+#ifdef AIR
+uniform sampler2D uSteam; vec4 steam=vec4(0); // mist and smoke in front of each spot (air.js)
+#define STEAM(q,v) steam+=texelFetch(uSteam,q,0)*(v)
+#else
+#define STEAM(q,v)
+#endif
 // The grid is coarse, so of the four spots around a pixel only those on the same surface count, or light would leak round the edges
-void around(float z,out vec3 d,out vec4 m,out float t,out float sure){ t=0.; float t2=0.; vec2 p=(uv-uGone.xy)*uGrid-.5,f=fract(p); ivec2 b=ivec2(floor(p)),mx=ivec2(uGrid)-1; vec4 s=vec4(0),r=vec4(0); float w=0.; for(int i=0;i<4;i++){ ivec2 k=ivec2(i&1,i>>1),q=clamp(b+k,ivec2(0),mx); vec4 c=texelFetch(uBounce,q,0); vec2 g=mix(1.-f,f,vec2(k)); float v=(g.x*g.y+.002)*exp(-abs(c.a+uGone.z-z)*260.); s+=c*v; r+=texelFetch(uMirror,q,0)*v; float h=texelFetch(uReach,q,0).r/max(texelFetch(uMirror,q,0).a,.02); t+=h*v; t2+=h*h*v; w+=v; } d=s.rgb/max(w,1e-6); m=r/max(w,1e-6); t/=max(w,1e-6); sure=exp(-max(t2/max(w,1e-6)-t*t,0.)*5.); vec3 q=m.rgb/max(m.a,.004); m.rgb=q/max(1.-dot(q,vec3(.3,.59,.11)),.09)*m.a; if(w<1e-6){ d=vec3(0); m=vec4(0); } }
+void around(float z,out vec3 d,out vec4 m,out float t,out float sure){ t=0.; float t2=0.; vec2 p=(uv-uGone.xy)*uGrid-.5,f=fract(p); ivec2 b=ivec2(floor(p)),mx=ivec2(uGrid)-1; vec4 s=vec4(0),r=vec4(0); float w=0.; for(int i=0;i<4;i++){ ivec2 k=ivec2(i&1,i>>1),q=clamp(b+k,ivec2(0),mx); vec4 c=texelFetch(uBounce,q,0); vec2 g=mix(1.-f,f,vec2(k)); float v=(g.x*g.y+.002)*exp(-abs(c.a+uGone.z-z)*260.); s+=c*v; STEAM(q,v); r+=texelFetch(uMirror,q,0)*v; float h=texelFetch(uReach,q,0).r/max(texelFetch(uMirror,q,0).a,.02); t+=h*v; t2+=h*h*v; w+=v; } d=s.rgb/max(w,1e-6); m=r/max(w,1e-6); t/=max(w,1e-6); sure=exp(-max(t2/max(w,1e-6)-t*t,0.)*5.); 
+#ifdef AIR
+  steam/=max(w,1e-6);
+#endif
+  vec3 q=m.rgb/max(m.a,.004); m.rgb=q/max(1.-dot(q,vec3(.3,.59,.11)),.09)*m.a; if(w<1e-6){ d=vec3(0); m=vec4(0); } }
 #endif
 // uLid: daylight only comes through the gaps in uGap. uHall: the colour of the strip lights, and how bright they are. uStrips: how much of that reaches each tile
 void main(){ float z=texture(gz,uv).r; vec2 ndc=uv*2.-1.;
@@ -155,7 +165,11 @@ void main(){ float z=texture(gz,uv).r; vec2 ndc=uv*2.-1.;
   // moonlight. Under the roof hardly any gets through, so there is next to nothing to soften and three samples do
   if(uSunDir.w>0.){ vec4 s=uSun*vec4(P+N*.05,1.); vec3 q=s.xyz*.5+.5; float sh=0.,g=1.,r0=ign(gl_FragCoord.xy)*6.28; if(uLid>.5){ g=0.; vec2 q2=P.xy-uSunDir.xy/uSunDir.z*P.z; for(int i=0;i<6;i++){ vec2 d=q2-uGap[i].xy; d=vec2(d.x*.8+d.y*.6,d.y*.8-d.x*.6); vec2 e2=uGap[i].zw-abs(d); g=max(g,smoothstep(0.,.3,e2.x)*smoothstep(0.,.3,e2.y)*(.35+.65*smoothstep(.06,.14,abs(fract(d.x*1.1)-.5)))); } g=.05+.95*g; }
     int n=g>.06?10:3; for(int i=0;i<n;i++){ float t=sqrt((float(i)+.5)/float(n))*1.6/2048.*1.6; r0+=2.39996; sh+=texture(uSunMap,vec3(q.xy+vec2(cos(r0),sin(r0))*t,q.z-.0012)); } sh*=g*10./float(n); c+=brdf(alb,b.z,mt,N,V,uSunDir.xyz,.1)*uSunCol*sh*.1*mix(1.,ao,.6); }
-  vec3 em=e.rgb*e.rgb*12.; o=vec4((c+em)*e.a,0.); }`;
+  c+=e.rgb*e.rgb*12.;
+#ifdef AIR
+  c=c*(1.-steam.a)+steam.rgb;
+#endif
+  o=vec4(c*e.a,0.); }`;
 // Point lights are boxes on screen, so each one only costs the pixels it can reach
 export const LIGHT_VS = `${CAM}
 #ifdef SHADOW
@@ -229,8 +243,14 @@ export const DOWN_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; unif
 void main(){ vec3 a=s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.),b=s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.),c=s(0.,-2.)+s(0.,2.)+s(-2.,0.)+s(2.,0.); vec3 r=a*.125+b*.03125+c*.0625+s(0.,0.)*.125; if(uFirst>0.){ float l=max(r.r,max(r.g,r.b)); r*=smoothstep(.55,2.2,l); r=min(r,vec3(24.)); } o=vec4(r,1.); }`;
 export const UP_FS = `in vec2 uv; uniform sampler2D uT; uniform vec2 uPx; uniform float uK; out vec4 o; vec3 s(float x,float y){ return texture(uT,uv+vec2(x,y)*uPx).rgb; } void main(){ vec3 c=s(0.,0.)*4.+(s(1.,0.)+s(-1.,0.)+s(0.,1.)+s(0.,-1.))*2.+s(1.,1.)+s(-1.,1.)+s(1.,-1.)+s(-1.,-1.); o=vec4(c/16.*uK,1.); }`;
 export const FINAL_FS = `${CAM} in vec2 uv; uniform sampler2D uT,uB; uniform vec4 uShock[6]; uniform vec3 uTint,uLift; uniform float uExp,uHurt,uSat; uniform vec2 uAsp,uPx,uGone; uniform float uSharp,uGrain; out vec4 o;
+#ifdef AIR
+uniform sampler2D uHeat; uniform vec2 uLag; uniform sampler3D uNoise;
+#endif
 vec3 aces(vec3 x){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return sat(b*x); }
 void main(){ vec2 u=uv; for(int i=0;i<6;i++){ if(uShock[i].w<=0.) continue; vec2 d=(uv-uShock[i].xy)*uAsp; d.y*=1.7; float l=length(d),e=(l-uShock[i].z)/.03; u-=normalize(d+1e-5)*exp(-e*e)*uShock[i].w*.012/uAsp; }
+#ifdef AIR
+  float hot=texture(uHeat,uv-uLag).r; if(hot>.01){ vec2 w=(uv*2.-1.)/uCam.zw+uCam.xy; vec3 n=texture(uNoise,vec3(w*vec2(1.15,.6)-vec2(0,uTime*.55),uTime*.21)).xyz; u+=(n.xy-.5)*hot*uAsp.yx*vec2(.0042/uAsp.x,.0034/uAsp.x); } // the air over a fire bends what is behind it
+#endif
   vec2 v=(uv-.5); float ca=(.0008+uHurt*.006)*dot(v,v)*4.; vec3 c=vec3(texture(uT,u+v*ca).r,texture(uT,u).g,texture(uT,u-v*ca).b); vec3 nb=texture(uT,u+vec2(uPx.x,0)).rgb+texture(uT,u-vec2(uPx.x,0)).rgb+texture(uT,u+vec2(0,uPx.y)).rgb+texture(uT,u-vec2(0,uPx.y)).rgb; vec3 df=c-nb*.25; float lc=dot(c,vec3(.3,.59,.11)); c=max(c+df*uSharp/(1.+4.*abs(dot(df,vec3(.33)))/(lc+.03)),0.); vec3 bl=texture(uB,u-uGone).rgb; c=c+bl*.11; c*=uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); c=mix(c,c*c*(3.-2.*c),.32); c+=uLift*(1.-c)*(1.-c); c*=1.-smoothstep(.35,1.05,length(v*vec2(1.05,1.15))*1.35)*.5; c+=(ign(gl_FragCoord.xy+fract(uTime)*61.)-.5)*uGrain; o=vec4(c,1.); }`;
 /** Makes the finished picture as big as the screen when fewer pixels were drawn. Left to the browser it would only be smeared out. This looks at which way an edge runs, takes more from
     along it than from across it, and then brings the fine detail back up. uOff: the part of a pixel the camera has moved that the picture has not. */
