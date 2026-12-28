@@ -9,7 +9,7 @@ import { generateFloor, FLOORS, ARENA } from '../src/game/mapgen.js';
 import { owing, setQuota, overPay } from '../src/game/overtime.js';
 import { goalLine } from '../src/game/goals.js';
 import { findPath, nearestFree } from '../src/game/path.js';
-import { FIRST, DEEPEST, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
+import { FIRST, DEEPEST, ZONES, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
 import { OVER, STAND_IN, TOP_ITEM, overRules, rulesOn, sumOn, digSeed } from '../src/data/overtime.js';
 import { dayKey, knownDay, dayName, dailyShift, cleanDaily, beats, clockText, howDone, boast } from '../src/data/daily.js';
 import { floorLevel, MONSTERS, FIT } from '../src/data/monsters.js';
@@ -82,6 +82,11 @@ test('meeting the quota opens the way down once, pays once, and sets the record'
   L.items = []; kill(G, L.mons.filter((m) => m.quota)); L.items = []; run([G], 0.3); assert.ok(L.items.every((g) => g.kind !== 'item' || g.it.ilvl < 99)); assert.equal(G.hero.deep, 1);
   G.interact(door); assert.equal(G.level.floor, FIRST + 1); G.interact(shaft(G.level, 'up')[0]); assert.equal(G.level, L);
   G.levels = { 0: G.levels[0] }; G.enter(FIRST); assert.equal(G.level.quota, undefined); assert.equal(shaft(G.level, 'down').length, 1, 'a floor that is done stays done'); assert.equal(owing(G.level), 0);
+});
+
+test('the first floor of Overtime has stairs back up to the mine, unless the shift started there', () => {
+  const G = start(); G.run.tier = 3; for (const z of ZONES) G.run.cleared[z.boss] = true; G.enter(FLOORS); G.level.mons = []; G.enter(FIRST); assert.equal(shaft(G.level, 'up').length, 1); G.interact(shaft(G.level, 'up')[0]); assert.equal(G.level.floor, FLOORS);
+  const O = start(); O.overShift(); O.enter(FIRST); assert.equal(shaft(O.level, 'up').length, 0); assert.equal(shaft(O.level, 'lift').length, 1);
 });
 
 for (const [at, key, name] of [[4, 'foreman', 'Acting Foreman'], [9, 'officer', 'Acting Safety Officer']]) test(`every fifth floor has a stand-in for a boss, who is the whole quota and is not the real one: ${name}`, () => {

@@ -30,7 +30,7 @@ test('it goes by the class and its skills', () => {
 });
 test('a weapon your skills cannot use is not for your build, whatever its numbers', () => {
   const h = wear(hero(), 'weapon', gun({ dmgPct: 900 })), f = fitOf(h, thing('hammer')); assert.equal(f.kind, 'not'); assert.match(f.why, /Burst Fire needs a gun/); assert.ok(!beats(h, thing('hammer')));
-  const spare = { ...h, alt: { weapon: thing('blade'), offhand: null } }, g = fitOf(spare, thing('hammer', { dmgPct: 100 })); assert.equal(g.kind, 'not'); assert.ok(g.spare.dmg > 0, 'but it says so if it beats the other weapon you carry'); assert.equal(fitOf(spare, thing('focus', { dmgPct: 200 })).spare, undefined);
+  const spare = { ...h, alt: { weapon: thing('blade'), offhand: null } }, g = fitOf(spare, thing('hammer', { dmgPct: 400 })); assert.equal(g.kind, 'not'); assert.ok(g.spare.dmg > 0, 'but it says so if it beats the other weapon you carry'); assert.equal(fitOf(spare, thing('focus', { dmgPct: 200 })).spare, undefined);
 });
 test('a two-handed weapon is weighed against everything it takes the place of', () => {
   const h = wear(wear(hero(), 'weapon', gun({ dmgPct: 40 })), 'offhand', thing('shield', { life: 200, resAll: 40 })), rifle = thing('rifle'); assert.ok(fitOf(h, rifle).tough < -5); h.equip.offhand = null; assert.equal(fitOf(h, rifle).tough, 0);

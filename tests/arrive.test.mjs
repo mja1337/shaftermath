@@ -5,7 +5,7 @@ import { createHero } from '../src/game/hero.js';
 import { ROOM, doorOf, makeRoom } from '../src/game/arrive.js';
 import { makeMonster, walled } from '../src/game/monsters.js';
 import { calm, hear } from '../src/game/senses.js';
-import { hasLOS, isFree } from '../src/game/path.js';
+import { findPath, hasLOS, isFree, nearestFree } from '../src/game/path.js';
 import { FLOORS, ZONES, bossOf } from '../src/data/depth.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
@@ -33,6 +33,23 @@ test('what chased you out has gone home by the time you come back, wounds and al
     G.p.stamped = 5; G.enter(0); run(G, 0.2); G.enter(f); assert.equal(G.p.stamped, 0, 'nobody remembers your name'); assert.equal(G.level, L); assert.equal(L.mons.length, n); assert.equal(awake(L).length, 0); assert.ok(Math.abs(hit.life / hit.maxLife - 0.4) < 0.05, 'it is still hurt'); const boss = L.mons.find((m) => m.def.boss); if (boss) assert.ok(gap(boss, L.bossAt) < 4, 'the boss is back in its room');
     G.p.safe = 0; const life = (G.p.life = G.S.maxLife); run(G, 4); assert.ok(G.p.life >= life - 0.01, `floor ${f}: nobody touched you`); assert.equal(awake(L).length, 0);
   }
+});
+const stairs = (G, type) => G.level.objs.find((o) => o.type === type);
+test('every floor below the first has stairs back up, also where a new zone begins, and you come down in front of them', () => {
+  for (let seed = 1; seed <= 12; seed++) for (let f = 2; f <= FLOORS; f++) {
+    const G = start('marine', 10 + f); G.run.seed = seed * 7919; for (const z of ZONES) if (z.to < FLOORS) G.run.cleared[bossOf(z.to)] = true; G.enter(f); const up = G.level.objs.filter((o) => o.type === 'up'), at = `seed ${seed} floor ${f}`;
+    assert.equal(up.length, 1, at); assert.ok(gap(G.p, up[0]) < 1.6, `${at}: ${gap(G.p, up[0]).toFixed(1)} from the stairs`); assert.equal(G.level.water[(G.p.y | 0) * G.level.w + (G.p.x | 0)], 0, `${at}: dry feet`);
+    for (const type of ['lift', 'down', 'sealed']) { const o = stairs(G, type), q = o && nearestFree(G.level, o.x, o.y + 1, 0.32); if (o) assert.ok(q && findPath(G.level, G.p.x, G.p.y, q.x, q.y), `${at}: no way from the stairs to the ${type}`); }
+  }
+});
+test('down from one zone into the next, and back up the same way', () => {
+  for (const z of ZONES.slice(0, -1)) {
+    const G = start('marine', 20); for (const q of ZONES) if (q.to < FLOORS) G.run.cleared[bossOf(q.to)] = true; G.enter(z.to); G.level.mons = []; const L = G.level; G.interact(stairs(G, 'down')); assert.equal(G.level.floor, z.to + 1); G.interact(stairs(G, 'up')); assert.equal(G.level, L); assert.ok(gap(G.p, L.exit) < 1.5, `floor ${z.to}: out by the shaft you went down`);
+    G.enter(z.to + 1, 'lift'); assert.ok(gap(G.p, stairs(G, 'lift')) < 2, 'by lift you still come out at the lift');
+  }
+  const H = start('marine', 20); H.party = new Host(H); const hero = Object.assign(createHero('Friend', 'psion'), { level: 20 }), [a, b] = pair(); H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.run.cleared.foreman = true; run(H, 0.05); const w = b.drain().find((m) => m[0] === 'welcome'), F = new Game(hero, stub(), (g) => new Guest(g, b, w[1])), both = [H, F]; run(both, 0.3);
+  F.enter(5); run(both, 0.6); assert.equal(F.level.floor, 5); assert.ok(gap(F.p, stairs(F, 'up')) < 2.2, 'a friend sees the same stairs'); F.interact(stairs(F, 'up')); run(both, 0.6); assert.equal(F.level.floor, 4, 'and can use them');
+  const G = start('marine', 20); assert.equal((G.enter(1), stairs(G, 'up')), undefined, 'nothing above floor 1 but the town, and that is what the lift is for');
 });
 test('with the boss alive at the bottom, the way up from below comes out at the start', () => {
   const G = start('marine', 20); G.run.cleared.foreman = true; G.enter(4, 'exit'); const L = G.level; assert.ok(L.exit, 'the shaft is open'); assert.ok(gap(G.p, L.start) < 2); for (const m of L.mons) if (m.def.boss) m.life = 0; assert.equal(doorOf(L, 'exit'), L.exit);

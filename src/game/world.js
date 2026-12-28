@@ -5,7 +5,7 @@
 //   here   false for the host's view of a floor that only teammates are on
 //   allies teammates on this floor
 import { cleanCrate } from './gamble.js';
-import { generateFloor, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
+import { generateFloor, stairsUp, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
 import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor, unspent } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
@@ -109,7 +109,7 @@ export class Game {
     let L = this.levels[floor];
     if (!L && floor === ARENA) { L = this.levels[floor] = buildArena(this.pit); L.born = []; L.objs.forEach((o, i) => { o.i = i; }); L.mlvl = this.hero.level; L.rules = PLAIN; }
     if (!L) {
-      const { run } = this, dug = digSeed(run, floor), rules = floor ? sumOn(run, floor) : PLAIN; L = this.levels[floor] = floor ? generateFloor(floor, dug, rules) : buildTown(); L.rules = rules; if (floor) { placeJob(L, run); placeShrine(L, run); if (!run.daily) { fitOut(L, pick(this.books, L, dug), dug); stage(L, this.books, dug); } }
+      const { run } = this, dug = digSeed(run, floor), rules = floor ? sumOn(run, floor) : PLAIN; L = this.levels[floor] = floor ? generateFloor(floor, dug, rules) : buildTown(); if (floor === FIRST && !run.over) stairsUp(L); /* a shift that starts in Overtime has nothing above it */ L.rules = rules; if (floor) { placeJob(L, run); placeShrine(L, run); if (!run.daily) { fitOut(L, pick(this.books, L, dug), dug); stage(L, this.books, dug); } }
       L.born = []; L.objs.forEach((o, i) => { o.i = i; });
       L.mlvl = floor ? floorLevel(floor, run.tier) : 0;
       // On a daily shift the monsters come from the date as well

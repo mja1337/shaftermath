@@ -246,6 +246,7 @@ The mine learns from how you die, and writes it down. The numbers and texts are 
 Both are in `src/ui/shift.js`. They used to be one panel with up to 20 buttons on it, and it confused people.
 
 - **The lift only takes you places.** One big button goes to the floor you most likely want (`nextStop`): where your body is, then where the contract is, then the deepest lift you have found. Other lifts you have found are under it. Floors you cannot go to are not shown.
+- **Stairs back up** are on every floor below the first. Where a zone begins, the lift stands where you come in, and `stairsUp` in `mapgen.js` puts the stairs beside it, last of all, so the rest of the floor stays as it was. A shift that starts in Overtime has none on its first floor, because there is nothing above it.
 - **A lift has to be switched on** the first time (`liftOn` in `src/data/depth.js`). Until then it is a dark plate with one red lamp, and it has its own sign on the map. Then its posts, walls and lights go up one after the other, so you can tell from across the room which ones are yours.
 - **Dot, the Shift Clerk,** stands at a desk beside the lift and starts new shifts. Contracts, the daily shift and Overtime each have a tab. Overtime appears once it is earned, and Threat Levels once there are two to choose from. Starting a shift opens the lift, so the next press takes you down.
 - **Nothing jumps.** The details of all three contracts take up the same space, so the buttons under them stay where they are. Anything a new shift would cost you is spelled out above the button.

@@ -24,8 +24,28 @@ const addObj = (L, type, x, y, o = {}) => {
 export function generateFloor(floor, seed, rules = PLAIN) {
   for (let attempt = 0; ; attempt++) {
     const L = tryFloor(floor, new RNG((seed ^ Math.imul(floor, 0x9e3779b1)) + attempt * 7919), rules);
-    if (L) { L.floor = floor; L.like = likeness(floor); L.zone = zoneOf(floor); L.slum = inSlums(floor); L.name = floorName(floor); return L; }
+    if (L) { L.floor = floor; L.like = likeness(floor); L.zone = zoneOf(floor); L.slum = inSlums(floor); L.name = floorName(floor); if (floor > 1 && ZONES.some((z) => z.from === floor)) stairsUp(L); return L; }
   }
+}
+
+/** The eight tiles round one, in order. */
+const ROUND8 = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+/**
+ * The first floor of a zone has its lift right where you come in, and this puts the stairs back up beside it. You come down in front of them.
+ * It is the last thing to go in and leaves everything else where it was, so a floor somebody is halfway through does not change.
+ */
+export function stairsUp(L) {
+  const at = (x, y) => y * L.w + x, lift = L.objs.find((o) => o.type === 'lift'), cx = lift.x | 0, cy = lift.y | 0, free = (x, y) => Boolean(L.tiles[at(x, y)]) && !L.block[at(x, y)];
+  const near = (q, x, y, d) => Math.hypot(q.x - x - 0.5, q.y - y - 0.5) < d, room = L.rooms.find((o) => o.role === 'start'), inside = (x, y) => x >= room.x && y >= room.y && x < room.x + room.w && y < room.y + room.h, ways = [...L.objs.filter((o) => ['crack', 'shutter', 'relief', 'chest'].includes(o.type)), ...L.vaults.map((v) => ({ x: v.door.x + 0.5, y: v.door.y + 0.5 }))];
+  /** How good a tile is, or nothing if it would close a way through: what is solid around it has to be all on one side. */
+  const worth = (x, y) => {
+    if (!free(x, y) || !free(x, y + 1) || (L.zone === 4 && [-1, 0, 1].some((i) => free(x + i, y + 1) && L.kind[at(x + i, y + 1)] === GRATE)) /* steam comes up there */ || L.traps.some((t) => near(t, x, y + 1, t.r + 1)) || ways.some((o) => near(o, x, y, 2.3))) return 0;
+    const ring = ROUND8.map(([i, j]) => free(x + i, y + j)), turns = ring.filter((v, i) => v !== ring[(i + 1) % 8]).length, dx = Math.abs(x - cx), dy = Math.abs(y - cy); if (turns > 2) return 0;
+    return 100 - Math.abs(dx - 3) * 6 - dy * 5 - Math.max(0, 3 - dx - dy) * 9 - ring.filter((v) => !v).length * 2 - (y > cy ? 6 : 0) - (inside(x, y) && inside(x, y + 1) ? 0 : 25) - (L.water[at(x, y + 1)] ? 1 : 0);
+  };
+  let best = null; for (let y = cy - 6; y <= cy + 6; y++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) > 1) { const w = worth(x, y); if (w > 0 && !(best?.w >= w)) best = { x, y, w }; }
+  if (!best) return null; const { x, y } = best; for (let j = -1; j <= 2; j++) for (let i = -1; i <= 1; i++) L.water[at(x + i, y + j)] = 0; // nobody arrives with wet feet
+  L.start = { x: x + 0.5, y: y + 1.5 }; return addObj(L, 'up', x, y, { solid: true, r: 0.8 });
 }
 
 /** What rooms are like in each zone. n: how far down the zone you are, from 1 to 4. A seed picks by position, so the order matters. */
