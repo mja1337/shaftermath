@@ -14,6 +14,7 @@ import { Lobby, HELPER, greet, joinGame } from './net/lobby.js';
 import { Knock } from './net/knock.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
+import { traces, report as trails } from './net/trace.js';
 import { kindOf } from './core/code.js';
 import { device, hold, playing, cutOff, awake } from './core/keep.js';
 import { setAside } from './core/restore.js';
@@ -45,7 +46,7 @@ const quality = () => `${settings.graphics}${renderer.quality ? `, ${renderer.qu
 const about = () => ({ name: G.hero.name, level: G.hero.level, hardcore: Boolean(G.hero.hardcore), players: G.party?.size || 1 });
 
 const ui = new UI(input, {
-  report: () => tell(G, { renderer, perf, deaths: ui.deaths, input: input.device }),
+  report: () => tell(G, { renderer, perf, deaths: ui.deaths, input: input.device }) + (traces.length ? `\n\nConnections\n${trails()}` : ''),
   play(id) { hold(); const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
   quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; hangUp(); expose(); },
   /** Opens your game to the network. */

@@ -111,7 +111,11 @@ For friends who are somewhere else in the house, or a computer without a camera.
 2. Each friend opens theirs, or copies it and pastes it under **Join a friend**, **I have a link instead** on the title screen. They pick a character, choose **Send a link instead** or **Copy a link instead**, and send that back. They keep the page open.
 3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
 
-The host's browser runs the game, so the host has to keep the page open, and a computer is best for it. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so scan the code from there, or press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
+The host's browser runs the game, so the host has to keep the page open. A phone can host as well, but a computer is best for it.
+
+If it does not connect, the screen says how far it got and what may help. **Copy the details** puts the whole log of the attempt on the clipboard. On a Mac the usual cause is the browser not being allowed on the local network: quit it completely and open it again, then look under System Settings, Privacy & Security, Local Network.
+
+Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so scan the code from there, or press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
 
 ## Your characters
 

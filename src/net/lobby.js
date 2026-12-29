@@ -3,6 +3,7 @@ import { Link } from './link.js';
 import { VERSION, packLook } from './pack.js';
 import { Journal } from './journal.js';
 import { PORT, codesOf } from './digits.js';
+import { Trace } from './trace.js';
 
 /** The small server on this computer, for a host who plays on the web page. Browsers let a page talk to its own computer. */
 export const HELPER = `http://localhost:${PORT}/`;
@@ -34,12 +35,12 @@ export class Lobby {
     this.events.onerror = () => { if (this.events.readyState === 2) this.close(true); };
   }
   async meet({ id, offer }) {
-    const pc = connection(), link = new Link(pc);
+    const pc = connection(), link = new Link(pc), trace = new Trace('host'); trace.direct = true; trace.watch(pc);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
-      await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }, false, this.at); await link.open;
+      await post('answer', { key: this.key, id, answer: pc.localDescription.sdp }, false, this.at); await link.open; trace.end(true, 'Connected');
       if (this.key) this.onLink(link); else link.close();
-    } catch (e) { this.journal?.add(`Somebody tried to join, but the two computers could not connect: ${e?.message || e} (${pc.iceConnectionState}, ${pc.connectionState})`); link.close(); post('answer', { key: this.key, id }, false, this.at).catch(() => {}); }
+    } catch (e) { this.journal?.add(`Somebody tried to join, but the two computers could not connect: ${e?.message || e} (${pc.iceConnectionState}, ${pc.connectionState})`); trace.fail(e); for (const l of trace.text().split('\n')) this.journal?.add(`  ${l}`); link.close(); post('answer', { key: this.key, id }, false, this.at).catch(() => {}); }
   }
   /** Keeps the line on the join screen right: name, level and number of players. */
   tell(info) { const s = JSON.stringify(info); if (!this.key || s === this.last) return; this.last = s; post('info', { ...info, key: this.key, version: VERSION }, false, this.at).catch(() => {}); }
@@ -48,13 +49,13 @@ export class Lobby {
 
 /** Joins the open game. @returns the link and the host's welcome */
 export async function joinGame(hero) {
-  const pc = connection(), link = new Link(pc);
+  const pc = connection(), link = new Link(pc), trace = new Trace('friend'); trace.direct = true; trace.watch(pc);
   try {
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
     const { answer } = await post('join', { offer: pc.localDescription.sdp }); await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     await link.open.catch(() => { throw new Error('Could not reach the host. Check that both computers are on the same Wi-Fi, and that no firewall is blocking the browser.'); });
-    return await greet(link, hero);
-  } catch (e) { link.close(); throw e; }
+    const w = await greet(link, hero); trace.end(true, 'Let in'); return w;
+  } catch (e) { trace.fail(e); link.close(); throw e; }
 }
 /** Says who you are and waits to be let in. Closes the line if that does not work out. @returns the link and the host's welcome */
 export async function greet(link, hero) {

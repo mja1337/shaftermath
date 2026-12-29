@@ -40,6 +40,7 @@ import { machine } from '../net/journal.js';
 import { CLASSES } from '../data/classes.js';
 import { findGames } from '../net/lobby.js';
 import { readInvite } from '../net/invite.js';
+import { report as trails } from '../net/trace.js';
 import { addressOf, SEATS } from '../net/digits.js';
 import { Eye } from './eye.js';
 import { ARENA, floorLabel } from '../data/depth.js';
@@ -63,6 +64,9 @@ const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator']
 
 /** Seconds left on a boost. One that comes from where you stand is renewed all the time, so a number would only flicker. */
 const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
+/** Whether a code made from this says where this device is. Once the camera has been allowed it does, with the camera off as well. */
+const shows = (sdp) => { const ways = String(sdp || '').match(/^a=candidate:.*$/gm) || []; return ways.length > 0 && !ways.every((w) => /\.local /.test(w)); };
+
 export class UI {
   constructor(input, hooks) {
     Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, passed: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
@@ -515,8 +519,12 @@ export class UI {
       case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
       case 'invite': this.problem = ''; this.invite ||= { slots: Array.from({ length: SEATS - 1 }, (_, i) => ({ n: i + 1 })) }; click(); break;
       case 'nohelp': this.invite.help = true; click(); break;
+      case 'again': this.invite.last = null; this.problem = ''; this.els.modal.firstElementChild?.scrollTo?.(0, 0); click(); break;
+      case 'bare': this.invite.bare = true; this.problem = ''; click(); break;
+      case 'trail': this.trail = !this.trail; click(); break;
+      case 'copytrail': copy(trails()).then((ok) => this.toast(ok ? 'Copied. Paste it into a message' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'links': this.invite.links = !this.invite.links; this.problem = ''; click(); break;
-      case 'lens': this.problem = ''; this.eye ||= new Eye((t) => this.seen(t), () => { if (this.eye?.state === 'off') { this.problem = this.eye.problem || this.problem; this.eye = null; } this.dirty = true; }); click(); break;
+      case 'lens': this.problem = ''; this.eye ||= new Eye((t) => this.seen(t), () => { if (this.eye?.state === 'off') { if (this.eye.problem && this.invite) this.invite.bare = true; this.problem = this.eye.problem || this.problem; this.eye = null; } this.dirty = true; }); click(); break;
       case 'lensnext': this.eye?.next(); click(); break;
       case 'lensoff': this.eye?.close(); click(); break;
       case 'sendinvite': { const s = this.invite.slots[d.i - 1]; if (s.failed) { s.failed = false; this.problem = ''; } else { this.pass(s.url, `Copied. Send it to friend ${s.n}, and open what they send back`); s.sent = true; } click(); break; }
@@ -526,7 +534,7 @@ export class UI {
       case 'joinlist': this.joining = this.found.game; this.problem = ''; this.screen = 'join'; click(); break;
       case 'title': this.joining?.line?.close(); this.knocking = false; this.hooks.away(); this.joining = this.asked = this.passed = null; this.problem = ''; this.screen = 'title'; click(); break;
       case 'join': this.connect(d.id); click(); break;
-      case 'joincancel': this.attempt = null; if (this.joining.line) { this.joining.line.close(); this.joining = null; this.run('joinin'); break; } this.reply?.close(); if (this.reply) this.joining.spent = true; this.problem = this.reply ? `You stopped waiting. ${this.anew()}` : ''; this.reply = null; this.screen = 'join'; click(); break;
+      case 'joincancel': this.attempt = null; if (this.joining.line) { this.joining.line.close(); this.joining = null; this.run('joinin'); break; } this.reply?.close(); if (this.reply) { this.joining.spent = true; this.joining.trace = this.reply.trace; } this.problem = this.reply ? `You stopped waiting. ${this.anew()}` : ''; this.reply = null; this.screen = 'join'; click(); break;
       case 'respawn': this.screen = null; G.respawn(); break;
       case 'play': click(); this.hooks.play(d.id); break;
       case 'delete': if (this.confirm === d.id) { deleteHero(d.id); this.confirm = null; } else this.confirm = d.id; click(); break;
@@ -563,15 +571,17 @@ export class UI {
     for (const s of v.slots) if (!s.link && !s.failed) { if (!s.making && (!s.i || (!s.near && !s.sent && this.eye?.state === 'on'))) this.ask(s); else if (s.url && !s.sent && s.size !== team.length) this.seal(s); }
   }
   /** Makes the link for one of them, and another once the camera is on: a page that may use the camera is also told this device's real address, and some networks pass on nothing else. Whoever has scanned the first one can still use it. */
-  async ask(s) { const was = s.i || null; s.making = true; s.near = this.eye?.state === 'on'; try { const i = await this.hooks.invite(); if (!s.link) { s.i = i; s.was = was; } await this.seal(s); } catch (e) { if (!was) { s.failed = true; s.i = null; this.problem = e.message; } } s.making = false; this.dirty = true; }
+  async ask(s) { const was = s.i || null, near = this.eye?.state === 'on'; s.making = true; try { const i = await this.hooks.invite(); if (!s.link) { s.i = i; s.was = was; } await this.seal(s); s.near = near || shows(i.pc?.localDescription?.sdp); } catch (e) { s.near = near; if (!was) { s.failed = true; s.i = null; this.problem = e.message; } } s.making = false; this.dirty = true; }
+  /** Draws again when there is something new to say about an attempt to connect, or at every line while the details are open. */
+  follow(t) { let was = ''; if (t) t.changed = () => { const now = t.state + t.said; if (now === was && !this.trail) return; was = now; this.dirty = true; }; return t || null; }
   /** Puts an invitation into a link, again if an address was typed in or somebody has joined since. The address field is being typed in, so that is not drawn. */
   async seal(s) { const { i } = s; if (!i) return; s.size = this.G?.party?.team.size || 0; const code = await this.hooks.sealed(i, this.invite?.address); if (s.i === i) s.url = page() + code; }
   /** A friend's reply. It may have been opened in a new tab, which then hands it to the one with the game in it. text: the link as it came. */
   async answered(json, text = '') {
     const d = JSON.parse(json); if (!this.G || this.G.guest) { const said = await this.hooks.handOver(json); if (this.G) this.toast(said === 'taken' ? 'Passed on to your game in the other tab' : 'That reply is not for this game', '#ffcf8a'); else { this.passed = { said, url: page() + text.slice(text.indexOf('#')) }; this.screen = 'passed'; } return; }
     const v = this.invite, s = v?.slots.find((q) => !q.busy && [q.i, q.was].some((i) => i && i.id === d?.id)); if (!s || !this.hooks.waiting(d.id)) { this.problem = v && !v.links ? 'That code has been used already. Ask them to scan the one that is here now' : 'That reply is for a link that has been used already. Send that friend a link of their own'; this.dirty = true; if (this.screen !== 'friends') this.toast('That link has been used already', '#ff9a8a'); return; }
-    s.busy = true; this.problem = ''; this.dirty = true;
-    try { s.link = await this.hooks.letIn(d); s.i = s.was = null; s.busy = false; if (this.screen !== 'friends') this.toast(`Friend ${s.n} is connected`, '#9fe8ff'); } catch (e) { v.slots = v.slots.map((q) => (q === s ? { n: s.n } : q)); v.help = true; this.problem = `${e.message}. There is a new ${v.links ? 'link' : 'code'} for friend ${s.n}, to try again`; }
+    s.busy = true; s.trace = this.follow([s.i, s.was].find((i) => i?.id === d.id)?.trace); v.last = null; s.slow = false; setTimeout(() => { if (s.busy) { s.slow = true; this.dirty = true; } }, 2500); this.problem = ''; this.dirty = true;
+    try { s.link = await this.hooks.letIn(d); s.i = s.was = null; s.busy = false; if (this.screen !== 'friends') this.toast(`Friend ${s.n} is connected`, '#9fe8ff'); } catch (e) { v.slots = v.slots.map((q) => (q === s ? { n: s.n } : q)); v.help = true; v.last = e.trace || s.trace; this.problem = `${e.message}. There is a new ${v.links ? 'link' : 'code'} for friend ${s.n}, to try again`; }
     this.navKey = null; this.dirty = true;
   }
   /** Somebody comes in by link, from the address bar or pasted under Join a friend or Saves. While a game is running they wait at the title screen. */
@@ -602,10 +612,10 @@ export class UI {
   anew() { return `To try again, scan the code that is on ${this.joining.name}’s screen now, or ask for a new link`; }
   /** Goes into a friend's game with this character. */
   connect(id) {
-    const attempt = this.attempt = {}; this.problem = ''; this.reply = null; this.screen = 'connecting';
-    const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by && !/full/.test(e.message) ? `${e.message.replace(/\.$/, '')}. ${this.anew()}` : e.message.replace(/\.$/, ''); if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
+    const attempt = this.attempt = {}; this.joining.trace = null; this.problem = ''; this.reply = null; this.screen = 'connecting';
+    const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by && !/full/.test(e.message) ? `${e.message.replace(/\.$/, '')}. ${this.anew()}` : e.message.replace(/\.$/, ''); this.joining.trace = e.trace || this.reply?.trace || null; if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
     if (this.joining.line) this.hooks.enter(id, this.joining.line, wanted).catch((e) => { if (!wanted()) return; this.joining.line.close(); this.joining = null; this.run('joinin'); this.problem = e.message.replace(/\.$/, ''); this.navKey = null; this.dirty = true; });
-    else if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
+    else if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close, trace: this.follow(a.trace) }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
   }
 
   // ---------- drawing ----------

@@ -16,7 +16,7 @@ export class Link {
     this.b.onmessage = (e) => { if (typeof e.data === 'string' && e.data.length < LIMIT) this.take(e.data, true); };
     this.a.onclose = () => { this.closed = true; };
     let up = false; pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || (pc.connectionState === 'failed' && (now || up))) this.closed = true; }; // until then, one side has been trying alone and gives up now and again
-    this.open = new Promise((ok, no) => { this.a.onopen = () => { up = true; ok(this); }; this.late = () => setTimeout(() => no(new Error('No answer')), 20000); this.off = no; if (now) this.late(); }); this.open.catch(() => {});
+    this.open = new Promise((ok, no) => { this.a.onopen = () => { up = true; ok(this); }; this.late = (ms = 20000) => { const t = setTimeout(() => no(new Error('No answer')), ms), off = () => clearTimeout(t); this.open.then(off, off); }; this.off = no; }); this.open.catch(() => {}); if (now) this.late();
   }
   take(s, fast) {
     let d; try { d = JSON.parse(s); } catch { return; }
@@ -32,8 +32,8 @@ export class Link {
     const s = JSON.stringify(list); if (this.weigh(list, s)) return; this.sent += s.length; for (let i = 0; i < s.length; i += PART) this.a.send((i + PART < s.length ? '+' : '.') + s.slice(i, i + PART));
   }
   fast(d) { if (this.closed || this.b.readyState !== 'open' || this.b.bufferedAmount >= 60000) return; const s = JSON.stringify(d); this.sent += s.length; this.b.send(s); }
-  /** From now on the other side should answer within seconds. */
-  soon() { this.late(); return this.open; }
+  /** From now on the other side should answer within seconds. A browser gives up on an address after 15, so there is time for a second go. */
+  soon() { this.late(35000); return this.open; }
   close() { this.closed = true; this.pc?.close(); this.off?.(new Error('Closed')); }
 }
 
