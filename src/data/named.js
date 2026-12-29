@@ -1,6 +1,8 @@
 // Hand-made items: uniques, sets, data chips and Protocols (our runewords).
+import { HEWER } from './hewer.js';
 const proc = (on, chance, fx, power = 1) => ({ on, chance, fx, power });
 
+// only: a class. Nobody else finds it, whatever they can wear, so nothing changes for them.
 // w is the relative weight among uniques that can drop at a given item level. corker: One of a Kind, drawn separately (CORKER in game/items.js).
 // knack: what it does besides adding numbers, and how strongly. See data/knacks.js. A set's works when all of it is worn.
 export const UNIQUES = [
@@ -66,6 +68,12 @@ export const UNIQUES = [
   { id: 'glassceiling', name: 'The Glass Ceiling', base: 'helm4', lvl: 24, w: 4, stats: { defPct: [110, 150], skillAll: [1, 1], life: [50, 75], crit: [6, 10], dr: [3, 5] }, procs: [proc('crit', 30, 'shards')], flavour: 'You can see right through it. That is the point.' },
   { id: 'brainstorm', name: 'Brainstorm', base: 'focus4', lvl: 24, w: 4, stats: { spell: [65, 90], volt: [24, 40], skillPsion: [2, 2], fcr: [25, 25] }, procs: [proc('hit', 14, 'arc', 1.5)], flavour: 'There are no bad ideas. There are casualties.' },
   { id: 'severance', name: 'Severance', base: 'blade4', lvl: 24, w: 4, stats: { dmgPct: [160, 220], ias: [30, 30], critDmg: [50, 70], crit: [6, 10], reflex: [14, 20] }, procs: [proc('kill', 12, 'blast', 1.5)], flavour: 'Effective immediately.' },
+  // For a Hewer. Nobody else finds picks, and "only" keeps the rest of it from them as well
+  { id: 'plusone', name: 'Plus One', base: 'pick1', lvl: 4, w: 9, stats: { dmgPct: [40, 65], ias: [10, 15], might: [4, 7], lifeOnKill: [2, 3] }, knack: ['plusone', 1], flavour: 'The invitation was quite clear. It was also on a chain.' },
+  { id: 'earworm', name: 'Earworm', base: 'pick2', lvl: 11, w: 7, stats: { dmgPct: [65, 100], ias: [15, 20], crit: [4, 7], might: [7, 11] }, knack: ['carry', 4], flavour: 'Eight bars, round and round, since Tuesday.' },
+  { id: 'ownrisk', name: 'At Your Own Risk', base: 'chest3', lvl: 17, w: 6, only: HEWER, stats: { defPct: [85, 125], life: [35, 50], might: [8, 12], resAll: [8, 12] }, knack: ['ownrisk', 30], flavour: 'The sign was meant for visitors.' },
+  { id: 'tinopener', name: 'Tin Opener', base: 'pick4', lvl: 24, w: 4, stats: { dmgPct: [150, 205], might: [14, 20], critDmg: [30, 45], ias: [10, 15] }, knack: ['tinopener'], flavour: 'Everything down here comes in a tin. Including the staff.' },
+  { id: 'commonground', name: 'Common Ground', base: 'pick4', lvl: 26, w: 10, corker: true, stats: { dmgPct: [165, 220], ias: [20, 25], might: [14, 20], life: [30, 45] }, knack: ['crack', 60], flavour: 'It turns out we do have something in common. You are standing on it.' },
   { id: 'oldgod', name: 'Splinter of the Old God', base: 'focus4', lvl: 26, w: 10, corker: true, stats: { spell: [70, 100], skillPsion: [3, 3], fcr: [30, 30], energy: [60, 90], life: [-20, -20] }, procs: [proc('kill', 20, 'blast', 2)], flavour: 'It remembers being larger.' },
   { id: 'blackseam', name: 'Heart of the Mine', base: 'implant1', lvl: 25, w: 10, corker: true, stats: { skillAll: [2, 2], attrs: [15, 20], resAll: [15, 20], mf: [25, 40] }, knack: ['seam', 2], flavour: 'Dig deep enough and something digs back.' },
   { id: 'judgement', name: 'Judgement Day Rate', base: 'rifle4', lvl: 26, w: 10, corker: true, stats: { dmgPct: [180, 240], ias: [30, 40], critDmg: [50, 80], lifeSteal: [5, 7], pierce: [50, 75] }, knack: ['overtime', 50], flavour: 'Time and a half on Sundays.' },
@@ -131,6 +139,15 @@ export const SETS = [
     ],
     knack: ['tank'],
     bonus: { 2: { wade: 1, resAll: 10 }, 3: { life: 50, lifeRegen: 5 }, 4: { skillAll: 1, allDmg: 45, spell: 30, minionDmg: 45, dr: 4 } } },
+  { id: 'worksband', name: 'The Works Band', lvl: 15, w: 6, only: HEWER,
+    pieces: [
+      { id: 'band_left', name: 'Works Band Left Drumstick', base: 'pick3', stats: { dmgPct: [80, 110], ias: [12, 16], might: [6, 9] } },
+      { id: 'band_right', name: 'Works Band Right Drumstick', base: 'pick3', stats: { dmgPct: [80, 110], ias: [12, 16], crit: [4, 6] } },
+      { id: 'band_helm', name: 'Works Band Cap', base: 'helm3', stats: { defPct: [60, 90], life: [25, 38], resAll: [5, 8] } },
+      { id: 'band_boots', name: 'Works Band Marching Boots', base: 'boots3', stats: { defPct: [60, 90], move: [16, 20], resVolt: [20, 30] } },
+    ],
+    knack: ['encore', 0.3],
+    bonus: { 2: { allDmg: 20 }, 3: { life: 40, resAll: 10 }, 4: { skillMiner: 2, allDmg: 40, ias: 10, resAll: 8 } } },
   { id: 'nightshift', name: 'The Night Shift', lvl: 17, w: 6,
     pieces: [
       { id: 'night_implant', name: 'Night Shift Ninth Coffee', base: 'implant1', stats: { ias: [8, 12], fcr: [8, 12], energyRegen: [25, 40] } },
@@ -196,6 +213,8 @@ export const PROTOCOLS = [
   run('bumpcap', 'Bump Cap', 'VEX VEX', 'helm', { defPct: 45, life: 22, dr: 1 }),
   run('spares', 'Box of Spares', 'VEX VEX', 'relay', { minionDmg: 20, minionLife: 25, spell: 15, energy: 10, life: 8 }),
   run('finders', 'Finders Keepers', 'VEX ORN', HEAD, { mf: 18, cf: 40, light: 1 }, { knack: ['scavenge', 6] }),
+  run('testing', 'Testing, Testing', 'ORN VEX', 'pick', { dmgPct: 26, heat: 3, life: 10 }, { knack: ['warmup', 3] }),
+  run('countmein', 'Count Me In', 'VEX ORN VEX', 'pick', { dmgPct: 36, ias: 8, life: 12 }, { knack: ['punch'] }),
   // KAI, RHO and SYN: the rest of the Undercity and the Waterworks
   run('coolant', 'Coolant Leak', 'KAI KAI', ANYW, { dmgPct: 40, cryo: 6, spell: 15, minionDmg: 15 }, { procs: [proc('hit', 8, 'frostNova')] }),
   run('looseconnection', 'Loose Connection', 'RHO VEX', ANYW, { dmgPct: 38, spell: 20, minionDmg: 20, volt: 8, ias: 8 }, { procs: [proc('hit', 10, 'arc')] }),
@@ -213,6 +232,8 @@ export const PROTOCOLS = [
   run('pinsneedles', 'Pins and Needles', 'RHO KAI RHO', TECH, { spell: 38, minionDmg: 38, volt: 8, fcr: 15 }, { procs: [proc('hit', 12, 'arc', 1.1)] }),
   run('bulkhead', 'Bulkhead', 'VEX RHO KAI', BODY, { defPct: 85, life: 30, dr: 2, resAll: 8 }, { knack: ['plating', 15] }),
   run('hivemind', 'Hive Mind', 'SYN RHO SYN', TECH, { spell: 35, minionDmg: 50, minionLife: 40, skillAll: 1, fcr: 20 }),
+  run('callanswer', 'Call and Answer', 'RHO SYN', 'pick', { dmgPct: 42, volt: 7, might: 5 }, { knack: ['answer', 25] }),
+  run('chippings', 'Loose Chippings', 'SYN KAI SYN', 'pick', { dmgPct: 62, toxin: 8, ias: 10 }, { knack: ['grist', 5] }),
   // DAX, NUL, QIN and ZET: Head Office and the Deep Seam
   run('redline', 'Red Line', 'DAX DAX', [...GEAR, 'tool'], { dmgPct: 45, minionDmg: 20, ias: 25, move: 8 }, { where: 'Gun, melee weapon or Engineer Tool' }),
   run('livewire', 'Livewire', 'RHO DAX RHO', GEAR, { dmgPct: 90, volt: 14, ias: 25, move: 8 }, { procs: [proc('hit', 12, 'arc')] }),
@@ -236,6 +257,8 @@ export const PROTOCOLS = [
   run('thickskin', 'Thick Skin', 'ZET NUL DAX', BODY, { defPct: 135, life: 55, dr: 5, resAll: 10 }, { knack: ['plating', 22] }),
   run('longservice', 'Long Service Award', 'ZET NUL', HEAD, { attrs: 8, life: 35, resAll: 10, mf: 25, lifeRegen: 3 }),
   run('saintelmo', "Saint Elmo's Fire", 'QIN ORN ZET', TECH, { spell: 65, minionDmg: 65, skillAll: 2, fcr: 30, energyRegen: 50 }, { procs: [proc('hit', 10, 'arc', 1.5)] }),
+  run('secondverse', 'Second Verse', 'DAX NUL RHO', 'pick', { dmgPct: 105, ias: 20, crit: 6 }, { knack: ['refrain', 3] }),
+  run('loadbearing', 'Not Load-Bearing', 'ZET SYN DAX', 'pick', { dmgPct: 115, critDmg: 25, life: 25 }, { knack: ['roofer', 1] }),
   // IRO, PYR and OMN: the Kettle, Overtime and the higher Threat Levels
   run('unbroken', 'Unbroken', 'ZET IRO NUL ZET', 'chest', { defPct: 180, skillAll: 1, life: 70, dr: 8, resAll: 25, move: 12 }),
   run('skylight', 'Skylight', 'IRO ZET', HEAD, { skillAll: 1, life: 55, resAll: 14, crit: 8, light: 2, energyRegen: 40 }),
@@ -251,6 +274,8 @@ export const PROTOCOLS = [
   run('endofline', 'End of Line', 'IRO ZET PYR IRO', BIG, { dmgPct: 280, ias: 35, critDmg: 80, skillAll: 2, pierce: 75 }, { procs: [proc('hit', 15, 'blast', 2)] }),
   run('eventhorizon', 'Event Horizon', 'PYR IRO NUL IRO', 'hammer', { dmgPct: 290, might: 24, lifeSteal: 4, life: 60, dr: 5, skillAll: 1 }, { knack: ['pull', 3] }),
   run('scorchedearth', 'Scorched Earth', 'IRO ORN PYR IRO', 'shotgun', { dmgPct: 280, heat: 45, ias: 25, skillAll: 1, resHeat: 25 }, { procs: [proc('kill', 35, 'blast', 2.2), proc('hit', 10, 'blast', 1.5)] }),
+  run('crescendo', 'Crescendo', 'IRO NUL PYR', 'pick', { dmgPct: 235, ias: 20, critDmg: 45, skillMiner: 1 }, { knack: ['crescendo', 4] }),
+  run('lastword', 'The Last Word', 'OMN IRO PYR', 'pick', { dmgPct: 310, ias: 25, critDmg: 80, skillAll: 2 }, { knack: ['execute', 12] }),
   run('boardapproval', 'Board Approval', 'OMN IRO', 'relay', { skillAll: 2, minionDmg: 75, minionLife: 70, spell: 75, energyRegen: 40 }, { knack: ['escort', 25] }),
   run('management', 'Management Material', 'OMN PYR', HEAD, { skillAll: 2, attrs: 16, crit: 10, fcr: 25, ias: 20, move: 10 }),
   run('godcode', 'God Code', 'PYR QIN OMN', [...TECH, 'blade', 'pistol', 'pick'], { skillAll: 3, spell: 110, minionDmg: 110, dmgPct: 200, fcr: 40, ias: 30, lifeOnKill: 10 }, { where: 'One-handed weapon', procs: [proc('kill', 25, 'arc', 2)] }),

@@ -1,7 +1,8 @@
 // Fit Check: what wearing something would do for this character. It is put on a copy of them, everything is worked out again, and the two are compared.
 // So set bonuses, both modules and a two-handed weapon taking the place of two things need no rules of their own. Special powers are named, never given a number.
 import { barred } from '../data/bases.js';
-import { BRACE, HEWER, RHYTHM } from '../data/hewer.js';
+import { BRACE, HEWER, RHYTHM, WIND, windMost } from '../data/hewer.js';
+import { NEEDS } from '../data/knacks.js';
 import { SKILLS, breakPct, sd, machineSd, droneCount, turretCount, recharge } from '../data/classes.js';
 import { kitOf } from '../data/forms.js';
 import { scale } from '../data/monsters.js';
@@ -16,6 +17,10 @@ const blow = (S, k = 1, pellets = S.weapon.pellets) => { const w = S.weapon; ret
 const each = (S) => 1 / S.weapon.speed, spell = (base, l, S) => sd(base, l) * S.spellMult, cast = (id, S) => SKILLS[id].time / S.castMult;
 /** How many beats a Hewer has in the middle of a fight, on average. */
 const BEATS = 7;
+/** How many swings a Hewer lands in a second then: a pair is quicker than one, and Twin Cut is two of them. */
+const swings = (hero, S) => (hero.cls === HEWER && S.weapon.melee ? S.weapon.speed * (1 + RHYTHM.faster * BEATS) * (S.skill('twincut') && hero.slots?.includes('twincut') ? 1.6 : 1) : 0);
+/** The life Second Wind gives back in a second. It goes by how often you land one, never by how hard, and there is an end to it. */
+const wind = (hero, S) => { const most = windMost(S.ownLife, S.skill('secondwind')); return Math.min(most, swings(hero, S) * most * (WIND.sip + WIND.beat * BEATS)); };
 const USE = {
   burst: (l, S) => [3 * blow(S, SKILLS.burst.pct(l) / 100), each(S)], strike: (l, S) => [1.2 * blow(S, SKILLS.strike.pct(l) / 100), each(S)],
   rail: (l, S) => [1.4 * blow(S, (SKILLS.rail.pct(l) / 100) * (S.weapon.pellets > 1 ? 2.2 : 1), 1), cast('rail', S)],
@@ -37,7 +42,7 @@ export function used(hero) { const mine = Object.keys(hero.skills).filter((id) =
 
 /** Your damage a second in an ordinary fight. The best mix of your skills that your energy and their recharging allow, plain attacks for the rest, and your machines on top. */
 export function damage(hero, S) {
-  const w = S.weapon, plain = blow(S) * w.speed, crit = 1 + (S.crit / 100) * (S.critMult - 1), ids = used(hero); let crew = 0;
+  const w = S.weapon, plain = blow(S) * w.speed * (hero.cls === HEWER && w.melee ? 1 + RHYTHM.faster * BEATS : 1), crit = 1 + (S.crit / 100) * (S.critMult - 1), ids = used(hero); let crew = 0;
   for (const id of ids) if (CREW[id]) { const l = S.skill(id), f = S.form(id), k = kitOf(id, f), [n, caught, there] = CREW[id](l, f); crew += (n + (S.knack?.crew || 0)) * caught * there * k.rate * machineSd(k.base, l) * S.minionMult * (1 + (S.minionSpeed || 0) / 100); }
   const list = ids.filter((id) => USE[id] && suits(id, w)).map((id) => { const s = S.sk(id), [dmg, time] = USE[id](S.skill(id), S, crit); return { more: dmg - plain * time, time, cost: s.cost(S.skill(id)), gap: Math.max(time, recharge(s, S)) }; }).filter((u) => u.more > 0);
   const tank = S.energyRegen + S.maxEnergy / FIGHT.secs + (plain * (S.energySteal || 0)) / 200, best = (by) => { let time = 1, energy = tank, sum = plain; for (const u of [...list].sort((a, b) => by(b) - by(a))) { const n = Math.max(0, Math.min(1 / u.gap, time / u.time, u.cost > 0 ? energy / u.cost : 1e9)); time -= n * u.time; energy -= n * u.cost; sum += n * u.more; } return sum; };
@@ -47,8 +52,8 @@ export function damage(hero, S) {
 export function toughness(hero, S) {
   const l = hero.level, typical = FIGHT.blow * scale(l).dmg, ice = hero.slots?.includes('barrier') && S.skill('barrier') ? SKILLS.barrier.absorb(S.skill('barrier')) * (1 + (S.spellMult - 1) * 0.5) : 0; let taken = 0;
   for (const e in FIGHT.hurts) taken += FIGHT.hurts[e] * (e === 'phys' ? 1 - armourReduction(S.armour, l) : 1 - S.res[e] / 100);
-  taken = Math.max(0.08, taken - (S.dr || 0) / typical) * (1 - (S.block / 100) * 0.7) * (1 - Math.min(60, S.guard || 0) / 100);
-  const healed = (S.lifeRegen + (blow(S) * S.weapon.speed * (S.lifeSteal || 0)) / 200) * FIGHT.secs + (S.lifeOnKill || 0) * 4, crewed = used(hero).some((id) => CREW[id]);
+  taken = Math.max(0.08, taken - (S.dr || 0) / typical) * (1 - (S.block / 100) * 0.7) * (1 - Math.min(60, (S.guard || 0) + (swings(hero, S) ? RHYTHM.steady * BEATS : 0)) / 100);
+  const healed = (S.lifeRegen + (blow(S) * S.weapon.speed * (S.lifeSteal || 0)) / 200 + wind(hero, S)) * FIGHT.secs + (S.lifeOnKill || 0) * 4, crewed = used(hero).some((id) => CREW[id]);
   return ((S.maxLife + ice + Math.min(S.maxLife, healed)) / taken) * (crewed ? S.minionLifeMult ** FIGHT.machines : 1);
 }
 
@@ -63,10 +68,12 @@ const pct = (a, b) => Math.round((b / Math.max(1e-6, a) - 1) * 100);
 /** What does not go into the numbers but matters all the same: [stat, how much of a change is worth a word]. */
 const ASIDE = [['move', 5], ['mf', 10]];
 
+/** Whether a power does anything for them: some go with one skill, and some only with a Hewer's beats. */
+const useful = (hero, k) => !NEEDS[k] || (hero.cls === HEWER && (!NEEDS[k].length || NEEDS[k].some((id) => hero.skills[id])));
 function against(hero, was, it, slot) {
   const now = rate(wearing(hero, it, slot)), dmg = Math.min(999, pct(was.dmg, now.dmg)), tough = Math.min(999, pct(was.tough, now.tough)), { near } = FIGHT, more = [], less = [], log = (v) => Math.log(Math.max(0.01, v));
   for (const [k, n] of ASIDE) { const v = Math.round((now.S[k] || 0) - (was.S[k] || 0)); if (Math.abs(v) >= n) (v > 0 ? more : less).push([k, v]); }
-  const powers = (S) => new Set([...Object.keys(S.knack || {}), ...S.procs.map((p) => p.fx + p.on)]), a = powers(was.S), b = powers(now.S), gains = [...b].some((k) => !a.has(k)), loses = [...a].some((k) => !b.has(k));
+  const powers = (S) => new Set([...Object.keys(S.knack || {}).filter((k) => useful(hero, k)), ...S.procs.map((p) => p.fx + p.on)]), a = powers(was.S), b = powers(now.S), gains = [...b].some((k) => !a.has(k)), loses = [...a].some((k) => !b.has(k));
   const plus = more.length > 0 || gains, minus = less.length > 0 || loses, top = Math.max(dmg, tough), low = Math.min(dmg, tough), up = top >= near, down = low <= -near; let kind;
   if (!up && !down) kind = plus && minus ? 'trade' : plus ? 'better' : minus ? 'worse' : 'same';
   else if (up && !down) kind = minus ? 'trade' : 'better'; else if (down && !up) kind = plus ? 'trade' : 'worse';

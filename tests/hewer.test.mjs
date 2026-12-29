@@ -6,14 +6,18 @@ import { hear, speak } from '../src/game/folk.js';
 import { TALK } from '../src/data/talk.js';
 import { STORY } from '../src/data/story.js';
 import { SOUNDS } from '../src/core/sounds.js';
-import { createHero, computeStats, equipItem, equipProblem, holdsTwo, learnSkill, settleHands, skillLock } from '../src/game/hero.js';
+import { createHero, computeStats, equipItem, equipProblem, holdsTwo, learnSkill, setPieces, settleHands, skillLock } from '../src/game/hero.js';
 import { hurtMonster, hurtPlayer, alive } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
-import { rollItem, itemLines } from '../src/game/items.js';
+import { rollItem, itemLines, makeUnique, makeSetPiece, makeChip, socketChip } from '../src/game/items.js';
+import { UNIQUE, PROTOCOL, PROTOCOLS } from '../src/data/named.js';
+import { K as K9, fmtKnack } from '../src/data/knacks.js';
+import { sound } from '../src/game/check.js';
+import { RNG } from '../src/core/util.js';
 import { rollDrops } from '../src/game/loot.js';
 import { giveWay, pileAt, propGone, raise, standing } from '../src/game/seam.js';
 import { meleeSwing } from '../src/game/skills.js';
-import { armoured, beatsOf, canDig, chains, dig, isLoose, light } from '../src/game/hewer.js';
+import { armoured, beatsOf, canDig, chains, dig, isLoose, light, perk } from '../src/game/hewer.js';
 import { FIX, FIX_XP } from '../src/game/traps.js';
 import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEAT, heatOf, HEWER, HOOK, RHYTHM, SCATTER, SHIFT, SHOULDER, WIND, windMost } from '../src/data/hewer.js';
 import { DRILL, ROOF } from '../src/data/seam.js';
@@ -180,8 +184,8 @@ test('the fall itself hurts as much as it ever did', () => {
 const hosting = (cls = 'marine') => { const G = start(cls); G.party = new Host(G); return G; };
 const join = (H, cls) => { const [a, b] = pair(), hero = start(cls).hero; H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, look(H, -1)); const reply = b.drain().find((m) => m[0] === 'welcome'); assert.ok(reply); const G = new Game(hero, stub(), (g) => new Guest(g, b, reply[1])); G.run.lifts.push(5, 9, 13); run([H, G], 0.2); return G; };
 const both = (host, guest) => { const H = hosting(host), G = join(H, guest); H.enter(15); G.enter(15); run([H, G], 0.4); for (const q of [H, G]) { q.p.safe = 1e9; q.p.energy = 1e4; } clear(H); clear(G); G.p.y = 31.5; run([H, G], 0.2); return { H, G }; };
-test('version 17: a Hewer looks the same to a friend, with both picks, the beats and the chain', () => {
-  assert.equal(K.VERSION, 17); const { H, G } = both(HEWER, HEWER), seen = G.allies[0]; assert.equal(seen.hero.cls, HEWER); assert.equal(seen.hero.equip.weapon.base, 'pick1'); assert.equal(seen.hero.equip.offhand.base, 'pick1'); const m = put(H, 'contractor', 35, 30.5); run([H, G], 0.3, () => still(m, 35)); H.p.beats = 7; H.p.beatT = 9; H.p.hook = { m, t: 3, x: m.x, y: m.y }; run([H, G], 0.2, () => still(m, 35)); assert.equal(Math.floor(seen.p.beats), 7); assert.equal(seen.p.line, m.id); assert.ok(chains(G).some(([a, b]) => a === seen.p && b.id === m.id));
+test('version 18: a Hewer looks the same to a friend, with both picks, the beats and the chain', () => {
+  assert.equal(K.VERSION, 18); const { H, G } = both(HEWER, HEWER), seen = G.allies[0]; assert.equal(seen.hero.cls, HEWER); assert.equal(seen.hero.equip.weapon.base, 'pick1'); assert.equal(seen.hero.equip.offhand.base, 'pick1'); const m = put(H, 'contractor', 35, 30.5); run([H, G], 0.3, () => still(m, 35)); H.p.beats = 7; H.p.beatT = 9; H.p.hook = { m, t: 3, x: m.x, y: m.y }; run([H, G], 0.2, () => still(m, 35)); assert.equal(Math.floor(seen.p.beats), 7); assert.equal(seen.p.line, m.id); assert.ok(chains(G).some(([a, b]) => a === seen.p && b.id === m.id));
 });
 test('digging out together: whoever does it gets the experience, once, and the way opens for both', () => {
   for (const [host, guest, who] of [['marine', HEWER, 1], [HEWER, 'marine', 0], [HEWER, HEWER, 1]]) {
@@ -240,4 +244,61 @@ test('people in town have a last page for a Hewer now and then, which nobody els
 test('eight people have a line for a Hewer among their ordinary ones, and nobody else hears it', () => {
   const own = Object.entries(TALK).filter(([, t]) => t.own); assert.equal(own.length, 8);
   for (const [who, t] of own) { assert.deepEqual(Object.keys(t.own), ['miner']); const said = (cls) => { const h = Object.assign(createHero('Ada', cls), { told: { [who]: { n: 99, seed: 1 } } }), all = []; for (let i = 0; i < 400; i++) all.push(speak(h, who, 1)); return all.filter((x) => x === t.own.miner[0]).length; }; assert.equal(said('marine'), 0, who); const n = said(HEWER); assert.ok(n > 0 && n < 200, `${who}: ${n} of 400`); }
+});
+
+// ---------- gear of its own ----------
+const OWN = ['plusone', 'earworm', 'ownrisk', 'tinopener', 'commonground'], BAND = ['band_left', 'band_right', 'band_helm', 'band_boots'], TUNES = PROTOCOLS.filter((p) => p.types.join() === 'pick');
+/** Puts things on, whatever they would need for them: uniques, set pieces and Protocols by name. The numbers are then made plain, so that only the power is left to measure. */
+const dressed = (G, ...ids) => {
+  for (const id of ids) { let it; if (PROTOCOL[id]) { const p = PROTOCOL[id]; it = { ...rollItem({ ilvl: 1, type: 'pick', rarity: 'normal', cls: HEWER }), quality: undefined, sockets: p.chips.length, chips: [] }; for (const c of p.chips) socketChip(it, makeChip(c)); assert.equal(it.protocol, id); } else it = UNIQUE[id] ? makeUnique(id) : makeSetPiece(id); it.known = true; const s = BASES[it.base].slot; G.hero.equip[s === 'weapon' && id === 'band_right' ? 'offhand' : s] = it; }
+  G.refresh(); Object.assign(G.S, { crit: 0, critMult: 1, procs: [], block: 0, dr: 0, armour: 0, guard: 0 }); G.S.weapon.min = G.S.weapon.max = 100; G.p.life = G.S.maxLife; G.p.energy = 1e4; G.p.cds = {}; return G;
+};
+/** put, without the second entry among those about to be born: what lands on it must count it once. */
+const lone = (...a) => { const m = put(...a); a[0].level.born.length = 0; still(m); a[0].update(1 / 30, look(a[0], -1)); m.stun = 0; return m; }; /* it gets its full life the first time the floor looks at it */
+const fitted = (...ids) => { const q = pit(); dressed(q.G, ...ids); return q; }, pick = (G, m, s = 0.1) => use(G, 0, m, s, () => still(m)), did = (G, m) => { const was = m.life; hurtMonster(G, m, { phys: 100 }, { src: 'player', from: G.p, x: G.p.x, y: G.p.y }); return was - m.life; };
+test('picks and the Works Band fall for a Hewer and for nobody else, and every one of them says what it does', () => {
+  const r = new RNG(8), mine = new Set([...OWN, ...BAND]); for (const cls of [undefined, 'marine', 'psion', 'engineer']) for (let i = 0; i < 15000; i++) { const it = rollItem({ ilvl: 34, boost: 80, r, cls }); assert.ok(!mine.has(it.unique) && !mine.has(it.piece) && BASES[it.base].type !== 'pick', `${it.unique || it.piece || it.base} for ${cls}`); }
+  for (const type of ['chest', 'helm', 'boots']) for (let i = 0; i < 4000; i++) { const it = rollItem({ ilvl: 34, type, boost: 80, r }); assert.ok(!mine.has(it.unique) && !mine.has(it.piece), 'not at the shop of somebody else either'); }
+  assert.equal(TUNES.length, 8); for (const id of OWN) { const it = makeUnique(id); it.known = true; const say = fmtKnack(UNIQUE[id].knack); assert.ok(say.length > 12 && !/undefined|NaN/.test(say)); assert.ok(itemLines(it).some((l) => l.t === say), id); }
+});
+test('Plus One brings a second one along, and only one', () => {
+  const go = (...ids) => { const { G, p } = fitted(...ids); G.hero.slots[1] = 'hookline'; G.refresh(); const all = [30.5, 31.3, 29.7].map((y) => lone(G, 'nipper', 35.5, y, { speed: 0 })); use(G, 1, all[0], 0.3); run(G, 0.5); return all.filter((m) => Math.hypot(m.x - p.x, m.y - p.y) < 2.4).length; }; assert.equal(go(), 1); assert.equal(go('plusone'), 2);
+});
+test('Earworm: the last four beats stay with you, on to the next floor as well, and never more than four', () => {
+  const { G, p } = fitted('earworm'); p.beats = 10; p.beatT = 1; run(G, 9); assert.equal(beatsOf(p), 4); p.beats = 2; run(G, 6); assert.equal(beatsOf(p), 2, 'it adds none'); p.beats = 10; p.beatT = 1; run(G, 9); G.enter(16); run(G, 0.2); assert.equal(beatsOf(p), 4); const b = fitted('plusone'); b.p.beats = 10; b.p.beatT = 1; run(b.G, 9); assert.equal(beatsOf(b.p), 0, 'nobody else keeps any');
+});
+test('At Your Own Risk: your own roof does you no harm and leaves you harder to hurt for a while. Any other roof is still a roof', () => {
+  const fall = (id, own) => { const { G, p } = fitted(id), m = lone(G, 'hewer', 34); run(G, 0.1, () => still(m, 34)); const bare = blow(G, m); p.life = G.S.maxLife; p.safe = 0; if (own) use(G, 3, { x: p.x, y: p.y }, 0.3, () => still(m, 34)); else giveWay(G, p.x, p.y, 1.6); const was = p.life; run(G, (own ? BRING.warn : ROOF.warn) + 0.3, () => { still(m, 34); p.x = p.y = 30.5; }); const lost = was - p.life; p.beats = 0; p.spent = null; return { lost, after: blow(G, m) / bare, G, p, m, bare }; };
+  const a = fall('ownrisk', true); assert.ok(a.lost <= 0, `${a.lost}`); assert.ok(Math.abs(a.after - 0.7) < 0.03, `${a.after}`); run(a.G, K9.ownrisk.t, () => still(a.m, 34)); a.p.beats = 0; assert.ok(Math.abs(blow(a.G, a.m) / a.bare - 1) < 0.03, 'and then not'); assert.ok(fall('ownrisk', false).lost > 0); assert.ok(fall('plusone', true).lost > 0);
+});
+test('Tin Opener opens the armour of whatever the roof lands on, and Not Load-Bearing gives the next one sooner', () => {
+  const drop = (id, ...who) => { const { G, p } = fitted(id), all = who.map(([key, x, y]) => lone(G, key, x, y, { speed: 0 })); use(G, 3, { x: 34.5, y: 30.5 }, 0.3, () => all.forEach((m) => still(m))); run(G, BRING.warn - 0.1, () => all.forEach((m) => still(m))); let open = 0; run(G, 0.4, () => { all.forEach((m) => still(m)); open = Math.max(open, all.filter((m) => isLoose(G, m)).length); }); return { open, cd: p.cds.bringdown }; };
+  const boss = ['contractor', 34.5, 30.5], small = [['nipper', 34.2, 30.2], ['nipper', 34.8, 30.8]]; assert.equal(drop('tinopener', boss).open, 1); assert.equal(drop('plusone', boss).open, 0); const none = drop('loadbearing').cd; for (const [who, n] of [[small, 2], [[boss], 3], [[boss, ...small], 4]]) assert.ok(Math.abs(none - drop('loadbearing', ...who).cd - n) < 0.1, `${n}`);
+});
+test('Common Ground: with all ten beats a swing runs on along the ground, and what it hits there adds no beats', () => {
+  const go = (beats, id = 'commonground') => { const { G, p } = fitted(id), m = lone(G, 'nipper', 31.6), far = lone(G, 'nipper', 34, 30.5, { speed: 0 }), off = lone(G, 'nipper', 34, 34, { speed: 0 }); p.beats = beats; p.beatT = 9; let n = 0, was = m.life; for (let i = 0; i < 20 && !n; i++) { still(m, 31.6); G.update(1 / 30, look(G, 0, m)); if (m.life < was) n++; } run(G, 0.4, () => still(m, 31.6)); assert.equal(off.life, off.maxLife); return { far: far.maxLife - far.life, near: m.maxLife - m.life, beats: beatsOf(p) }; };
+  const a = go(10); assert.ok(a.far > 0 && a.far < a.near, `${a.far} of ${a.near}`); assert.equal(a.beats, 10); const b = go(5); assert.equal(b.far, 0); assert.equal(b.beats, 6, 'one for the swing'); assert.equal(go(10, 'plusone').far, 0);
+  const { G, L, p } = fitted('commonground'), m = lone(G, 'nipper', 31.6), o = { type: 'locker', x: 34.5, y: 30.5, r: 0.5, solid: true, seed: 0.5, i: 0 }; L.objs.push(o); for (let t = 0; t < 4; t += 1 / 30) { p.beats = 10; p.beatT = 9; still(m, 31.6); G.update(1 / 30, look(G, 0, m)); } assert.equal(o.type, 'locker', 'it leaves props and barrels alone, or the roof would never stay up');
+});
+test('the Works Band: both drumsticks count, and only all four pieces give the crowd skills back with every swing', () => {
+  const go = (...ids) => { const { G, p } = fitted(...ids), m = lone(G, 'nipper', 31.6), was = m.life; p.cds = { scatter: 20, shoulder: 20, bringdown: 20, doubleshift: 20 }; let t = 0; while (m.life === was && t < 2) { still(m, 31.6); G.update(1 / 30, look(G, 0, m)); t += 1 / 30; } return { G, sooner: ['scatter', 'shoulder', 'bringdown'].map((k) => p.cds.doubleshift - p.cds[k]) }; };
+  const all = go(...BAND); assert.equal(setPieces(all.G.hero, 'worksband').length, 4); assert.ok(holdsTwo(all.G.hero)); for (const v of all.sooner) assert.ok(Math.abs(v - 0.3) < 0.01, `${v}`); for (const v of go(...BAND.slice(0, 3)).sooner) assert.ok(Math.abs(v) < 0.01, `${v}`);
+});
+test('the Protocols for picks: a quick start, an answer, sharper stones, a few beats back and a loud finish', () => {
+  { const { G, p } = fitted('testing'), m = lone(G, 'nipper', 31.6), at = []; for (let i = 0, was = m.life; at.length < 2 && i < 90; i++) { still(m, 31.6); G.update(1 / 30, look(G, 0, m)); if (m.life < was) { was = m.life; at.push(beatsOf(p)); } } assert.deepEqual(at, [3, 4]); }
+  { const { G, p } = fitted('callanswer'), m = lone(G, 'hewer', 31.7), bare = did(G, m); G.hero.slots[1] = 'brace'; const S = G.S; use(G, 1, m, 0.07, () => still(m, 31.7)); m.stun = 0; assert.equal(blow(G, m), 0); assert.equal(G.S, S); assert.ok(Math.abs(did(G, m) / bare - 1.25) < 0.02, `${did(G, m) / bare}`); run(G, K9.answer.t + 0.1, () => still(m, 31.7)); assert.ok(Math.abs(did(G, m) / bare - 1) < 0.02); assert.ok(p); }
+  { const go = (id, n) => { const { G, p } = fitted(id), m = lone(G, 'nipper', 32, 30.5, { speed: 0 }); p.beats = n; p.beatT = 9; use(G, 1, m, 0.3); return m.maxLife - m.life; }; const k = go('chippings', 10) / go('chippings', 0); assert.ok(k > 1.33 && k < 1.55, `${k}`); /* half as much again, less what its poison does by itself */ assert.ok(Math.abs(go('plusone', 10) / go('plusone', 0) - 1) < 0.03); }
+  { const { G, p } = fitted('secondverse'), m = lone(G, 'nipper', 31.6); G.hero.slots[1] = 'breakthrough'; for (const [n, left] of [[10, 3], [2, 2]]) { p.beats = n; p.beatT = 9; p.cds = {}; p.act = null; use(G, 1, m, 0.5, () => still(m, 31.6)); assert.equal(beatsOf(p), left); } }
+  { const { G, p } = fitted('crescendo'), m = lone(G, 'nipper', 31.6), at = (n) => { p.beats = n; p.beatT = 9; return did(G, m); }, bare = at(0); for (const [n, k] of [[5, 1], [6, 1.04], [10, 1.2]]) assert.ok(Math.abs(at(n) / bare - k) < 0.01, `${n}: ${at(n) / bare}`); }
+});
+test('none of it does anything in a duel, or for anybody but a Hewer', () => {
+  const { G } = fitted('tinopener'); assert.equal(perk(G, 'tinopener'), 1); G.level.arena = true; assert.equal(perk(G, 'tinopener'), 0); G.level.arena = false; const M = hall(15, 'marine').G; M.S.knack = { carry: 4, crack: 60 }; assert.equal(perk(M, 'carry'), 0); M.p.beats = 10; M.p.beatT = 1; run(M, 0.2); assert.equal(perk(M, 'crack'), 0);
+});
+test('a Hewer in all of it is a sound character, and it goes from hand to hand between players', () => {
+  const h = createHero('T', HEWER), all = [...OWN.map((id) => makeUnique(id)), ...BAND.map((id) => makeSetPiece(id)), ...TUNES.map((p) => { const G = pit().G; dressed(G, p.id); return G.hero.equip.weapon; })]; for (const it of all) { it.known = true; const back = K.cleanItem(JSON.parse(JSON.stringify(it))), whole = JSON.parse(JSON.stringify(it)); assert.ok(back); assert.deepEqual(JSON.parse(JSON.stringify({ ...back, uid: 0 })), { ...whole, uid: 0 }, it.unique || it.piece || it.protocol); }
+  h.equip.weapon = all[0]; h.equip.offhand = all[1]; h.equip.chest = all[2]; assert.ok(sound(JSON.parse(JSON.stringify(h)))); const old = createHero('T', HEWER); assert.ok(sound(JSON.parse(JSON.stringify(old))), 'and one from before is as sound as it was');
+});
+test('the roof things work from a guest’s screen too: nothing happens to them, and the armour is open for everybody', () => {
+  const { H, G } = both('marine', HEWER); ready(G); dressed(G, 'tinopener', 'ownrisk'); H.p.x = 22; H.p.y = 38; G.p.safe = 0; const m = put(H, 'contractor', 31.9, 31.5), hold = () => { still(m, 31.9, 31.5); G.p.x = 30.5; G.p.y = 31.5; }; run([H, G], 0.4, hold); G.p.safe = 0; const his = G.level.mons.find((q) => q.id === m.id); assert.ok(his); let open = 0, low = G.p.life;
+  for (let t = 0; t < BRING.warn + 0.8; t += 1 / 30) { hold(); G.update(1 / 30, look(G, t < 0.2 ? 3 : -1, { x: 31, y: 31.5 })); H.update(1 / 30, look(H, -1)); low = Math.min(low, G.p.life); if (isLoose(H, m) && isLoose(G, his)) open++; } assert.ok(open > 0, 'open on both'); assert.ok(low >= G.S.maxLife * 0.999, `${low} of ${G.S.maxLife}`); assert.ok(m.life < m.maxLife, 'and it hurt'); assert.ok(G.p.dust > 0);
 });

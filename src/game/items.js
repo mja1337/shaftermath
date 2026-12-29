@@ -102,20 +102,20 @@ function enchant(it, base, r, cls) {
 
 /**
  * Pull the lever.
- * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice), cls (whose it will be: nothing turns up that their class cannot use)
+ * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice), cls (whose it will be: nothing turns up that their class cannot use, nor what only another class finds)
  */
 export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng, cls }) {
-  const base = pickBase(ilvl, r, type, cls), ours = (id) => (type ? BASES[id].type === type : !barred(cls, BASES[id].type));
+  const base = pickBase(ilvl, r, type, cls), ours = (id, only) => (type ? BASES[id].type === type : !barred(cls, BASES[id].type)) && (!only || only === cls);
   let q = rarity || rollRarity(ilvl, mf, r, boost);
   if (q === 'normal' && base.jewel) q = 'magic';
 
   if (q === 'unique') {
-    const all = UNIQUES.filter((u) => u.lvl <= ilvl && ours(u.base)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
+    const all = UNIQUES.filter((u) => u.lvl <= ilvl && ours(u.base, u.only)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
     if (pool.length) return makeUnique(r.weighted(pool).id, ilvl, r);
     q = 'rare';
   }
   if (q === 'set') {
-    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w }))).filter((p) => ours(p.base));
+    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w, only: s.only }))).filter((p) => ours(p.base, p.only));
     if (pool.length) return makeSetPiece(r.weighted(pool).id, ilvl, r);
     q = 'rare';
   }

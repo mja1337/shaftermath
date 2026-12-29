@@ -46,8 +46,8 @@ test('a respec returns every point', () => {
 
 test('wearing a full set turns on every bonus; unscanned pieces do not count', () => {
   for (const s of SETS) {
-    const h = maxed('marine'); for (const k of SLOTS) h.equip[k] = null; const bare = computeStats(h);
-    const spare = { module1: 0 }; for (const p of s.pieces) { const it = makeSetPiece(p.id); it.known = true; const slot = it.base.startsWith('module') ? `module${1 + spare.module1++}` : { rifle: 'weapon', shotgun: 'weapon', pistol: 'weapon', blade: 'weapon', hammer: 'weapon', focus: 'weapon', tool: 'weapon', shield: 'offhand', relay: 'offhand' }[it.base.replace(/\d/, '')] || it.base.replace(/\d/, ''); h.equip[slot] = it; }
+    const h = maxed(s.only || 'marine'); for (const k of SLOTS) h.equip[k] = null; const bare = computeStats(h);
+    const spare = { module1: 0 }; for (const p of s.pieces) { const it = makeSetPiece(p.id); it.known = true; const slot = it.base.startsWith('module') ? `module${1 + spare.module1++}` : { rifle: 'weapon', shotgun: 'weapon', pistol: 'weapon', blade: 'weapon', hammer: 'weapon', focus: 'weapon', tool: 'weapon', shield: 'offhand', relay: 'offhand', pick: h.equip.weapon ? 'offhand' : 'weapon' }[it.base.replace(/\d/, '')] || it.base.replace(/\d/, ''); h.equip[slot] = it; }
     assert.equal(setPieces(h, s.id).length, s.pieces.length, s.id);
     assert.ok(computeStats(h).maxLife >= bare.maxLife);
     for (const k of SLOTS) if (h.equip[k]) h.equip[k].known = false; assert.equal(setPieces(h, s.id).length, 0);

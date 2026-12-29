@@ -48,8 +48,8 @@ test('a set does it only when all of it is worn, a unique only once it is scanne
   const g = createHero('Sam', 'marine'); g.equip.belt = makeUnique('teabreak'); assert.equal(computeStats(g).knack, null); g.equip.belt.known = true; assert.deepEqual(computeStats(g).knack, { teabreak: 3 });
 });
 test('One of a Kind: about one unique in 25, for every class, each can drop, and it stands out', () => {
-  const r = new RNG(11), n = { all: 0, top: 0 }, got = new Set(); for (let i = 0; i < 60000; i++) { const it = rollItem({ ilvl: 34, rarity: 'unique', r }); n.all++; if (isCorker(it)) { n.top++; got.add(it.unique); } }
-  assert.ok(Math.abs(n.all / n.top - CORKER) < 3, `1 in ${n.all / n.top}`); const list = UNIQUES.filter((u) => u.corker); assert.equal(got.size, list.length); assert.ok(list.length >= 12); for (const t of ['focus', 'relay', 'rifle', 'blade', 'hammer', 'pistol', 'module']) assert.ok(list.some((u) => BASES[u.base].type === t), t);
+  const r = new RNG(11), n = { all: 0, top: 0 }, got = new Set(); for (let i = 0; i < 60000; i++) { const it = rollItem({ ilvl: 34, rarity: 'unique', r }); n.all++; if (isCorker(it)) { n.top++; got.add(it.unique); } } for (let i = 0; i < 20000; i++) { const it = rollItem({ ilvl: 34, rarity: 'unique', r, cls: 'miner' }); if (isCorker(it)) got.add(it.unique); } /* picks fall only for a Hewer */
+  assert.ok(Math.abs(n.all / n.top - CORKER) < 3, `1 in ${n.all / n.top}`); const list = UNIQUES.filter((u) => u.corker); assert.equal(got.size, list.length); assert.ok(list.length >= 12); for (const t of ['focus', 'relay', 'rifle', 'blade', 'hammer', 'pistol', 'module', 'pick']) assert.ok(list.some((u) => BASES[u.base].type === t), t);
   assert.equal(itemColor(makeUnique('teabreak')), CORKER_COLOR); assert.notEqual(itemColor(makeUnique('quota')), CORKER_COLOR); for (let i = 0; i < 400; i++) assert.ok(!isCorker(rollItem({ ilvl: 7, rarity: 'unique', r })), 'none before level 8');
 });
 test('more damage, when it should be', () => {
@@ -149,7 +149,7 @@ function running(ids, o = {}) {
 }
 const walk = (G, s) => run(G, s, { move: { x: 0.0001, y: 0 } });
 test('every new effect is on a Protocol, works for its wearer, and says so in plain words', () => {
-  for (const p of PROTOCOLS) if (p.knack) { const G = running([p.id]), it = Object.values(G.hero.equip).find((q) => q?.protocol === p.id); assert.equal(G.S.knack[p.knack[0]], p.knack[1], p.id); const say = fmtKnack(p.knack); assert.ok(say.length > 12 && !/undefined|NaN/.test(say), p.id); assert.ok(itemLines(it).some((l) => l.t === say && l.c === 'knack'), p.id); }
+  for (const p of PROTOCOLS) if (p.knack) { const G = running([p.id], p.types.includes('pick') ? { cls: 'miner' } : {}), it = Object.values(G.hero.equip).find((q) => q?.protocol === p.id); assert.equal(G.S.knack[p.knack[0]], p.knack[1] ?? 1, p.id); const say = fmtKnack(p.knack); assert.ok(say.length > 12 && !/undefined|NaN/.test(say), p.id); assert.ok(itemLines(it).some((l) => l.t === say && l.c === 'knack'), p.id); }
   assert.equal(fmtKnack(['pull', 3]), 'Every third hit pulls everything near towards it');
 });
 test('Steady Hands, Count to Ten, Rough Justice and Night Shift reward how you fight', () => {

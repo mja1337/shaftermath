@@ -16,7 +16,7 @@ test('every named item points at a real base, and every stat has a label', () =>
   for (const s of SETS) {
     for (const p of s.pieces) { assert.ok(BASES[p.base], p.id); known(p.stats, p.id); }
     for (const n in s.bonus) { assert.ok(+n >= 2 && +n <= s.pieces.length, `${s.id} bonus ${n}`); known(s.bonus[n], s.id); }
-    assert.equal(new Set(s.pieces.map((p) => BASES[p.base].slot)).size, s.pieces.length, `${s.id} has two pieces for one slot`);
+    const slots = s.pieces.map((p) => BASES[p.base].slot), pair = s.pieces.filter((p) => BASES[p.base].type === 'pick').length === 2 ? 1 : 0; /* one for each hand */ assert.equal(new Set(slots).size, s.pieces.length - pair, `${s.id} has two pieces for one slot`);
   }
   for (const c of CHIPS) { known(c.weapon || {}, c.id); known(c.armour || {}, c.id); }
   for (const p of PROTOCOLS) { known(p.stats, p.id); (p.procs || []).forEach((x) => assert.ok(PROC_TEXT[x.fx], p.id)); }
@@ -79,7 +79,7 @@ test('items never drop above their level', () => {
 test('uniques and sets can be made at every level, and each one can drop', () => {
   for (const u of UNIQUES) assert.equal(makeUnique(u.id).unique, u.id);
   for (const s of SETS) for (const p of s.pieces) assert.equal(makeSetPiece(p.id).set, s.id);
-  const r = new RNG(3), got = new Set(); for (let i = 0; i < 40000; i++) { const it = rollItem({ ilvl: 34, boost: 80, r }); got.add(it.unique || it.piece); }
+  const r = new RNG(3), got = new Set(); for (const cls of [undefined, 'miner']) for (let i = 0; i < 40000; i++) { const it = rollItem({ ilvl: 34, boost: 80, r, cls }); got.add(it.unique || it.piece); }
   for (const u of UNIQUES) assert.ok(got.has(u.id), `${u.name} never dropped`);
   for (const p of SETS.flatMap((s) => s.pieces)) assert.ok(got.has(p.id), `${p.name} never dropped`);
 });

@@ -103,11 +103,10 @@ test('every class can finish at least ten Protocols with gear it can wear', () =
 });
 
 // ---------- pictures ----------
-// Picks are not on the sheet yet: they are photographed from their models in the game, or drawn by hand without 3D graphics
 test('there is a picture of everything, and the sheet is the size the list says', () => {
-  const tiers = {}; for (const b of Object.values(BASES)) if (b.type !== 'chip' && b.type !== 'pick') (tiers[b.type] ||= []).push(b);
+  const tiers = {}; for (const b of Object.values(BASES)) if (b.type !== 'chip') (tiers[b.type] ||= []).push(b);
   for (const [type, l] of Object.entries(tiers)) for (let t = 1; t <= l.length; t++) for (const look of BASES[`${type}${t}`].jewel ? ['.normal', '.magic', '.rare', '.set', '.unique'] : ['', '.s', '.u']) assert.ok(PICTURES[`${type}${t}${look}`], `${type}${t}${look}`);
   for (const k of ['stim', 'cell']) for (let n = 1; n <= TOP_GRADE; n++) assert.ok(PICTURES[k + n]);
   const f = readFileSync(new URL(`../${SHEET.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(SHEET.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one');
-  for (const [x, y] of Object.values(PICTURES)) assert.ok(x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3300); assert.ok(FLOORS === 20);
+  for (const [x, y] of Object.values(PICTURES)) assert.ok(x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3500); /* every device takes a picture up to 4096 */ assert.ok(FLOORS === 20);
 });

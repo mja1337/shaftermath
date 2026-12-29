@@ -30,7 +30,7 @@ import { TALK } from '../data/motes.js';
 import { RHYTHM } from '../data/hewer.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 17;
+export const VERSION = 18;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));

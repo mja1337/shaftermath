@@ -35,6 +35,7 @@ export function edge(G, m, o) {
   if (k.pressure) v += (k.pressure * n.psi) / 100;
   if (k.stimrage && G.time - (n.stimAt ?? -99) < K.stimrage.t) v += k.stimrage;
   if (k.dark && !p.lamp) v += k.dark;
+  if (k.answer && G.time - (p.answer ?? -99) < K.answer.t) v += k.answer; if (k.crescendo) v += k.crescendo * Math.max(0, Math.floor(p.beats || 0) - K.crescendo.from);
   if (o.src === 'pet') { if (k.mark && n.mark === m) v += k.mark; if (k.oil && G.time - (n.stimAt ?? -99) < K.oil.t) v += k.oil; }
   if (o.src === 'player' && !o.dot && !o.proc) {
     if (k.aim && n.still >= K.aim.t) v += k.aim; if (k.crowd) v += k.crowd * Math.min(K.crowd.most, n.near || 0);

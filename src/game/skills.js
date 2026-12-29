@@ -9,9 +9,9 @@ import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
 import { crewed, onWreck } from './knacks.js';
-import { armoured, beatsOf, bringDown, gain, hookLine, landed, loosen, scatter, shoulder, spend } from './hewer.js';
+import { armoured, beatsOf, bringDown, gain, hookLine, landed, loosen, perk, scatter, shoulder, spend } from './hewer.js';
 import { HEAT, heatOf, RHYTHM } from '../data/hewer.js';
-import { burning, crackle, crawl, fault, fence, ignite, implode, landing, rockburst, roll, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wounded, wrecked } from './forms.js';
+import { burning, crackle, crawl, fault, fence, ignite, implode, landing, rockburst, roll, runOn, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wounded, wrecked } from './forms.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
@@ -50,6 +50,7 @@ export function meleeSwing(G, dir, mult = 1, o = {}) {
     hurtMonster(G, m, weaponHit(S, mult * (n && !o.round && !o.even ? 0.6 : 1), hand), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
     n++; hit.push(m);
   }
+  if (own && beatsOf(p) >= RHYTHM.most) { const v = perk(G, 'crack'); if (v) runOn(G, dir, (mult * v) / 100, hand, hit); }
   if (n) landed(G); if (w.arc && n) spark(G, hit, mult);
   hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7, { hammer: 2.5, fist: 0.5 }[w.type] || 1.2);
   if (n) G.shake = Math.max(G.shake, 1.5); o.caught?.push(...hit);
@@ -140,7 +141,7 @@ export const EFFECT = {
   hookline(G, c) { hookLine(G, c); },
   breakthrough(G, c) {
     const { p } = G, n = spend(G), [base, each] = breakPct(c.l), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
-    meleeSwing(G, c.dir, (base + each * n) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); if (caught.length) p.beats = 0; // it does not count as a beat of its own
+    meleeSwing(G, c.dir, (base + each * n) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); if (caught.length) p.beats = 0; /* it does not count as a beat of its own */ { const left = Math.min(n, perk(G, 'refrain')); if (left) gain(p, left); }
     G.shake = Math.max(G.shake, 2 + n * 0.5); if (n > 3) { burst(G, x, y, '#ffe0a0', 6 + n * 2, { glow: true, speed: 3 + n * 0.4, z: 16, dir: c.dir, spread: 1.1 }); sfx('slam_split', n / 10); G.rumble?.(0.3 + n * 0.05, 0.4, 120); }
     if (c.f === 1 && n > 1) for (const m of caught) { const back = Math.floor(n * V.clean.back); if (alive(m)) m.clean = { till: G.time + 1, n: back }; else { gain(p, back); break; } } if (c.f === 2 && n) rockburst(G, (base + each * n) / 100, caught); // for a guest the word that it died comes later, see felled in forms.js
     if (full) for (const m of caught) if (alive(m) && armoured(m)) loosen(G, m);

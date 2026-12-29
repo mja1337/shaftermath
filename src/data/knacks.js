@@ -1,5 +1,6 @@
 // What the best gear does besides adding numbers. An item or a full set names a knack and how strong it is, in data/named.js.
-// Here is what each says on the item. What they do is in game/knacks.js.
+// Here is what each says on the item. What they do is in game/knacks.js, and in game/hewer.js for those that go by beats or by a Hewer's skills.
+import { BREAK, RHYTHM } from './hewer.js';
 
 /** Seconds, tiles and shares that the text below and the rules have in common. */
 export const K = {
@@ -8,7 +9,10 @@ export const K = {
   flare: { wait: 30, reach: 6, stun: 2.5 }, tank: { wait: 45, life: 0.35 }, low: 0.34, brace: { t: 1 }, untouched: { t: 5 }, kneel: { reach: 4.5 }, bolt: { t: 2 }, prey: { most: 50 }, seam: { most: 60 }, stimrage: { t: 8 },
   aim: { t: 1 }, crowd: { reach: 3.2, most: 8 }, windup: { t: 2, burst: 0.15 }, plating: { wait: 8 }, riposte: { gap: 0.8, reach: 2.4, stun: 0.8, dmg: 1 }, overflow: { jumps: 5, dmg: 1.1 }, oil: { t: 8 }, escort: { reach: 5 }, pull: { reach: 3.4 }, shatter: { wait: 0.12, reach: 2.4, freeze: 0.8 },
   boil: { reach: 2.6, dmg: 1.6 }, momentum: { up: 3, down: 2 }, pressure: { hit: 4, machine: 2, gap: 0.1, wait: 4, cool: 12, reach: 4, dmg: 4.5, stun: 1.5 }, button: { wait: 12, reach: 6, freeze: 3, t: 8, speed: 50, r: 3.4, dmg: 3 }, ppe: { most: 4 },
+  crack: { far: 5, wide: 0.55 }, ownrisk: { t: 3 }, answer: { t: 3 }, roofer: { most: 4 }, crescendo: { from: 5 }, boss: 3,
 };
+/** Those that do nothing without one of these skills, or, if there are none, for anybody but a Hewer. */
+export const NEEDS = { plusone: ['hookline'], ownrisk: ['bringdown'], tinopener: ['bringdown'], encore: ['scatter', 'shoulder', 'bringdown'], answer: ['brace'], grist: ['scatter'], refrain: ['breakthrough'], roofer: ['bringdown'], carry: [], crack: [], warmup: [], crescendo: [] };
 
 const nth = (n) => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n] || `${n}th`;
 export const KNACKS = {
@@ -71,6 +75,19 @@ export const KNACKS = {
   escort: (v) => `You take ${v}% less damage while one of your machines is beside you`,
   scavenge: (v) => `${v}% of your kills leave a stim or an energy cell`,
   pull: (v) => `Every ${nth(v)} hit pulls everything near towards it`,
+  // For a Hewer
+  plusone: () => 'Hook Line brings a second monster along, free',
+  carry: (v) => `Your last ${v} beats never go by themselves. You take them along into the next fight`,
+  ownrisk: (v) => `The roof you bring down does not hurt you. Stand under it, and for ${K.ownrisk.t} seconds you take ${v}% less damage`,
+  tinopener: () => `Whatever you bring the roof down on has its armour open for ${BREAK.loose} seconds, for the whole team`,
+  crack: (v) => `With all ${RHYTHM.most} beats, every swing runs on along the ground for ${K.crack.far} tiles, at ${v}% of its damage. What it hits there adds no beats`,
+  encore: (v) => `Every swing that lands takes ${v} seconds off the recharging of Scatter, Shoulder Through and Bring It Down`,
+  warmup: (v) => `When you have no beats, the next swing that lands adds ${v}`,
+  answer: (v) => `When Brace answers a blow, you do ${v}% more damage for ${K.answer.t} seconds`,
+  grist: (v) => `Scatter does ${v}% more damage for every beat you have`,
+  refrain: (v) => `Breakthrough leaves you ${v} of the beats it spends`,
+  roofer: (v) => `Bring It Down recharges ${v} ${v === 1 ? 'second' : 'seconds'} sooner for everything it lands on, up to ${v * K.roofer.most}. A boss counts as three`,
+  crescendo: (v) => `${v}% more damage for every beat over ${K.crescendo.from}, up to ${v * (RHYTHM.most - K.crescendo.from)}%`,
   // Full sets
   ppe: (v) => `${v}% more damage and ${v / 2}% less harm to you for every safety memo in force on the floor`,
   luck: (v) => `Every chest holds ${v === 1 ? 'one more item' : `${v} more items`}`,

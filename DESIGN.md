@@ -118,6 +118,10 @@ A class for fighting up close. It is called `miner` in the code, because a monst
 - **Digging out.** A Hewer clears a fallen roof with the button an Engineer uses for traps. A whole fall counts as one trap. One that the Hewer pulled down is worth nothing, or it would be free experience.
 - **The figure.** Short, broad and bare-armed, in moss green, with the lamp on the chest and a coil of chain on the hip. The scarf stays green in every grade of helmet, because the Colliers on floors 13 to 16 wear yellow ones and the two have to be told apart in a crowd. The hook hangs from the coil and is gone while it is thrown. It has its own way of walking, swinging, being hit and falling (`KIT.miner` in `src/render/gl/body.js`), and Classic 2D draws the same figure.
 - **Hot picks** (`HEAT`). The picks go from dull steel through red and orange to white with the beats, and sparks and the arc of the swing go with them. That is the only counter there is: nothing on the HUD shows beats. Friends see it too, and nothing extra is sent for it, because the beats already are.
+- **Gear of its own** (`src/data/named.js`). Four uniques, a One of a Kind, a set and eight Protocols. A Hewer finds them, and nobody else is ever offered one: `only: HEWER` on the pieces of armour, and picks were theirs already. Without a Hewer, the same seeds drop the same things as before.
+  - **They change how you play.** Plus One hooks a second monster. Earworm keeps four beats for the next fight, and never more than four, so a boss is not met with ten for nothing. Tin Opener opens the armour of what the roof lands on. In At Your Own Risk your own roof does you no harm, and standing under it makes you harder to hurt for a moment.
+  - **The crowd skills needed it most.** At Your Own Risk and the set, The Works Band, which recharges those three skills with every swing, are what helped them on floors 16 and 20.
+  - **Nothing in a duel** (`perk` in `src/game/hewer.js`), like most of what gear does.
 - **Sounds.** Each skill has its own in `src/core/sounds.js`, of six parts at most and under a second long, because a Hewer never stops and a busy computer drops sounds.
 - **In town** the Hewer hears a few things that nobody else does: a last page on ten of the chapters (`own` in `src/data/story.js`) and a line each from eight people (`src/data/talk.js`). The mine was cut by hewers, and this one slept through the night it happened. No other class has lines of its own.
 - **In co-op** the host decides about monsters, scenery and falls, as with everything else. A guest says where they pull the roof or break through, and the host checks that they could.
@@ -393,13 +397,13 @@ Every unique and every full set does something besides adding numbers. Some have
 
 - **A knack** is an id and a strength on an item or set in `src/data/named.js`. What it says is in `src/data/knacks.js`, and what it does is in `src/game/knacks.js`. `computeStats` gathers the ones you wear into `S.knack`. Two of the same do not add up. A set's works only when all of it is worn.
 - **They belong to whoever wears them.** Each player's own browser works them out and tells the host about hits, stuns and freezes the way it does for any skill, so they add no messages of their own. The exception is how near a monster has to be to notice you (Moleskin), which the host decides, so it travels with your position.
-- **One of a Kind** is the top tier: 17 uniques marked `corker`, about one unique in 25 (`CORKER` in `src/game/items.js`), from item level 8 up. They change how you play: a crowd that goes off like fireworks, every shot fired twice, one more of every machine, a blow that should have killed you. They have their own colour, a taller beam, a sound, and a banner when you scan one.
+- **One of a Kind** is the top tier: 18 uniques marked `corker`, about one unique in 25 (`CORKER` in `src/game/items.js`), from item level 8 up. They change how you play: a crowd that goes off like fireworks, every shot fired twice, one more of every machine, a blow that should have killed you. They have their own colour, a taller beam, a sound, and a banner when you scan one.
 - **To add one:** an entry in `UNIQUES`, and if it needs a new knack, its text and what it does. `tests/knacks.test.mjs` insists that every knack is used and described.
 - **How strong they are** was measured with the same saved heroes on the same floors, with the item's knack off and on. `npm run odds` counts how often one drops.
 
 ## Protocols
 
-69 of them (`src/data/named.js`), up from 13. A plain item with the right chips, in the right order, runs one.
+77 of them (`src/data/named.js`), up from 13. Eight are for picks, two in each band. A plain item with the right chips, in the right order, runs one.
 
 - **Fusing** (`fuse()` in `src/game/hero.js`). The Fabricator turns three of a kind into the next one up. It counts every stash tab as well as your bag and takes them straight from there, your bag first. The new chip goes where the first of the three came from, so a stash of chips can be worked through without the bag filling up.
 - **Four bands.** Two cheap chips from the first floors, three by the middle, then ones that need chips you only see deep down. Every class has several in each band, for weapon, off-hand, helmet and armour.
@@ -421,7 +425,8 @@ The strip on the small map says which floor you are on, and whether the lift and
 - **Damage** is the best mix of the skills on your bar that your energy and their recharging allow, plain attacks for the rest, and machines on top.
 - **Toughness** is how much monsters of your level have to throw at you: life, armour, block, resistances, healing, and a share for machines that draw fire.
 - **The verdict** is better, trade-off, about the same, worse, or not for your build. Anything that goes up in one and down in the other is a trade-off unless one side is tiny. Movement speed and rare finds have no number, but losing them is enough to stop it saying better.
-- **Special powers are named, never counted.** Nothing with a power you do not have is called worse, only a trade-off.
+- **Special powers are named, never counted.** Nothing with a power you do not have is called worse, only a trade-off. A power for a skill you have never learned is no gain (`NEEDS` in `src/data/knacks.js`).
+- **For a Hewer** it reckons with seven beats, which is what they keep up in a fight, and with the life that Second Wind gives for every swing.
 - **Unscanned things say nothing**, so scanning keeps its surprise.
 - **Checked against fights.** `node tools/fit.mjs marine 16` puts random things on a bot and fights with and without them, next to what Fit Check says. Over five builds at levels 6, 16 and 32 it was wrong 3 times in 195, and the one of those that came up twice held up in a longer test. `tests/fit.test.mjs` keeps a small version of this. If you change what a skill does, change its line in `USE` or `CREW` too.
 

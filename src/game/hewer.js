@@ -5,6 +5,7 @@
 //   p.pulled roof you have pulled down that has not landed yet: { x, y, k, until }. Your own browser works out what it does to the monsters, and the host's lets it fall
 //   p.spent  what a Breakthrough used up, which protects you a little longer: { n, until }   m.loose  until when its armour stands open
 import { BOARD, BRACE, BREAK, BRING, HEWER, HOOK, RHYTHM, SCATTER, SHOULDER, WIND, windMost } from '../data/hewer.js';
+import { K } from '../data/knacks.js';
 import { SCENERY } from '../data/scenery.js';
 import { V } from '../data/forms.js';
 import { arrive, besides, blinded, walled, windy } from './forms.js';
@@ -23,12 +24,15 @@ export const isHewer = (G) => G.hero.cls === HEWER;
 /** How much of a hit gets through to a member of the Board. All of it, unless a Hewer struck it. */
 export const seated = (G, m, o) => (m.def.seat && o.src !== 'env' && isHewer(G) ? 1 - (BOARD.proof[G.run.tier] || 0) : 1);
 
+/** How strong something is that only does anything for a Hewer, see data/knacks.js. Nothing in a duel, like most of what gear does. */
+export const perk = (G, id) => (G.level.arena || !isHewer(G) ? 0 : G.S.knack?.[id] || 0);
+
 // ---------- beats ----------
 
 /** How many beats count right now. */
 export const beatsOf = (p) => Math.floor(p.beats || 0);
 /** How much less you are hurt, in percent, while you are in the rhythm of it. */
-export const steady = (G) => { const { p } = G; return RHYTHM.steady * Math.max(beatsOf(p), p.spent?.until > G.time ? p.spent.n : 0); };
+export const steady = (G) => { const { p } = G; return RHYTHM.steady * Math.max(beatsOf(p), p.spent?.until > G.time ? p.spent.n : 0) + (p.dust > G.time ? perk(G, 'ownrisk') : 0); };
 /** Uses up every beat there is. Returns how many. */
 export function spend(G) { const { p } = G, n = beatsOf(p); p.beats = 0; if (n) p.spent = { n, until: G.time + BREAK.keep }; return n; }
 /** Whether Double Shift is going: beats stay, and nothing slows you. */
@@ -39,7 +43,19 @@ export const quicker = (p) => 1 + RHYTHM.faster * beatsOf(p);
 export function gain(p, n) { p.beats = Math.min(RHYTHM.most, beatsOf(p) + n); p.beatT = RHYTHM.idle; }
 /** A swing that hit something alive. It counts once, however many it hit. */
 export function landed(G) {
-  const { p, S } = G; if (!isHewer(G) || !S.weapon.melee) return; gain(p, 1); breathe(G);
+  const { p, S } = G; if (!isHewer(G) || !S.weapon.melee) return; gain(p, (!beatsOf(p) && perk(G, 'warmup')) || 1); breathe(G);
+  const v = perk(G, 'encore'); if (v) for (const id of STONES) sooner(p, id, v);
+}
+/** The skills for crowds. */
+const STONES = ['scatter', 'shoulder', 'bringdown'];
+const sooner = (p, id, t) => { if (p.cds[id] > 0) p.cds[id] = Math.max(0, p.cds[id] - t); };
+/** At Your Own Risk: you stand under your own fall, and nothing happens to you but dust. False for everybody else, who had better not. */
+export function dusted(G) {
+  const { p } = G; if (!perk(G, 'ownrisk')) return false; p.dust = G.time + K.ownrisk.t; ring(G, p.x, p.y, 0.8, '#cdb99a', 0.4); float(G, p.x, p.y - 0.6, 'Dusted', '#e0cfae', 13); return true;
+}
+/** What your own fall is about to land on. Tin Opener gets its armour open first, and Not Load-Bearing goes by how many there are. */
+export function landsOn(G, foes) {
+  if (perk(G, 'tinopener')) for (const m of foes) loosen(G, m); const v = perk(G, 'roofer'); if (v) sooner(G.p, 'bringdown', v * Math.min(K.roofer.most, foes.reduce((n, m) => n + (m.def.boss ? K.boss : 1), 0)));
 }
 /** Second Wind. What one swing gives, out of what is left for this second. */
 function breathe(G) {
@@ -51,7 +67,7 @@ export function tickHewer(G, dt) {
   const { p, S } = G; if (!isHewer(G)) return; if (p.dead) { p.hook = null; p.beats = 0; return; }
   const most = windMost(S.ownLife, S.skill('secondwind')); p.wind = Math.min(most, (p.wind ?? most) + most * dt);
   if (p.hook) hold(G, dt); if (p.hook || onShift(p)) { p.beatT = Math.max(p.beatT || 0, 0.5); return; }
-  if (p.beats > 0 && (p.beatT = (p.beatT || 0) - dt) <= 0) p.beats = Math.max(0, p.beats - RHYTHM.drain * dt);
+  const keep = perk(G, 'carry'); if (p.beats > keep && (p.beatT = (p.beatT || 0) - dt) <= 0) p.beats = Math.max(keep, p.beats - RHYTHM.drain * dt);
 }
 
 // ---------- Hook Line ----------
@@ -63,9 +79,9 @@ export function hookLine(G, c) {
   const { p, level: L } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir); sfx('chain');
   const m = L.mons.filter((q) => alive(q) && !q.hidden).map((q) => ({ m: q, along: (q.x - p.x) * cos + (q.y - p.y) * sin, off: Math.abs((q.y - p.y) * cos - (q.x - p.x) * sin) })).filter((q) => q.along > -0.2 && q.along < HOOK.range + q.m.r && q.off < q.m.r + HOOK.wide && clearShot(L, p.x, p.y, q.m.x, q.m.y, q.m)).sort((a, b) => a.along - b.along)[0]?.m;
   if (!m) { let d = HOOK.range; while (d > 0.5 && !hasLOS(L, p.x, p.y, p.x + cos * d, p.y + sin * d)) d -= 0.25; beam(G, p.x, p.y, p.x + cos * d, p.y + sin * d, STEEL, 0.22, { w: 2, jag: 0, as: 'links' }); return; }
-  const d = dist(m, p), near = m.r + p.r + HOOK.gap, small = light(m) && c.f !== 2, also = c.f === 1 ? besides(G, m, light) : []; beam(G, p.x, p.y, m.x, m.y, STEEL, small ? 0.45 : 0.28, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = m; } /* only here: a monster must never go into a message */ burst(G, m.x, m.y, STEEL, 6, { glow: true, z: 16, speed: 3 }); landed(G);
+  const d = dist(m, p), near = m.r + p.r + HOOK.gap, small = light(m) && c.f !== 2, also = besides(G, m, light, (c.f === 1 ? V.three.n - 1 : 0) + perk(G, 'plusone')); beam(G, p.x, p.y, m.x, m.y, STEEL, small ? 0.45 : 0.28, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = m; } /* only here: a monster must never go into a message */ burst(G, m.x, m.y, STEEL, 6, { glow: true, z: 16, speed: 3 }); landed(G);
   hurtMonster(G, m, weaponHit(c.S, c.sk.pct(c.l) / 100), { src: 'player', weapon: true, stun: small ? HOOK.stun : 0, pull: small && d > near ? { x: p.x + ((m.x - p.x) / d) * near, y: p.y + ((m.y - p.y) / d) * near } : undefined });
-  for (const q of also) { const e = dist(q, p), by = q.r + p.r + HOOK.gap; beam(G, p.x, p.y, q.x, q.y, STEEL, 0.45, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = q; } hurtMonster(G, q, weaponHit(c.S, (c.sk.pct(c.l) / 100) * V.three.share), { src: 'player', weapon: true, stun: HOOK.stun, pull: e > by ? { x: p.x + ((q.x - p.x) / e) * by, y: p.y + ((q.y - p.y) / e) * by } : undefined }); }
+  for (const q of also) { const to = c.f === 2 ? m : p, e = dist(q, to), by = q.r + to.r + HOOK.gap; /* with a Zip Line it waits where you are going */ beam(G, p.x, p.y, q.x, q.y, STEEL, 0.45, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = q; } hurtMonster(G, q, weaponHit(c.S, (c.sk.pct(c.l) / 100) * V.three.share), { src: 'player', weapon: true, stun: HOOK.stun, pull: e > by ? { x: to.x + ((q.x - to.x) / e) * by, y: to.y + ((q.y - to.y) / e) * by } : undefined }); }
   if (small) return; if (c.f === 2 && d <= near + 0.2) arrive(G); if (!alive(m)) return; if (d > near + 0.2) p.reel = { m, x: m.x, y: m.y, t: 0.7, gap: near, zip: c.f === 2 };
   if (m.def.boss && !G.level.arena) p.hook = { m, t: HOOK.hold, x: m.x, y: m.y };
 }
@@ -118,7 +134,7 @@ export function gape(G, m, dt) { if (isLoose(G, m) && rng.chance(dt * 14)) burst
 const GRIT = '#b8a888';
 /** Scatter. Everything in front of you gets it in the face, unless it stands behind something. */
 export function scatter(G, c) {
-  const { p } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir), k = (SKILLS.scatter.pct(c.l) / 100) * (c.f === 2 ? V.heavy.share : 1), hit = [];
+  const { p } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir), k = (SKILLS.scatter.pct(c.l) / 100) * (c.f === 2 ? V.heavy.share : 1) * (1 + (perk(G, 'grist') * beatsOf(p)) / 100), hit = [];
   for (const m of foesIn(G, p.x, p.y, SCATTER.reach)) if ((dist(m, p) < m.r + p.r + 0.2 || Math.abs(angleDiff(c.dir, Math.atan2(m.y - p.y, m.x - p.x))) < SCATTER.wide) && canSee(G, p, m)) { hit.push(m); hurtMonster(G, m, weaponHit(c.S, k), { src: 'player', weapon: true, stun: SCATTER.stun, knock: { x: cos, y: sin, d: c.f === 2 ? V.heavy.back : SCATTER.back } }); }
   if (hit.length) landed(G); if (c.f === 1) blinded(G, hit); chips(G, p.x + cos * 0.7, p.y + sin * 0.7, 'stone', 6); burst(G, p.x + cos * 0.4, p.y + sin * 0.4, GRIT, 26, { dir: c.dir, spread: SCATTER.wide, speed: 8, up: 46, z: 5, life: 0.4 }); smoke(G, p.x + cos * 1.6, p.y + sin * 1.6, 5, '#8a7a66'); hitProps(G, p.x + cos * 1.1, p.y + sin * 1.1, 0.7, 1); sfx('rock_kick'); G.shake = Math.max(G.shake, 2);
 }

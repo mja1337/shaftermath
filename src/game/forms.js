@@ -1,6 +1,7 @@
 // The parts of the skill versions that go on after the button: shots that jump or steer, ground that stays behind, and what happens when something hits you or dies.
 // The numbers are in data/forms.js, and the skills themselves in game/skills.js. All of it is worked out by the player whose skill it is.
 import { V, kitOf, plateDmg } from '../data/forms.js';
+import { K } from '../data/knacks.js';
 import { SKILLS, sd, machineSd, droneCount } from '../data/classes.js';
 import { alive, canSee, cloud, el, explode, foesIn, frostNova, hitProps, hurtMonster, lob, shoot, weaponHit, afflict } from './combat.js';
 import { beam, burst, chips, flash, float, ring, smoke, decal } from './fx.js';
@@ -57,9 +58,9 @@ export function rush(G) {
 }
 /** Dig In: how much less everything hurts, in percent, for as long as you hold your ground. */
 export const braced = ({ p, time }) => (p.dug && time - p.dug.at < V.dig.gap && Math.hypot(p.x - p.dug.x, p.y - p.dug.y) < 0.12 ? V.dig.guard * p.dug.n : 0);
-/** Something that travels along the floor and hits each monster once, a step at a time. */
-function crack(G, dir, from, far, wide, step, hit, look) {
-  const { p } = G, x0 = p.x, y0 = p.y, c = Math.cos(dir), s = Math.sin(dir), done = new Set(); for (let d = from; d <= far; d += 0.6) { const x = x0 + c * d, y = y0 + s * d; if (!hasLOS(G.level, x0, y0, x, y)) break; G.after((d - from) * step, () => { G.spot = { x, y }; look(x, y); hitProps(G, x, y, 0.4, 1); for (const m of foesIn(G, x, y, wide)) if (!done.has(m)) { done.add(m); hit(m); } }); }
+/** Something that travels along the floor and hits each monster once, a step at a time. tame: it leaves scenery and props alone. */
+function crack(G, dir, from, far, wide, step, hit, look, tame = false) {
+  const { p } = G, x0 = p.x, y0 = p.y, c = Math.cos(dir), s = Math.sin(dir), done = new Set(); for (let d = from; d <= far; d += 0.6) { const x = x0 + c * d, y = y0 + s * d; if (!hasLOS(G.level, x0, y0, x, y)) break; G.after((d - from) * step, () => { G.spot = { x, y }; look(x, y); if (!tame) hitProps(G, x, y, 0.4, 1); for (const m of foesIn(G, x, y, wide)) if (!done.has(m)) { done.add(m); hit(m); } }); }
 }
 /** Shockwave: runs on from a Power Strike. hit: what the blow itself already caught. */
 export function wave(G, c, k, caught) {
@@ -117,7 +118,11 @@ export function struck(G) {
 /** Deep Cuts: a wound that bleeds. A new one takes the place of the last, unless that one was worse. */
 export function wounded(G, m, d) { if (m.rival !== undefined || !alive(m)) return; const per = (d * V.deep.share * V.deep.every) / V.deep.t; m.bleed = { t: V.deep.t, per: m.bleed?.t > 0 ? Math.max(per, m.bleed.per) : per, next: V.deep.every }; }
 /** Three Hooks: the small ones next to what the first chain caught. */
-export const besides = (G, m, small) => foesIn(G, m.x, m.y, V.three.r).filter((q) => q !== m && small(q) && canSee(G, G.p, q)).sort((a, b) => dist(a, m) - dist(b, m)).slice(0, V.three.n - 1);
+export const besides = (G, m, small, n = V.three.n - 1) => foesIn(G, m.x, m.y, V.three.r).filter((q) => q !== m && small(q) && canSee(G, G.p, q)).sort((a, b) => dist(a, m) - dist(b, m)).slice(0, n);
+/** Common Ground: a swing that goes on along the floor. It hits what the swing itself did not. With several a second it would have every prop down and the roof with it, so it goes round those. */
+export function runOn(G, dir, k, hand, caught) {
+  crack(G, dir, 1, K.crack.far, K.crack.wide, 0.03, (m) => { if (!caught.includes(m)) hurtMonster(G, m, weaponHit(G.S, k, hand), { src: 'player', weapon: true, proc: true }); }, (x, y) => { burst(G, x, y, '#ffd08a', 1, { up: 90, speed: 1, glow: true, z: 2 }); burst(G, x, y, '#8a7a66', 1, { up: 110, speed: 1.4, z: 2 }); }, true);
+}
 /** Zip Line: you are there. */
 export function arrive(G) { const { p } = G, r = V.zip.r; ring(G, p.x, p.y, r, '#cfd6c0', 0.3, { thick: true }); burst(G, p.x, p.y, '#8a7a66', 14, { speed: r * 2, up: 70 }); sfx('slam', 0.5, 1.2); G.shake = Math.max(G.shake, 4); for (const m of foesIn(G, p.x, p.y, r)) shove(G, m, { stun: V.zip.stun }); }
 /** Rockburst: what goes into the ground. caught: whoever the blow itself hit. */
