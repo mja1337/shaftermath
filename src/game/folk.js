@@ -77,7 +77,7 @@ export function news(h, k, name = '', floor = 0) { const all = h.news ||= []; al
 export const reached = (h) => { const n = ZONES.findIndex((z) => ![1, 2, 3].some((t) => h.quests?.[z.boss + t])); return n < 0 ? ZONES.length : n; };
 /** The next chapter somebody has for you, or null. */
 export function tale(h, who) { const c = STORY[who]?.[h.tales?.[who] || 0]; return c && c.zone <= reached(h) ? c : null; }
-const named = (s, h) => s.replaceAll('{you}', h.name), sheets = (h, list) => list.flatMap((c) => c.pages.map((text) => ({ title: c.title, text: named(text, h) })));
+const named = (s, h) => s.replaceAll('{you}', h.name), sheets = (h, list) => list.flatMap((c) => [...c.pages, ...(c.own?.[h.cls] || [])].map((text) => ({ title: c.title, text: named(text, h) })));
 /** Hear the next chapter. Whoever tells it has said enough for one shift, so the short story lines of talk.js wait for the next. */
 export function hear(h, who, seed) { const c = tale(h, who); if (!c) return null; (h.tales ||= {})[who] = (h.tales[who] || 0) + 1; if (TALK[who]?.story) (h.told ||= {})[who] = { n: h.told[who]?.n || 0, seed }; return sheets(h, [c]); }
 /** Everything they have told you so far: the chapters, and then the short lines. */
@@ -92,5 +92,5 @@ export function speak(h, who, seed, r = rng) {
   const fill = (s, e = {}) => { const gone = Object.keys(FOLK).filter((k) => !(h.folk || []).includes(k)), v = { name: e.name || 'The mine', floor: e.floor || 1, star: h.star?.name, gone: gone.length && FOLK[gone[0]].name, deaths: h.deaths, you: h.name }; return s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m); };
   if (fresh) return fill(r.pick(T[fresh.k]), fresh);
   if (T.story && (told?.n || 0) < T.story.length && told?.seed !== seed) { const n = told?.n || 0; h.told[who] = { n: n + 1, seed }; return fill(T.story[n]); }
-  const suits = (T.when || []).filter(([ok]) => ok(h)); return fill(suits.length && r.chance(0.5) ? r.pick(suits)[1] : r.pick(T.any));
+  const suits = (T.when || []).filter(([ok]) => ok(h)); return fill(suits.length && r.chance(0.5) ? r.pick(suits)[1] : r.pick([...T.any, ...(T.own?.[h.cls] || [])]));
 }

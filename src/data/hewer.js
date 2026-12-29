@@ -33,3 +33,7 @@ export const SHIFT = { time: 6, per: 0.25 };
 export const BOARD = { proof: [0, 0.25, 0, 0] };
 /** Digging out from under a fall. near: a player has to be this close to the edge of a fall for its stones to be worth anything. */
 export const DIGOUT = { near: 3 };
+/** What colour the points of the picks are, and the sparks off them, from dull steel to white hot. A teammate's game can tell from it how hot they are. */
+export const HEAT = ['#cfd6c0', '#ff8a4c', '#ffb45a', '#fff0d0'];
+/** Which of those it is with so many beats. */
+export const heatOf = (beats) => Math.min(HEAT.length - 1, Math.floor(beats / 3.3));

@@ -1,7 +1,11 @@
 // The Hewer: picks and no guns, beats and the life they bring back, the hook, opening armour, the brace, and digging out from under a fall.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../src/game/world.js';
+import { Game, HEARD } from '../src/game/world.js';
+import { hear, speak } from '../src/game/folk.js';
+import { TALK } from '../src/data/talk.js';
+import { STORY } from '../src/data/story.js';
+import { SOUNDS } from '../src/core/sounds.js';
 import { createHero, computeStats, equipItem, equipProblem, holdsTwo, learnSkill, settleHands, skillLock } from '../src/game/hero.js';
 import { hurtMonster, hurtPlayer, alive } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
@@ -11,7 +15,7 @@ import { giveWay, pileAt, propGone, raise, standing } from '../src/game/seam.js'
 import { meleeSwing } from '../src/game/skills.js';
 import { armoured, beatsOf, canDig, chains, dig, isLoose, light } from '../src/game/hewer.js';
 import { FIX, FIX_XP } from '../src/game/traps.js';
-import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEWER, HOOK, RHYTHM, SCATTER, SHIFT, SHOULDER, WIND, windMost } from '../src/data/hewer.js';
+import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEAT, heatOf, HEWER, HOOK, RHYTHM, SCATTER, SHIFT, SHOULDER, WIND, windMost } from '../src/data/hewer.js';
 import { DRILL, ROOF } from '../src/data/seam.js';
 import { pace } from '../src/game/player.js';
 import { recharge } from '../src/data/classes.js';
@@ -215,4 +219,25 @@ test('there is something to draw for all of it, in 3D and in 2D', () => {
 const LOOKS = hall();
 test('a word the first time you can dig, and the button says what it does', async () => {
   const { G } = hall(), all = fallen(G); G.p.x = all[0].x - 0.95; G.p.y = all[0].y; const { HINTS } = await import('../src/ui/hints.js').then((m) => ({ HINTS: m.HINTS || m.default || m })); { const h = HINTS.find((q) => q.id === 'stones'); assert.ok(h.when(G)); for (const q of all) q.by = 1; assert.ok(!h.when(G), 'not for roof you pulled down yourself, which is worth nothing'); for (const q of all) q.by = 0; } assert.ok(JSON.stringify(HINTS, (k, v) => (typeof v === 'function' ? String(v) : v)).includes('stones')); assert.ok(Controls && Object.keys(HINTS).length);
+});
+/** Everything the figure is made of, by model, after it has had a second to settle. */
+const parts = (G, p = {}) => { const body = {}; let out; Object.assign(G.p, { act: null, hook: null, reel: null, line: 0, moving: false, beats: 0 }, p); for (let i = 0; i < 70; i++) { G.time += 1 / 60; out = new Map(); figure(new Rig((n, M, tint, glow, gk) => out.set(n, { M: [...M], glow, gk })), G, { body }); } return out; };
+test('the picks take on heat with the beats, and cold steel shows none of it', () => {
+  const { G } = hall(); Object.assign(G.hero.equip, { weapon: thing('pick', {}, { base: 'pick1' }), offhand: thing('pick', {}, { base: 'pick1' }) }); G.refresh(); const at = (n) => parts(G, { beats: n, beatT: 1e9 }).get('pick1Hot'); assert.ok(!at(0), 'cold'); const [some, most] = [at(4), at(10)]; assert.ok(some && most); assert.ok(most.gk > some.gk * 1.5, `${some.gk} ${most.gk}`);
+  assert.equal(HEAT.length, 4); assert.equal(heatOf(0), 0); assert.equal(heatOf(10), 3); for (let n = 1; n <= 10; n++) assert.ok(heatOf(n) >= heatOf(n - 1));
+});
+test('the hook hangs on the hip until it is thrown, and only a Hewer has one', () => {
+  const { G } = hall(); assert.ok(parts(G).has('minHook')); assert.ok(!parts(G, { act: { id: 'hookline', look: 'cast', t: 0.2, dur: 0.5, fireAt: 0.19 } }).has('minHook')); assert.ok(!parts(G, { line: 7 }).has('minHook'), 'out on its chain, on a friend’s screen'); for (const cls of ['marine', 'psion', 'engineer']) { const o = parts(hall(15, cls).G); assert.ok(![...o.keys()].some((n) => n.startsWith('min')), cls); }
+});
+test('the skills have sounds of their own, friends hear them, and none of them asks for much', () => {
+  for (const n of ['rock_kick', 'charge_ram', 'chain_roof', 'swing_clash', 'swing_brace', 'slam_split', 'rock_dig', 'shell_open']) {
+    assert.ok(SOUNDS[n], n); assert.match(n, HEARD); let voices = 0, end = 0; const add = (d = 0, at = 0) => { voices++; end = Math.max(end, d + at); }, k = { rnd: (a, b) => (a + b) / 2, tone: (a, b, d, v, w, at) => add(d, at), noise: (a, b, d, v, w, q, at) => add(d, at), metal: (f, r, i, d, v, at) => add(d, at), growl: (a, b, d, v, r, f, at) => add(d, at), chime: () => add() }; SOUNDS[n][1](k, 1); assert.ok(voices && voices <= 6, `${n}: ${voices}`); assert.ok(end < 0.8, `${n}: ${end}`);
+  }
+});
+test('people in town have a last page for a Hewer now and then, which nobody else is shown', () => {
+  let n = 0; for (const [who, list] of Object.entries(STORY)) list.forEach((c, i) => { const seen = (cls) => hear(Object.assign(createHero('Ada', cls), { tales: { [who]: i }, quests: { foreman1: true, officer1: true, board1: true, contractor1: true, regulator1: true } }), who, 1); assert.equal(seen('marine').length, c.pages.length); const mine = seen(HEWER); assert.equal(mine.length, c.pages.length + (c.own?.miner?.length || 0)); assert.ok(mine.length <= 5); for (const p of c.own?.miner || []) { n++; assert.ok(p.length < 330 && /^“.*”$/.test(p) && !/['"]/.test(p), p); assert.deepEqual((p.match(/\{\w+\}/g) || []).filter((v) => v !== '{you}'), []); } for (const cls of Object.keys(c.own || {})) assert.ok(CLASSES[cls], cls); }); assert.equal(n, 10);
+});
+test('eight people have a line for a Hewer among their ordinary ones, and nobody else hears it', () => {
+  const own = Object.entries(TALK).filter(([, t]) => t.own); assert.equal(own.length, 8);
+  for (const [who, t] of own) { assert.deepEqual(Object.keys(t.own), ['miner']); const said = (cls) => { const h = Object.assign(createHero('Ada', cls), { told: { [who]: { n: 99, seed: 1 } } }), all = []; for (let i = 0; i < 400; i++) all.push(speak(h, who, 1)); return all.filter((x) => x === t.own.miner[0]).length; }; assert.equal(said('marine'), 0, who); const n = said(HEWER); assert.ok(n > 0 && n < 200, `${who}: ${n} of 400`); }
 });

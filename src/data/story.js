@@ -1,6 +1,7 @@
 // What the people in town tell you the first time you speak to them, a page at a time. Any of it can be heard again from the Story button in their panel.
 // Each person has a list of chapters, told in order, one a visit. zone is how deep you have to have got: 0 the Undercity, 1 the Waterworks, 2 Head Office,
 // 3 the Deep Seam, 4 the Kettle, 5 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
+//   own: a last page for one class only, by its name in the code. Nobody else ever knows it is there. The Hewer has a few, because it is the Hewer's mine.
 //   People can be met in any order, so a chapter may lean on that person's earlier ones, but not on anybody else's, and not on whether the zone's boss is
 //   dead yet. The four who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
@@ -10,6 +11,7 @@
 //   Green pipes run down every wall to something they call the Kettle, which keeps the lights on upstairs. Until the drill broke through, nobody in town had seen it.
 //   One Tuesday, four hundred people clocked in for the night shift, and at midnight all of them went down and stayed at work. Everyone in town is somebody
 //   who never clocked in. The chips and the machine were there first, and the machine was joined up to the time clock.
+//   A Hewer you play is the one who never clocked in: they had fallen asleep by the canteen stove before the shift. Only the Clerk and the cook know.
 //   The Foreman finished a phrase from Sable's second list, for a shift without end. The slip says Head Office asked for it, long before there was one.
 //   The pump crew, thirty people, went down too, so the pumps stopped. The Safety Officer kept the flood doors shut. The machine runs better for the cold.
 //   All the workers are one mind now, though somebody is still in there between the bells. The machine built Head Office out of what they remember of one,
@@ -27,7 +29,9 @@ export const STORY = {
     '“Name? {you}. Good, you are on the list. It is a short list. One Tuesday the night shift went down, four hundred strong, and I stamped every card myself.”',
     '“At midnight the lift came back up. Empty, doors open, lights on, as if it was waiting for somebody. It still does that. It is very punctual.”',
     '“The mine never closed, you see. Nobody told it to. So I open a shift, you go down and find out who is still on it, and you come back and tell me. That is the job. Mind the step.”',
-  ] }, { zone: 1, title: 'One Wet Footprint', pages: [
+  ], own: { miner: [
+    '“One more thing. Two picks, no gun, and a lamp where other people keep a tie. I looked you up, {you}. Every hewer in this mine clocked in that Tuesday except for one, who is down as ‘asleep’. I have left it like that. It is my favourite line in the whole book.”',
+  ] } }, { zone: 1, title: 'One Wet Footprint', pages: [
     '“The Foreman is signed out, so the lift goes lower now. The first time I sent it down there empty, it came back with an inch of water in it, and one wet footprint. Just the one. Left foot.”',
     '“That is the Waterworks. Thirty people kept the pumps going, day and night, so that the rest of us stayed dry. They clocked in that Tuesday like everybody else. So at midnight the pumps stopped, and there was nobody left to mind.”',
     '“I asked the Safety Officer to open the flood doors. I was told that leaving the site during an incident is not safe. I still have the form. Under ‘end of incident’, somebody has written ‘never’.”',
@@ -39,16 +43,22 @@ export const STORY = {
     '“The lift goes all the way down now. When the doors opened I could hear them, {you}. Four hundred picks, all landing at once. It is the same shift. It has been that Tuesday down there this whole time.”',
     '“I counted the noise against my rack of cards, because that is the sort of person I am. Four hundred cards. Four hundred and one at work. Somebody down there never clocked in at all. They send an invoice instead. They are paid by the metre.”',
     '“I do not mind people working late. I mind not knowing what for. So I did the sum. So many metres a night, dead straight, and never once towards the ore. There is something in front of them, and at that rate they will be there by the weekend.”',
-  ] }, { zone: 4, title: 'In the Same Hand', pages: [
+  ], own: { miner: [
+    '“You will know the ones at the front, {you}. They worked next to you, and their coats are still on the pegs beside yours. They are all perfectly in time with each other, and you are the only person I can send who could put them off. So go down there and be out of time. Loudly.”',
+  ] } }, { zone: 4, title: 'In the Same Hand', pages: [
     '“You know the memos that I file, {you}. Every time you have an accident, one comes back in the tube, typed and stamped, with a word of advice at the bottom. I always took it that they came from upstairs. I never looked at which way the tube goes.”',
     '“It goes down. The signs in the Kettle are in the same hand. ‘Mind the step.’ ‘Do not touch.’ There are thousands of them, and some are older than the town. Somebody has been reading accident forms for a very long time, and it signs itself ‘the Regulator’.”',
     '“And this morning my clock was one second slow. It is never slow. So I stood under a gap in the Lid and listened to the city strike the hour. It was one second slow as well. Those two have never agreed before. Somebody is setting both of them.”',
-  ] }],
+  ], own: { miner: [
+    '“A new one came up this morning. Two picks, crossed out, very neatly, and ‘Please use the door.’ I have filed those signs for years, {you}, and I have never before seen one that looked worried. I have put it up over my desk. I think it is a good likeness.”',
+  ] } }],
   quartermaster: [{ zone: 0, title: 'The Quiet', pages: [
     '“You want to know what happened? I was counting boots. You live under the Lid long enough and you stop hearing it. Trains upstairs, drills downstairs. Then at midnight the drills stopped, and I have never heard anything so loud.”',
     '“Around four in the morning the first of them came walking up Lantern Row. Miners. I had sold them the helmets they were wearing. They did not want to hurt me. They wanted me to come to work.”',
     '“So we shut the gates and I opened the armoury. Everything with a trigger went out that night. What you bring back, I sell to the next one down. At the moment, {you}, the next one down is you.”',
-  ] }, { zone: 1, title: 'Thirty Pairs of Waders', pages: [
+  ], own: { miner: [
+    '“And you do not want a gun. In all my years behind this counter, nobody has ever said that to me. Very well. The picks are at the back, by the mops. They were sold as tools, so there is no guarantee for what you have in mind. Take two. You will wear one out.”',
+  ] } }, { zone: 1, title: 'Thirty Pairs of Waders', pages: [
     '“The pump crew never bought anything but waders. Thirty pairs a year, for thirty people, regular as a clock. I knew all their sizes. I still do. I wish I did not.”',
     '“After that Tuesday I went down as far as I dared, with a lamp. Black water, right up to the stairs, and under it they were all still at their posts. One of them looked up and lifted a boot to show me. It had a hole in it. They wanted to know about the guarantee.”',
     '“So here is my advice, and it is free, which should worry you. Water slows you down, and it tells everything where you are. Fight on the dry bits. And if you find a good pair of waders, do not ask whose they were.”',
@@ -60,7 +70,9 @@ export const STORY = {
     '“You will want to know about the props. I sold them. Oak, nine feet long, two hundred a month. They hold up the roof, and the roof holds up me, so I never once cut a corner on thickness.”',
     '“Nobody has bought one since that Tuesday. So whatever is holding up the Deep Seam now is what I sold them then, and I know what I sold them. Most of it was good. Towards the end of a month, some of it was paint.”',
     '“If there is a ring of grit on the floor, the roof over it is loose, so do not stand in it. But if something large is standing in it, hit the prop and step back. It is the only thing I ever sold that works better broken.”',
-  ] }, { zone: 4, title: 'Forty Pairs of Gloves', pages: [
+  ], own: { miner: [
+    '“I hear that you do it with a chain. The roof. Any bit you like, whether there is a prop under it or not. I would only ask you not to tell people whose oak was holding it up until then. And stand well back, {you}. It does not look to see who pulled.”',
+  ] } }, { zone: 4, title: 'Forty Pairs of Gloves', pages: [
     '“I have been selling to the Kettle for twenty years, and I never knew. One order a month, in a tin, up a pipe. Gloves, polish, green paint, eleven hundred signs. It paid on the day, and nothing ever came back. I thought it was a hospital.”',
     '“So I went through the old orders. Gloves, forty pairs. The same forty sizes, every month, for twenty years. Nobody left. Nobody new. Nobody got any fatter. And in all that time, {you}, not one pair of boots to walk home in.”',
     '“Here is some advice, then. The floor down there is grating, and the grating is over the fire. When the whistle goes, get off it. Stand on anything painted green and white. I sold them that paint, and for once in my life I did not water it down.”',
@@ -69,7 +81,9 @@ export const STORY = {
     '“Everybody asks me if it is catching. I have had one of them on this table, so I can tell you all I know. It will not take long.”',
     '“Not sick. Not dead. A steady pulse, and no idea that I was there. The hands never stopped moving. Digging at the air, all night long, in time with the ones down below.”',
     '“I could not wake a single one, and whatever has crawled out of the rock since then seems happy to work beside them. So I mend the people I can. Go down, come back, and try to arrive with most of it attached.”',
-  ] }, { zone: 1, title: 'A Change in the Patient', pages: [
+  ], own: { miner: [
+    '“You, I can read like a chart. A hewer’s shoulders, a hewer’s lungs, and a back that I would like to show to students. You fight up close, so I shall be seeing a lot of you. Breathe when you swing, {you}. The ones who hold their breath are the ones who stay the night.”',
+  ] } }, { zone: 1, title: 'A Change in the Patient', pages: [
     '“You remember the one on my table, digging at the air. The night the water came up, the digging stopped. I was very pleased, for about a minute. Then the arms began to move again. Swimming.”',
     '“Dry as a bone, in my bed, all that way up, and treading water. When somebody went under down there, my patient coughed. I do not have four hundred patients, you see. I have one, with four hundred pairs of hands.”',
     '“It makes them hard to put down. A drowned one that falls in the water gets up again, because the rest of it has not noticed yet. On a dry floor, it notices. I am sorry. You did ask what I know.”',
@@ -98,7 +112,9 @@ export const STORY = {
     '“For as long as anybody has dug here, the machine only listened. We finished the phrases, and it did as it was told. Now there is an office at the bottom of it, and nobody told it to build an office.”',
     '“I asked the seam why. It has four hundred people to remember with, and most of them had only seen an office once, from the doorway, holding their hats. That is why the corridors go nowhere. It has built the place they were all afraid of being sent to.”',
     '“There is a Board, because they believed there must be one. Three chairs, three voices, one thing talking. And now it has begun to finish phrases by itself. I can read the first word of the next one. It is ‘everyone’.”',
-  ] }, { zone: 3, title: 'The Second Word', pages: [
+  ], own: { miner: [
+    '“One more word about that Board, since you like to settle things by hitting them. It is made of what four hundred miners were afraid of, and not one of those ever raised a pick to it. So it does not quite believe in yours. Go on hitting it, {you}. It will come round.”',
+  ] } }, { zone: 3, title: 'The Second Word', pages: [
     '“I could only read one word of the phrase it is finishing. ‘Everyone.’ Now there is more. It is writing in the seam itself, by taking out the chips it does not need. That is what the night shift is for, {you}. They are not mining. They are editing.”',
     '“The second word is a direction. It is ‘down’. Then there is a gap, and a gap in a phrase is a place for something that has to be there in person. A hand. A key. A very great deal of power, all at once.”',
     '“Only one thing down there could fill it, and every green pipe in this town runs to it. There is a mark for it in the oldest list I have, and the mark can be read two ways. One is ‘kettle’. The other is ‘lid’. I have decided to go on reading it as ‘kettle’.”',
@@ -174,11 +190,15 @@ export const STORY = {
     '“THERE is the one who broke my wall! Good swing! Bit low!”',
     '“I was late that night, so I was still walking in when the whole shift came past, heading deeper. I said evening! Four hundred people, and not ONE of them said evening back. You know something is wrong when miners go quiet.”',
     '“So I drilled myself a room and shut it behind me. Then I knocked. I am a driller, {you}, I can knock for a VERY long time. Do you know what kept me sane in there? Holes! Bring me something and I will show you!”',
-  ] }, { zone: 1, title: 'Form Forty-Two', pages: [
+  ], own: { miner: [
+    '“And you are a HEWER! Look at those ARMS! I make the hole, you make it BIGGER! We had a song about it! It was mostly shouting! Now swing in TIME, {you}! ONE, two, ONE, two! The minute a pick stops, it is only a heavy STICK!”',
+  ] } }, { zone: 1, title: 'Form Forty-Two', pages: [
     '“The Safety Officer! Forty-one times I was written up! Drilling too loud! Drilling too fast! Drilling without a hat! I HAD a hat! It was on the DRILL!”',
     '“Forty-two was different. That night I tried the flood doors first, and they were shut, with a form stuck to them. My name on it! ‘Leaving work during working hours’! And the ink was dry, {you}. It had been there since the MORNING.”',
     '“So it was not the pumps that drowned that crew. It was the DOORS! Shut tight, to keep everybody safe at work! You will meet the one who shut them. When you see that hook coming, do not stand there reading the form! MOVE!”',
-  ] }, { zone: 2, title: 'Approved', pages: [
+  ], own: { miner: [
+    '“And you have got a hook of your OWN! On a CHAIN! That is not on any FORM! So hook the one with the hook, {you}! You will never move a thing that size, but it will move YOU, and then you are just where you want to be! In the WAY!”',
+  ] } }, { zone: 2, title: 'Approved', pages: [
     '“Three times I asked for the big drill! Three times it came back ‘declined’! I kept the letters! I had them FRAMED!”',
     '“Then there was a fourth letter. Cream paper! Raised lettering! ‘APPROVED’! Nine metres long, gold teeth, a noise like the end of the world! All I had to do was go down to the front desk on floor nine, and clock in.”',
     '“I got as far as the lift. Dot was there. Dot looked at the letter, and looked at me, and hid the stamp. So I put it in the stove, and it burned GREEN! Go down there, {you}, and tell the Board that I DECLINE!”',
@@ -195,7 +215,9 @@ export const STORY = {
     '“Sit. Elbows off. You came all that way down for me, so you get the long version.”',
     '“I did the night canteen. Midnight is when they come in for their tea. That night the bell went and the benches stayed empty, and I could hear them all just past the door, working. Four hundred people, and not one of them hungry. I have never been so frightened in my life.”',
     '“So I locked myself in the pantry and ate my way along the shelves. The ones who still get hungry are the ones who are still people. That is how you tell. So you will eat what I put in front of you, {you}, where I can see it.”',
-  ] }, { zone: 1, title: 'A Loaf by the Drain', pages: [
+  ], own: { miner: [
+    '“And I know you, {you}. You came in before the shift that Tuesday, put your head down by my stove, and never heard the bell. I ought to have woken you. I stood there with the spoon in my hand, and you did look tired. It is the best thing that I never did.”',
+  ] } }, { zone: 1, title: 'A Loaf by the Drain', pages: [
     '“The pump crew had their own table, the long one by the stove. Thirty of them, always steaming, always the last to leave. I used to hide a second pudding for them. Do not tell anybody. Well. There is nobody left to tell.”',
     '“I was still in my pantry the night the water came up, and I heard spoons. Tapping, down in the pipes, all together, the way they did when I was slow with the gravy.”',
     '“So I leave a loaf by the drain every evening, and in the morning it is gone. It might be the nippers. I have decided not to find out. If you meet my lot down there, {you}, be quick about it. They never could stand waiting.”',

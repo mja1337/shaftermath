@@ -152,7 +152,7 @@ function tickHewing(G, dt) {
 }
 /** Clocking Off: every beat at once. */
 function clockOff(G) {
-  const { p, S } = G, n = beatsOf(p), r = V.clock.r; if (!n) return; p.beats = 0; ring(G, p.x, p.y, r, '#ffb45a', 0.4, { thick: true, as: 'land' }); flash(G, p.x, p.y, r, '#ffb45a', 0.25, 'lit'); burst(G, p.x, p.y, '#ffd08a', 12 + n * 2, { glow: true, speed: r * 2, up: 80, z: 12 }); sfx('slam', 0.4 + n * 0.05, 1.1); G.shake = Math.max(G.shake, 2 + n * 0.4); hitProps(G, p.x, p.y, r, 1);
+  const { p, S } = G, n = beatsOf(p), r = V.clock.r; if (!n) return; p.beats = 0; ring(G, p.x, p.y, r, '#ffb45a', 0.4, { thick: true, as: 'land' }); flash(G, p.x, p.y, r, '#ffb45a', 0.25, 'lit'); burst(G, p.x, p.y, '#ffd08a', 12 + n * 2, { glow: true, speed: r * 2, up: 80, z: 12 }); sfx('slam_split', 0.5 + n * 0.05); G.shake = Math.max(G.shake, 2 + n * 0.4); hitProps(G, p.x, p.y, r, 1);
   for (const m of foesIn(G, p.x, p.y, r)) if (canSee(G, p, m)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, n * V.clock.per), { src: 'player', weapon: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
 }
 /** Help from a teammate that lasts a moment at a time: breath, cover, or the way they cleared. */

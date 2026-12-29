@@ -39,7 +39,7 @@ const WEAPON_DRAW = {
   shotgun: (h, c) => { limb([h[0] - 5, h[1], h[2]], [h[0] + 13, h[1], h[2]], 5.2, c); limb([h[0] + 4, h[1], h[2] - 1.5], [h[0] + 9, h[1], h[2] - 1.5], 4.6, '#6b4a2a'); },
   blade: (h, c, g, up) => { limb(h, [h[0] + 6 + 14 * (1 - up), h[1], h[2] + 20 * up + 2], 2.8, g, { d: 2 }); limb(h, [h[0] + 2, h[1], h[2] + 2], 4, c); },
   hammer: (h, c, g, up) => { const e = [h[0] + 5 + 14 * (1 - up), h[1], h[2] + 20 * up + 2]; limb([h[0] - 5, h[1], h[2] - 5], e, 3, '#5a4632'); limb([e[0], e[1] - 6, e[2]], [e[0], e[1] + 6, e[2]], 8.4, c, { d: 3 }); },
-  pick: (h, c, g, up) => { const d = 1 - up, e = [h[0] + 3 + 13 * d, h[1], h[2] + 15 * up + 2], tip = [e[0] + 8 * up + 1, e[1], e[2] - 9 * d - 3 * up], back = [e[0] - 6 * up, e[1], e[2] + 6 * d - 1]; limb([h[0] - 3, h[1], h[2] - 3 * up], e, 2.6, '#6b4a2c'); limb(back, e, 3.4, c, { d: 2 }); limb(e, tip, 2.8, c, { d: 3 }); if (g) ball(...tip, 1.5, g, { glow: true, d: 4 }); },
+  pick: (h, c, g, up) => { const d = 1 - up, e = [h[0] + 3 + 13 * d, h[1], h[2] + 15 * up + 2], tip = [e[0] + 8 * up + 1, e[1], e[2] - 9 * d - 3 * up], back = [e[0] - 6 * up, e[1], e[2] + 6 * d - 1]; limb([h[0] - 3, h[1], h[2] - 3 * up], e, 2.6, '#6b4a2c'); limb(back, e, 3.4, c, { d: 2 }); limb(e, tip, 2.8, c, { d: 3 }); if (g) { const m = g.k, u = (a, b) => a.map((v, i) => v + (b[i] - v) * (0.25 + 0.65 * m)); limb(tip, u(tip, e), 1.8 + m, g.c, { glow: true, d: 4 }); limb(back, u(back, e), 1.6 + m, g.c, { glow: true, d: 4 }); ball(...tip, 1.3 + m * 0.9, g.hot, { glow: true, d: 5 }); } },
   focus: (h, c, g) => { ball(h[0] + 5, h[1], h[2] + 5, 3.6, g, { d: 3 }); ball(h[0] + 5, h[1], h[2] + 5, 1.6, '#ffffff', { glow: true, d: 4 }); },
   tool: (h, c, g, up) => { const e = [h[0] + 4 + 12 * (1 - up), h[1], h[2] + 16 * up + 2]; limb(h, e, 3, '#a33a22'); for (const s of [-1, 1]) limb([e[0], e[1] + s * 2, e[2]], [e[0] + 4 * (1 - up) + 1, e[1] + s * 4, e[2] + 6 * up + 1], 3.2, c, { d: 2 }); ball(e[0], e[1], e[2], 2, g, { glow: true, d: 3 }); },
   fist: () => {},
@@ -50,9 +50,10 @@ const TIER_METAL = ['#6b7078', '#5f7f9b', '#54586a', '#a9aebf'], TIER_GLOW = ['#
 function person(o) {
   const w = o.walk, sw = o.moving ? Math.sin(w) * 6.5 : 0, bob = o.moving ? Math.abs(Math.cos(w)) * 1.6 : Math.sin(o.time * 2.2 + o.id) * 0.5, b = o.bulk || 1, lean = o.lean || 0;
   const hit = o.act === null ? 0 : Math.sin(Math.min(1, o.act * 1.25) * Math.PI);
-  if (o.robe) { limb([0, 0, 3], [0, 0, 17 + bob], 15 * b, shade(o.color, -0.25)); ball(0, 0, 3.5, 8.4 * b, shade(o.color, -0.35), { sq: 0.6 }); } else for (const s of [-1, 1]) { const k = s * sw; limb([0, s * 4 * b, 14 + bob], [k * 0.6 + 1, s * 4.2 * b, 7], 5.6 * b, shade(o.color, -0.35)); limb([k * 0.6 + 1, s * 4.2 * b, 7], [k + 1, s * 4.2 * b, 1.2], 5 * b, o.boots || '#2c3036'); }
-  const T = 27 + bob;
-  limb([lean * 0.3, 0, 15 + bob], [lean, 0, T], 13.5 * b, o.color);
+  const low = o.low || 0; // somebody short stands with bent knees
+  if (o.robe) { limb([0, 0, 3], [0, 0, 17 + bob], 15 * b, shade(o.color, -0.25)); ball(0, 0, 3.5, 8.4 * b, shade(o.color, -0.35), { sq: 0.6 }); } else for (const s of [-1, 1]) { const k = s * sw; limb([0, s * 4 * b, 14 + bob - low], [k * 0.6 + 1 + low * 0.5, s * (4.2 + low * 0.4) * b, 7 - low * 0.3], 5.6 * b, shade(o.color, -0.35)); limb([k * 0.6 + 1 + low * 0.5, s * (4.2 + low * 0.4) * b, 7 - low * 0.3], [k + 1 + (s > 0 && o.kick ? o.kick * 13 : 0), s * (4.2 + low * 0.5) * b, 1.2 + (s > 0 && o.kick ? o.kick * 8 : 0)], 5 * b, o.boots || '#2c3036'); }
+  const T = 27 + bob - low;
+  limb([lean * 0.3, 0, 15 + bob - low], [lean, 0, T], 13.5 * b, o.color);
   if (o.plate) ball(lean + 3.4, 0, T - 3, 5.6 * b, o.plate);
   if (o.pack) { limb([-7 * b, 0, 17 + bob], [-7 * b, 0, T], 8 * b, o.pack); if (o.packGlow) ball(-10 * b, 0, T - 2, 1.8, o.packGlow, { glow: true }); }
   for (const s of [-1, 1]) ball(lean, s * 8.6 * b, T, 5.1 * b, o.pauldron || o.color);
@@ -60,6 +61,7 @@ function person(o) {
   if (o.visor) ball(lean + 4.2, 0, T + 8.2, 3, o.visor, { glow: true, d: 2 });
   if (o.eyes) for (const s of [-1, 1]) ball(lean + 5, s * 2, T + 9, 1.2, o.eyes, { glow: true, d: 3 });
   if (o.hood) ball(lean - 1.2, 0, T + 9.4, 6.2, o.hood, { d: 0.5 });
+  if (o.scarf) { on(lean - 0.9, 0, T + 11.9, 5.3, o.scarf, { sq: 0.62 }); on(lean - 6, 0, T + 10, 1.9, o.scarf); rod([lean - 6, 1, T + 9.4], [lean - 7.8, 1.8, T + 4.4], 1.9, shade(o.scarf, -0.2)); if (o.band) for (const s of [-1, 1]) rod([lean + 3.6, 0, T + 11.8], [lean + 1.6, s * 4.4, T + 11.4], 1.9, o.band, { d: 1 }); }
   if (o.hat) { ball(lean, 0, T + 12, 6, o.hat, { sq: 0.6, d: 3 }); }
   // Arms and whatever they hold
   const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer' || wt === 'tool' || wt === 'pick', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer';
@@ -67,24 +69,25 @@ function person(o) {
   const recoil = o.act !== null && !melee ? Math.max(0, 1 - o.act * 5) * 3 : 0, cast = o.cast ? hit : 0;
   const wait = o.pair && melee ? 0.75 : up, turn = o.pair && melee && o.pair.side === 1, U = turn ? wait : up, V = turn ? up : wait; // two picks: one swings, the other waits its turn
   const hand = melee ? [lean + 9 + (1 - U) * 5, (o.pair ? 7 : 5) * b, T - 5 + U * 5] : wt ? [lean + 9 - (o.pair?.side === 1 ? 0 : recoil), 4.5 * b, T - 4 + cast * 7] : [lean + 5 + hit * 9 + sw * 0.4, 8 * b, T - 9 + hit * 5];
-  limb([lean, 8.6 * b, T - 1], hand, 4.6 * b, shade(o.color, -0.15));
+  limb([lean, 8.6 * b, T - 1], hand, 4.6 * b, o.arm || shade(o.color, -0.15));
   const off = o.pair && melee ? [lean + 9 + (1 - V) * 5, -7 * b, T - 5 + V * 5] : two ? [hand[0] + 7, 0.5, hand[2] - 1] : o.pair ? [lean + 9 - (o.pair.side === 0 ? 0 : recoil), -5 * b, T - 4 + cast * 7] : cast ? [lean + 10, -5 * b, T - 2 + cast * 7] : o.wave !== undefined ? [lean + 5, -8 * b + Math.sin(o.wave * 11) * 3, T + 9] : [lean + 4 - sw * 0.5 + (o.reach ? 8 : 0), -8.4 * b, T - 11 + (o.reach ? 8 : 0)];
-  limb([lean, -8.6 * b, T - 1], off, 4.6 * b, shade(o.color, -0.15));
+  limb([lean, -8.6 * b, T - 1], off, 4.6 * b, o.arm || shade(o.color, -0.15));
   ball(...hand, 2.7 * b, o.glove || '#2c3036', { d: 1 }); ball(...off, 2.7 * b, o.glove || '#2c3036');
   if (o.shield) { limb([lean + 8, -6 * b, T - 14], [lean + 8, -6 * b, T], 11, o.shield, { d: 3 }); }
   if (wt) WEAPON_DRAW[wt]?.([hand[0] + 1, hand[1], hand[2]], o.metal, wt === 'pick' ? o.hot : o.glow, U); if (o.pair) WEAPON_DRAW[wt]([off[0] + 1, off[1], off[2]], o.pair.metal, o.hot, V);
-  if (o.lamp) ball(lean + 7.6 * b, 0, T - 5, 2.6, o.lamp, { glow: true, d: 3 }); if (o.coil) for (const u of [0, 2.4]) ball(-1, -8.5 * b, 14 + bob + u, 3.4, o.coil, { sq: 0.7, d: -1 });
+  if (o.lamp) { on(lean + 7 * b, 0, T - 2, 4, '#b98a3e', { d: 1 }); on(lean + 8 * b, 0, T - 2, 2.9, o.lamp, { glow: true, d: 2 }); }
+  if (o.coil) { for (const u of [0, 2.4, 4.8]) on(-1, -9 * b, 10 + bob - low + u, 3.6, u === 2.4 ? shade(o.coil, -0.3) : o.coil, { sq: 0.6 }); if (o.hook) { const y = -10 * b, q = o.moving ? Math.sin(w * 2) * 1.6 : 0, z = 8 + bob - low; rod([-1, y, z], [-1 + q, y, z - 3.4], 1.3, o.coil); rod([-1 + q, y, z - 3.4], [2.4 + q, y, z - 5], 1.7, shade(o.coil, 0.25)); rod([2.4 + q, y, z - 5], [3.4 + q, y, z - 2.6], 1.4, shade(o.coil, 0.25)); } }
 }
 
 export function drawHero(ctx, x, y, G) {
-  const p = G.p, c = CLASSES[G.hero.cls], eq = G.hero.equip, w = eq.weapon ? +eq.weapon.base.slice(-1) - 1 : 0, chest = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1;
+  const p = G.p, c = CLASSES[G.hero.cls], hewer = G.hero.cls === 'miner', eq = G.hero.equip, helm = eq.helm ? +eq.helm.base.slice(-1) : 0, beats = hewer ? Math.floor(p.beats || 0) : 0, w = eq.weapon ? +eq.weapon.base.slice(-1) - 1 : 0, chest = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1;
   if (p.barrier > 0) { ctx.fillStyle = rgba('#9be4ff', 0.12 + 0.05 * Math.sin(G.time * 5)); }
   begin(ctx, x, y, p.face, 1.06, p.hurt > 0.12);
   person({
     time: G.time, id: 1, walk: p.walk, moving: p.moving, act: p.act ? Math.min(1, p.act.t / p.act.dur) : null, cast: p.act?.look === 'cast',
-    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16][chest]), plate: chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 || (G.hero.cls === 'miner' && chest < 2) ? '#a8714f' : c.color,
-    robe: G.hero.cls === 'psion', bulk: G.hero.cls === 'marine' ? 1.12 : G.hero.cls === 'miner' ? 1.16 : G.hero.cls === 'psion' ? 0.88 : 1, lamp: G.hero.cls === 'miner' ? '#fff0b8' : null, coil: G.hero.cls === 'miner' ? '#9aa3a6' : null, hot: p.beats >= 2 ? (p.beats >= 7 ? '#ffd27a' : '#ff7a2a') : null, pack: G.hero.cls === 'psion' || G.hero.cls === 'miner' ? null : G.hero.cls === 'engineer' ? '#5e4a2c' : '#38485a', packGlow: c.trim,
-    headColor: eq.helm ? shade(c.color, 0.15) : '#a07a5e', visor: eq.helm ? c.visor : null, eyes: eq.helm ? null : '#20242a', weapon: eq.weapon ? G.S.weapon.type : null, metal: TIER_METAL[w], glow: G.S.weapon.type === 'focus' ? c.trim : TIER_GLOW[w],
+    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16][chest]), plate: chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 || (hewer && chest < 2) ? '#a8714f' : c.color, arm: hewer ? '#a8714f' : null, lean: hewer && p.dash ? 7 : 0, kick: p.act?.id === 'scatter' ? Math.sin(Math.min(1, (p.act.t / p.act.dur) * 1.25) * Math.PI) : 0, low: hewer ? 2.6 : 0, scarf: hewer && helm < 3 ? '#4a5c3c' : null, band: hewer && helm ? '#c2c8cc' : null, hook: !(p.hook || p.line || p.reel || p.act?.id === 'hookline'),
+    robe: G.hero.cls === 'psion', bulk: G.hero.cls === 'marine' ? 1.12 : hewer ? 1.2 : G.hero.cls === 'psion' ? 0.88 : 1, lamp: hewer ? '#ffe9a8' : null, coil: hewer ? '#9aa3a6' : null, hot: beats ? { k: beats / 10, c: ['#8a3a26', '#c2401c', '#f0661e', '#ffae4a'][Math.min(3, Math.floor(beats / 2.8))], hot: ['#d2542a', '#ff7a2a', '#ffc070', '#fff4da'][Math.min(3, Math.floor(beats / 2.8))] } : null, pack: G.hero.cls === 'psion' || hewer ? null : G.hero.cls === 'engineer' ? '#5e4a2c' : '#38485a', packGlow: c.trim,
+    headColor: hewer ? (helm > 2 ? '#7d848a' : '#a8714f') : eq.helm ? shade(c.color, 0.15) : '#a07a5e', visor: eq.helm && !(hewer && helm < 3) ? c.visor : null, eyes: eq.helm && !(hewer && helm < 3) ? null : '#20242a', weapon: eq.weapon ? G.S.weapon.type : null, metal: TIER_METAL[w], glow: G.S.weapon.type === 'focus' ? c.trim : TIER_GLOW[w],
     shield: eq.offhand?.base.startsWith('shield') ? '#6f7f8f' : null, pair: ['pistol', 'pick'].includes(G.S.weapon.type) && eq.offhand?.base.startsWith(G.S.weapon.type) ? { metal: TIER_METAL[+eq.offhand.base.slice(-1) - 1], side: G.S.weapon.type === 'pick' && !p.act?.fired ? (p.side === 0 ? 1 : 0) : p.side } : null, wave: p.mote && !p.act ? G.time - p.mote.t : undefined,
   });
   end();

@@ -117,6 +117,8 @@ body[data-device="touch"] {
   /* ---------- a phone on its side: wide and low, so things go next to each other. 560 is SHORT in src/ui/thumbs.js ---------- */
   .wearing { display: none; }
   @media (max-height: 559px) {
+    /* somebody's story: they stand beside their words, so a page never scrolls */
+    .panel.tale { display: grid; grid-template-columns: 168px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 14px; align-content: start; } .panel.tale > :is(header, .row) { grid-column: 1 / -1; } .panel.tale .sitter { grid-column: 1; grid-row: 2 / 4; height: 200px; } .panel.tale > :is(h3, .tell, .chapters) { grid-column: 2; } .sitter canvas { object-fit: cover; } .panel.tale .tell { margin: 0; } .panel.tale .chapters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
     .panel:is(.who, .codex, .fab, .board, .works, .market, .desk, .lift), &.skinned .panel:is(.who, .codex, .fab, .board, .works, .market, .desk, .lift) { left: max(var(--sl) + 6px, 50% - 470px); right: max(var(--sr) + 6px, 50% - 470px); }
     .panel header, &.skinned .panel header { min-height: 44px; margin-bottom: 6px; } .panel .x { width: 44px; height: 44px; } .panel .say { margin-bottom: 5px; } .purse { font-size: 14px; }
 

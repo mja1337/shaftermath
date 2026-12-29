@@ -2,6 +2,7 @@
 // In co-op, G.wire passes each one on to the teammates on the same floor.
 // as: the skill an effect belongs to. Only Ultra looks at it (render/gl/looks.js); every other setting draws the same thing either way. 'tell': this one tells the player something, so it stays a ring. to: which way that skill points.
 import { TAU } from '../core/util.js';
+import { HEAT } from '../data/hewer.js';
 import { isRock } from './path.js';
 const R = Math.random;
 const MAX = 700;
@@ -15,7 +16,9 @@ export function burst(G, x, y, color, n = 8, o = {}) {
 }
 export const ring = (G, x, y, r, color, life = 0.35, o = {}) => { G.wire?.('ring', x, y, r, color, life, o); G.fx.push({ k: 'ring', x, y, r, color, t: 0, life, ...o }); };
 export const flash = (G, x, y, r, color, life = 0.25, as) => { G.wire?.('flash', x, y, r, color, life, as); G.fx.push({ k: 'flash', x, y, r, color, t: 0, life, as }); };
-export const swing = (G, x, y, dir, reach, color = '#ffffff', life = 0.18, arc = 1.9, as) => { G.wire?.('swing', x, y, dir, reach, color, life, arc, as); G.fx.push({ k: 'swing', x, y, dir, reach, color, arc, t: 0, life, as }); };
+export const swing = (G, x, y, dir, reach, color = '#ffffff', life = 0.18, arc = 1.9, as) => { G.wire?.('swing', x, y, dir, reach, color, life, arc, as); G.fx.push({ k: 'swing', x, y, dir, reach, color, arc, t: 0, life, as }); if (as === 'cut' || as === 'cutB' || as === 'heavy') sparks(G, x + Math.cos(dir) * reach * 0.7, y + Math.sin(dir) * reach * 0.7, dir + (as === 'cut' ? 0.5 : as === 'cutB' ? -0.5 : 0), HEAT.indexOf(color), as === 'heavy' ? 2.5 : 1); };
+/** Off the point of a pick. Cold steel gives none, and the hotter it is the more there are, and the further they go. Everybody's own game adds them, so nothing more is sent. */
+function sparks(G, x, y, dir, h, k) { if (h < 1) return; for (let i = 0; i < (1 + h * 2) * k && G.fx.length < MAX * 0.6; i++) { const a = dir + (R() + R() - 1) * 0.8, v = (1.6 + h * 1.5) * (0.5 + R()); G.fx.push({ k: 'p', x, y, z: 14 + R() * 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 20 + R() * 45, g: 220, t: 0, life: (0.16 + h * 0.09) * (0.6 + R() * 0.8), color: HEAT[h], size: 1.5 + h * 0.35, glow: true }); } }
 export const beam = (G, x0, y0, x1, y1, color, life = 0.18, o = {}) => { G.wire?.('beam', x0, y0, x1, y1, color, life, o); G.fx.push({ k: 'beam', x: x0, y: y0, x1, y1, color, t: 0, life, seed: R() * 1000, jag: 8, w: 2, z: 16, z1: 16, ...o }); };
 export const smoke = (G, x, y, n = 4, color = '#555') => { G.wire?.('smoke', x, y, n, color); for (let i = 0; i < n && G.fx.length < MAX; i++) G.fx.push({ k: 'smoke', x: x + (R() - 0.5) * 0.6, y: y + (R() - 0.5) * 0.6, z: 6 + R() * 10, vz: 14 + R() * 16, t: 0, life: 0.6 + R() * 0.7, color, size: 6 + R() * 9 }); };
 export function float(G, x, y, text, color = '#fff', size = 13) {

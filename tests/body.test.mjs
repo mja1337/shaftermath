@@ -6,7 +6,7 @@ import { MODELS } from '../src/render/gl/models.js';
 import { SKILLS } from '../src/data/classes.js';
 import * as K from '../src/net/pack.js';
 
-const TYPES = ['rifle', 'shotgun', 'pistol', 'blade', 'hammer', 'focus', 'tool'], SLOTS = ['helm', 'chest', 'gloves', 'belt', 'boots'];
+const TYPES = ['rifle', 'shotgun', 'pistol', 'blade', 'hammer', 'focus', 'tool', 'pick'], SLOTS = ['helm', 'chest', 'gloves', 'belt', 'boots'];
 const look = (cls, wt, tier = 0) => ({ time: 0, p: { x: 5, y: 5, face: 0, act: null, hurt: 0, dash: null, dead: false, chill: 0 }, hero: { cls, equip: { weapon: wt ? { base: wt + (tier || 1), rarity: 'normal' } : null, ...(tier ? Object.fromEntries(SLOTS.map((s) => [s, { base: s + tier, rarity: 'normal' }])) : {}) }, alt: {} }, S: { weapon: { type: wt } } });
 /** Draws frame after frame, and keeps every part that was asked for. */
 const stage = (G) => { let parts = []; const R = new Rig((name, M) => parts.push([name, M])); return (dt = 1 / 60) => { G.time += dt; parts = []; return { pose: hero(R, G), parts }; }; };
@@ -14,14 +14,14 @@ const sound = (parts, what) => { for (const [n, M] of parts) { assert.ok(MODELS[
 
 test('every class can be drawn in any gear, with any weapon, doing anything, and every part exists', () => {
   const acts = [null, ...['attack', 'fix', ...Object.keys(SKILLS)].map((id) => ({ id, look: id === 'attack' ? 'swing' : 'cast' })), { id: 'attack', look: 'shoot' }];
-  for (const cls of ['marine', 'psion', 'engineer']) for (const tier of [0, 1, 4]) for (const wt of [null, ...TYPES]) {
+  for (const cls of ['marine', 'psion', 'engineer', 'miner']) for (const tier of [0, 1, 4]) for (const wt of [null, ...TYPES]) {
     const G = look(cls, wt, tier), draw = stage(G); for (const a of acts) { for (const t of [0, 0.1, 0.2, 0.45]) { G.p.act = a && { ...a, t, dur: 0.5, fireAt: a.look === 'shoot' ? 0.075 : 0.19 }; sound(draw(0.03).parts, `${cls} ${wt} ${a?.id}`); } }
     G.p.act = null; G.p.dash = { t: 0.2 }; sound(draw().parts, 'dash'); G.p.dash = null; G.p.dead = true; for (let i = 0; i < 60; i++) sound(draw(0.03).parts, 'falling');
   }
 });
 test('a foot that is on the ground stays where it is, whichever way they run', () => {
-  for (const cls of ['marine', 'psion', 'engineer']) for (const way of [0, 0.8, 1.57, 2.6, Math.PI, -1.2]) for (const speed of [2, 4.1, 5.5]) {
-    const G = look(cls, 'rifle', 2), draw = stage(G), boot = { marine: 'marBoot', psion: 'psiBoot', engineer: 'engiBoot' }[cls]; let last = null, planted = 0, worst = 0;
+  for (const cls of ['marine', 'psion', 'engineer', 'miner']) for (const way of [0, 0.8, 1.57, 2.6, Math.PI, -1.2]) for (const speed of [2, 4.1, 5.5]) {
+    const G = look(cls, 'rifle', 2), draw = stage(G), boot = { marine: 'marBoot', psion: 'psiBoot', engineer: 'engiBoot', miner: 'engiBoot' }[cls]; let last = null, planted = 0, worst = 0;
     for (let i = 0; i < 90; i++) {
       G.p.x += (Math.cos(way) * speed) / 60; G.p.y += (Math.sin(way) * speed) / 60; const feet = draw().parts.filter(([n]) => n.startsWith(boot)).map(([, M]) => [M[3], M[7], M[11]]); assert.equal(feet.length, 2);
       if (i > 40) feet.forEach((f, k) => { const low = Math.min(...[f, last[k]].map((q) => q[2])), flat = Math.abs(f[2] - last[k][2]) < 1e-4 && low < 0.06; if (flat) { planted++; worst = Math.max(worst, Math.hypot(f[0] - last[k][0], f[1] - last[k][1])); } }); last = feet;

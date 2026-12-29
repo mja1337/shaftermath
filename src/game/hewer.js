@@ -108,7 +108,7 @@ export const isLoose = (G, m) => m.loose > G.time;
 /** Its armour is open for a moment, whoever is hitting it. told: this came from somebody else. */
 export function loosen(G, m, told = false) {
   if (!m || !armoured(m)) return; m.loose = G.time + BREAK.loose; if (told) return; G.party?.wire('loose', m.id);
-  ring(G, m.x, m.y, m.r + 0.7, '#ffe0a0', 0.4, { thick: true }); burst(G, m.x, m.y, '#ffe0a0', 22, { glow: true, z: 22, speed: 5, up: 90 }); chips(G, m.x, m.y, 'metal', 6); float(G, m.x, m.y - 0.7, 'Wide open', '#ffe0a0', 14); sfx('shell', 1, 0.7, m);
+  ring(G, m.x, m.y, m.r + 0.7, '#ffe0a0', 0.4, { thick: true }); burst(G, m.x, m.y, '#ffe0a0', 22, { glow: true, z: 22, speed: 5, up: 90 }); chips(G, m.x, m.y, 'metal', 6); float(G, m.x, m.y - 0.7, 'Wide open', '#ffe0a0', 14); sfx('shell_open', undefined, 1, m);
 }
 /** Hot sparks out of armour that is open. */
 export function gape(G, m, dt) { if (isLoose(G, m) && rng.chance(dt * 14)) burst({ fx: G.fx, floats: G.floats, level: G.level, time: G.time }, m.x + Math.cos(m.face) * m.r * 0.8, m.y + Math.sin(m.face) * m.r * 0.8, HOT, 2, { glow: true, z: 22, speed: 1.6 }); }
@@ -120,11 +120,11 @@ const GRIT = '#b8a888';
 export function scatter(G, c) {
   const { p } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir), k = (SKILLS.scatter.pct(c.l) / 100) * (c.f === 2 ? V.heavy.share : 1), hit = [];
   for (const m of foesIn(G, p.x, p.y, SCATTER.reach)) if ((dist(m, p) < m.r + p.r + 0.2 || Math.abs(angleDiff(c.dir, Math.atan2(m.y - p.y, m.x - p.x))) < SCATTER.wide) && canSee(G, p, m)) { hit.push(m); hurtMonster(G, m, weaponHit(c.S, k), { src: 'player', weapon: true, stun: SCATTER.stun, knock: { x: cos, y: sin, d: c.f === 2 ? V.heavy.back : SCATTER.back } }); }
-  if (hit.length) landed(G); if (c.f === 1) blinded(G, hit); chips(G, p.x + cos * 0.7, p.y + sin * 0.7, 'stone', 6); burst(G, p.x + cos * 0.4, p.y + sin * 0.4, GRIT, 26, { dir: c.dir, spread: SCATTER.wide, speed: 8, up: 46, z: 5, life: 0.4 }); smoke(G, p.x + cos * 1.6, p.y + sin * 1.6, 5, '#8a7a66'); hitProps(G, p.x + cos * 1.1, p.y + sin * 1.1, 0.7, 1); sfx('rock_break', 0.6); G.shake = Math.max(G.shake, 2);
+  if (hit.length) landed(G); if (c.f === 1) blinded(G, hit); chips(G, p.x + cos * 0.7, p.y + sin * 0.7, 'stone', 6); burst(G, p.x + cos * 0.4, p.y + sin * 0.4, GRIT, 26, { dir: c.dir, spread: SCATTER.wide, speed: 8, up: 46, z: 5, life: 0.4 }); smoke(G, p.x + cos * 1.6, p.y + sin * 1.6, 5, '#8a7a66'); hitProps(G, p.x + cos * 1.1, p.y + sin * 1.1, 0.7, 1); sfx('rock_kick'); G.shake = Math.max(G.shake, 2);
 }
 /** Shoulder Through: off you go. The rest is in through. */
 export function shoulder(G, c) {
-  const { p } = G, d = Math.min(SHOULDER.range, Math.max(2, Math.hypot(c.x - p.x, c.y - p.y))), v = SHOULDER.speed; p.dash = { ram: true, f: c.f, x0: p.x, y0: p.y, vx: Math.cos(c.dir) * v, vy: Math.sin(c.dir) * v, t: d / v, hit: new Set(), k: c.sk.pct(c.l) / 100 }; sfx('charge', 0.6, 0.8);
+  const { p } = G, d = Math.min(SHOULDER.range, Math.max(2, Math.hypot(c.x - p.x, c.y - p.y))), v = SHOULDER.speed; p.dash = { ram: true, f: c.f, x0: p.x, y0: p.y, vx: Math.cos(c.dir) * v, vy: Math.sin(c.dir) * v, t: d / v, hit: new Set(), k: c.sk.pct(c.l) / 100 }; sfx('charge_ram');
 }
 /** One step of that run. Anything that can break does, fallen stones included, and only rock or a locked door stops it. */
 export function through(G, dt) {
@@ -148,7 +148,7 @@ function clearWay(G, cos, sin) {
 /** Bring It Down. The host's browser lets the roof go. What it does to monsters is worked out by whoever pulled it, when it lands: see land in seam.js. */
 export function bringDown(G, c) {
   const { p } = G; p.pulled = [...(p.pulled || []).filter((q) => q.until > G.time), { x: c.x, y: c.y, k: (SKILLS.bringdown.pct(c.l) / 100) * (c.f === 2 ? V.cave.share : 1), until: G.time + BRING.warn + 3 }];
-  smoke(G, c.x, c.y, 3, '#8a7a66'); if (G.party && !G.auth) G.party.tell('bring', [c.x, c.y, c.f]); else letGo(G, c.x, c.y, c.f);
+  smoke(G, c.x, c.y, 3, '#8a7a66'); sfx('chain_roof'); if (G.party && !G.auth) G.party.tell('bring', [c.x, c.y, c.f]); else letGo(G, c.x, c.y, c.f);
 }
 /** The host lets it go. f: which version. */
 export const letGo = (G, x, y, f) => giveWay(G, x, y, f === 2 ? V.cave.r : BRING.r, false, BRING.warn, 1 + f);
@@ -159,7 +159,7 @@ export const letGo = (G, x, y, f) => giveWay(G, x, y, f === 2 ? V.cave.r : BRING
 export const canDig = (G, q) => isHewer(G) && !G.level.arena && !G.level.town && q.f > 0 && standing(q);
 /** Gets to work on them. The rest happens in updatePlayer, which stops it if you walk off or attack. All the stones of the same fall go together. */
 export function dig(G, q) {
-  const { p } = G; if (!canDig(G, q) || p.act?.dig || (p.act && !p.act.fired)) return; sfx('rock_chip', 1, 1, q);
+  const { p } = G; if (!canDig(G, q) || p.act?.dig || (p.act && !p.act.fired)) return; sfx('rock_dig', 1, 1, q);
   p.act = { id: 'dig', t: 0, dur: FIX, fireAt: FIX - 0.02, look: 'swing', dig: q, fire: () => { if (!standing(q)) return; if (G.party && !G.auth) G.party.tell('dig', q.f); else paid(G, q, clearFall(G, q.f)); } };
 }
 /** Every stone of one fall. Only where the monsters are decided. Returns what it is worth to whoever did it. */

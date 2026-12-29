@@ -1,6 +1,7 @@
 // How every skill looks on Ultra. The game labels an effect with the skill it belongs to (`as`), and the look of that name takes the place of
 // the plain ring or flash that the other settings draw. A look is told once, when its effect begins: S is the Fights it builds with
 // (fights.js), f the effect, c its colour. Nothing in here may look like a warning: those are the round markers in effects.js, and stay as they are.
+import { HEAT } from '../../data/hewer.js';
 const { sin, cos, max, min, random: R, PI } = Math, TAU = PI * 2, rr = (a, b) => a + R() * (b - a), SCRAP = ['scrap', 'bolts'];
 /** What flies about when stone breaks. */
 export const STONES = ['rock0', 'rock1', 'rock2'];
@@ -23,6 +24,8 @@ const rail = (S, f, c) => {
   for (let q = 0.5; q < d; q += 1.5) { S.flash(f.x + ux * q, f.y + uy * q, 0.7, 2.5, c, 11, 0.24); S.haze(f.x + ux * q, f.y + uy * q, z, 0.24, 0.45); } S.hit(f.x1 - ux * 0.05, f.y1 - uy * 0.05, z, 0.27, 1.15, 2.6); S.spray(f.x1 - ux * 0.1, f.y1 - uy * 0.1, z, 22, 'hot', null, { dir: Math.atan2(-uy, -ux), spread: 1.1, v: [1, 5], up: [0.2, 3.4], life: [0.4, 1.2], lit: 0.5 });
 };
 
+/** One pick going into something: a few sparks off dull steel, and more, faster and longer ones the hotter it is. The colour says how hot. */
+const nick = (S, f, c, to) => { const x = f.x + cos(f.dir) * f.reach * 0.72, y = f.y + sin(f.dir) * f.reach * 0.72, h = max(0, HEAT.indexOf(f.color)); S.spray(x, y, 0.55, 4 + h * 4, 'hot', c, { dir: f.dir + to, spread: 0.7, v: [1.2, 3.4 + h * 1.7], up: [0.3, 1.8 + h * 0.7], life: [0.2, 0.42 + h * 0.2], lit: 0.4 }); };
 export const LOOKS = {
   __proto__: null, // a name can come over the network: only the ones below count
   /** Anything that runs outwards and has no look of its own: what monsters do, and the odds and ends. */
@@ -57,10 +60,10 @@ export const LOOKS = {
 
   // ---------- Hewer ----------
   /** A pick through the air and into something: a short spray of sparks where the point goes, hotter with every beat (the colour comes from the game). */
-  cut(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.72, y = f.y + sin(f.dir) * f.reach * 0.72; S.spray(x, y, 0.55, 7, 'hot', c, { dir: f.dir + 0.5, spread: 0.7, v: [1.5, 5], up: [0.4, 2.6], life: [0.25, 0.6], lit: 0.4 }); },
-  cutB(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.72, y = f.y + sin(f.dir) * f.reach * 0.72; S.spray(x, y, 0.55, 7, 'hot', c, { dir: f.dir - 0.5, spread: 0.7, v: [1.5, 5], up: [0.4, 2.6], life: [0.25, 0.6], lit: 0.4 }); },
+  cut(S, f, c) { nick(S, f, c, 0.5); },
+  cutB(S, f, c) { nick(S, f, c, -0.5); },
   /** Both picks at once. */
-  heavy(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.8, y = f.y + sin(f.dir) * f.reach * 0.8; S.spray(x, y, 0.4, 26, 'hot', c, { dir: f.dir, spread: 1, v: [2.5, 7.5], up: [0.6, 3.8], life: [0.35, 0.95], lit: 0.5 }); S.wave(x, y, 0.9, c, 0.6, 0.26, 0.6); S.throw(x, y, 0.1, 4, STONES, [0.05, 0.1], { v: [1.5, 4], up: [1.5, 3.4] }); S.flash(x, y, 0.5, 2.2, c, 9, 0.16); },
+  heavy(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.8, y = f.y + sin(f.dir) * f.reach * 0.8, h = max(0, HEAT.indexOf(f.color)); S.spray(x, y, 0.4, 14 + h * 9, 'hot', c, { dir: f.dir, spread: 1, v: [2, 5 + h * 1.6], up: [0.6, 3 + h * 0.7], life: [0.3, 0.65 + h * 0.2], lit: 0.5 }); S.wave(x, y, 0.9, c, 0.6, 0.26, 0.6); S.throw(x, y, 0.1, 4, STONES, [0.05, 0.1], { v: [1.5, 4], up: [1.5, 3.4] }); S.flash(x, y, 0.5, 2.2, c, 9, 0.16); },
   /** The chain itself is a row of real links (renderer.js), so there is nothing to add to it. */
   links() {},
 
