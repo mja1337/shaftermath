@@ -66,9 +66,9 @@ export class Heavy {
     const f = (type, hzs, q, to, g) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = hzs; n.Q.value = q; if (g) n.gain.value = g; n.connect(to); return n; }, gain = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; };
     const bend = (k, lean, to) => { const w = x.createWaveShaper(), c = new Float32Array(4097); for (let i = 0; i < 4097; i++) c[i] = Math.tanh((i / 2048 - 1) * k + lean) - Math.tanh(lean); w.curve = c; w.oversample = '4x'; w.connect(to); return w; }, out = x.destination;
     if (kind === 'clean') return f('highpass', 95, 0.7, gain(1.5, bend(1.5, 0.08, f('peaking', 240, 0.8, f('peaking', 1900, 0.8, f('lowpass', 3900, 0.7, f('lowpass', 5200, 0.6, out)), 2), 2.5))));
-    if (kind === 'bass') { const mix = gain(1, out), dirt = f('highpass', 220, 0.7, bend(9, 0.1, f('peaking', 1500, 0.9, f('lowpass', 2100, 0.7, gain(0.16, mix)), 4))), both = x.createGain(); both.connect(f('lowpass', 210, 0.7, bend(1.6, 0, gain(1.7, mix)))); both.connect(dirt); return both; }
-    // Two valves in a row, the second one flat out, so the note stays at one level for as long as the string gives it anything. Then a big closed cabinet: a lump at the bottom, a scoop above it, bite at 2 kHz and nothing past 5
-    const cab = f('highpass', 62, 0.9, f('highpass', 50, 0.7, f('peaking', 104, 1.1, f('peaking', 430, 0.8, f('peaking', 1100, 0.8, f('peaking', 2250, 1, f('lowpass', 4100, 0.9, f('lowpass', 4600, 0.6, f('lowpass', 5800, 0.6, out))), 6.5), 3.5), -4), 5)));
+    if (kind === 'bass') { const mix = gain(1, out), dirt = f('highpass', 220, 0.7, bend(9, 0.1, f('peaking', 1500, 0.9, f('lowpass', 2100, 0.7, gain(0.34, mix)), 3))), both = x.createGain(); both.connect(f('lowpass', 210, 0.7, bend(1.6, 0, gain(1.7, mix)))); both.connect(dirt); return both; }
+    // Two valves in a row, the second one flat out, so the note stays at one level for as long as the string gives it anything. Then a big closed cabinet: a lump at the bottom, plenty of wood above it, bite at 2 kHz and nothing past 5
+    const cab = f('highpass', 62, 0.9, f('highpass', 50, 0.7, f('peaking', 104, 1.1, f('peaking', 330, 0.7, f('peaking', 1100, 0.8, f('peaking', 2250, 1, f('lowpass', 4100, 0.9, f('lowpass', 4600, 0.6, f('lowpass', 5800, 0.6, out))), 5.5), 3), 3), 4)));
     return f('highpass', 105, 0.8, f('peaking', 760, 0.6, gain(7, bend(2.6, 0.16, f('highpass', 110, 0.7, f('lowpass', 4800, 0.7, gain(6, bend(2.4, -0.1, cab)))))), 7));
   }
   /** Records everything, one after the other, the most needed first. Whatever is not ready yet is simply not played. */
@@ -131,7 +131,8 @@ export class Heavy {
     if (was !== this.was) { // another floor, another piece: the old one fades before the new one begins
       const before = this.was; this.was = was; this.hot = false; this.phase = 0; this.turn.quiet = 0; const wait = before ? 1.5 : 0.15; if (before) { const g = this.out.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, 0.3); g.setValueAtTime(1, t + wait); } this.begin(s.title || !before ? 'clean' : 'rest', t); this.brief = true; this.next = t + wait;
     }
-    const loud = LOUD.has(this.kind), k = s.calm ? 0.45 : 1, f = (g, v, c) => glide(g.gain, v * k, t, c), tense = clamp((h - 0.12) * 3.6, 0, 1); this.h = h; this.tense = this.hot ? 0 : tense; f(this.loud, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.grit, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.sky, on ? (loud ? 0.55 : 0.85) : 0, loud ? 0.45 : 0.6); f(this.soft, 0.34 + tense * 0.5, 0.3);
+    const loud = LOUD.has(this.kind), k = s.calm ? 0.45 : 1, f = (g, v, c) => glide(g.gain, v * k, t, c), tense = clamp((h - 0.12) * 3.6, 0, 1); this.h = h; this.tense = this.hot ? 0 : tense; const push = on && loud ? (this.kind === 'build' || s.title ? 1 : 0.9 + clamp((h - 0.35) / 0.55, 0, 1) * 0.3) : 0; f(this.loud, push, loud ? 0.06 : 0.5); f(this.grit, push, loud ? 0.06 : 0.5); // the worse it gets, the harder they play
+    f(this.sky, on ? (loud ? 0.55 : 0.85) : 0, loud ? 0.45 : 0.6); f(this.soft, 0.34 + tense * 0.5, 0.3);
     if (!on || !s.place) { this.next = t + 0.1; this.hot = false; return; } if (this.next < t - 0.5) this.next = t + 0.05;
     while (this.next < t + 0.3) { this.len = 15 / (this.H.bpm + ((s.tier || 1) - 1) * 2 + (s.boss > 1 ? (s.boss - 1) * 4 : 0)); this.step(this.next, this.len); this.next += this.len; }
   }

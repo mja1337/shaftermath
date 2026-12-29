@@ -36,12 +36,16 @@ const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type 
 /** World sounds, ambience and music meet in one filter, so being hurt can muffle everything. Menus skip it. */
 function desk() {
   const limit = ctx.createDynamicsCompressor(); Object.assign(limit.threshold, { value: -10 }); limit.knee.value = 8; limit.ratio.value = 9; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(ctx.destination);
-  const master = gain(0, limit), muffle = filter('lowpass', 20000, 0.3, master), warm = ctx.createWaveShaper();
-  const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.6; curve[i] = Math.tanh(x) / Math.tanh(1.6); } warm.curve = curve; warm.connect(muffle);
+  const master = gain(0, limit), muffle = filter('lowpass', 20000, 0.3, master), eq = (type, f, q, db, to) => { const n = filter(type, f, q, to); n.gain.value = db; return n; };
+  const valve = (drive, lean, to, over = 'none') => { const w = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) c[i] = Math.tanh((i / 1024 - 1) * drive + lean) - Math.tanh(lean); w.curve = c; w.oversample = over; w.connect(to); return w; };
+  // The world: sounds add up into a valve that bends slowly, with room above it, instead of a hard corner that hisses. Then less boom and more of the middle, which is what sounds thick on a small speaker
+  const mids = eq('peaking', 150, 0.8, -4, eq('peaking', 700, 0.6, 7, muffle)), warm = valve(2.6, 0, gain(1.4, mids), '2x'), fx = gain(1, gain(0.42, warm)); weight(fx, mids, 1.1, valve);
   const wet = gain(0.9, muffle), echo = ctx.createConvolver(); echo.connect(wet);
-  const quiet = gain(1, muffle), music = gain(1, quiet), amb = gain(1, quiet);
-  return { master, muffle, fx: gain(1, warm), ui: gain(1, master), echo, wet, quiet, music, amb, musicSend: gain(0.5, echo), noise: noiseBuf, gain, filter, rooms: {} };
+  const quiet = gain(1, muffle), body = eq('peaking', 170, 0.8, -3, eq('peaking', 620, 0.6, 4, eq('highshelf', 2600, 0.6, 4, quiet))), music = gain(1, body), amb = gain(1, quiet); weight(music, body, 0.5, valve);
+  return { limit, master, muffle, fx, ui: gain(1, master), echo, wet, quiet, music, amb, musicSend: gain(0.5, echo), noise: noiseBuf, gain, filter, rooms: {} };
 }
+/** The speakers of a phone, a tablet or a laptop play next to nothing under 180 Hz, and that is where most of a shot, a blast or a low string is. The ear fills in a low note when it hears its overtones, so this makes them: the bottom goes through a valve, and only what that adds higher up is mixed in. The harder something hits, the more of it there is. */
+function weight(from, to, v, valve) { const over = filter('highpass', 260, 0.9, filter('lowpass', 1400, 0.5, gain(v, to))); from.connect(filter('lowpass', 170, 0.6, valve(4, 0.35, over))); }
 /** The echo of a place: scattered early knocks, then a tail that darkens as it fades. */
 function room(name) {
   if (B.rooms[name]) return B.rooms[name];
@@ -58,7 +62,7 @@ export function setRoom(name) { if (!ctx || place === name) return; place = name
 
 export function setVolume(v, muted = audio.muted, music = audio.music) {
   audio.volume = v; audio.muted = muted; audio.music = music; if (!ctx) return;
-  B.master.gain.setTargetAtTime(muted ? 0 : v * v * 0.55, ctx.currentTime, 0.02); B.music.gain.setTargetAtTime(music * music * 1.6, ctx.currentTime, 0.05);
+  B.master.gain.setTargetAtTime(muted ? 0 : (v * v * 1.1) / (1 + 0.57 * v ** 4), ctx.currentTime, 0.02); B.music.gain.setTargetAtTime(music * music * 1.35, ctx.currentTime, 0.05);
 }
 /** Which soundtrack to play: 'heavy' or 'baroque'. */
 export function setScore(name) { if (audio.score === name) return; audio.score = name; score?.style(name); }
@@ -69,7 +73,8 @@ export function setMuffle(k) { if (ctx) glide(B.muffle.frequency, 20000 * 0.035 
 
 // ---------- what sounds are made of ----------
 // Each piece plays into the sound being built, `cur`, which holds its pitch, loudness and place.
-const env = (g, t, a, d, v) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
+/** No two plays are quite alike: each piece of a sound is a little louder or softer, longer or shorter. Menus always sound the same. */
+const env = (g, t, a, d, v) => { if (cur.loose) { v *= 1 + rnd(-1, 1) * cur.loose; d *= 1 + rnd(-0.6, 0.6) * cur.loose; } g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
 const run = (n, t, end, off) => { voices++; n.onended = () => { voices--; }; n.start(t, off); n.stop(end); };
 const kit = {
   rnd,
@@ -116,12 +121,13 @@ export function sfx(name, v, level = 1, at = tap.at?.() || null) {
   const s = SOUNDS[name]; if (!s) return;
   const [gap, make, o = {}] = s, now = ctx.currentTime * 1000; if (now - (last[name] ?? -1e9) < gap || voices > most()[0] * (o.duck ? 2 : 1)) return;
   const h = at && !o.ui ? heard(at) : null, loud = level * (h ? h.gain : 1); if (loud < (voices > most()[1] ? 0.3 : 0.02)) return;
-  last[name] = now;
-  const out = gain(loud * (o.vol ?? 1)); let end = out;
+  const rested = o.ui ? 0.5 : clamp((now - (last[name] ?? -1e9) - 150) / 700, 0, 1); last[name] = now;
+  const out = gain(loud * (o.vol ?? 1) * (0.88 + rested * 0.24)); // the first shot of a burst is the hard one
+  let end = out;
   if (h && h.cut < 15000) { const f = filter('lowpass', h.cut, 0.4); end.connect(f); end = f; }
   if (h && Math.abs(h.pan) > 0.04) { const p = ctx.createStereoPanner(); p.pan.value = h.pan; end.connect(p); end = p; }
   end.connect(o.ui ? B.ui : o.amb ? B.amb : B.fx); if (o.wet !== 0) end.connect(gain((h ? h.wet : 0.14) * (o.wet ?? 1), B.echo));
-  cur = { out, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05) }; make(kit, v); cur = null;
+  cur = { out, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05), loose: o.ui || o.vary === 0 ? 0 : 0.2 }; make(kit, v); cur = null;
   if (o.duck && loud > 0.3) duck(o.duck * Math.min(1, loud), o.hold ?? 0.12);
 }
 /** What the score should be doing. See Score.set. */
