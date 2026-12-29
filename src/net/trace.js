@@ -22,12 +22,19 @@ export function here(nav = globalThis.navigator) {
 }
 /** Since version 17 an Android browser needs a permission of its own for this. Without it nothing goes out or comes in, and nothing says so. It is what stopped the first real phone. */
 const nearby = (app) => `open Settings, Apps, ${app}, Permissions, Nearby devices, and choose Allow`;
-/** What to do about a block: a phone first, because that is where it usually is. Safari is part of the system, so it has no switch of its own there. */
-function unblock(them, back) {
-  const { app, on } = here(), l = []; if (on === 'android') l.push(`On this phone, ${nearby(app)}`, `Close ${app} completely, open the game again, and ${back}`);
-  const iphone = 'On an iPhone, open Settings, the browser, and switch on Local Network'; l.push(on === 'android' ? `If ${them} is an Android phone as well, do the same there. ${iphone}` : `Look on ${them} first. On Android, ${nearby('the browser')}. ${iphone}`);
+/** An iPhone or iPad has no firewall to switch off, but these do the same to a game. Safari is part of the system, so it has no switch of its own for the first. */
+const APPLE = { net: 'open Settings, Privacy & Security, Local Network, and switch on', vpn: 'Turn off any VPN or security app. They work like a firewall', lock: 'Settings, Privacy & Security, Lockdown Mode' };
+/** What to do about a block: a phone first, because that is where it usually is. proven: somebody else has got in from here, so it is not this device, nor the Wi-Fi. */
+function unblock(them, back, proven) {
+  const { app, on } = here(), l = [], thing = /iPhone/.test(globalThis.navigator?.userAgent || '') ? 'iPhone' : 'iPad';
+  if (proven) return [`Somebody else got in, so this device and the Wi-Fi are fine. It is something on ${them}`, `On an iPhone or iPad, ${APPLE.net} the browser. Then turn off any VPN or security app, and check that Lockdown Mode is off`, `On Android, ${nearby('the browser')}`, `Restart that device, and ${back}`];
+  if (on === 'ios') {
+    if (app !== 'Safari') l.push(`On this ${thing}, ${APPLE.net} ${app}`); l.push(`${APPLE.vpn}. One from work or school may have rules of its own`, `Check that ${APPLE.lock} is off`, `Restart this ${thing}, join the same Wi-Fi, not a guest network, and ${back}`);
+    l.push(`Still nothing? Then it is ${them}. On Android, ${nearby('the browser')}`); return l;
+  }
+  if (on === 'android') l.push(`On this phone, ${nearby(app)}`, `Close ${app} completely, open the game again, and ${back}`);
+  const iphone = `On an iPhone, ${APPLE.net} the browser, and turn off any VPN or security app`; l.push(on === 'android' ? `If ${them} is an Android phone as well, do the same there. ${iphone}` : `Look on ${them} first. On Android, ${nearby('the browser')}. ${iphone}`);
   if (on === 'mac') { l.push(`On this Mac, quit ${app} completely with Cmd and Q, then open it again`); if (app !== 'Safari') l.push(`Then open System Settings, Privacy & Security, Local Network, and switch on every ${app} in the list`); }
-  if (on === 'ios' && app !== 'Safari') l.push(`On this device, open Settings, Privacy & Security, Local Network, and switch on ${app}`);
   if (on === 'windows') l.push(`On this computer, open Allow an app through Windows Firewall, and tick both boxes for ${app}`);
   l.push('Put both on the same Wi-Fi. Not a guest network, and no VPN. If a phone shares its hotspot, switch that on before you open the game'); if (on !== 'android') l.push(`Then ${back}`); return l;
 }
@@ -103,6 +110,8 @@ export class Trace {
     if (this.asked) return !over && t <= SILENT ? 'look' : now - this.askedAt > LEFT ? 'left' : 'oneway'; if (!this.pairs && this.theirs.length && this.theirs.every((w) => w.kind === 'hidden')) return over || t > LOST ? 'hidden' : 'look';
     return over || t > SILENT ? 'blocked' : 'look';
   }
+  /** Somebody else has got in since this page was opened. */
+  get proven() { return this.role === 'host' && traces.some((t) => t !== this && t.won); }
   get state() { return { in: 'good', reached: 'good', found: 'good', start: 'wait', ready: 'wait', look: 'wait', talk: 'wait' }[this.case] || 'bad'; }
   get said() {
     const { who, them } = this, Who = who[0].toUpperCase() + who.slice(1), Them = them[0].toUpperCase() + them.slice(1), waiting = this.role === 'friend' && !this.direct && !this.over;
@@ -114,6 +123,6 @@ export class Trace {
     const { who, them, role } = this, back = role === 'friend' && !this.direct ? `scan the code on ${this.name ? `${them}’s` : 'their'} screen again` : 'use a new code or link'; if (this.state !== 'bad') return [];
     return { left: [`Ask ${them} to keep the page open and the screen on`, role === 'friend' ? 'Then scan the code on their screen again' : 'Then let them scan the new code'], nowhere: ['Join the Wi-Fi on this device, then try again'], refused: [], gone: [`Check that the game is still open on ${who}, and that its screen is on`, role === 'friend' ? `Then scan the code that is on the screen of ${them} now` : 'Then let them scan the new code'],
       hidden: role === 'host' ? ['Turn on the camera on this screen first', 'Then let them scan the new code. It says where this device is'] : [`Ask ${them} to turn on the camera, under Play with friends`, 'Then scan the new code on their screen. The old one will not work'],
-      dumb: ['Close the game on both devices and open it again', 'Then use a new code or link'], oneway: unblock(who, back), blocked: unblock(who, back) }[this.case];
+      dumb: ['Close the game on both devices and open it again', 'Then use a new code or link'], oneway: unblock(who, back, this.proven), blocked: unblock(who, back, this.proven) }[this.case];
   }
 }

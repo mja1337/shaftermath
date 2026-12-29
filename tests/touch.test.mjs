@@ -11,7 +11,7 @@ import { Touch, TOUCH, handheld } from '../src/core/touch.js';
 import { Controls, slotNames, PAD_SLOTS } from '../src/ui/controls.js';
 import { verbFor, gridScale, paginate } from '../src/ui/thumbs.js';
 import { HINTS } from '../src/ui/hints.js';
-import { START } from '../src/render/create.js';
+import { START, isTablet } from '../src/render/create.js';
 import { Pace, RUNGS } from '../src/render/pace.js';
 
 const stub = () => ({ banner() {}, message() {}, warn() {}, rumble() {}, changed() {}, openPanel() {}, save() {}, died() {}, revived() {} });
@@ -121,7 +121,7 @@ test('every hint says something a thumb can do, and never names a key', () => {
 });
 
 test('a phone starts with a lighter picture, and a computer with the same one as ever', () => {
-  const w = (coarse, ua = '', n = 0) => ({ matchMedia: () => ({ matches: coarse }), navigator: { maxTouchPoints: n, userAgent: ua } }); assert.ok(handheld(w(true))); assert.ok(handheld(w(false, 'Mozilla/5.0 (Linux; Android 16)', 5))); assert.ok(!handheld(w(false, 'Windows NT 10.0', 10)), 'a laptop with a touch screen'); assert.ok(!handheld({}));
+  const w = (coarse, ua = '', n = 0, size = [0, 0]) => ({ matchMedia: () => ({ matches: coarse }), navigator: { maxTouchPoints: n, userAgent: ua }, screen: { width: size[0], height: size[1] } }), MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'; assert.ok(handheld(w(false, MAC, 5)), 'an iPad with a keyboard says it is a Mac'); assert.ok(!handheld(w(false, MAC)), 'a Mac is one'); assert.ok(isTablet(w(true, MAC, 5, [820, 1180]))); assert.ok(!isTablet(w(true, 'iPhone', 5, [402, 874]))); assert.ok(!isTablet(w(false, MAC, 0, [1470, 956]))); assert.ok(handheld(w(true))); assert.ok(handheld(w(false, 'Mozilla/5.0 (Linux; Android 16)', 5))); assert.ok(!handheld(w(false, 'Windows NT 10.0', 10)), 'a laptop with a touch screen'); assert.ok(!handheld({}));
   const a = START(false), b = START(true); assert.equal(a.q, 'high'); assert.equal(a.cap, 2); const before = new Pace(), same = new Pace(a.room); assert.equal(same.room, before.room); const x = new Pace(b.room), px = (844 * 390 * 4) / 1e6; before.start(px, px); x.start(px, px); assert.ok(x.rung >= before.rung && x.rung < RUNGS.length - 1);
 });
 

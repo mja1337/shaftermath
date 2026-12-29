@@ -30,8 +30,13 @@ export class Orbs {
   /** ok is false when this browser cannot draw them; the plain orbs in the style sheet are used then. */
   constructor(canvas) {
     this.c = canvas; this.t = 0; this.s = [{ v: 1, g: 1, sl: 0 }, { v: 1, g: 1, sl: 0 }]; const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false }); if (!gl) return;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; }); canvas.addEventListener('webglcontextrestored', () => this.pour()); this.pour();
+  }
+  /** Everything that lives on the graphics card. Again, if the browser had taken it away. */
+  pour() {
+    const { gl } = this;
     const p = gl.createProgram(); for (const [k, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return;
-    this.p = p; this.u = {}; for (const n of ['uAt', 'uSize', 'uT', 'uFill', 'uGhost', 'uSlosh', 'uShield', 'uLow', 'uDeep', 'uMid', 'uHot']) this.u[n] = gl.getUniformLocation(p, n); this.vao = gl.createVertexArray(); this.ok = true; canvas.addEventListener('webglcontextlost', () => { this.ok = false; });
+    this.p = p; this.u = {}; for (const n of ['uAt', 'uSize', 'uT', 'uFill', 'uGhost', 'uSlosh', 'uShield', 'uLow', 'uDeep', 'uMid', 'uHot']) this.u[n] = gl.getUniformLocation(p, n); this.vao = gl.createVertexArray(); this.ok = true;
   }
   /** Every second frame is enough for liquid, and this second drawing surface costs the graphics card more than its size suggests. Shares are 0 to 1. The two globes sit at the left and right ends of the canvas. */
   draw(dt, life, energy, shield) {

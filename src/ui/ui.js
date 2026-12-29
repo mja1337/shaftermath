@@ -8,6 +8,7 @@ import { setAside, points } from '../core/restore.js';
 import { savesScreen, arriveScreen } from './saves.js';
 import { homeScreen } from './iphone.js';
 import { support } from '../render/create.js';
+import { handheld } from '../core/touch.js';
 import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
@@ -479,7 +480,7 @@ export class UI {
       case 'vol': if (settings.muted) settings.muted = false; settings.volume = clamp(Math.round(settings.volume * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.volume === 0); saveSettings(); click(); break;
       case 'music': settings.music = clamp(Math.round(settings.music * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.muted, settings.music); saveSettings(); click(); break;
       case 'score': settings.score = settings.score === 'heavy' ? 'baroque' : 'heavy'; setScore(settings.score); saveSettings(); click(); break;
-      case 'graphics': { const all = ['classic', 'low', 'medium', 'high', 'ultra', 'auto'], i = Math.max(0, all.indexOf(settings.graphics)); settings.graphics = settings.graphics === 'auto' && d.d < 0 && support.now ? support.now : all[clamp(i + +d.d, 0, all.length - 1)]; delete settings.auto; saveSettings(); // choosing Auto again makes it look again
+      case 'graphics': { const all = ['classic', 'low', 'medium', 'high', 'ultra', 'auto'], i = Math.max(0, all.indexOf(settings.graphics)); settings.graphics = settings.graphics === 'auto' && d.d < 0 && support.now ? support.now : all[clamp(i + +d.d, 0, all.length - 1)]; delete settings.auto; if (support.gone) { support.ok = true; support.gone = false; } saveSettings(); // choosing Auto again makes it look again
          this.hooks.graphics?.(); click(); break; }
       case 'perf': this.perfBack = this.screen; this.screen = 'perf'; click(); break;
       case 'perfback': this.screen = this.perfBack; click(); break;
@@ -711,7 +712,7 @@ export class UI {
     this.els.hud.innerHTML = `<canvas id="orbs"></canvas><div class="orb life"><i></i><u></u><span></span></div><div class="deck"><div class="kit"><div class="noise">${KIT.noise}<i></i><i></i><i></i><i></i></div><button data-act="lamp" class="lamp">${KIT.lamp}<b></b></button><button data-act="beacon" class="beacons">${KIT.beacon}<b></b></button><div class="scans">${KIT.scan}<b></b></div></div><div class="xp"><i></i></div><div class="bar">${[0, 1, 2, 3, 4, 5].map((i) => `<button class="hs" data-act="bar" data-i="${i}"><em></em><div class="g"></div><u></u><b></b></button>`).join('')}<div class="sup stim"><em></em><b></b></div><div class="sup power"><em></em><b></b></div></div><div class="tabs"><button data-act="open" data-p="bag">Bag<em></em></button><button data-act="open" data-p="char">Character<em></em></button><button data-act="open" data-p="skills">Skills<em></em></button><button data-act="menu">Menu<em></em></button></div></div><div class="orb energy"><i></i><span></span></div><div id="target"><b></b><small></small><div><u></u><i></i></div></div><div id="buffs"></div>`;
     const q = (s) => this.els.hud.querySelector(s);
     this.h = { life: q('.life i'), shield: q('.life u'), lifeT: q('.life span'), en: q('.energy i'), enT: q('.energy span'), xp: q('.xp i'), noise: q('.noise'), lamp: q('.lamp'), beacons: q('.beacons'), scans: q('.scans'), slots: [...this.els.hud.querySelectorAll('.hs')], stim: q('.stim'), cell: q(".power"), tabs: [...this.els.hud.querySelectorAll('.tabs button')], target: q('#target'), buffs: q('#buffs') };
-    this.orbs = new Orbs(q('#orbs')); this.els.hud.classList.toggle('liquid', Boolean(this.orbs.ok)); this.hud = {};
+    this.orbs = handheld() ? null : new Orbs(q('#orbs')); this.els.hud.classList.add('liquid'); this.hud = {}; // a phone or tablet shows two bars, and does without another drawing surface
     for (const el of this.h.slots) el.addEventListener('animationend', () => el.classList.remove('ready'));
   }
   /** Teammates: who, where, and how they are doing. */
@@ -736,7 +737,7 @@ export class UI {
     if (this.reel) this.spinReels(1 / 60);
     if (G.party) this.updateParty();
     if (this.death?.down) { const up = T.standing(G); if (up !== this.death.up) { this.death.up = up; this.dirty = true; } const el = this.els.modal.querySelector('.help i'); if (el) el.style.width = `${(p.rv || 0) * 100}%`; }
-    if (this.touch) { /* two plain bars, see css/touch.css */ } else if (this.orbs.ok) this.orbs.draw(dt, clamp(p.life / S.maxLife, 0, 1), clamp(p.energy / S.maxEnergy, 0, 1), p.barrier > 0 ? clamp(0.4 + 0.6 * (p.barrier / p.barrierMax), 0, 1) : 0); else this.set('dry', true, () => this.els.hud.classList.remove('liquid'));
+    if (this.touch) { /* two plain bars, see css/touch.css */ } else if (this.set('dry', !(this.orbs ||= new Orbs(this.els.hud.querySelector('#orbs'))).ok, (v) => this.els.hud.classList.toggle('liquid', !v)), this.orbs.ok) this.orbs.draw(dt, clamp(p.life / S.maxLife, 0, 1), clamp(p.energy / S.maxEnergy, 0, 1), p.barrier > 0 ? clamp(0.4 + 0.6 * (p.barrier / p.barrierMax), 0, 1) : 0);
     this.set('life', Math.round((p.life / S.maxLife) * 200) / 2, (v) => { E.life.style.height = `${clamp(v, 0, 100)}%`; E.life.style.setProperty('--k', clamp(v, 0, 100) / 100); });
     this.set('lt', `${Math.max(0, Math.ceil(p.life))}/${S.maxLife}`, (v) => { E.lifeT.textContent = v; });
     this.set('sh', p.barrier > 0 ? Math.round((p.barrier / p.barrierMax) * 100) : 0, (v) => { E.shield.style.opacity = v ? 0.35 + v / 200 : 0; });

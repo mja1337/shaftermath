@@ -6,7 +6,7 @@
 //   5 join      the last few frames are lined up and added together, which gives a finer, steadier picture than is drawn
 //   6 finish    bloom, shock waves, tone and sharpening, and up to the size of the screen
 import { Renderer } from '../renderer.js';
-import { Pace, RUNGS, CALM } from '../pace.js';
+import { Pace, RUNGS, CALM, bear } from '../pace.js';
 import { isoX, isoY, makeCanvas, hintOf } from '../iso.js';
 import { clamp, lerp, angleDiff } from '../../core/util.js';
 import { jobHue } from '../../game/contract.js';
@@ -85,14 +85,14 @@ const Q90 = -1.5708;
 const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); };
 
 export class GLRenderer extends Renderer {
-  constructor(canvas, quality = 'high', known = {}, room, last) {
+  constructor(canvas, quality = 'high', known = {}, room, last, made = null) {
     super(canvas); this.known = known; this.full = false; this.phone = last < RUNGS.length - 1; this.calm = !this.phone; // it opens on the town
     this.view = document.createElement('canvas'); this.view.id = 'view'; canvas.before(this.view);
-    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(room, last); this.script = 0;
+    const x = this.x = new GLX(this.view); this.gl = x.gl; this.is3d = true; this.ready = false; this.progress = 0; this.stage = ''; this.shown = 0; this.tris = 0; this.times = 1; this.hold = null; this.at = 0; this.pace = new Pace(room, last, this.phone); this.script = 0;
     this.lost = false; this.view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), fit: P(TRI, S.FIT_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
-    this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x, this.phone); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
+    this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x, this.phone, made); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
     this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
     this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
     this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
@@ -113,11 +113,11 @@ export class GLRenderer extends Renderer {
   idle(dt) {
     if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
     const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; this.zoom = this.wide; this.push = 1; this.lean.x = this.lean.y = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
+    this.lost ||= this.gl.isContextLost(); const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
   /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save, and if not even Low at its smallest can do it, Classic 2D takes over. */
   balance() {
-    const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; const d = this.pace.frame(ms, this.script), i = this.steps.indexOf(this.quality);
+    const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; const d = this.pace.frame(ms, this.script), i = this.steps.indexOf(this.quality); if (d === 'worse' && this.phone && bear(i < 1, this.pace.avg)) return;
     if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); this.onDown?.(this.quality); } else if (this.auto && ++this.behind > 1) { this.behind = 0; this.onDown?.('classic'); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 1000) this.behind = 0; if (!d && this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
   }
   /** A new floor, or a fight that has just ended, is a good moment to try for full detail again. */
@@ -365,7 +365,7 @@ export class GLRenderer extends Renderer {
 
   // ---------- one frame ----------
   draw(G, dt, ui) {
-    if (this.lost) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); this.follow(dt, L); this.move(G, dt); const sh = G.shake;
+    if (this.lost ||= this.gl.isContextLost()) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); this.follow(dt, L); this.move(G, dt); const sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? 1 : this.progress); return; }

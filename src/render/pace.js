@@ -10,9 +10,12 @@ export const CALM = [[1, 1], [0.85, 1], [0.7, 1], [0.58, 1], [0.5, 1], [0.44, 0.
 export const PACE = { late: 5, busy: 13, start: 7, easy: 1.4, beat: 1000 / 60, look: 500, settle: 260, wait: 2000, quick: 700, sorry: 12000, stay: 30000, slow: 24, drip: 0.024, peek: 150, most: 200000, again: 120000 };
 const mid = (a) => [...a].sort((p, q) => p - q)[a.length >> 1];
 
+/** On a phone or tablet: whether to carry on as it is when there are no pixels left to save. Their browsers often hand out frames unevenly for reasons of their own, and 3D at 45 a second is far better than what would come instead. low: it is on Low already, so the next thing down is Classic 2D. avg: ms for a frame. */
+export const bear = (low, avg) => avg < (low ? 40 : 24);
+
 export class Pace {
-  /** @param room million pixels to begin with @param last the lowest step it may go down to */
-  constructor(room = PACE.start, last = RUNGS.length - 1) { this.steps = RUNGS; this.room = room; this.last = last; this.rung = 0; this.wait = PACE.wait; this.calm = 0; this.trial = 0; this.stuck = 0; this.rough = 0; this.beat = PACE.beat; this.held = 0; this.again = PACE.again; this.fell = null; this.leak = 0; this.clear(); }
+  /** @param room million pixels to begin with @param last the lowest step it may go down to @param hand a phone or tablet */
+  constructor(room = PACE.start, last = RUNGS.length - 1, hand = false) { this.hand = hand; this.steps = RUNGS; this.room = room; this.last = last; this.rung = 0; this.wait = PACE.wait; this.calm = 0; this.trial = 0; this.stuck = 0; this.rough = 0; this.beat = PACE.beat; this.held = 0; this.again = PACE.again; this.fell = null; this.leak = 0; this.clear(); }
   clear(settle = 0) { this.f = []; this.js = []; this.sum = 0; this.settle = settle; }
   get size() { return this.steps[this.rung]; }
   /** Picks a first step for this many million pixels at full size, or goes straight back to the one that suited this screen before. steps: RUNGS or CALM. A town that has found its step is left alone for longer, because every try for more costs a few late frames. */
@@ -41,8 +44,11 @@ export class Pace {
     this.stuck = 0; if (this.calm > 2000) this.fell = null; if (late > 0.04) { this.calm = 0; return 0; } this.calm += took; if (this.calm < this.wait) return 0; this.calm = 0;
     if (!this.rung) return 'better'; this.trial = PACE.wait; return this.move(-1);
   }
-  /** A sixth of the pixels and not a millisecond faster, with every frame just as long as the next: the screen shows only 30 a second, so fewer pixels were for nothing. */
-  capped(avg, even) { const F = this.fell; this.first = F.rung; if (even < 0.9 || avg < 28 || avg < F.avg * 0.93 || F.rung > 4) return false; this.beat = avg; this.held = this.stuck = 0; this.fell = null; return true; }
+  /**
+   * A sixth of the pixels and not a millisecond faster, with every frame just as long as the next: the screen shows only 30 a second, so fewer pixels were for nothing.
+   * The browser of a phone or tablet may also leave a little too long between frames, and not always as long, so there it is enough that fewer pixels made no difference. Slower than about 30 a second is not the browser's doing.
+   */
+  capped(avg, even) { const F = this.fell; this.first = F.rung; if (this.hand && this.rung > F.rung + 1 ? avg < 18 || avg > 36 : even < 0.9 || avg < 28) return false; if (avg < F.avg * 0.93 || F.rung > 4) return false; this.beat = avg; this.held = this.stuck = 0; this.fell = null; return true; }
   /** How long until the next try for more. The town always asks about the same of a computer, so one try that failed there is enough. */
   later() { this.wait = this.steps === CALM ? PACE.most : Math.min(PACE.most, Math.max(PACE.sorry, this.wait * 2)); }
   move(n) { const was = this.rung; this.leak = 0; this.rung = Math.max(0, Math.min(this.last, was + n)); this.clear(PACE.settle); return this.rung - was; }

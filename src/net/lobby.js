@@ -13,7 +13,7 @@ const post = async (what, data, last = false, at = '') => {
   return d;
 };
 /** No outside help: the two browsers talk straight to each other over the local network. */
-export const connection = () => { if (!globalThis.RTCPeerConnection) throw new Error('This browser cannot connect to other players. Try Chrome or Edge.'); return new RTCPeerConnection({ iceServers: [] }); };
+export const connection = () => { if (!globalThis.RTCPeerConnection) throw new Error(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'This browser may not connect to other players. If Lockdown Mode is on, under Settings, Privacy & Security, switch it off for this page or altogether.' : 'This browser cannot connect to other players. Try Chrome or Edge.'); return new RTCPeerConnection({ iceServers: [] }); };
 export const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') ok(); }); setTimeout(ok, 2500); });
 
 /** Is a game open on this network, and could this computer open one? off: the page did not come from the game's local server, so neither. */

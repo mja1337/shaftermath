@@ -26,16 +26,19 @@ export const KEPT = new Set([...THIN, ...YOURS]);
 /** How much coarser the models are on a phone. */
 const LEAN = 1.35;
 export class Assets {
-  /** lean: for a phone, whose browser closes the page without a word if it holds too much. Fewer models are made at once, and each is a little coarser, which its small screen does not show. */
-  constructor(x, lean = false) { this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.specks = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
+  /** lean: for a phone, whose browser closes the page without a word if it holds too much. Fewer models are made at once, and each is a little coarser, which its small screen does not show. made: where to keep the models as they come from the workers, about 32 MB, for something that has the room and may have to build all this again. */
+  constructor(x, lean = false, made = null) { this.made = made; this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.specks = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
   /** Resolves when every model is ready to draw. rough: only the simple ones, for a quality that draws no others. That is a fifth of the work, which on an old laptop is the difference between seconds and a minute. kept: the names of those that are made in full all the same. */
   load(onStep, only = false, kept = null) {
     const names = Object.keys(MODELS).sort((a, b) => MODELS[a][0] - MODELS[b][0]);
-    const world = Promise.all(names.map(async (n) => { const rough = only && !kept?.has(n); let [hi, lo] = await Promise.all([rough ? null : this.full(n), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); if (rough && !lo.tris) hi = await this.full(n); const best = hi || lo; this.m[n] = { hi: hi && this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: best.lo, hi3: best.hi }; if (!hi) { this.m[n].hi = this.m[n].lo; this.rough.add(n); } this.done++; onStep?.(this.done / this.total); }));
-    const posed = only ? world.then(() => this.finish(POSED)) : null; this.ui = Promise.all([posed, ...Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })]); this.ui.catch(() => {});
+    const world = Promise.all(names.map(async (n) => { const rough = only && !kept?.has(n); let [hi, lo] = await Promise.all([rough ? null : this.full(n), this.sculpt({ model: n, k: MODELS[n][2] || 2.1 })]); if (rough && !lo.tris) hi = await this.full(n); const best = hi || lo; this.m[n] = { hi: hi && this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: best.lo, hi3: best.hi }; if (!hi) { this.m[n].hi = this.m[n].lo; this.rough.add(n); } this.done++; onStep?.(this.done / this.total); }));
+    const posed = only ? world.then(() => this.finish(POSED)) : null; this.ui = Promise.all([posed, ...Object.keys(UI_MODELS).map(async (n) => { const r = await this.sculpt({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })]); this.ui.catch(() => {});
     world.then(() => this.whole && this.finish(), () => {}); if (this.lean) Promise.all([world, this.ui]).then(() => this.pool.rest(), () => {}); return world;
   }
-  full(n) { return this.pool.run({ model: n, k: this.lean ? LEAN : 1 }); }
+  full(n) { return this.sculpt({ model: n, k: this.lean ? LEAN : 1 }); }
+  async sculpt(msg) { const key = `${msg.model} ${msg.k}`, had = this.made?.get(key); if (had) return had; const r = await this.pool.run(msg); this.made?.set(key, r); return r; }
+  /** The card is gone, and nobody is waiting for these any more. */
+  end() { for (const w of this.pool.all) w.terminate(); this.pool.all = []; this.pool.idle = []; this.pool.queue = []; }
   /** Sculpts what was left simple, for a higher quality. Until each is there, the simple one is drawn. */
   finish(names) { if (!names) { this.whole = true; names = [...this.rough]; } return Promise.all(names.filter((n) => this.rough.delete(n)).map(async (n) => { this.m[n].hi = this.upload(await this.full(n)); })); }
   /** Simpler still, for bits that are only a few dots wide on the screen and lie about by the hundred. The name of each ends in ~. Until it is there, the usual simple one is drawn. */

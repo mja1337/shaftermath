@@ -4,7 +4,7 @@ export const TOUCH = { far: 14, full: 78, quick: 280, hold: 200, ring: 50, slack
 /** A mouse that follows a touch this closely, in ms, is the browser pretending. */
 const ECHO = 900, NONE = Object.freeze({ x: 0, y: 0, m: 0 });
 /** Whether this is a phone or a tablet: fingers and nothing else. A laptop with a touch screen is not, until it is touched. */
-export const handheld = (w = globalThis) => Boolean(w.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || (w.navigator?.maxTouchPoints > 1 && /Android|iPhone|iPad|Mobile/.test(w.navigator.userAgent || '')));
+export const handheld = (w = globalThis) => Boolean(w.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || (w.navigator?.maxTouchPoints > 1 && /Android|iPhone|iPad|Mobile|Macintosh/.test(w.navigator.userAgent || '')));
 
 export class Touch {
   constructor(now = () => performance.now()) { this.now = now; this.last = -1e9; this.at = new Map(); this.sheets = new Map(); this.letGo(); }

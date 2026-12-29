@@ -1,7 +1,8 @@
 // The part that keeps the game at 60 frames a second, and the numbers on the performance display.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Pace, RUNGS, CALM, PACE } from '../src/render/pace.js';
+import { Pace, RUNGS, CALM, PACE, bear } from '../src/render/pace.js';
+import { START } from '../src/render/create.js';
 import { cardName, summary, report } from '../src/ui/perf.js';
 
 /** A pretend graphics card: whole is how long the full picture takes it, in ms, and rest what it needs whatever the size. The screen shows a frame only on its beat. */
@@ -40,6 +41,10 @@ test('a screen that shows 30 a second gets its full picture back', () => {
   const p = new Pace(); play(p, 4, { secs: 12, beat: 1000 / 30 }); assert.equal(p.rung, 0); assert.ok(p.beat > 30); const more = play(p, 4, { secs: 60, beat: 1000 / 30 }); assert.ok(more.every((f) => f.rung === 0), 'and keeps it'); const after = play(p, 34, { secs: 150 }); assert.ok(p.rung > 1 && p.beat === PACE.beat && late(after.slice(-600)) < 0.08, 'until the screen is quick again');
 });
 test('a card that is slow at any size is told so, once in a while', () => { const p = new Pace(), a = play(p, 90, { rest: 22, secs: 12 }); assert.equal(p.rung, RUNGS.length - 1); assert.ok(a.some((f) => f.d === 'worse')); });
+test('an iPad stays in 3D when only its browser is uneven, and gives it up when it really cannot do it', () => {
+  const M = (1180 * 746) / 1e6, Q = { low: [0.6, 1.15], medium: [0.8, 1.6] }, on = START(true, true), stay = (frame) => { const p = new Pace(on.room, on.last, true); let q = 'medium', behind = 0, seed = 7; const go = () => p.start(M * Q[q][0] ** 2, M * Q[q][1] ** 2), r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; go(); assert.ok(p.rung < on.last - 2, 'there is something left to save'); for (let i = 0; i < 4000 && q !== 'classic'; i++) if (p.frame(frame(r), 6) === 'worse' && !bear(q === 'low', p.avg)) { if (q === 'medium') { q = 'low'; go(); } else if (++behind > 1) q = 'classic'; } return [q, p.rung]; };
+  for (const [why, f] of [['uneven, but 60 a second', (r) => (r() < 0.6 ? 12.5 : 23)], ['waits for the script first', (r) => 19.7 + r() * 5], ['the battery saver', () => 33.3]]) { const [q, rung] = stay(f); assert.equal(q, 'medium', why); assert.ok(rung < 3, `${why}, and stays sharp: step ${rung}`); } assert.equal(stay((r) => 60 + r() * 20)[0], 'classic', '14 a second');
+});
 test('a fast screen is not held to a faster beat than 60', () => { const p = new Pace(); play(p, 9, { secs: 10, beat: 1000 / 144 }); assert.equal(p.rung, 0, '72 a second is plenty'); play(p, 12, { secs: 10, beat: 1000 / 144 }); assert.ok(p.rung > 0, '48 is not'); });
 
 test('graphics cards go by their own names', () => {

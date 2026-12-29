@@ -12,7 +12,7 @@ const HELD = [0.22, -1, 0.34], WORN = [1, 0.5, 0.36], FLAT = [1, 0.32, 0.36];
 const VIEW = { pistol: [HELD, 0.5], rifle: [HELD, 0.95], shotgun: [HELD, 0.95], blade: [HELD, 1.5], hammer: [[0.4, -1, 0.3], 1.25], focus: [HELD, 1.5], tool: [HELD, 1.5], pick: [HELD, 1.5], shield: [[1, 0.35, 0.22], 0], relay: [WORN, 0], helm: [WORN, 0], chest: [[1, 0.35, 0.2], 0], gloves: [WORN, 0], belt: [[1, 0.25, 0.5], 0], boots: [WORN, 0], implant: [FLAT, 0], module: [FLAT, 0], chip: [[1, 0.12, 0.12], 0] };
 
 export class Studio {
-  constructor(r) { this.r = r; this.x = r.x; this.prog = this.x.program(S_PROGRAM[0], S_PROGRAM[1], '#define STUDIO'); this.t = this.x.target(512, 512, ['rgba8'], { depth: 'd24' }); this.buf = r.gl.createBuffer(); this.tmp = makeCanvas(512, 512); this.px = new Uint8Array(512 * 512 * 4); }
+  constructor(r) { this.r = r; this.x = r.x; this.prog = this.x.program(S_PROGRAM[0], S_PROGRAM[1], '#define STUDIO'); this.t = this.x.target(512, 512, ['rgba8'], { depth: 'd24' }); this.buf = r.gl.createBuffer(); this.tmp = makeCanvas(512, 512); this.tmp.getContext('2d', { willReadFrequently: true }); this.px = new Uint8Array(512 * 512 * 4); }
   /** Draws [name, placement, tint, glow, strength] on a clear background. Returns the part of the picture that is filled. */
   shoot(list, eye, roll, centre, half, o = {}) {
     const { x, r, prog } = this, { gl } = r, t = o.t || this.t, W = t.w, H = t.h, tmp = o.tmp || this.tmp, px = o.px || this.px, E = norm(eye), R0 = norm(cross([0, 0, 1], E)), U0 = cross(E, R0), c = Math.cos(roll), s = Math.sin(roll), R = R0.map((v, i) => v * c - U0[i] * s), U = R0.map((v, i) => v * s + U0[i] * c), hx = half, hy = (half * H) / W;
@@ -53,7 +53,7 @@ export class Studio {
     const k = m.def.size * 1.18, q = { ...m, x: 0, y: 0, face }; let list = []; const R = new Rig((...a) => list.push(a)); for (const t of [5, 5.04, 5.08]) { list = []; monster(R, q, t, 0, null); }
     this.print(canvas, this.shoot(list, [1, 0, 0.26], 0, [0, 0, 0.5 * k], 0.95 * k), 0.9);
   }
-  /** Puts the last picture on a canvas, standing on a soft shadow. */
+  /** Puts the last picture on a canvas, standing on a soft shadow. Safari copies from a canvas later than it is told to, unless the processor paints it, and by then the next picture was on it: every class had the face of the one after. So tmp says that it is read often. */
   print(canvas, b) {
     const g = canvas.getContext('2d'), { width: w, height: h } = canvas; g.clearRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; const s = g.createRadialGradient(w / 2, h * 0.93, 0, w / 2, h * 0.93, w * 0.3); s.addColorStop(0, 'rgba(0,0,0,.6)'); s.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(0, h * 0.93); g.scale(1, 0.25); g.translate(0, -h * 0.93); g.fillStyle = s; g.fillRect(0, 0, w, h * 2); g.restore(); const k = Math.min((h * 0.94) / b[3], (w * 0.98) / b[2]); g.drawImage(this.tmp, ...b, (w - b[2] * k) / 2, h * 0.97 - b[3] * k, b[2] * k, b[3] * k);
   }
