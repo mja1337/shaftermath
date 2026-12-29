@@ -1,5 +1,5 @@
 // Item instances: rolling, naming, stats and tooltips. Items are plain JSON so they save as they are.
-import { BASES, TYPE_WEIGHT, WEAPON_TYPES } from '../data/bases.js';
+import { BASES, TYPE_WEIGHT, WEAPON_TYPES, PAIR } from '../data/bases.js';
 import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
 import { fmtKnack } from '../data/knacks.js';
 import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
@@ -262,6 +262,7 @@ export function itemLines(it, ctx = {}) {
     add(`Damage: ${lo}-${hi}${b.pellets ? ` × ${b.pellets}` : ''}`, 'base');
     add(`Attacks per Second: ${b.speed.toFixed(2)}`, 'base');
     if (b.arc) add('A spark jumps to one more enemy nearby', 'base');
+    if (b.type === PAIR.type && ctx.cls === PAIR.cls) add('You can hold one in each hand', 'base');
   }
   if (it.armour) add(`Armour: ${itemArmour(it)}`, 'base');
   if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');

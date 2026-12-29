@@ -24,7 +24,13 @@ const OPEN = 'shaftermath.open';
 /** Leaves a note that a game is being played, and takes it away when that stops: what is { mins, floor, on, team, id, at } or nothing. A phone that runs short of memory closes a page without telling it, and then the note is still there. */
 export function playing(what) { try { if (what) localStorage.setItem(OPEN, JSON.stringify(what)); else localStorage.removeItem(OPEN); } catch { /* nothing is stored here */ } }
 /** The note of a game that was cut off, once. */
-export function cutOff() { try { const v = JSON.parse(localStorage.getItem(OPEN)); playing(null); return v && typeof v === 'object' ? { mins: Math.max(0, Math.round(Number(v.mins) || 0)), floor: Math.max(0, Math.round(Number(v.floor) || 0)), on: String(v.on || '').slice(0, 40), team: Number(v.team) || 1, id: String(v.id || ''), at: Number(v.at) || 0 } : null; } catch { return null; } }
+export function cutOff() { try { const v = JSON.parse(localStorage.getItem(OPEN)); playing(null); return v && typeof v === 'object' ? { mins: Math.max(0, Math.round(Number(v.mins) || 0)), floor: Math.max(0, Math.round(Number(v.floor) || 0)), on: String(v.on || '').slice(0, 40), team: Number(v.team) || 1, host: String(v.host || '').slice(0, 14), id: String(v.id || ''), at: Number(v.at) || 0 } : null; } catch { return null; } }
+/** Keeps a phone's screen on while others are waiting for it, or it for them. A phone that goes to sleep stops the page, and is out of the game within seconds. An older browser goes to sleep as before. */
+let lamp = null, busy = false;
+export async function awake(want, nav = globalThis.navigator) {
+  if (!want) { const l = lamp; lamp = null; l?.release?.().catch(() => {}); return; } if (busy || (lamp && !lamp.released) || !nav?.wakeLock) return;
+  busy = true; try { lamp = await nav.wakeLock.request('screen'); } catch { lamp = null; } busy = false; // it is refused while the page is hidden or the battery is low
+}
 /** Asks the browser not to clear the saves when it runs short of room. Most decide by themselves. Firefox puts the question to the player, so there it waits until they ask for a backup. */
 export async function hold(asked = false) { try { if (device().firefox && !asked) return false; if (await navigator.storage.persisted()) return true; return await navigator.storage.persist(); } catch { return false; } }
 /** The same for something that may have been a moment ago: "just now", "12 minutes ago", "3 hours ago", and after that by the day. */

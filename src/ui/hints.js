@@ -10,6 +10,7 @@ import { SKILLS } from '../data/classes.js';
 import { picksOf } from '../data/forms.js';
 import { dist } from '../core/util.js';
 import { cap } from './buttons.js';
+import { learning } from './lessons.js';
 import { forgets, lastBackup, GAP } from '../core/keep.js';
 
 /** What to look out for with each safety notice. */
@@ -61,10 +62,11 @@ function left(G, pad, touch) {
 /**
  * What to say now, or null. @param told what this browser has already said, { heal: true }
  * @param quiet nothing else is being said, and the last hint was a while ago
+ * During the tutorial only what cannot wait is said, and nothing it is teaching at that moment.
  */
 export function nextHint(G, ui, told, quiet) {
-  const { hero, level } = G; if (G.p.dead || G.duel || level.arena) return null; const peace = quiet && calm(G);
-  for (const h of HINTS) if (!(h.keep === 'hero' ? hero.told?.[h.id] : told[h.id]) && (!h.basic || hero.level < 10) && (h.now || peace || (h.soon && calm(G))) && h.when(G, ui)) return h;
+  const { hero, level } = G; if (G.p.dead || G.duel || level.arena) return null; const taught = learning(hero), peace = quiet && calm(G) && !taught;
+  for (const h of HINTS) if (!(h.keep === 'hero' ? hero.told?.[h.id] : told[h.id]) && (!h.basic || hero.level < 10) && (h.now ? !taught || (h.id !== 'fight' && h.id !== ui.lesson?.on && !(h.id === 'setup' && ui.lesson?.on === 'skill')) : peace || (h.soon && !taught && calm(G))) && h.when(G, ui)) return h;
   // Points nobody has spent: once after each level, and once on every visit to town
   const n = unspent(hero), was = ui.nagged || {}; if (peace && (told.points || hero.level >= 10) && (n.attrs || n.skills) && (level.town ? was.visit !== ui.visits : was.level !== hero.level && G.time - (G.rose ?? -WAIT) >= WAIT)) return { id: 'saved', say: left };
   return null;

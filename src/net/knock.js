@@ -3,10 +3,10 @@
 import { Link } from './link.js';
 import { VERSION } from './pack.js';
 import { connection, gathered } from './lobby.js';
-import { PORT, addressOf } from './digits.js';
+import { PORT, SEATS, addressOf } from './digits.js';
 
 const WAIT = 12000, AWAY = 'Nobody answered. Check the digits, and that you are both on the same Wi-Fi';
-const said = (d) => { const i = d?.info || {}; return { name: String(i.name || 'Someone').slice(0, 14), level: Number(i.level) || 1, players: Math.min(4, Number(i.players) || 1), hardcore: i.hardcore === true, version: i.version }; };
+const said = (d) => { const i = d?.info || {}; return { name: String(i.name || 'Someone').slice(0, 14), level: Number(i.level) || 1, players: Math.min(SEATS, Number(i.players) || 1), hardcore: i.hardcore === true, version: i.version }; };
 
 /** One try at getting in. It is made ready before the digits are typed, because the window has to open straight from the click. */
 export class Knock {
@@ -26,7 +26,7 @@ export class Knock {
   }
   async enter(d) {
     this.hush(); if (typeof d?.answer !== 'string' || !d.answer.startsWith('v=0')) throw new Error(typeof d?.error === 'string' ? d.error.slice(0, 160) : AWAY);
-    const game = said(d); if (game.version !== VERSION) throw new Error('That game is a different version. Reload the page on both computers');
+    const game = said(d); if (game.version !== VERSION) throw new Error('That game is a different version. Both of you: close the game and open it again');
     await this.pc.setRemoteDescription({ type: 'answer', sdp: d.answer });
     await this.link.soon().catch(() => { throw new Error('Found the game, but could not connect to it. Stay off guest networks, and turn off any VPN'); });
     return { ...game, line: this.link };

@@ -7,7 +7,7 @@
 import { cleanCrate } from './gamble.js';
 import { generateFloor, stairsUp, buildTown, buildArena, ARENA, FLOORS } from './mapgen.js';
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
-import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor, unspent } from './hero.js';
+import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, spareEmpty, swapSets, stripAll, wearAgain, placeFor, settleHands, unspent } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
 import { ruleNames, PLAIN } from '../data/rules.js';
 import { FIRST, ZONES, nth, floorLabel, liftOn, zoneOf, bossOf } from '../data/depth.js';
@@ -19,7 +19,7 @@ import { placeJob, tickJob, glideJob, payDrops } from './contract.js';
 import { cleanStar, GOLD } from '../data/star.js';
 import { onKill, onStim, onCell, onCredits, bounce, tickKnacks } from './knacks.js';
 import { fallen, hop } from './forms.js';
-import { GRADES, FLAT, WAIT, cleanGrades, gradeAt, gradeName, gradeText } from '../data/supplies.js';
+import { GRADES, FLAT, WAIT, beaconHue, cleanGrades, gradeAt, gradeName, gradeText } from '../data/supplies.js';
 import { placeShrine, bless } from './shrines.js';
 import { hire, seat, starDrops } from './star.js';
 import { press, readPlacard, rich, stage, tickKettle, useValve } from './kettle.js';
@@ -55,7 +55,7 @@ const RARE_SOUND = { normal: 'drop_normal', magic: 'drop_magic', rare: 'drop_rar
 /** Where each kind of supply is kept on the character, and what to call them when you have no room for more. */
 const KEPT = { stim: 'stims', cell: 'cells', scan: 'scans', beacon: 'beacons' }, MANY = { stim: 'Stims', cell: 'Energy cells', scan: 'Scan charges', beacon: 'Beacons' };
 /** Where each player's beacon comes out in town. */
-const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5]];
+const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5], [17.5, 19.8], [11.4, 19.4]];
 /** Bodies brought up to town, laid out in a row. */
 const broughtUp = (list) => list.map((c, i) => ({ ...c, floor: 0, x: 13.5 + i, y: 19.5 }));
 /** Sounds teammates hear. The rest (menus, loot, your own hits) stay private. */
@@ -89,7 +89,7 @@ export class Game {
 
   // ---------- small services used by the rules ----------
   refresh() {
-    const meal = mealStats(this.hero, this.run.seed); this.S = computeStats(this.hero, [...this.p.buffs.map((b) => b.stats), ...(meal ? [meal] : [])]);
+    settleHands(this.hero); const meal = mealStats(this.hero, this.run.seed); this.S = computeStats(this.hero, [...this.p.buffs.map((b) => b.stats), ...(meal ? [meal] : [])]);
     this.p.life = Math.min(this.p.life, this.S.maxLife); this.p.energy = Math.min(this.p.energy, this.S.maxEnergy);
     this.ui.changed?.();
   }
@@ -144,7 +144,7 @@ export class Game {
     const L = this.level = this.floorAt(floor); this.timers = []; L.projs = []; L.areas = [];
     this.layBodies(); this.gates();
     if (this.auth) makeRoom(L, via, this.party?.who(floor), this.time); // a guest's host has done it already
-    const at = doorOf(L, via), [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]][this.me];
+    const at = doorOf(L, via), [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0.7, 0.7], [-0.7, 0.7]][this.me];
     const to = nearestFree(L, at.x + ox, at.y + oy, 0.32) || L.start;
     Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: ROOM.safe, chill: 0, stamped: 0, lift: 0, mark: null, stand: null, dug: null });
     this.pets = this.pets.filter((t) => !t.fixed);
@@ -155,7 +155,7 @@ export class Game {
     if (floor === FIRST && !this.run.met) this.message('Overtime has no end. Meet the quota on each floor to open the way down', '#ffcf8a');
     const s = this.hero.star; if (s && L.mons.some((m) => m.star === s.id && alive(m))) this.message(`${s.name} works on this floor now`, GOLD); if (L.objs.some((o) => o.lost)) this.message('Somebody is knocking on a wall down here', '#ffe9b0');
     if (L.memos?.length && !L.noticed) { L.noticed = true; this.message(`Changed by your accidents: ${L.memos.map((m) => `${MEMOS[m.id].short}${m.cert ? '' : `, but ${MEMOS[m.id].but}`}`).join(' · ')}`, '#ffcf8a'); }
-    if (L.town && !this.hero.kills && !Object.keys(this.hero.tales || {}).length) this.message('Everyone here remembers the night it happened. Go and say hello', '#ffe9b0');
+    if (L.town && !this.hero.lesson && !this.hero.kills && !Object.keys(this.hero.tales || {}).length) this.message('Everyone here remembers the night it happened. Go and say hello', '#ffe9b0');
     this.party?.arrived();
     this.save();
   }
@@ -286,7 +286,7 @@ export class Game {
     this.hero.beacons--;
     const at = nearestFree(this.level, this.p.x + 0.9, this.p.y + 0.9, 0.35) || this.p;
     this.setPortal(this.me, { floor: this.level.floor, x: at.x, y: at.y, name: this.hero.name });
-    flash(this, at.x, at.y, 2.4, '#7fd8ff', 0.4); sfx('portal'); this.ui.changed?.();
+    flash(this, at.x, at.y, 2.4, beaconHue(this.me)[0], 0.4); sfx('portal'); this.ui.changed?.();
     return null;
   }
 
@@ -386,7 +386,7 @@ export class Game {
     if (p.dead) return;
     if (kind === 'stim') {
       if (!hero.stims) return this.warn('No stims left');
-      const { pct, now, secs } = GRADES.stim[this.grade(kind) - 1]; if (this.time - (p.stimAt ?? -9) < WAIT.stim || p.life >= S.maxLife) return;
+      const { pct, now, secs } = GRADES.stim[this.grade(kind) - 1]; if (this.time - (p.stimAt ?? -9) < WAIT.stim) return; if (p.life >= S.maxLife) { p.spare = this.time; return; } // the tutorial wants to know that you tried
       hero.stims--; p.stimAt = this.time; p.stimT = secs; p.stimRate = (FLAT.stim + (S.maxLife * (pct - now)) / 100) / secs; p.life = Math.min(S.maxLife, p.life + (S.maxLife * now) / 100); this.live(true); onStim(this); this.live(false);
     } else {
       if (!hero.cells) return this.warn('No energy cells left');
@@ -418,9 +418,9 @@ export class Game {
   lastBoss(m) { return Boolean(m.def.boss) && !this.level.mons.some((q) => q !== m && q.def.boss && alive(q)); }
   /** Experience, which counts for less from things far below you. Returns how much it came to. */
   learn(xp, lvl) { const { hero } = this, gap = hero.level - lvl, n = Math.round(xp * (gap > 5 ? Math.max(0.05, 1 - (gap - 5) * 0.16) : 1)), ups = gainXp(hero, n); if (ups) this.levelUp(ups); return n; }
-  /** What a dead monster is worth to you. Teammates on the floor each get this in full. mine: you landed the blow. */
+  /** What a dead monster is worth to you. Teammates on the floor each get this in full, but no experience while they are down. mine: you landed the blow. */
   reward(m, mine) {
-    const { hero, S } = this; this.learn(m.xp, m.lvl); fallen(this, m);
+    const { hero, S } = this; if (!this.p.dead) this.learn(m.xp, m.lvl); fallen(this, m);
     hero.kills++;
     if (mine && !this.p.dead) {
       if (S.lifeOnKill) this.p.life = Math.min(S.maxLife, this.p.life + S.lifeOnKill);

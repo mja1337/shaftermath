@@ -1,6 +1,7 @@
 // The right names and signs for the controller in your hands
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { cap, kindOfPad, signs, usePad, BUTTONS } from '../src/ui/buttons.js';
 import { settings } from '../src/core/save.js';
 
@@ -16,4 +17,9 @@ test('names go by where a button sits, and the setting wins over the controller'
 });
 test('signs are drawn in the text and never inside a tag', () => {
   assert.equal(signs('<b>Press A</b>'), '<b>Press A</b>'); const s = signs('<button title="✕ buys">✕ buy</button>'); assert.ok(s.startsWith('<button title="✕ buys"><svg')); assert.match(s, /aria-label="cross"/); assert.equal((s.match(/<svg/g) || []).length, 1); assert.equal((signs('✕○□△').match(/<svg/g) || []).length, 4);
+});
+test('a sign is as big as the letters round it, also on a skill or in the window where you give a skill a button', () => {
+  const css = ['style', 'touch'].map((f) => readFileSync(new URL(`../css/${f}.css`, import.meta.url), 'utf8')).join('\n');
+  // A rule for every picture inside one of these would also stretch the sign on its tag, and hide the skill behind it
+  for (const box of ['skill', 'bindbtn']) { assert.ok(!new RegExp(`\\.${box}(:[\\w-]+)* svg\\s*[{,]`).test(css), `.${box} sizes every picture in it`); assert.ok(css.includes(`.${box} > svg {`), `.${box} sizes its own picture`); }
 });

@@ -32,7 +32,7 @@ test('the network side gives out the game and nothing else', async (t) => {
 test('other websites and garbage are refused', async (t) => {
   const { lan, near } = await setup(t); assert.equal((await post(near, 'open', info, { Origin: 'http://evil.example' })).status, 403); assert.equal(await raw(near, '/lan/games', { Host: 'evil.example' }), 403);
   assert.equal((await fetch(`${near}/lan/open`, { method: 'POST', body: '{}' })).status, 400); assert.equal((await post(near, 'open', '{oops')).status, 400); assert.equal((await post(near, 'open', 'null')).status, 400); assert.equal((await post(near, 'open', { name: 'x'.repeat(99999) }).catch(() => ({ status: 400 }))).status, 400); assert.equal(lan.game, null);
-  await post(near, 'open', { name: 5, level: 'a', players: 99, version: 1.5 }); assert.deepEqual(lan.game.info, { name: 'Someone', level: 1, hardcore: false, players: 4, version: 0 }); assert.equal((await post(near, 'info', { key: 'guess' })).status, 409);
+  await post(near, 'open', { name: 5, level: 'a', players: 99, version: 1.5 }); assert.deepEqual(lan.game.info, { name: 'Someone', level: 1, hardcore: false, players: 6, version: 0 }); assert.equal((await post(near, 'info', { key: 'guess' })).status, 409);
 });
 
 test('a join request reaches the host and the answer comes back, with real addresses added', async (t) => {
@@ -41,7 +41,7 @@ test('a join request reaches the host and the answer comes back, with real addre
   const stream = (await fetch(`${near}/lan/listen?key=${d.key}`)).body.getReader(), read = async () => { let s = ''; while (!s.includes('data: ')) s += new TextDecoder().decode((await stream.read()).value); return JSON.parse(s.split('data: ')[1]); };
   const wait = post(far, 'join', { offer: sdp }), ask = await read(); assert.ok(ask.offer.includes('abc-1.local 50000')); assert.ok(ask.offer.includes(' 127.0.0.1 50000 typ host'));
   await post(near, 'answer', { key: d.key, id: ask.id, answer: sdp }); const { answer } = await (await wait).json(); assert.ok(answer.includes(' 127.0.0.1 50000 typ host'));
-  await post(near, 'info', { ...info, key: d.key, players: 4 }); assert.match((await (await post(far, 'join', { offer: sdp })).json()).error, /full/); await stream.cancel();
+  await post(near, 'info', { ...info, key: d.key, players: 6 }); assert.match((await (await post(far, 'join', { offer: sdp })).json()).error, /full/); await stream.cancel();
 });
 
 test('only hidden names are rewritten', () => { const s = 'v=0\r\na=candidate:1 1 udp 5 10.0.0.2 5 typ host\r\na=x abc.local\r\n'; assert.equal(reachable(s, ['1.2.3.4']), s); });

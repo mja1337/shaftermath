@@ -27,10 +27,10 @@ const TOTAL = (d) => (d.phys || 0) + (d.heat || 0) + (d.cryo || 0) + (d.volt || 
 export const vary = (v) => v * rng.range(0.8, 1.2);
 export const el = (kind, v) => ({ [kind]: vary(v) });
 
-/** One weapon hit: physical roll times a skill multiplier, plus flat elemental from gear. */
-export function weaponHit(S, mult = 1) {
+/** One weapon hit: physical roll times a skill multiplier, plus flat elemental from gear. hand: which of two pistols it came from. */
+export function weaponHit(S, mult = 1, hand = S.weapon) {
   const w = S.weapon, k = 0.5 + mult * 0.5;
-  const d = { phys: rng.range(w.min, w.max) * mult };
+  const d = { phys: rng.range(hand.min, hand.max) * mult };
   for (const e in w.elem) if (w.elem[e]) d[e] = vary(w.elem[e]) * k;
   return d;
 }
@@ -208,6 +208,9 @@ export function sparks(G, m, n) {
 
 // ---------- hurting the player's side ----------
 
+/** Nobody dies on floor 1 while the tutorial is still teaching them, up to the beacon home. FIRST: the share of their life that stays. See ui/lessons.js */
+const FIRST = 0.3;
+export const novice = (G) => { const l = G.hero.lesson; return Boolean(l) && !l.off && Array.isArray(l.did) && !l.did.includes('beacon') && G.level.floor === 1 && !G.duel; };
 export function hurtPlayer(G, dmg, m, o = {}) {
   const p = G.p, S = G.S;
   if (p.dead || G.level.town || p.safe > 0 || hatted(G, m)) return; { const all = dmg; dmg = eased(G, dmg); if (dmg !== all && !(TOTAL(dmg) > 0)) return; }
@@ -226,7 +229,7 @@ export function hurtPlayer(G, dmg, m, o = {}) {
   }
   // Cold slows you, unless a barrier took it. The more Cryo Resistance, the shorter.
   if (dmg.cryo && !(p.barrier > 0) && !warm(G.level, p)) { const t = 1.5 * (1 - Math.max(0, S.res.cryo || 0) / 100); if (!(p.chill > 0)) { float(G, p.x, p.y, 'Chilled', '#9be4ff', 12); sfx('chill'); } p.chill = Math.max(p.chill || 0, t); }
-  tally(G, parts, total, m, o); p.life -= total;
+  tally(G, parts, total, m, o); p.life -= total; if (p.life < S.maxLife * FIRST && novice(G)) p.life = Math.min(was, S.maxLife * FIRST);
   if (total > 0 && o.dot && dmg.heat) { sfx('burn'); p.hurt = Math.max(p.hurt, 0.1); burst(G, p.x, p.y, '#ff8a3c', 2, { glow: true, up: 70, speed: 0.8, z: 6 }); }
   if (total > 0 && !o.dot) {
     p.hurt = 0.18; p.hitA = m && Number.isFinite(m.x) ? Math.atan2(m.y - p.y, m.x - p.x) : null; sfx('hurt');

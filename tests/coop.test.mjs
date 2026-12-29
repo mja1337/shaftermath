@@ -5,8 +5,10 @@ import { createHero } from '../src/game/hero.js';
 import { hurtPlayer, hurtMonster } from '../src/game/combat.js';
 import { makeMonster, toughen } from '../src/game/monsters.js';
 import { rollItem, makeUnique, makeSetPiece, rollChip } from '../src/game/items.js';
-import { CROWD } from '../src/data/monsters.js';
+import { CROWD, heads } from '../src/data/monsters.js';
 import { UNIQUES, SETS } from '../src/data/named.js';
+import { BEACON_HUES, beaconHue } from '../src/data/supplies.js';
+import { SEATS } from '../src/net/digits.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
 import * as K from '../src/net/pack.js';
@@ -20,10 +22,13 @@ const join = (H, cls = 'marine', name = 'Friend', hero = createHero(name, cls, H
 const wild = (G, on) => { for (const m of G.level.mons) m.state = on ? 'chase' : 'sleep'; };
 const safe = (...l) => l.forEach((G) => { G.p.safe = 1e9; });
 
-test('four can play, a fifth is turned away, and the reasons are clear', () => {
-  const H = hosting(), all = [H, join(H), join(H, 'psion'), join(H, 'engineer')]; run(all, 0.3);
-  for (const G of all) { assert.equal(G.party.size, 4); assert.equal(G.allies.length, 3); } assert.equal(new Set(all.map((G) => G.me)).size, 4);
-  assert.match(call(H, createHero('Five', 'marine')).reply[1], /full/);
+test('six can play, a seventh is turned away, and the reasons are clear', () => {
+  const H = hosting(), all = [H, ...['marine', 'psion', 'engineer', 'marine', 'psion'].map((c, i) => join(H, c, `Pal${i}`))]; run(all, 0.3); assert.equal(SEATS, 6);
+  for (const G of all) { assert.equal(G.party.size, SEATS); assert.equal(G.allies.length, SEATS - 1); } assert.equal(new Set(all.map((G) => G.me)).size, SEATS);
+  assert.match(call(H, createHero('Seven', 'marine')).reply[1], /full/);
+  for (const G of all) G.enter(1); run(all, 0.5); for (const [i, G] of all.entries()) { assert.ok(G.level.tiles[(G.p.y | 0) * G.level.w + (G.p.x | 0)]); for (const o of all.slice(i + 1)) assert.ok(Math.hypot(o.p.x - G.p.x, o.p.y - G.p.y) > 0.3, 'nobody stands in anybody else'); }
+  for (const G of all) { G.hero.beacons = 3; G.openBeacon(); } run(all, 0.5); assert.equal(H.level.objs.filter((o) => o.type === 'portal').length, SEATS); all[5].enter(0); run(all, 0.5); const gates = all[5].level.objs.filter((o) => o.type === 'portal'); assert.equal(gates.length, SEATS);
+  for (const [i, o] of gates.entries()) { for (const q of all[5].level.objs) if (q !== o && q.r && !gates.includes(q)) assert.ok(Math.hypot(q.x - o.x, q.y - o.y) > 1, `${q.name || q.type} is in the way of beacon ${o.seat}`); for (const q of gates.slice(i + 1)) assert.ok(Math.hypot(q.x - o.x, q.y - o.y) > 1.2); }
   const X = hosting(); assert.match(call(X, createHero('Hc', 'marine', true)).reply[1], /normal game/);
   const [a, b] = pair(); X.party.knock(a); b.send([['hi', K.VERSION + 1, K.packLook(createHero('Old', 'marine'))]]); X.update(1 / 30, idle(X)); assert.match(b.drain()[0][1], /different version/);
 });
@@ -39,7 +44,7 @@ test('everyone sees the same floor, monsters and teammates', () => {
 
 test('monsters get tougher with each player on the floor, and ease off when they leave', () => {
   const m = makeMonster('miner', 5, 0, 0), life = m.maxLife, dmg = m.dmgK; m.life = life / 2; let last = 0;
-  for (let n = 1; n <= 4; n++) { toughen(m, n); assert.ok(m.maxLife > last); last = m.maxLife; assert.ok(Math.abs(m.life / m.maxLife - 0.5) < 1e-9); assert.ok(Math.abs(m.maxLife - life * (1 + CROWD.life * (n - 1))) < 1e-6); assert.ok(Math.abs(m.dmgK - dmg * (1 + CROWD.dmg * (n - 1))) < 1e-9); }
+  for (let n = 1; n <= 4; n++) { toughen(m, n); assert.ok(m.maxLife > last); last = m.maxLife; assert.ok(Math.abs(m.life / m.maxLife - 0.5) < 1e-9); assert.ok(Math.abs(m.maxLife - life * (1 + CROWD.life * (n - 1))) < 1e-6); assert.ok(Math.abs(m.dmgK - dmg * (1 + CROWD.dmg * heads(n, CROWD.fewer.dmg))) < 1e-9); }
   toughen(m, 1); assert.ok(Math.abs(m.maxLife - life) < 1e-6);
   const H = hosting(), A = join(H), B = join(H); H.enter(1); run([H, A, B], 0.2); const q = H.level.mons.find((o) => !o.elite && !o.def.unique), one = q.maxLife;
   A.enter(1); run([H, A, B], 0.3); assert.ok(Math.abs(q.maxLife / one - (1 + CROWD.life)) < 1e-6, 'a teammate in town does not count'); B.enter(1); run([H, A, B], 0.3); assert.ok(Math.abs(q.maxLife / one - (1 + CROWD.life * 2)) < 1e-6); A.enter(0); B.enter(0); run([H, A, B], 0.3); assert.ok(Math.abs(q.maxLife - one) < 1e-6);
@@ -50,6 +55,21 @@ test('a kill by anyone pays everyone on the floor in full, with their own loot',
   const all = [H, A, B], ids = (G) => G.level.mons.map((o) => o.id).sort().join(), m = A.level.mons.find((q) => q.key !== 'sac'); for (const G of all) G.hero.xp = 0;
   hurtMonster(A, m, { phys: 1e6 }, { src: 'player' }); run(all, 0.3);
   assert.equal(ids(A), ids(H)); assert.ok(!H.level.mons.some((o) => o.id === m.id)); assert.ok(H.hero.xp + H.hero.level > 1); assert.equal(A.hero.xp, H.hero.xp); assert.equal(A.hero.level, H.hero.level); assert.equal(B.hero.xp, 0, 'nothing for sitting in town'); assert.equal(A.hero.kills, 1); assert.equal(H.hero.kills, 1);
+});
+
+test('somebody who is down gets no experience until they are back up, and the others still get all of it', () => {
+  const H = hosting(), A = join(H), B = join(H), all = [H, A, B]; H.enter(1); A.enter(1); B.enter(1); run(all, 0.3); safe(H, A, B); wild(H, false);
+  const next = (by) => { const m = by.level.mons.find((q) => q.key !== 'sac' && !q.elite && !q.def.unique && !q.def.spawns); for (const G of all) { G.hero.xp = 0; G.hero.level = 1; } hurtMonster(by, m, { phys: 1e6 }, { src: 'player' }); run(all, 0.3); return all.map((G) => G.hero.xp > 0 || G.hero.level > 1); };
+  const fell = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {} }); run(all, 0.2); assert.ok(G.p.dead); }, spot = (G, dx) => Object.assign(G.p, { x: H.level.start.x + dx, y: H.level.start.y });
+  spot(H, 0); spot(A, 6); spot(B, 0); assert.deepEqual(next(H), [true, true, true]); fell(A); const own = A.hero.kills;
+  assert.deepEqual(next(H), [true, false, true], 'a kill by somebody else'); assert.deepEqual(next(A), [true, false, true], 'or by a shot of your own that lands late'); assert.equal(A.hero.level, 1); assert.equal(A.hero.kills, own + 2, 'it still counts as a kill');
+  A.revive(); run(all, 0.2); assert.deepEqual(next(B), [true, true, true], 'back up, and back to normal');
+  fell(H); assert.deepEqual(next(B), [false, true, true], 'the same goes for the host');
+  const G = new Game(createHero('Ada', 'marine'), stub()); G.enter(1); G.p.safe = 0; const m = G.level.mons.find((q) => q.key !== 'sac' && !q.elite); hurtPlayer(G, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {} }); hurtMonster(G, m, { phys: 1e6 }, { src: 'player' }); assert.equal(G.hero.xp, 0, 'or on your own, for a shot that lands after you die');
+});
+test('a boss that dies while you are down still gives its skill points, as they come only once', () => {
+  const H = hosting(), A = join(H), all = [H, A]; H.enter(4); A.enter(4); run(all, 0.3); safe(H, A); wild(H, false); const boss = H.level.mons.find((q) => q.def.boss), had = A.hero.skillPoints; A.p.safe = 0; hurtPlayer(A, { phys: 1e6 }, { name: 'Test', lvl: 1, def: {} }); run(all, 0.2); assert.ok(A.p.dead); A.hero.xp = 0; const level = A.hero.level;
+  hurtMonster(H, boss, { phys: 1e9 }, { src: 'player' }); run(all, 0.5); assert.ok(!H.level.mons.some((q) => q.def.boss)); assert.equal(A.hero.xp, 0); assert.equal(A.hero.level, level); assert.ok(A.hero.skillPoints >= had + 2, `${A.hero.skillPoints} skill points`); assert.ok(A.hero.quests.foreman0 || Object.keys(A.hero.quests).length);
 });
 
 test('the host can stay in town while a teammate fights below', () => {
@@ -110,6 +130,17 @@ test('an item dropped from a bag goes to whoever picks it up first, once', () =>
   G.dropItem(rollItem({ ilvl: 3, rarity: 'magic' })); run([H, G], 0.3); assert.ok(H.level.items.some((g) => g.sid)); const L = join(H); run([H, G, L], 0.3); assert.ok(L.level.items.some((g) => g.sid), 'someone who joins later sees it');
 });
 
+test('every player has a beacon of their own colour, the same on every screen', () => {
+  const H = hosting(), G = join(H, 'psion', 'Ann'), T = join(H, 'engineer', 'Bob'), all = [H, G, T]; run(all, 0.3); for (const g of all) { g.enter(2); run(all, 0.4); g.hero.beacons = 3; g.openBeacon(); } run(all, 0.5);
+  const seen = all.map((g) => Object.fromEntries(g.level.objs.filter((o) => o.type === 'portal').map((o) => [g.portals[o.seat].name, beaconHue(o.seat)[0]]))); assert.equal(new Set(Object.values(seen[0])).size, 3); assert.deepEqual(seen[1], seen[0]); assert.deepEqual(seen[2], seen[0]);
+  assert.equal(new Set(BEACON_HUES.flat()).size, SEATS * 2); assert.equal(beaconHue(new Game(createHero('Solo', 'psion'), stub()).me), BEACON_HUES[0], 'alone, it is the blue it always was');
+});
+test('a phone that drops out and comes back has its own colour and its open beacon again, but not from an earlier shift', () => {
+  const H = hosting(), A = join(H, 'psion', 'Ann'), B = join(H, 'engineer', 'Bob'); run([H, A, B], 0.3); for (const g of [A, B]) { g.enter(2); run([H, A, B], 0.4); g.hero.beacons = 3; g.openBeacon(); } run([H, A, B], 0.5); const spot = { ...H.portals[1] }; assert.equal(spot.name, 'Ann');
+  const out = (g) => H.party.lose(H.party.team.get(g.me)); out(A); out(B); run([H], 0.3); assert.deepEqual(Object.keys(H.portals), []);
+  const B2 = join(H, 'engineer', 'Bob'), C = join(H, 'marine', 'Cat'), A2 = join(H, 'psion', 'Ann'); run([H, B2, C, A2], 0.5); assert.equal(B2.me, 2); assert.equal(C.me, 1, 'a free place is not held for anybody'); assert.equal(A2.me, 3); for (const g of [H, B2, C, A2]) { assert.deepEqual(Object.keys(g.portals), ['2', '3'], g.hero.name); assert.equal(g.portals[3].name, 'Ann'); assert.equal(g.portals[3].floor, spot.floor); assert.ok(Math.hypot(g.portals[3].x - spot.x, g.portals[3].y - spot.y) < 0.1); }
+  out(A2); H.enter(0); H.newShift(1); run([H, B2, C], 0.4); const A3 = join(H, 'psion', 'Ann'); run([H, B2, C, A3], 0.4); assert.deepEqual(Object.keys(A3.portals), []);
+});
 test('beacons carry teammates, lifts are shared, and a new shift moves everyone', () => {
   const H = hosting(), G = join(H); H.enter(3); run([H, G], 0.2); H.openBeacon(); run([H, G], 0.2); const door = G.level.objs.find((o) => o.type === 'portal'); assert.match(door.name, /Host/); G.interact(door); run([H, G], 0.3); assert.equal(G.level.floor, 3); assert.ok(Math.hypot(G.p.x - H.p.x, G.p.y - H.p.y) < 4);
   G.interact(G.level.objs.find((o) => o.type === 'lift')); run([H, G], 0.2); assert.ok(H.run.lifts.includes(3)); assert.ok(!G.hero.run.lifts.includes(3), 'not in their own mine');

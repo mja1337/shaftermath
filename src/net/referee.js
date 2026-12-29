@@ -2,6 +2,7 @@
 import { ARENA } from '../game/mapgen.js';
 import { DUEL, news, nameOf } from '../game/duel.js';
 import * as K from './pack.js';
+import { SEATS } from './digits.js';
 
 export class Referee {
   constructor(party) { this.party = party; this.bout = null; this.wins = {}; this.n = 0; }
@@ -15,11 +16,11 @@ export class Referee {
     else if (!b || d[0] !== b.id) return;
     else if (what === 'answer' && b.phase === 'ask' && b.asked.includes(seat)) this.answer(seat, d[1] === true);
     else if (what === 'cancel' && b.phase === 'ask' && seat === b.by) this.call(`${nameOf(this.G, seat)} called off the duel`);
-    else if (what === 'out' && b.phase === 'fight') this.out(seat, K.int(d[1], -1, 3));
+    else if (what === 'out' && b.phase === 'fight') this.out(seat, K.int(d[1], -1, SEATS - 1));
   }
   ask(by, seats) {
     if (this.bout) { this.to(by, 'waiting', 0, [], [], []); this.to(by, 'off', this.bout.phase === 'ask' ? 'Someone has already called a duel' : 'There is a duel on. Wait for it to finish'); return; }
-    const asked = [...new Set(Array.isArray(seats) ? seats.map((s) => K.int(s, 0, 3)) : [])].filter((s) => s !== by && (s === 0 || this.party.team.has(s))); if (!asked.length) return;
+    const asked = [...new Set(Array.isArray(seats) ? seats.map((s) => K.int(s, 0, SEATS - 1)) : [])].filter((s) => s !== by && (s === 0 || this.party.team.has(s))); if (!asked.length) return;
     this.bout = { id: ++this.n, by, asked, yes: [by], no: [], phase: 'ask', t: DUEL.ask + 1 }; this.tellAsker();
     for (const s of asked) this.to(s, 'asked', this.bout.id, by, asked);
   }

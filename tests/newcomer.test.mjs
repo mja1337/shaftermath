@@ -70,7 +70,7 @@ test('a monster standing on loot is what you hit, and with the keys far loot nev
 
 test('gear you have no use for is dim and comes last, but sockets, upgrades and empty places never are', () => {
   const G = start(), h = G.hero; assert.equal(dull(h, G.S, plain('helm')), false); assert.equal(dull(h, G.S, plain('chest')), true); const holes = plain('chest'); holes.sockets = 2; assert.equal(dull(h, G.S, holes), false); const thick = plain('chest'); thick.armour = h.equip.chest.armour + 20; assert.equal(dull(h, G.S, thick), false);
-  assert.equal(dull(h, G.S, plain('pistol')), true); const hot = plain('pistol'); hot.dmg = [20, 40]; assert.equal(dull(h, G.S, hot), false); assert.equal(dull(h, G.S, rollItem({ ilvl: 3, rarity: 'magic', type: 'chest' })), false); assert.equal(dull(h, G.S, makeChip(CHIPS[0].id)), false);
+  assert.equal(dull(h, G.S, plain('pistol')), false, 'a Marine has another hand for it'); h.equip.offhand = plain('shield'); G.refresh(); assert.equal(dull(h, G.S, plain('pistol')), true); const hot = plain('pistol'); hot.dmg = [20, 40]; assert.equal(dull(h, G.S, hot), false); assert.equal(dull(h, G.S, rollItem({ ilvl: 3, rarity: 'magic', type: 'chest' })), false); assert.equal(dull(h, G.S, makeChip(CHIPS[0].id)), false);
   G.level.objs = []; const junk = put(G, plain('chest'), 0.2), good = put(G, rollItem({ ilvl: 3, rarity: 'rare', type: 'chest' }), 1.1); assert.equal(new Controls({}, page).near(G), good); good.gone = true; G.level.items = [junk]; assert.equal(new Controls({}, page).near(G), junk);
 });
 
@@ -80,7 +80,7 @@ test('an Engineer starts with a turret as well as a drone, and nobody loses a po
 
 const ui = (o) => ({ still: 0, here: 0, ...o }), ids = (G, told = {}, u = ui(), quiet = true) => nextHint(G, u, told, quiet)?.id;
 test('hints come one at a time, when they are needed, and only once', () => {
-  const G = start(), told = {}; assert.equal(ids(G, told, ui({ still: 1 })), undefined, 'somebody who is moving needs no help'); assert.equal(ids(G, told, ui({ still: 6 })), 'move'); told.move = true; assert.equal(ids(G, told, ui({ still: 6 })), undefined);
+  const G = start(), told = {}; G.level.objs = []; assert.equal(ids(G, told, ui({ still: 1 })), undefined, 'somebody who is moving needs no help'); // a shrine near the way in has a hint of its own assert.equal(ids(G, told, ui({ still: 6 })), 'move'); told.move = true; assert.equal(ids(G, told, ui({ still: 6 })), undefined);
   const g = put(G, rollItem({ ilvl: 3, rarity: 'magic', type: 'boots' }), 2); assert.equal(ids(G, told), 'loot'); G.pickUp(g); G.level.items = [put(G, plain('chest'), 1)]; assert.equal(ids(G, told), 'scan', 'somebody who has picked something up knows how'); G.level.items = []; told.loot = true; told.scan = true;
   G.hero.level = 2; G.hero.attrPoints = 5; assert.equal(ids(G, told), 'points'); told.points = true; G.full = true; assert.equal(ids(G, told, ui(), false), 'full', 'even while it keeps saying there is no room'); G.full = false; assert.equal(ids(G, told), 'saved'); G.hero.attrPoints = 0; assert.equal(ids(G, told), undefined);
   G.full = true; assert.equal(ids(G, told), 'full'); told.full = true; G.wore = true; assert.equal(ids(G, told, ui(), false), undefined, 'not on top of something else'); assert.equal(ids(G, told), 'wear');

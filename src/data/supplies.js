@@ -1,6 +1,9 @@
 // Stims and energy cells come in five grades, one for each zone. All of yours are always the same grade: the best you have found or bought.
 import { FLOORS, ZONES, zoneOf } from './depth.js';
 
+/** The colour of each player's recall beacon: its light, and a deeper one. The host is first, and so are you when you play alone. Everybody sees the same colours. */
+export const BEACON_HUES = [['#7fd8ff', '#4f9dff'], ['#ffb45e', '#ff8420'], ['#a6ff7a', '#36d44e'], ['#ff9cec', '#ee4fd0'], ['#fff2a0', '#ffd83c'], ['#cbb0ff', '#8d52ff']], beaconHue = (seat) => BEACON_HUES[seat] || BEACON_HUES[0];
+
 /** pct: how much of your life or energy it brings back, on top of a flat amount. now: how much of that is there at once. secs: how long the rest takes. price: times the usual. */
 export const GRADES = {
   stim: [{ pct: 50, now: 8, secs: 2.2, price: 1 }, { pct: 55, now: 10, secs: 1.9, price: 1.2 }, { pct: 60, now: 12, secs: 1.6, price: 1.4 }, { pct: 65, now: 15, secs: 1.3, price: 1.6 }, { pct: 70, now: 18, secs: 1.1, price: 1.8 }],

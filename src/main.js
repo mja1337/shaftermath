@@ -6,7 +6,7 @@ import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
 import { dress, paintIcons } from './ui/skin.js';
 import { openAlbum, printAlbum } from './render/icons.js';
-import { initAudio, setVolume, setScore, sleep } from './core/audio.js';
+import { initAudio, setVolume, setScore, sleep, tend } from './core/audio.js';
 import { Ears } from './ui/ears.js';
 import { loadHeroes, settings, saveSettings, freshStash } from './core/save.js';
 import { Host, Guest } from './net/party.js';
@@ -15,14 +15,15 @@ import { Knock } from './net/knock.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
 import { kindOf } from './core/code.js';
-import { device, hold, playing, cutOff } from './core/keep.js';
+import { device, hold, playing, cutOff, awake } from './core/keep.js';
 import { setAside } from './core/restore.js';
 import { tell, fault } from './ui/tell.js';
 import { VERSION } from './net/pack.js';
 import { Perf, Bench } from './ui/perf.js';
 import { Near } from './render/near.js';
+import { oldSheet } from './ui/iphone.js';
 
-const canvas = document.getElementById('game');
+oldSheet(); const canvas = document.getElementById('game');
 const input = new Input(canvas); let renderer = null;
 /** Invitations nobody has answered yet, and a line to other tabs of this browser, because a reply may be opened as a page of its own. */
 const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null, elsewhere = false;
@@ -89,7 +90,7 @@ const ui = new UI(input, {
     start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
   },
   /** The host has gone. Carry on in your own town, with everything you had. */
-  alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', 'You are back in your own town', '#ffcf8a'); },
+  alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', why === 'lost' ? 'You are in your own town. To go back in: Menu, Save and quit, Join a friend' : 'You are back in your own town', '#ffcf8a'); },
   graphics() { setRenderer(); layout(); }, layout() { if (renderer) layout(); },
   /** Plays the benchmark, while your own game waits. */
   bench() { if (G?.party || bench || !renderer.T) return; setVolume(0, true); bench = new Bench(renderer, (what, at) => { ui.benchAt = { what, at }; ui.dirty = true; }, benched); },
@@ -107,7 +108,7 @@ for (const e of ['pointerup', 'touchend']) addEventListener(e, (q) => { if (q.po
 function layout() {
   renderer.resize();
   // Panels are laid out at a fixed size and scaled to fit smaller windows
-  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900); ui.crowded(); ui.upright = ui.touch && innerHeight > innerWidth; document.body.classList.toggle('upright', ui.upright); renderer.corner = ui.touch ? ui.thumbs.layout() : null; if (ui.touch) ui.dirty = true;
+  ui.scale = Math.min(1.25, innerHeight / 660, innerWidth / 900); ui.crowded(); ui.tall = ui.touch && innerHeight > innerWidth; document.body.classList.toggle('upright', ui.upright); renderer.corner = ui.touch ? ui.thumbs.layout() : null; if (ui.touch) ui.dirty = true;
   document.documentElement.style.setProperty('--ps', ui.scale);
   document.documentElement.style.setProperty('--hs', Math.min(1.15, Math.max(0.62, innerWidth / 1000)));
 }
@@ -146,18 +147,18 @@ function step(now) {
     for (let i = 0; i < steps && G; i++) { const ctl = ui.screen ? controls.none(G) : controls.read(G, dt / steps, ui.busy); G.update(dt / steps, ctl); input.mouse.leftHit = false; }
     ui.focus = controls.focus; ui.typed = controls.typed;
   }
-  ears.update(G, dt, Boolean(G && ui.paused)); ui.edges(ears.pulse);
+  ears.update(G, dt, Boolean(G && ui.paused)); tend(); ui.edges(ears.pulse);
   ui.update(dt); if (ui.touch) ui.thumbs.update(controls, (x, y) => renderer.toPage(x, y));
   const ruled = performance.now(); if (G) { renderer.mapMode = ui.touch ? settings.map || 1 : settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
-  const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
+  ui.lesson.update(dt, G, (x, y, z) => renderer.toPage(x, y, z)); const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
   if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
-  if (G && (markT -= dt) <= 0) { markT = 4; mark(); }
+  if (G && (markT -= dt) <= 0) { markT = 4; mark(); } if ((lampT -= dt) <= 0) { lampT = 2; if (handheld()) awake(Boolean(G?.party || ui.reply || (ui.invite && ui.screen === 'friends'))); }
   if (G && !G.duel && (asideT -= dt) <= 0) { asideT = 30; setAside(); }
 }
-let tellT = 0, markT = 0, asideT = 0;
+let tellT = 0, markT = 0, asideT = 0, lampT = 0;
 /** What is being played, for the title screen to mention if the page goes away in the middle of it. A phone may close one that is hidden, and that is no accident. */
-const mark = (on = !leaving && (!document.hidden || !handheld())) => playing(G && on ? { mins: performance.now() / 60000, floor: G.level.floor, on: quality(), team: G.party?.size || 1, id: G.hero.id, at: Date.now() } : null);
+const mark = (on = !leaving && (!document.hidden || !handheld())) => playing(G && on ? { mins: performance.now() / 60000, floor: G.level.floor, on: quality(), team: G.party?.size || 1, host: G.guest ? G.party?.team.get(0)?.hero.name : '', id: G.hero.id, at: Date.now() } : null);
 // The note may belong to a game that is still open in another tab, so that is asked first
 tabs.postMessage({ ask: 'open' }); setTimeout(() => { if (elsewhere || G) return; ui.cut = cutOff(); ui.dirty = true; if (ui.cut) fault(new Error(`${handheld() ? 'The phone closed the game' : 'The game was cut off'} last time: ${ui.cut.mins} min in, on ${ui.cut.floor ? `floor ${ui.cut.floor}` : 'the town'}, ${ui.cut.on}${ui.cut.team > 1 ? `, ${ui.cut.team} players` : ''}`)); }, 300); document.addEventListener('visibilitychange', () => mark());
 /** Moves the loading bar, and lifts it once the first pictures are up. Classic 2D has nothing to wait for. */

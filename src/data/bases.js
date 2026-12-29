@@ -57,6 +57,8 @@ B.module1 = { id: 'module1', type: 'module', tier: 0, name: 'Module', slot: 'mod
 B.chip = { id: 'chip', type: 'chip', tier: 0, name: 'Data Chip', slot: null, w: 1, h: 1, lvl: 1, reqLvl: 1, req: {}, sockets: 0, kind: 'Data Chip' };
 
 export const BASES = B;
+/** Two pistols at once, for a Marine. They take turns, and speed is how much quicker the pair fires than one on its own. */
+export const PAIR = { cls: 'marine', type: 'pistol', speed: 1.2 };
 export const WEAPON_TYPES = ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'focus', 'tool'];
 export const GUN_TYPES = ['pistol', 'rifle', 'shotgun'];
 export const MELEE_TYPES = ['blade', 'hammer'];

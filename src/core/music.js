@@ -1,7 +1,7 @@
 // The score and the background of each place, written as it plays. Town has plucked strings. The mine has separate
 // layers (drone, bells, bass, drums, brass) that come and go with how much trouble you are in.
 // Now and then a harpsichord or an organ plays the small piece that goes with the place (src/data/songs.js), with ghosts behind it.
-import { clamp } from './util.js';
+import { clamp, glide } from './util.js';
 import { chordAt, songFor, sounding } from '../data/songs.js';
 import { tuning } from '../data/riffs.js';
 import { Heavy, thin } from './heavy.js';
@@ -70,7 +70,7 @@ export class Score {
     this.hum = B.gain(0, B.amb); const hf = B.filter('lowpass', 380, 1, this.hum); this.humA = osc('sawtooth', 46, hf); this.humB = osc('sawtooth', 46.35, hf);
     this.wind = B.gain(0, B.amb); const wg = B.gain(0.6, this.wind), wf = B.filter('bandpass', 420, 1.1, wg); loop().connect(wf); wander(wf.frequency, 0.05, 190); wander(wf.frequency, 0.13, 90); wander(wg.gain, 0.083, 0.35);
     // Things near you: each is one loop, turned up and moved to wherever the nearest one is
-    const near = (make) => { const pan = ctx.createStereoPanner(), g = B.gain(0, pan); pan.connect(B.amb); pan.connect(B.gain(0.2, B.echo)); make(g); return { g, pan }; };
+    const near = (make) => { const pan = ctx.createStereoPanner(), g = B.gain(0, pan); make(g); return { g, pan, to: [B.amb, B.gain(0.2, B.echo)], on: false, off: 0 }; }; // not plugged in until there is something to hear: a silent loop is as much work as a loud one
     this.near = {
       portal: near((g) => { const f = B.filter('bandpass', 420, 2, g), a = B.gain(0.5, f); osc('sawtooth', 110, a); osc('sawtooth', 165.6, a); osc('sawtooth', 110.8, a); wander(f.frequency, 0.6, 240); }),
       fire: near((g) => { const a = B.gain(0.6, g), f = B.filter('lowpass', 700, 0.7, a); loop().connect(f); wander(a.gain, 7.3, 0.22); wander(a.gain, 11.9, 0.18); wander(f.frequency, 3.1, 260); }),
@@ -83,7 +83,10 @@ export class Score {
     };
   }
   /** @param k loudness 0 to 1 @param pan -1 to 1 */
-  loop(name, k, pan = 0) { const n = this.near[name], t = this.ctx.currentTime; n.g.gain.setTargetAtTime(k, t, 0.15); if (k > 0.01) n.pan.pan.setTargetAtTime(pan, t, 0.15); }
+  loop(name, k, pan = 0) {
+    const n = this.near[name], t = this.ctx.currentTime, heard = k > 0.004 && !this.lean; if (!heard && !n.on) return;
+    if (!n.on) { n.on = true; for (const to of n.to) n.pan.connect(to); } glide(n.g.gain, heard ? k : 0, t, 0.15); if (heard) { n.off = 0; glide(n.pan.pan, pan, t, 0.15, 0.03); } else if (!n.off) n.off = t + 1.2; else if (t > n.off) { n.on = false; n.off = 0; n.pan.disconnect(); }
+  }
 
   /**
    * Call every frame.
@@ -94,15 +97,15 @@ export class Score {
     if (s.place !== this.s.place || s.floor !== this.s.floor || s.tier !== this.s.tier || s.title !== this.s.title) { this.part = ''; this.drift = 0; this.stringUp(s); this.step = 0; this.bar = 0; this.next = t + (this.s.place === undefined ? 0.15 : 1.1); this.heat = 0; }
     this.s = s; const want = s.boss ? 1 : s.danger || 0;
     this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 0.9 : 5.5)));
-    const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => g.gain.setTargetAtTime(v * (s.calm ? 0.45 : 1), t, k);
+    const h = this.heat, mine = s.place === 'mine', deep = mine ? s.floor : 0, up = (a, b) => clamp((h - a) / (b - a), 0, 1), L = this.L, fade = (g, v, k = 0.6) => glide(g.gain, v * (s.calm ? 0.45 : 1), t, k);
     const { metal } = this, tape = s.office === 1 && !s.boss && h < 0.45; if (metal) this.heavy.set(s, h, !tape); // in Office Hours there is only the lift music, until there is trouble
     fade(L.town, s.place === 'town' && !metal ? 1.8 : 0, 0.9); fade(L.drone, mine ? (metal ? (this.heavy.hot ? 0.06 : 0.3) : this.part && this.drift ? 0.1 : 0.42 + h * 0.2) : 0, metal && h > 0.4 ? 0.2 : 1.2); fade(L.bells, mine ? 1.9 * (1 - up(0.25, 0.6)) : 0, 1);
     fade(L.lift, mine && s.office ? (s.office === 2 ? 0.75 : 1) * (1 - up(0.3, 0.75)) * (s.boss ? 0 : 1) : 0, 0.8);
     fade(L.bass, mine && !metal ? up(0.1, 0.4) * 2.3 : 0); fade(L.drums, mine && !metal ? up(0.2, 0.62) : 0); fade(L.brass, mine && !metal ? (s.boss ? 1.9 : up(0.62, 0.95) * 1.5) : 0);
-    fade(L.keys, s.place && !metal ? (mine ? 1.45 + up(0.3, 0.8) * 0.35 : s.title ? 1.25 : 2) : 0, 0.4); fade(L.ghost, s.place ? (metal ? 1.1 : mine ? 1.3 - up(0.3, 0.8) * 0.6 : 1.2) : 0, 1); this.wow.gain.setTargetAtTime(mine ? 7 + Math.min(deep, 20) * 0.8 + (s.office === 2 ? 14 : 0) : 6, t, 2);
+    fade(L.keys, s.place && !metal ? (mine ? 1.45 + up(0.3, 0.8) * 0.35 : s.title ? 1.25 : 2) : 0, 0.4); fade(L.ghost, s.place ? (metal ? 1.1 : mine ? 1.3 - up(0.3, 0.8) * 0.6 : 1.2) : 0, 1); glide(this.wow.gain, mine ? 7 + Math.min(deep, 20) * 0.8 + (s.office === 2 ? 14 : 0) : 6, t, 2);
     if (this.slack.length && !metal) this.harp(this.slack.pop()); // one string a frame
     fade(this.rumble, mine ? 0.42 + Math.min(deep, 5) * 0.05 : s.place ? 0.05 : 0, 1.2); fade(this.wind, s.place === 'town' ? 0.3 : mine ? 0.09 : 0, 1.2); fade(this.hum, mine ? 0.034 : s.place ? 0.014 : 0, 1.2);
-    const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; this.humA.frequency.setTargetAtTime(hum, t, 1); this.humB.frequency.setTargetAtTime(hum * 1.008, t, 1);
+    const hum = mine ? hz((FLOORS[deep] || FLOORS[1]).root - 12) * 1.25 : 49; glide(this.humA.frequency, hum, t, 1, 0); glide(this.humB.frequency, hum * 1.008, t, 1, 0);
     if (!s.place) return;
     if (this.next < t - 0.5) this.next = t + 0.05; // the page was away: carry on from now
     while (this.next < t + 0.3) { const len = this.beat(); mine ? this.mine(this.next, len) : this.town(this.next, len); this.next += len; if (++this.step === 16) { this.step = 0; this.bar++; } }

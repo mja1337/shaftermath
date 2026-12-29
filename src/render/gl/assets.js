@@ -1,5 +1,5 @@
 // Loads every model through a few background workers and keeps them on the graphics card.
-import { MODELS, UI_MODELS } from './models.js';
+import { MODELS, UI_MODELS, YOURS } from './models.js';
 
 class Pool {
   constructor(most) {
@@ -19,16 +19,20 @@ class Pool {
 
 /** What the skill pictures are made from, so these are always sculpted in full. */
 const POSED = ['boots', 'chest2', 'gloves', 'grenade', 'marineHelm', 'meteor', 'module', 'psionHood', 'shield3', 'stim', 'blade3', 'hammer3', 'rifle3', 'tool3'];
+/** Models with rails, wires or mesh that go missing when they are made simpler: each loses about a hundredth of its surface or more. */
+const THIN = ['adder', 'assembly', 'bench', 'birdcage', 'blackbox', 'boiler', 'cageSide', 'clawFarm', 'clinkLegL', 'drillCar', 'drownFarm', 'flap', 'generator', 'gulpSeg', 'heater', 'lostbox', 'manger', 'maptable', 'nipL', 'offSign', 'partition', 'pipe', 'plant', 'queueBelt', 'regCore', 'relay', 'relief', 'scytheL', 'shovel', 'skip', 'spikes', 'stalkJaw', 'stall0', 'stall1', 'stall2', 'stepShin', 'treHead', 'trolley', 'up', 'valve', 'vent', 'wagon'];
+/** What a phone gets in full. Everything else is simple there: a third of the triangles, and on a screen that small nobody can tell. */
+export const KEPT = new Set([...THIN, ...YOURS]);
 /** How much coarser the models are on a phone. */
 const LEAN = 1.35;
 export class Assets {
   /** lean: for a phone, whose browser closes the page without a word if it holds too much. Fewer models are made at once, and each is a little coarser, which its small screen does not show. */
   constructor(x, lean = false) { this.x = x; this.lean = lean; this.pool = new Pool(lean ? 2 : 6); this.m = {}; this.rough = new Set(); this.specks = new Set(); this.whole = false; this.done = 0; this.total = Object.keys(MODELS).length; }
-  /** Resolves when every model is ready to draw. rough: only the simple ones, for a quality that draws no others. That is a fifth of the work, which on an old laptop is the difference between seconds and a minute. */
-  load(onStep, rough = false) {
+  /** Resolves when every model is ready to draw. rough: only the simple ones, for a quality that draws no others. That is a fifth of the work, which on an old laptop is the difference between seconds and a minute. kept: the names of those that are made in full all the same. */
+  load(onStep, only = false, kept = null) {
     const names = Object.keys(MODELS).sort((a, b) => MODELS[a][0] - MODELS[b][0]);
-    const world = Promise.all(names.map(async (n) => { let [hi, lo] = await Promise.all([rough ? null : this.full(n), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); if (rough && !lo.tris) hi = await this.full(n); const best = hi || lo; this.m[n] = { hi: hi && this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: best.lo, hi3: best.hi }; if (!hi) { this.m[n].hi = this.m[n].lo; this.rough.add(n); } this.done++; onStep?.(this.done / this.total); }));
-    const posed = rough ? world.then(() => this.finish(POSED)) : null; this.ui = Promise.all([posed, ...Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })]); this.ui.catch(() => {});
+    const world = Promise.all(names.map(async (n) => { const rough = only && !kept?.has(n); let [hi, lo] = await Promise.all([rough ? null : this.full(n), this.pool.run({ model: n, k: MODELS[n][2] || 2.1 })]); if (rough && !lo.tris) hi = await this.full(n); const best = hi || lo; this.m[n] = { hi: hi && this.upload(hi), lo: this.upload(lo.tris ? lo : hi), lo3: best.lo, hi3: best.hi }; if (!hi) { this.m[n].hi = this.m[n].lo; this.rough.add(n); } this.done++; onStep?.(this.done / this.total); }));
+    const posed = only ? world.then(() => this.finish(POSED)) : null; this.ui = Promise.all([posed, ...Object.keys(UI_MODELS).map(async (n) => { const r = await this.pool.run({ model: n }), hi = this.upload(r); this.m[n] = { hi, lo: hi, lo3: r.lo, hi3: r.hi }; })]); this.ui.catch(() => {});
     world.then(() => this.whole && this.finish(), () => {}); if (this.lean) Promise.all([world, this.ui]).then(() => this.pool.rest(), () => {}); return world;
   }
   full(n) { return this.pool.run({ model: n, k: this.lean ? LEAN : 1 }); }

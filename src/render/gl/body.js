@@ -127,7 +127,7 @@ function live(b, p, time, K, gun) {
   // A fresh blow, a fresh shot and a fresh action
   if (p.hurt > 0.12 && !(b.was.hurt > 0.12 && b.was.hurt >= p.hurt)) { const a = p.hitA === undefined || p.hitA === null ? 0 : p.hitA - b.face, k = (p.act ? 6 : 10.5) * max(0.25, 1 - 3 * hypot(b.hitF.x, b.hitS.x)); b.hitF.v -= cos(a) * k; b.hitS.v -= sin(a) * k; b.sagZ.v += 0.7; } b.was.hurt = p.hurt;
   const act = p.act; if (act && (!b.act || act.t < b.was.t - 0.07 || act.id !== b.act.id || act.look !== b.act.look)) { b.turnNo++; b.shots = 0; b.move = undefined; } b.act = act; b.was.t = act ? act.t : 0;
-  if (act && gun && act.look === 'shoot') { b.hot = 1.3; const at = act.fireAt ?? act.dur * 0.15, n = act.id === 'burst' ? 3 : 1, due = act.t < at ? 0 : min(n, 1 + Math.floor((act.t - at) / 0.075)); if (due > (b.shots || 0)) { b.shots = due; b.kick.v += KICK[gun] * (act.id === 'rail' ? 34 : n > 1 ? 13 : 17); } } else if (act) b.hot = 1; else b.hot = max(0, b.hot - dt);
+  if (act && gun && act.look === 'shoot') { b.hot = 1.3; const at = act.fireAt ?? act.dur * 0.15, n = act.id === 'burst' ? 3 : 1, due = act.t < at ? 0 : min(n, 1 + Math.floor((act.t - at) / 0.075)); if (due > (b.shots || 0)) { b.shots = due; b.side = b.side === 0 ? 1 : 0; b.kick.v += KICK[gun] * (act.id === 'rail' ? 34 : n > 1 ? 13 : 17); } } else if (act) b.hot = 1; else b.hot = max(0, b.hot - dt);
   const want = p.dead ? 0 : act && act.look === 'shoot' ? 1 : b.hot > 0 ? 0.85 : 0; b.aim = mix(b.aim, want, 1 - exp(-dt * (want > b.aim ? 22 : 5.5)));
 }
 
@@ -140,7 +140,7 @@ function hold(wt, two, b, time, K, o) {
   if (wt === 'rifle' || wt === 'shotgun') {
     const h0 = [0.1, 0.11, -0.185 + br], d0 = [0.84, -0.42, -0.4], h1 = [0.1 + sw * 0.022, 0.12, -0.17 + bump], d1 = [0.6, -0.66 + sw * 0.05, 0.36 + bump * 2], h = m3(h0, h1, m), d = m3(d0, d1, m), H = [0.115, 0.085, -0.068], D = [1, -0.03, 0]; return [h, d, along(h, d, 0.19), H, D, along(H, D, 0.2)];
   }
-  if (wt === 'pistol') { const h = m3([0.07, 0.17, -0.25 + br], [0.12 + sw * 0.05, 0.16, -0.17 + bump], m), H = [0.28, 0.045, -0.05]; return [h, m3([0.75, 0, -0.65], [0.8, -0.2, 0.55], m), free(-1), H, [1, 0, 0], o.shield ? [0.18, -0.14, -0.14] : [0.255, -0.01, -0.066]]; }
+  if (wt === 'pistol') { const h = m3([0.07, 0.17, -0.25 + br], [0.12 + sw * 0.05, 0.16, -0.17 + bump], m), H = [0.28, 0.045, -0.05], D = m3([0.75, 0, -0.65], [0.8, -0.2, 0.55], m); if (o.pair) return [h, D, m3([0.07, -0.17, -0.25 + br], [0.12 - sw * 0.05, -0.16, -0.17 + bump], m), [0.27, 0.12, -0.05], [1, 0, 0], [0.27, -0.12, -0.05]]; return [h, D, free(-1), H, [1, 0, 0], o.shield ? [0.18, -0.14, -0.14] : [0.255, -0.01, -0.066]]; }
   if (wt === 'hammer') { const h = m3([0.1, 0.13, -0.17 + br], [0.12, 0.13, -0.16 + bump], m), d = m3([-0.42, 0.24, 0.87], [-0.6, 0.3 + sw * 0.06, 0.74], m), H = [0.14, 0.1, -0.17], D = [0.3, -0.35, 0.88]; return [h, d, m3(along(h, d, -0.1), free(-1), m * 0.75), H, D, along(H, D, -0.115)]; }
   if (wt === 'blade' || wt === 'tool') { const h = m3([0.05, 0.215, -0.265 + br], [0.0 + sw * 0.05, 0.22, -0.2 + bump], m), d = m3([0.72, 0.3, -0.6], [-0.3, 0.42, 0.62 + sw * 0.1], m); return [h, d, o.shield ? [0.13, -0.17, -0.16 + bump] : free(-1), [0.16, 0.17, -0.12], [0.42, 0.05, 0.9], o.shield ? [0.18, -0.13, -0.12] : [0.13, -0.17, -0.15]]; }
   if (wt === 'focus') { const f = sin(time * 1.7) * 0.012; return [m3([0.16, 0.155, -0.13 + f], [0.13 + sw * 0.05, 0.17, -0.13 + bump], m), [0.55, 0.05, 0.85], o.shield ? [0.13, -0.16, -0.17 + bump] : free(-1), [0.2, 0.14, -0.09 + f], [0.7, 0, 0.75], o.shield ? [0.18, -0.12, -0.13] : [0.16, -0.16, -0.12 - f]]; }
@@ -157,7 +157,7 @@ function limb(R, up, low, a, c, l1, l2, pole, s, o1, o2) { const j = joint(a, c,
 export function hero(R, G, o = {}) {
   const p = G.p, cls = G.hero.cls, C = CLASSES[cls], K = KIT[cls]; let b = o.body || bodies.get(p); if (!b || b.time === undefined) { b = Object.assign(o.body || {}, fresh()); if (!o.body) bodies.set(p, b); }
   // The dead keep what they had on: the game has already taken it off them
-  if (!p.dead || !b.worn) b.worn = { eq: { ...G.hero.equip }, wt: G.hero.equip.weapon ? G.S.weapon.type : null, spare: G.hero.alt?.weapon || G.hero.back || null }; const { eq, wt, spare } = b.worn, two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer', gun = GUNS[wt] ? wt : null, shield = eq.offhand?.base.startsWith('shield') ? eq.offhand : null, time = G.time;
+  if (!p.dead || !b.worn) b.worn = { eq: { ...G.hero.equip }, wt: G.hero.equip.weapon ? G.S.weapon.type : null, spare: G.hero.alt?.weapon || G.hero.back || null }; const { eq, wt, spare } = b.worn, two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer', gun = GUNS[wt] ? wt : null, shield = eq.offhand?.base.startsWith('shield') ? eq.offhand : null, pair = wt === 'pistol' && eq.offhand?.base.startsWith('pistol') ? eq.offhand : null, time = G.time;
   live(b, p, time, K, gun); const { dt, mv, run } = b, act = p.act;
   const col = rich(lin(C.color)), trim = lin(C.trim), hue = { chest: dye(eq.chest, col, trim), head: dye(eq.helm, col, lin(C.visor)), hand: dye(eq.gloves, col, trim), foot: dye(eq.boots, col, trim), belt: dye(eq.belt, col, trim) }, g = { chest: grade(eq.chest), head: grade(eq.helm), hand: grade(eq.gloves), foot: grade(eq.boots), belt: grade(eq.belt) };
   R.start(p.x || 0, p.y || 0, 0, b.face, SCALE, { flash: p.hurt > 0.12 ? 0.09 : 0, tint: hue.chest.tint, glow: hue.chest.glow, gk: 1, rim: o.rim, frost: p.chill > 0 ? 0.5 : 0, who: 1 });
@@ -201,12 +201,12 @@ export function hero(R, G, o = {}) {
   const headM = place(...apply(X, [0.006, 0, NECK]), cp + headP, mix(cy * 0.25, cy, tip) + headY, cr + headR); R.add(K.head[g.head], headM, hue.head);
 
   // Hands: at rest, on the run, ready, and then the set piece
-  const [h0, d0, o0, h1, d1, o1] = hold(wt, two, b, time, K, { shield }), av = gun ? b.aim : b.aim * (1 - 0.55 * mv); let h = m3(way(X, h0), h1, av), d = m3(way(X, d0), d1, av), off = m3(way(X, o0), o1, av);
+  const [h0, d0, o0, h1, d1, o1] = hold(wt, two, b, time, K, { shield, pair }), av = gun ? b.aim : b.aim * (1 - 0.55 * mv); let h = m3(way(X, h0), h1, av), d = m3(way(X, d0), d1, av), off = m3(way(X, o0), o1, av), e = pair ? m3(way(X, [d0[0], -d0[1], d0[2]]), d1, av) : null; const left = pair && (p.side ?? b.side) === 1; // which of two pistols fired last
   if (fd > 0 && !dead) { if (cls === 'engineer') { off = m3(off, [0.2, -0.02, -0.11], fd); } else if (gun && gun !== 'pistol') { h = m3(h, [0.16, 0.1, -0.14], fd); d = m3(d, [0.35, -0.75, 0.62], fd); const l = hypot(...d); off = h.map((v, i) => v + (d[i] / l) * mix(0.19, 0.08 + 0.1 * sin(fid * 3) ** 2, fd)); } else { h = m3(h, [0.2, 0.08, -0.05], fd); d = m3(d, [0.25, 0.1, 1], fd); } }
   if (q && k > 0) { if (q.h) { h = m3(h, way(X, q.h), k); d = m3(d, way(X, q.d), k); } if (show || (!(two && !gun) && q.h)) off = m3(off, way(X, q.o), shield && !show && b.move !== 'nova' ? k * 0.45 : k); }
   if (two && !gun && (act?.look === 'swing' || av > 0.5) && !p.dash && !show) { const l = hypot(...d) || 1; off = h.map((v, i) => v - (d[i] / l) * 0.115); }
-  if (!Q.h) { Q.h = h; Q.d = d; Q.o = off; } const fast = first ? 1 : 1 - exp(-dt * (act || p.dash ? max(40, 18 / (act?.dur || 1)) : show ? 26 : 15)); Q.h = m3(Q.h, h, fast); Q.d = m3(Q.d, d, fast); Q.o = m3(Q.o, off, fast);
-  h = Q.h; d = Q.d; off = Q.o; if (gun && rec) { h = [h[0] - rec * 0.05, h[1], h[2] + rec * 0.012]; d = [d[0], d[1], d[2] + rec * 0.16]; if (two) off = [off[0] - rec * 0.05, off[1], off[2] + rec * 0.034]; }
+  if (!Q.h) { Q.h = h; Q.d = d; Q.o = off; } const fast = first ? 1 : 1 - exp(-dt * (act || p.dash ? max(40, 18 / (act?.dur || 1)) : show ? 26 : 15)); Q.h = m3(Q.h, h, fast); Q.d = m3(Q.d, d, fast); Q.o = m3(Q.o, off, fast); if (e) e = Q.e = Q.e ? m3(Q.e, e, fast) : e;
+  h = Q.h; d = Q.d; off = Q.o; if (left && rec) { off = [off[0] - rec * 0.05, off[1], off[2] + rec * 0.012]; e = [e[0], e[1], e[2] + rec * 0.16]; } else if (gun && rec) { h = [h[0] - rec * 0.05, h[1], h[2] + rec * 0.012]; d = [d[0], d[1], d[2] + rec * 0.16]; if (two) off = [off[0] - rec * 0.05, off[1], off[2] + rec * 0.034]; }
   let hand = sum(mid, h), other = sum(mid, off); if (tip) { hand = m3(hand, sum(mid, way(X, [away < 0 ? -0.07 : 0.07, 0.29, 0.06])), ease(tip)); other = m3(other, sum(mid, way(X, [away < 0 ? -0.07 : 0.08, -0.26, 0.16])), ease(tip)); hand[2] = max(0.05, hand[2]); other[2] = max(0.05, other[2]); } hand[2] = max(0.04, hand[2]);
   const L = []; for (const [s, to] of [[1, hand], [-1, other]]) { // the shoulder goes some of the way with the hand
     const rough = apply(X, [0, s * K.sh, SHOULDER]), sh = [rough[0] + clamp((to[0] - rough[0]) * 0.1, -0.02, 0.03), rough[1] + clamp((to[1] - rough[1]) * 0.05, -0.02, 0.02), rough[2] + clamp((to[2] - rough[2] + 0.1) * 0.12, -0.01, 0.045)], dist = hypot(to[0] - sh[0], to[1] - sh[1], to[2] - sh[2]), most = ARM * 2.02; if (dist > most) for (let j = 0; j < 3; j++) to[j] = sh[j] + ((to[j] - sh[j]) * most) / dist;
@@ -218,14 +218,15 @@ export function hero(R, G, o = {}) {
   // What they carry
   const look = wt ? gearLook(eq.weapon) : null; if (wt === 'focus' && eq.weapon.rarity !== 'unique') look.glow = trim; let up = [0, 0, 1]; if (!gun && wt && wt !== 'focus') up = [-d[2], 0.001, d[0]];
   if (wt) { let M = handMat([hand[0] + d[0] * 0.012, hand[1], hand[2]], d, up); if (tip > 0) { const t = ease(min(1, T > 0.2 ? (T - 0.2) / 0.36 : 0)); M = handMat(m3(hand, [hx + 0.02, hy + 0.42, 0.045 + sin(PI * t) * 0.07], t), m3(d, [0.75, 0.55, 0.02], t), m3(up, [0.3, -0.95, 0.1], t)); } R.add(`${wt}${variant(eq.weapon.base)}`, wt === 'tool' ? mul(M, place(0, 0, 0, 0, 0, 0, 1.3)) : M, look); }
+  if (pair) { let M = handMat([other[0] + e[0] * 0.012, other[1], other[2]], e, [0, 0, 1]); if (tip > 0) { const t = ease(min(1, T > 0.24 ? (T - 0.24) / 0.36 : 0)); M = handMat(m3(other, [hx - 0.05, hy - 0.4, 0.045 + sin(PI * t) * 0.06], t), m3(e, [0.6, -0.7, 0.02], t), m3([0, 0, 1], [0.3, 0.95, 0.1], t)); } R.add(`pistol${variant(pair.base)}`, M, gearLook(pair)); }
   if (shield) { const f = m3(way(X, [0.92, -0.3, 0]), [1, -0.12, 0], b.aim), M = handMat([other[0] + 0.03, other[1] - 0.02, other[2] + 0.03], tip ? m3(f, [0, 0, 1], tip) : f, tip ? [1, 0, 0.1] : [0, 0, 1]); R.add(`shield${variant(shield.base)}`, mul(M, place(0.016, 0, 0, 0, 0, 0, 0.92)), gearLook(shield)); }
-  else if (eq.offhand) { const t = time * 1.3; R.add('relay', mul(X, place(-0.03, -K.sh - 0.105, SHOULDER + 0.135 + sin(t) * 0.014, 0.12, sin(t * 0.7) * 0.18, 0.06, 1.05)), gearLook(eq.offhand)); }
+  else if (eq.offhand && !pair) { const t = time * 1.3; R.add('relay', mul(X, place(-0.03, -K.sh - 0.105, SHOULDER + 0.135 + sin(t) * 0.014, 0.12, sin(t * 0.7) * 0.18, 0.06, 1.05)), gearLook(eq.offhand)); }
   if (spare) { const st = BASE(spare.base), l = gearLook(spare), long = st === 'rifle' || st === 'shotgun' || st === 'hammer', back = K.pack[g.chest] ? -0.232 : -0.13; R.add(`${st}${variant(spare.base)}`, long ? mul(X, handMat([back, 0.1, 0.05], [0, -0.6, 0.8], [-1, 0, 0])) : mul(P, handMat([-0.02, -0.118 - (g.belt || g.chest > 1 ? 0.02 : 0), 0.0], [-0.85 + b.leanF.x * 0.8, -0.1, -0.8], [1, 0, 0])), l); }
 
   if (cls === 'marine') { if (g.chest) for (const [i, l] of [[0, -b.af * 0.012 + b.hitF.x], [1, -b.as * 0.012 + b.hitS.x]]) spring(b.whip[i], l, 170, 4.5, dt); if (g.chest) R.add('antenna', mul(X, place(-0.15, -0.062, 0.285, clamp(b.whip[0].x, -0.7, 0.7) - cp * 0.4 - 0.08, 0, clamp(-b.whip[1].x, -0.7, 0.7)))); }
   if (cls === 'psion') { robe(R, b, P, time, K, F, hx, hy, hz, hue, tip); motes(R, b, X, time, act, 2 + g.chest, hue, tip); }
   if (cls === 'engineer') boom(R, b, X, time, act, hue, tip);
-  const Tm = mul(X, place(0, 0, -WAIST)); return { T: Tm, headM, hand: [hand[0], hand[1], hand[2]], dir: d, weapon: wt, body: b };
+  const Tm = mul(X, place(0, 0, -WAIST)); return { T: Tm, headM, hand: left ? [other[0], other[1], other[2]] : [hand[0], hand[1], hand[2]], dir: left ? e : d, weapon: wt, body: b };
 }
 const BASE = (id) => id.slice(0, -1);
 

@@ -2,7 +2,8 @@
 // sounds.js says what each sound is made of, music.js plays the score, ears.js decides what you can hear.
 import { SOUNDS } from './sounds.js';
 import { Score } from './music.js';
-import { clamp } from './util.js';
+import { clamp, glide } from './util.js';
+import { handheld } from './touch.js';
 
 let ctx = null, B = null, noiseBuf = null, score = null, voices = 0, cur = null;
 export const audio = { volume: 0.5, music: 0.6, muted: false, score: 'heavy' };
@@ -11,22 +12,26 @@ export const tap = { on: null, mute: false, at: null };
 /** Where the player is standing, and whether rock is between them and a place. */
 export const ear = { x: 0, y: 0, wall: null };
 const last = {}, rnd = (a, b) => a + Math.random() * (b - a);
-const MAX_VOICES = 90;
+/** How many pieces of sound may play at once, and from how many on the faint ones are left out, for each step of `strain` below. A phone starts from the second, and its echoes are shorter: both are lost on a small speaker, and its processor has everything else to do. */
+const MOST = [[90, 45], [44, 20], [20, 8]], small = handheld(), most = () => MOST[Math.max(strain, small ? 1 : 0)];
+let strain = 0, watch = null, patience = 20;
 
 /** Starts the sound. Browsers only allow it after a click or a key. @param given a context to use instead, for tests. */
 export function initAudio(given) {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!given && !AC) return;
   if (!ctx || given) {
-    ctx = given || new AC(); voices = 0; for (const k in last) delete last[k];
+    ctx = given || new AC({ latencyHint: 'balanced' }); voices = 0; strain = 0; watch = null; // a little more in hand, so one busy moment is not a crackle
+    for (const k in last) delete last[k];
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     B = desk(); score = new Score(ctx, B); score.style(audio.score); setVolume(audio.volume, audio.muted);
   }
-  if (!given && ctx.state === 'suspended') ctx.resume();
+  if (!given && ctx.state !== 'running') ctx.resume()?.catch?.(() => {}); // an iPhone calls it interrupted after a call, Siri or a locked screen, and never starts again by itself
 }
 
 const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; };
+/** Filters move in steps of 3 thousandths of a second. In between, nobody can hear the difference, and it is far less work. */
+const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type = type; if (n.frequency.automationRate) for (const p of [n.frequency, n.detune, n.Q, n.gain]) p.automationRate = 'k-rate'; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; };
 
 /** World sounds, ambience and music meet in one filter, so being hurt can muffle everything. Menus skip it. */
 function desk() {
@@ -40,7 +45,7 @@ function desk() {
 /** The echo of a place: scattered early knocks, then a tail that darkens as it fades. */
 function room(name) {
   if (B.rooms[name]) return B.rooms[name];
-  const [sec, dark, knocks] = { town: [1.1, 0.5, 4], mine: [2.3, 0.75, 9], pit: [3.4, 0.86, 12] }[name], rate = ctx.sampleRate, n = Math.floor(sec * rate), buf = ctx.createBuffer(2, n, rate);
+  const [sec, dark, knocks] = { town: [1.1, 0.5, 4], mine: [2.3, 0.75, 9], pit: [3.4, 0.86, 12] }[name], rate = ctx.sampleRate, n = Math.floor(sec * (small ? 0.6 : 1) * rate), buf = ctx.createBuffer(2, n, rate);
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c); let lp = 0;
     for (let i = 0; i < n; i++) { const t = i / n, k = 0.55 * (1 - dark * Math.sqrt(t)) + 0.02; lp += (Math.random() * 2 - 1 - lp) * k; d[i] = (lp / Math.sqrt(k / (2 - k))) * (1 - t) ** 3 * Math.min(1, i / (rate * 0.012)) * 0.5; }
@@ -60,7 +65,7 @@ export function setScore(name) { if (audio.score === name) return; audio.score =
 /** Holds the music and ambience down for a moment, so something big has room. */
 function duck(depth, hold) { const g = B.quiet.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(1 - depth, t, 0.015); g.setTargetAtTime(1, t + hold, 0.4); }
 /** 0 is clear, 1 is barely conscious. */
-export function setMuffle(k) { if (ctx) B.muffle.frequency.setTargetAtTime(20000 * 0.035 ** clamp(k, 0, 1), ctx.currentTime, 0.12); }
+export function setMuffle(k) { if (ctx) glide(B.muffle.frequency, 20000 * 0.035 ** clamp(k, 0, 1), ctx.currentTime, 0.12); }
 
 // ---------- what sounds are made of ----------
 // Each piece plays into the sound being built, `cur`, which holds its pitch, loudness and place.
@@ -109,8 +114,8 @@ export function sfx(name, v, level = 1, at = tap.at?.() || null) {
   tap.on?.(name, v, at);
   if (tap.mute || !ctx || audio.muted || (ctx.state !== 'running' && !B.test)) return;
   const s = SOUNDS[name]; if (!s) return;
-  const [gap, make, o = {}] = s, now = ctx.currentTime * 1000; if (now - (last[name] ?? -1e9) < gap || (voices > MAX_VOICES && !o.duck)) return;
-  const h = at && !o.ui ? heard(at) : null, loud = level * (h ? h.gain : 1); if (loud < 0.02) return;
+  const [gap, make, o = {}] = s, now = ctx.currentTime * 1000; if (now - (last[name] ?? -1e9) < gap || voices > most()[0] * (o.duck ? 2 : 1)) return;
+  const h = at && !o.ui ? heard(at) : null, loud = level * (h ? h.gain : 1); if (loud < (voices > most()[1] ? 0.3 : 0.02)) return;
   last[name] = now;
   const out = gain(loud * (o.vol ?? 1)); let end = out;
   if (h && h.cut < 15000) { const f = filter('lowpass', h.cut, 0.4); end.connect(f); end = f; }
@@ -124,7 +129,17 @@ export function mood(state, dt) { if (ctx && !mute && (ctx.state === 'running' |
 let mute = false;
 /** Turns the loop of something close by up or down. */
 export function loops(name, k, pan) { if (ctx) score.loop(name, k, pan); }
+/**
+ * Call every frame. When a computer cannot make the sound as fast as it is played, it crackles and then stops, and the sound's own clock falls behind the real one.
+ * So there is less of it until that is over: first no loops and fewer sounds at once, then no echo either. Each time it was too early to go back, it waits longer.
+ */
+export function tend(now = performance.now()) {
+  if (!ctx || ctx.state !== 'running') { watch = null; return; } if (!watch || now - watch.now > 3000) { watch = { now, at: ctx.currentTime, good: 0, fresh: true }; return; } // the first moments after a start or a pause do not count
+  const real = (now - watch.now) / 1000; if (real < 1.5) return; const slow = !watch.fresh && ctx.currentTime - watch.at < real * 0.94; Object.assign(watch, { now, at: ctx.currentTime, good: slow ? 0 : watch.good + real, fresh: false });
+  if (slow && strain < 2) { if (!strain) patience = Math.min(300, patience * 1.5); ease(strain + 1); } else if (strain && watch.good >= patience) { watch.good = 0; ease(strain - 1); }
+}
+function ease(n) { const was = strain; strain = n; score.lean = n > 0; if (n === 2) B.echo.disconnect(); else if (was === 2) B.echo.connect(B.wet); if (n > was) console.info(`The sound could not keep up, so there is less of it for now (${n} of 2)`); }
 /** Browsers keep playing sound in a hidden tab. A game that has stopped should not. */
 export function sleep(on) { if (ctx) (on ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); }
 /** For tests: the parts, so a sound can be rendered and measured. */
-export const parts = () => ({ ctx, B, score, kit, names: Object.keys(SOUNDS), get voices() { return voices; } });
+export const parts = () => ({ ctx, B, score, kit, names: Object.keys(SOUNDS), get voices() { return voices; }, get strain() { return strain; } });

@@ -25,7 +25,7 @@ import { VERSION, packLook, PROPS } from '../src/net/pack.js';
 import { dist } from '../src/core/util.js';
 import { think, newMind, manage, restock } from './bot.mjs';
 
-const DT = 1 / 30, NAMES = ['Ash', 'Bo', 'Cass', 'Dee'], CREW = ['marine', 'psion', 'engineer', 'marine'];
+const DT = 1 / 30, NAMES = ['Ash', 'Bo', 'Cass', 'Dee', 'Eli', 'Fay'], CREW = ['marine', 'psion', 'engineer', 'marine'];
 /** How long a difference may last before it counts, in seconds, on top of the connection's own delay. */
 const PATIENCE = 3;
 const still = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } });
@@ -48,7 +48,7 @@ export function rough(net, now, rand = Math.random) {
 /** Something close to what a player who had got this far would be: right level, skills learned, and in every place a rare, or a unique so that what those do is tried out too. One in three wears a full set. */
 export function dress(G, level) {
   const h = G.hero; if (h.level < level) { const n = level - h.level; h.level = level; h.xp = 0; h.attrPoints += n * 5; h.skillPoints += n; if (h.xp >= xpFor(level)) h.xp = 0; } manage(G);
-  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', { marine: 'rifle', psion: 'focus', engineer: 'tool' }[h.cls]]) for (let i = 0; i < 25; i++) { const named = UNIQUES.filter((u) => BASES[u.base].type === type && u.lvl <= level), it = named.length && Math.random() < 0.6 ? makeUnique(named[Math.floor(Math.random() * named.length)].id, level) : rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
+  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', ...(h.cls === 'marine' ? (Math.random() < 0.5 ? ['pistol', 'pistol'] : ['rifle']) : [{ psion: 'focus', engineer: 'tool' }[h.cls]])]) for (let i = 0; i < 25; i++) { const named = UNIQUES.filter((u) => BASES[u.base].type === type && u.lvl <= level), it = named.length && Math.random() < 0.6 ? makeUnique(named[Math.floor(Math.random() * named.length)].id, level) : rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
   const suits = SETS.filter((s) => s.lvl <= level); if (suits.length && Math.random() < 0.34) for (const q of suits[Math.floor(Math.random() * suits.length)].pieces) { const it = makeSetPiece(q.id, level); it.known = true; if (autoPlace(h.inv, it)) { if (!equipFromGrid(h, G.S, h.inv, it).ok) removeItem(h.inv, it); G.refresh(); } }
   if (!h.book.length) h.book = CAUSES.filter(() => Math.random() < 0.4).map((id, i) => ({ id, rev: 1 + Math.floor(Math.random() * 3), cert: Math.random() < 0.2, floor: 1 + Math.floor(Math.random() * level * 0.7), by: 'a Skitter', seed: 1, at: i + 1, n: 1, w: 0 }));
   restock(G); G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy;

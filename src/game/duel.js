@@ -8,6 +8,7 @@ import { autoPlace } from './grid.js';
 import { flash, ring, burst } from './fx.js';
 import { sfx } from '../core/audio.js';
 import * as K from '../net/pack.js';
+import { SEATS } from '../net/digits.js';
 
 /** count: seconds before a duel starts. rest: seconds between the last hit and the trip home. scale: how much of a normal hit reaches another player. machines: how much of that an Engineer's machines do, since they never miss. wreck: how much lands on a machine. cap: the most of your life one hit can take. supplies: stims and energy cells each player gets. */
 export const DUEL = { count: 3, rest: 4.5, limit: 150, ask: 25, scale: 0.35, machines: 0.5, wreck: 1, cap: 0.25, supplies: 2 };
@@ -51,18 +52,18 @@ export function knockedOut(G, by) {
 
 /** News from the referee. */
 export function news(G, [what, ...d]) {
-  const list = (v) => (Array.isArray(v) ? v.slice(0, 4).map((s) => K.int(s, 0, 3)) : []);
+  const list = (v) => (Array.isArray(v) ? v.slice(0, SEATS).map((s) => K.int(s, 0, SEATS - 1)) : []);
   switch (what) {
     case 'asked': {
-      const id = K.int(d[0], 0, 1e9), by = K.int(d[1], 0, 3), seats = list(d[2]); if (G.p.dead || G.duel) { G.party.duel('answer', id, false); break; }
+      const id = K.int(d[0], 0, 1e9), by = K.int(d[1], 0, SEATS - 1), seats = list(d[2]); if (G.p.dead || G.duel) { G.party.duel('answer', id, false); break; }
       G.dare = { id, by, seats, t: DUEL.ask }; sfx('bell'); G.rumble(0.4, 0.4, 200); break;
     }
     case 'waiting': G.wait = { id: K.int(d[0], 0, 1e9), seats: list(d[1]), yes: list(d[2]), no: list(d[3]), t: G.wait?.t ?? DUEL.ask }; break;
     case 'off': { const why = K.text(d[0], 80); if (why && (G.dare || G.wait)) G.message(why, HUES.out); G.dare = G.wait = null; break; }
     case 'start': begin(G, K.int(d[0], 0, 1e9), list(d[1]), K.int(d[2], 0, 2 ** 31)); break;
-    case 'fell': { const seat = K.int(d[0], 0, 3), by = K.int(d[1], -1, 3); if (!G.duel) break; G.duel.out.add(seat); G.message(by >= 0 && by !== seat ? `${nameOf(G, by)} knocked out ${nameOf(G, seat)}` : `${nameOf(G, seat)} is out`, HUES.out); break; }
+    case 'fell': { const seat = K.int(d[0], 0, SEATS - 1), by = K.int(d[1], -1, SEATS - 1); if (!G.duel) break; G.duel.out.add(seat); G.message(by >= 0 && by !== seat ? `${nameOf(G, by)} knocked out ${nameOf(G, seat)}` : `${nameOf(G, seat)} is out`, HUES.out); break; }
     case 'won': {
-      const seat = K.int(d[0], -1, 3), wins = K.int(d[1], 0, 999), late = d[2] === true; if (seat >= 0) G.wins[seat] = wins; const D = G.duel, who = seat < 0 ? '' : nameOf(G, seat);
+      const seat = K.int(d[0], -1, SEATS - 1), wins = K.int(d[1], 0, 999), late = d[2] === true; if (seat >= 0) G.wins[seat] = wins; const D = G.duel, who = seat < 0 ? '' : nameOf(G, seat);
       if (!D) { G.message(seat < 0 ? 'The duel ended in a draw' : `${who} won the duel`, HUES.info); break; }
       Object.assign(D, { phase: 'over', t: DUEL.rest, winner: seat }); sfx('bell'); G.level.projs = []; G.level.areas = [];
       G.banner(seat < 0 ? 'A Draw' : seat === G.me ? 'You Win' : `${who} Wins`, late ? 'Time is up. Most life left wins.' : 'Back to town in a moment', seat === G.me ? HUES.win : HUES.bell);

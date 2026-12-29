@@ -1,6 +1,6 @@
 // The heavy soundtrack: plays src/data/riffs.js. Clean guitars, a voice and a light drummer while it is quiet; two low guitars, a bass and the whole kit in a fight.
 // Every sound is recorded once, in the background, by a string, an amplifier and a loudspeaker made here. After that a note is only a recording played back, so the busiest riff costs next to nothing.
-import { clamp } from './util.js';
+import { clamp, glide } from './util.js';
 import { handheld } from './touch.js';
 import { heavyFor, tuning } from '../data/riffs.js';
 import { chordAt, sounding } from '../data/songs.js';
@@ -124,14 +124,14 @@ export class Heavy {
 
   // ---------- what to play ----------
   /** Somebody has chosen the other soundtrack. */
-  hush() { const t = this.ctx.currentTime; for (const g of [this.loud, this.grit, this.sky]) g.gain.setTargetAtTime(0, t, 0.2); this.was = ''; this.kind = 'rest'; this.hot = false; }
+  hush() { const t = this.ctx.currentTime; for (const g of [this.loud, this.grit, this.sky]) glide(g.gain, 0, t, 0.2); this.was = ''; this.kind = 'rest'; this.hot = false; }
   /** Call every frame. h: how much trouble there is. on: false when the place wants something else, such as the lift music. */
   set(s, h, on) {
     const t = this.ctx.currentTime, was = `${s.place} ${s.floor} ${Boolean(s.title)}`; this.s = s;
     if (was !== this.was) { // another floor, another piece: the old one fades before the new one begins
       const before = this.was; this.was = was; this.hot = false; this.phase = 0; this.turn.quiet = 0; const wait = before ? 1.5 : 0.15; if (before) { const g = this.out.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, 0.3); g.setValueAtTime(1, t + wait); } this.begin(s.title || !before ? 'clean' : 'rest', t); this.brief = true; this.next = t + wait;
     }
-    const loud = LOUD.has(this.kind), k = s.calm ? 0.45 : 1, f = (g, v, c) => g.gain.setTargetAtTime(v * k, t, c), tense = clamp((h - 0.12) * 3.6, 0, 1); this.h = h; this.tense = this.hot ? 0 : tense; f(this.loud, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.grit, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.sky, on ? (loud ? 0.55 : 0.85) : 0, loud ? 0.45 : 0.6); f(this.soft, 0.34 + tense * 0.5, 0.3);
+    const loud = LOUD.has(this.kind), k = s.calm ? 0.45 : 1, f = (g, v, c) => glide(g.gain, v * k, t, c), tense = clamp((h - 0.12) * 3.6, 0, 1); this.h = h; this.tense = this.hot ? 0 : tense; f(this.loud, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.grit, on && loud ? 1 : 0, loud ? 0.01 : 0.5); f(this.sky, on ? (loud ? 0.55 : 0.85) : 0, loud ? 0.45 : 0.6); f(this.soft, 0.34 + tense * 0.5, 0.3);
     if (!on || !s.place) { this.next = t + 0.1; this.hot = false; return; } if (this.next < t - 0.5) this.next = t + 0.05;
     while (this.next < t + 0.3) { this.len = 15 / (this.H.bpm + ((s.tier || 1) - 1) * 2 + (s.boss > 1 ? (s.boss - 1) * 4 : 0)); this.step(this.next, this.len); this.next += this.len; }
   }

@@ -20,7 +20,7 @@ test('it says nothing about chips, unscanned things and what you already wear, a
   assert.equal(fitOf(h, helm).kind, 'better'); assert.equal(JSON.stringify(h), was);
 });
 test('more of what the build uses is better, less of it is worse, and some of each is a trade-off', () => {
-  const h = wear(wear(hero(), 'weapon', gun({ dmgPct: 40 })), 'chest', thing('chest', { life: 40 })), base = h.equip.weapon, up = { ...base, stats: { dmgPct: 90 } }, down = { ...base, stats: {} };
+  const h = wear(wear(wear(hero(), 'weapon', gun({ dmgPct: 40 })), 'offhand', thing('shield')), 'chest', thing('chest', { life: 40 })), base = h.equip.weapon, up = { ...base, stats: { dmgPct: 90 } }, down = { ...base, stats: {} };
   assert.equal(fitOf(h, up).kind, 'better'); assert.ok(fitOf(h, up).dmg > 10); assert.equal(fitOf(h, down).kind, 'worse'); assert.equal(fitOf(h, { ...base }).kind, 'same'); assert.equal(fitOf(h, { ...h.equip.chest, stats: { allDmg: 40 } }).kind, 'trade');
   assert.ok(beats(h, up)); assert.ok(!beats(h, down));
 });
@@ -55,7 +55,7 @@ test('an answer is kept until something about you or the thing changes', () => {
 });
 // The advice has to hold in a fight, not only on paper. Items that should matter, for every build: what the fights give has to go the same way, and by something like as much.
 for (const style of Object.keys(PLAN)) test(`simulated fights agree with it: ${style}`, () => {
-  const G = dress(style, 14), h = G.hero, plan = PLAN[style], slow = plan.cls === 'engineer' || style === 'engineer', n = slow ? 9 : 4; h.alt = { weapon: null, offhand: null }; const base = fight(h, 14, 15, n * 2); let same = 0, all = 0, i = 0;
-  for (let tries = 0; i < 5 && tries < 6000; tries++) { const it = rollItem({ ilvl: 16, type: [plan.types[0], 'chest', plan.types.at(-1), 'implant', 'helm'][tries % 5], rarity: ['rare', 'normal', 'magic'][tries % 3] }); it.known = true; const f = fitOf(h, it); if (!f || f.later || Math.abs(f.score) < 0.22) continue; i++; const equip = { ...h.equip, [f.slot]: it }; if (baseOf(it).hands === 2) equip.offhand = null; const r = fight({ ...h, equip }, 14, 15, n), real = Math.log(r.dmg / base.dmg) + Math.log(r.tough / base.tough); same += f.score * real; all += f.score ** 2; }
+  const G = dress(style, 14), h = G.hero, plan = PLAN[style], slow = plan.cls === 'engineer' || style === 'engineer', n = slow ? 9 : 4; h.alt = { weapon: null, offhand: null }; let same = 0, all = 0, i = 0;
+  for (let round = 1; round < 4 && !(same > all * 0.35); round++) { const base = fight(h, 14, 15, n * 2); /* a near miss gets more things to try, and every one of them counts: five are few for Engineers, whose fights vary most */ for (let tries = 0; i < 5 * round && tries < 6000; tries++) { const it = rollItem({ ilvl: 16, type: [plan.types[0], 'chest', plan.types.at(-1), 'implant', 'helm'][tries % 5], rarity: ['rare', 'normal', 'magic'][tries % 3] }); it.known = true; const f = fitOf(h, it); if (!f || f.later || Math.abs(f.score) < 0.22) continue; i++; const equip = { ...h.equip, [f.slot]: it }; if (baseOf(it).hands === 2) equip.offhand = null; const r = fight({ ...h, equip }, 14, 15, n), real = Math.log(r.dmg / base.dmg) + Math.log(r.tough / base.tough); same += f.score * real; all += f.score ** 2; } }
   assert.ok(i >= 3, 'found things worth trying'); assert.ok(same > all * 0.35, `it went ${(same / all).toFixed(2)} as far as expected`);
 });

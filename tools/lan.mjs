@@ -2,6 +2,7 @@
 // closed again when they stop. It only introduces the browsers to each other: the game itself never passes through here.
 import { reachable } from '../src/net/address.js';
 import { HOME } from '../src/core/code.js';
+import { SEATS } from '../src/net/digits.js';
 import { createServer } from 'node:http';
 import { networkInterfaces, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -33,7 +34,7 @@ async function body(req) {
   const d = JSON.parse(Buffer.concat(parts).toString('utf8')); if (!d || typeof d !== 'object') throw new Error('shape');
   return d;
 }
-const about = (d) => ({ name: word(d.name, 14) || 'Someone', level: whole(d.level, 1, 99), hardcore: d.hardcore === true, players: whole(d.players, 1, 4), version: whole(d.version, 0, 1e6) });
+const about = (d) => ({ name: word(d.name, 14) || 'Someone', level: whole(d.level, 1, 99), hardcore: d.hardcore === true, players: whole(d.players, 1, SEATS), version: whole(d.version, 0, 1e6) });
 
 export class Lan {
   /** @param serve (req, res, path) sends a file. @param options port, a folder for logs, and ips for tests */
@@ -111,7 +112,7 @@ export class Lan {
   join(req, res, d) {
     const { game } = this, offer = word(d.offer, LIMIT);
     if (!game?.stream) { reply(res, 409, { error: 'That game is closed' }); return; }
-    if (game.info.players >= 4) { reply(res, 409, { error: 'That game is full' }); return; }
+    if (game.info.players >= SEATS) { reply(res, 409, { error: 'That game is full' }); return; }
     if (!offer.startsWith('v=0') || game.guests.size >= 8) { reply(res, 400, { error: 'Try again in a moment' }); return; }
     const id = randomUUID(), them = plain(req.socket.remoteAddress), us = plain(req.socket.localAddress), timer = setTimeout(() => { game.guests.delete(id); reply(res, 504, { error: 'The host did not answer' }); }, WAIT);
     game.guests.set(id, { res, timer, host: loop(us) ? game.ips : [us] }); res.on('close', () => { clearTimeout(timer); game.guests.delete(id); });

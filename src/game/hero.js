@@ -4,11 +4,11 @@ import { knownJob } from '../data/contracts.js';
 import { knownDay } from '../data/daily.js';
 import { ZONES, FIRST } from '../data/depth.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
-import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES } from '../data/bases.js';
-import { SET, UNIQUE, PROTOCOL } from '../data/named.js';
+import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES, PAIR } from '../data/bases.js';
+import { SET, UNIQUE, PROTOCOL, CHIPS } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { cleanForms, formOf, skillIn, canPick, FORMS } from '../data/forms.js';
-import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf } from './items.js';
+import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip } from './items.js';
 import { makeGrid, autoPlace, removeItem } from './grid.js';
 import { clamp, uid, newSeed } from '../core/util.js';
 
@@ -128,16 +128,25 @@ export function equipProblem(hero, S, it) {
   for (const k in baseOf(it).req) if (S[k] < baseOf(it).req[k]) return `Requires ${baseOf(it).req[k]} ${k}`;
   return null;
 }
+/** Whether this is a gun a Marine can hold two of. */
+export const pairs = (it) => Boolean(it) && !it.chip && baseOf(it).type === PAIR.type;
+/** Whether somebody could hold a second pistol now, or holds one already. set: what is in their hands, or the spare set. */
+const readyForTwo = (hero, set) => hero.cls === PAIR.cls && pairs(set?.weapon);
+export const holdsTwo = (hero, set = hero.equip) => readyForTwo(hero, set) && pairs(set.offhand);
+/** A pistol left on its own goes to the main hand. One that no longer goes with the other hand goes in the bag. */
+export function settleHands(hero) {
+  for (const set of [hero.equip, hero.alt]) if (pairs(set?.offhand) && !holdsTwo(hero, set)) { if (!set.weapon) { set.weapon = set.offhand; set.offhand = null; } else if (autoPlace(hero.inv, set.offhand)) set.offhand = null; }
+}
 export function slotFor(hero, it) {
-  const s = baseOf(it).slot;
+  const s = baseOf(it).slot; if (pairs(it) && readyForTwo(hero, hero.equip) && !hero.equip.offhand) return 'offhand';
   return s === 'module' ? (!hero.equip.module1 ? 'module1' : !hero.equip.module2 ? 'module2' : 'module1') : s;
 }
 /** What you wear that something new would have to be better than: both modules, or everything a two-handed weapon takes the place of. [name of its slot, item, whether it comes off if you equip this now] */
 export function rivalsOf(hero, it) {
-  const to = slotFor(hero, it), s = baseOf(it).slot, all = s === 'module' ? ['module1', 'module2'] : baseOf(it).hands === 2 ? ['weapon', 'offhand'] : [filledBy(hero, to)];
-  return all.filter((k) => hero.equip[k] && hero.equip[k] !== it).map((k) => [k, hero.equip[k], s !== 'module' || k === to]);
+  const to = slotFor(hero, it), s = baseOf(it).slot, guns = s === 'weapon' && holdsTwo(hero), either = s === 'module' || (guns && pairs(it)), all = s === 'module' ? ['module1', 'module2'] : baseOf(it).hands === 2 || guns ? ['weapon', 'offhand'] : [filledBy(hero, to)];
+  return all.filter((k) => hero.equip[k] && hero.equip[k] !== it).map((k) => [k, hero.equip[k], !either || k === to]);
 }
-export const slotAccepts = (slot, it) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot);
+export const slotAccepts = (slot, it, hero) => baseOf(it).slot === (slot.startsWith('module') ? 'module' : slot) || (slot === 'offhand' && pairs(it) && Boolean(hero) && readyForTwo(hero, hero.equip));
 
 /** The slot whose item fills this one: a two-handed weapon takes up the off-hand slot as well. */
 export const filledBy = (hero, slot) => (slot === 'offhand' && !hero.equip.offhand && hero.equip.weapon && baseOf(hero.equip.weapon).hands === 2 ? 'weapon' : slot);
@@ -152,11 +161,16 @@ export function swapSets(hero) {
 }
 /** Everything worn, both weapon sets included, by the name it has on a body: the spare set is weapon2 and offhand2. */
 export const allWorn = (hero) => Object.fromEntries([...SLOTS.map((s) => [s, hero.equip[s]]), ['weapon2', hero.alt?.weapon], ['offhand2', hero.alt?.offhand]].filter(([, it]) => it));
+/** Three chips of one kind become one of the next kind. They come from the first grids that have them, so give your bag before the stash. The new one goes where the first came from. Null if there are not three, and then nothing moves. */
+export function fuse(grids, id) {
+  const next = CHIPS[CHIPS.findIndex((c) => c.id === id) + 1], found = grids.flatMap((g) => g.items.filter((e) => e.it.chip === id).map((e) => [g, e.it])).slice(0, 3); if (!next || found.length < 3) return null;
+  for (const [g, it] of found) removeItem(g, it); const it = makeChip(next.id), to = found[0][0]; autoPlace(to, it); return { it, to, from: found.map(([g]) => g) };
+}
 export function stripAll(hero) { const items = allWorn(hero); for (const s of SLOTS) hero.equip[s] = null; hero.alt = { weapon: null, offhand: null }; return items; }
 /** Puts something from a body back where it was, or in the bag if that place is taken. False if there is no room. */
 export function wearAgain(hero, name, it) {
   const spare = name.endsWith('d2') || name === 'weapon2', set = spare ? spareSet(hero) : hero.equip, s = spare ? name.slice(0, -1) : name;
-  const clash = (s === 'offhand' && set.weapon && baseOf(set.weapon).hands === 2) || (s === 'weapon' && baseOf(it).hands === 2 && set.offhand);
+  const clash = (s === 'offhand' && set.weapon && (baseOf(set.weapon).hands === 2 || (pairs(it) && !readyForTwo(hero, set)))) || (s === 'weapon' && baseOf(it).hands === 2 && set.offhand);
   if (!set[s] && !clash) { set[s] = it; return true; }
   return autoPlace(hero.inv, it);
 }
@@ -165,9 +179,9 @@ export function wearAgain(hero, name, it) {
 export function equipItem(hero, S, it, slot = slotFor(hero, it)) {
   const why = equipProblem(hero, S, it);
   if (why) return { ok: false, why };
-  const two = baseOf(it).hands === 2;
-  if (slot === 'weapon' && two && hero.equip.offhand) {
-    if (!autoPlace(hero.inv, hero.equip.offhand)) return { ok: false, why: 'No room for your off-hand item' };
+  const two = baseOf(it).hands === 2; if (slot === 'offhand' && !slotAccepts(slot, it, hero)) return { ok: false, why: 'That does not go there' };
+  if (slot === 'weapon' && hero.equip.offhand && (two || (holdsTwo(hero) && !pairs(it)))) {
+    if (!autoPlace(hero.inv, hero.equip.offhand)) return { ok: false, why: `No room for your ${pairs(hero.equip.offhand) ? 'other pistol' : 'off-hand item'}` };
     hero.equip.offhand = null;
   }
   if (slot === 'offhand' && hero.equip.weapon && baseOf(hero.equip.weapon).hands === 2) {
@@ -184,13 +198,13 @@ export function equipItem(hero, S, it, slot = slotFor(hero, it)) {
  * @param S your stats as they are now
  */
 export function placeFor(hero, S, it) {
-  if (!it || equipProblem(hero, S, it)) return null; const slot = slotFor(hero, it);
+  if (!it || equipProblem(hero, S, it)) return null; const slot = slotFor(hero, it); if (slot === 'offhand' && pairs(it) && !(computeStats({ ...hero, equip: { ...hero.equip, offhand: it } }).dps > computeStats(hero).dps)) return null; // a poor one would only hold the good one back
   return hero.equip[slot] || filledBy(hero, slot) !== slot || (baseOf(it).hands === 2 && hero.equip.offhand) ? null : slot;
 }
 /** Plain gear that is no use to you as it is: no sockets, no empty place for it, and no better than what is there. */
 export function dull(hero, S, it) {
   if (it.chip || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
-  if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= hit(cur);
+  if (slot === 'offhand' && pairs(it)) return true; if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
 }
 
 /** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */
@@ -212,13 +226,13 @@ const FIST = { type: 'fist', name: 'Fists', speed: 1.4, range: 1.3, hands: 1 };
 export function computeStats(hero, buffs = []) {
   const c = CLASSES[hero.cls], S = {}, procs = [], knacks = [];
   let gearArmour = 0;
-  const sets = {};
+  const sets = {}, twin = holdsTwo(hero);
   for (const slot of SLOTS) {
     const it = hero.equip[slot];
-    if (!it) continue;
+    if (!it || (slot === 'offhand' && pairs(it) && !twin)) continue;
     addStats(S, itemStats(it));
     // Enhanced damage and armour already count on the item itself.
-    if (slot === 'weapon') S.dmgPct = 0;
+    if (baseOf(it).slot === 'weapon') S.dmgPct = 0;
     S.defPct = 0;
     gearArmour += itemArmour(it);
     procs.push(...itemProcs(it)); if (it.unique && it.known && UNIQUE[it.unique].knack) knacks.push(UNIQUE[it.unique].knack); if (it.protocol && PROTOCOL[it.protocol].knack) knacks.push(PROTOCOL[it.protocol].knack);
@@ -257,12 +271,15 @@ export function computeStats(hero, buffs = []) {
   out.stimCap = 6 + g('stimCap');
 
   const wi = hero.equip.weapon, wb = wi ? baseOf(wi) : FIST;
-  const [lo, hi] = wi ? weaponDamage(wi) : [1, 3];
+  let [lo, hi] = wi ? weaponDamage(wi) : [1, 3];
   const attr = MELEE_TYPES.includes(wb.type) || wb.type === 'fist' ? 'might' : GUN_TYPES.includes(wb.type) ? 'reflex' : 'focus';
   const k = 1 + ((out[attr] - 10) * 1 + g('allDmg')) / 100;
+  const gradeOf = (it) => clamp((+it.base.slice(-1) - 1) / 3, 0, 1), names = twin && [wi, hero.equip.offhand].map((it) => baseOf(it).name);
+  // Two pistols: each shot does what the pistol it came from does. Whatever only needs one number goes by the two together.
+  const hands = twin ? [wi, hero.equip.offhand].map((it) => { const [a, b] = weaponDamage(it); return { min: a * k, max: b * k, grade: gradeOf(it), own: UNIQUE[it.unique]?.knack?.[0] }; }) : null; if (hands) { lo = (hands[0].min + hands[1].min) / 2 / k; hi = (hands[0].max + hands[1].max) / 2 / k; }
   out.weapon = {
-    type: wb.type, name: wi ? wb.name : 'Fists', grade: wi ? clamp((+wi.base.slice(-1) - 1) / 3, 0, 1) : 0, ranged: Boolean(wb.ranged), gun: GUN_TYPES.includes(wb.type), melee: !wb.ranged, arc: wb.arc, psi: wb.psi,
-    range: wb.range, pellets: wb.pellets || 1, min: lo * k, max: hi * k, speed: wb.speed * (1 + Math.min(150, g('ias')) / 100),
+    hands, type: wb.type, name: twin ? (names[0] === names[1] ? `Two ${names[0]}s` : names.join(' and ')) : wi ? wb.name : 'Fists', grade: wi ? gradeOf(wi) : 0, ranged: Boolean(wb.ranged), gun: GUN_TYPES.includes(wb.type), melee: !wb.ranged, arc: wb.arc, psi: wb.psi,
+    range: wb.range, pellets: wb.pellets || 1, min: lo * k, max: hi * k, speed: wb.speed * (twin ? PAIR.speed : 1) * (1 + Math.min(150, g('ias')) / 100),
     elem: { heat: g('heat'), cryo: g('cryo'), volt: g('volt'), toxin: g('toxin') },
   };
   out.dps = Math.round(((out.weapon.min + out.weapon.max) / 2 * out.weapon.pellets + g('heat') + g('cryo') + g('volt') + g('toxin')) * out.weapon.speed * (1 + (out.crit / 100) * (out.critMult - 1)));

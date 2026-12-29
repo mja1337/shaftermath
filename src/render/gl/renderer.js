@@ -14,7 +14,7 @@ import { BASES } from '../../data/bases.js';
 import { CLASSES } from '../../data/classes.js';
 import { GLX, mat, mat as mat0, mul, place, bone, lin, pause } from './core.js';
 import { bakeSurfaces, paintSurfaces, painters, TRI } from './bake.js';
-import { Assets, uploadLevel } from './assets.js';
+import { Assets, KEPT, uploadLevel } from './assets.js';
 import { Rig, npc, pet, gearLook } from './rig.js';
 import { hero } from './body.js';
 import { wetAt } from '../../game/water.js';
@@ -106,7 +106,7 @@ export class GLRenderer extends Renderer {
       while (this.tex !== this.Q.tex) { const size = this.Q.tex, g = paintSurfaces(x, size, ready); let s; while (!(s = g.next()).done) { tell('paint', s.value); await pause(); } this.surf = s.value; this.tex = size; x.cur = null; ready = undefined; }
       tell('paint', 1);
     };
-    await Promise.all([paint(), this.assets.load((k) => tell('models', k), Boolean(this.Q.lo))]); return studio;
+    await Promise.all([paint(), this.assets.load((k) => tell('models', k), Boolean(this.Q.lo || this.Q.plain), this.Q.lo ? null : KEPT)]); return studio;
   }
   /** Behind the title screen: the town at night, drifting slowly past. */
   idle(dt) {
@@ -130,8 +130,8 @@ export class GLRenderer extends Renderer {
   quads(q, data, n) { const { gl } = this; if (!n) return; gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW, 0, (n * q.st) / 4); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
 
   setQuality(q) {
-    this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256 } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
-    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.figures?.free(); this.coat?.free(); this.bounce = this.air = this.shape = this.fights = this.figures = this.coat = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.figures ||= new Figures(x); this.coat ||= new Coat(x); this.assets.tiny(STONES); } this.sized = ''; this.resize();
+    this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256, plain: q === 'medium' } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
+    if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (Q.plain) this.assets.finish([...KEPT]); else if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.figures?.free(); this.coat?.free(); this.bounce = this.air = this.shape = this.fights = this.figures = this.coat = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.figures ||= new Figures(x); this.coat ||= new Coat(x); this.assets.tiny(STONES); } this.sized = ''; this.resize();
   }
   resize() { super.resize(); this.wide *= 1.3; this.zoom *= 1.3; if (!this.Q) return; this.sizeUp(); this.targets(); }
   /** The small camera moves of Ultra. They slide and enlarge the finished picture, on top of the mouse wheel. */

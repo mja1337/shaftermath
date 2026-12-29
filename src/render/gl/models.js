@@ -236,5 +236,7 @@ const ui = {
 
 /** [finest detail, how to sculpt it, how much coarser the version for small and far things is: 2.1 if nothing is said] */
 export const MODELS = { ...heroParts, ...people, ...weapons, ...gear, ...swarm, ...tideBeasts, ...officeStaff, ...machines, ...props, ...tideProps, ...officeProps, ...slumProps, ...nightShift, ...seamProps, ...fittings, ...kettleHands, ...kettleProps };
+/** What you wear and hold. It is also what the pictures in your bag are made from. */
+export const YOURS = [heroParts, weapons, gear].flatMap((o) => Object.keys(o));
 /** Pictures for the interface. The game does not wait for these. */
 export const UI_MODELS = ui;

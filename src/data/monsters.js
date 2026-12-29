@@ -19,9 +19,12 @@ export const FIT = 33;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
  * bosses and pack leaders, the chance that a waking monster digs up another, and how many more the boss calls.
- * Everyone earns full experience and their own loot, so a group levels at the pace the floors expect.
+ * fewer: from the fourth player on, what each adds to life and to damage, as a share of what the one before added. 1 is in full.
+ * Everyone on their feet earns full experience, and everyone gets their own loot, so a group levels at the pace the floors expect.
  */
-export const CROWD = { max: 4, life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.25, extra: 0.3, adds: 2, mf: 20 };
+export const CROWD = { life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.25, extra: 0.3, adds: 2, mf: 20, fewer: { life: 1, dmg: 0.5 } };
+/** How many more players there are than one, when everybody after the third counts for less than the one before: 1 is in full. */
+export const heads = (n, less = 1) => { let s = Math.min(n, 3) - 1; for (let i = 4; i <= n; i++) s += less ** (i - 3); return s; };
 /**
  * The swarm keeps pace with you, in two ways. What a monster is worth does not change. Check changes with npm run bot and npm run team.
  * Your lead: rest is how many levels you may be ahead of a floor, on each Threat Level, before its monsters start to catch up. More on the upper two, so that whoever goes there early

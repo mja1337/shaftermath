@@ -1,6 +1,7 @@
 // Things that travel as a link: a character on its way to another device, or an invitation to a game. Everything is in the part after the #,
 // which browsers never send to a server, so the only people who see it are the ones it is given to.
-const LINK = /#(hero|join|reply|back)=([zp])([\w-]+)/, MOST = 3e6;
+import { slim, full } from '../net/slim.js';
+const LINK = /#(hero|join|reply|back)=([zps])([\w-]+)/, MOST = 3e6;
 /** Where the game is on the web. */
 export const HOME = 'https://mja1337.github.io/shaftermath/';
 
@@ -14,7 +15,7 @@ async function through(bytes, step) {
 }
 /** @param kind 'hero', 'join', 'reply', or 'back' for what the host's computer said to somebody with a code. Returns the end of the link, from the # on. */
 export async function pack(kind, data) {
-  const raw = new TextEncoder().encode(JSON.stringify(data)); let small = null; try { small = await through(raw, new CompressionStream('deflate-raw')); } catch { /* an older browser: it goes as it is, about three times as long */ }
+  const least = slim(kind, data); if (least) return `#${kind}=s${write64(least)}`; const raw = new TextEncoder().encode(JSON.stringify(data)); let small = null; try { small = await through(raw, new CompressionStream('deflate-raw')); } catch { /* an older browser: it goes as it is, about three times as long */ }
   return `#${kind}=${small ? 'z' : 'p'}${write64(small || raw)}`;
 }
 /** Which kind of link this text has in it, if any. */
@@ -23,7 +24,7 @@ export const kindOf = (text) => LINK.exec(String(text))?.[1] || null;
 export async function unpack(text) {
   let said = 'There is no game link in that'; for (const t of [String(text), String(text).replace(/\s+/g, '')]) {
     const m = LINK.exec(t); if (!m) continue;
-    try { const raw = read64(m[3]), out = new TextDecoder().decode(m[2] === 'z' ? await through(raw, new DecompressionStream('deflate-raw')) : raw); JSON.parse(out); return { kind: m[1], json: out }; } catch { said = 'Part of that link is missing. Copy all of it and try again'; }
+    try { const raw = read64(m[3]); if (m[2] === 's') return { kind: m[1], json: JSON.stringify(full(m[1], raw)) }; const out = new TextDecoder().decode(m[2] === 'z' ? await through(raw, new DecompressionStream('deflate-raw')) : raw); JSON.parse(out); return { kind: m[1], json: out }; } catch { said = 'Part of that link is missing. Copy all of it and try again'; }
   }
   throw new Error(said);
 }

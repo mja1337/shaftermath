@@ -1,11 +1,12 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createHero } from '../src/game/hero.js';
 import { rollItem, makeChip } from '../src/game/items.js';
 import { autoPlace } from '../src/game/grid.js';
 import { sound } from '../src/game/check.js';
 import { pack, unpack, kindOf, page } from '../src/core/code.js';
-import { device, forgets, due, backedUp, ago, lastBackup, playing, cutOff } from '../src/core/keep.js';
+import { device, forgets, due, backedUp, ago, lastBackup, playing, cutOff, awake } from '../src/core/keep.js';
 import { homeless, homeScreen, joinSteps, elsewhere, turned, thing } from '../src/ui/iphone.js';
 
 const browser = () => { const m = new Map(); globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => m.delete(k) }; return m; };
@@ -50,13 +51,25 @@ test('a reminder comes when there is a good deal to lose, sooner where saves are
   const noon = new Date(2026, 11, 27, 12).getTime(); assert.equal(ago(noon, noon), 'today'); assert.equal(ago(noon - 13 * 36e5, noon), 'yesterday'); assert.equal(ago(noon - 12 * 864e5, noon), '12 days ago');
 });
 test('a game the phone closed by itself is mentioned once, and one that was left in the usual way is not', () => {
-  browser(); assert.equal(cutOff(), null); playing({ mins: 12.4, floor: 3, on: 'auto, medium now', team: 2 }); assert.deepEqual(cutOff(), { mins: 12, floor: 3, on: 'auto, medium now', team: 2, id: '', at: 0 }); assert.equal(cutOff(), null, 'once');
+  browser(); assert.equal(cutOff(), null); playing({ mins: 12.4, floor: 3, on: 'auto, medium now', team: 2 }); assert.deepEqual(cutOff(), { mins: 12, floor: 3, on: 'auto, medium now', team: 2, host: '', id: '', at: 0 }); assert.equal(cutOff(), null, 'once');
   playing({ mins: 1, floor: 1 }); playing(null); assert.equal(cutOff(), null); for (const odd of ['{', '5', 'null', '"x"']) { localStorage.setItem('shaftermath.open', odd); assert.equal(cutOff(), null, odd); }
+});
+test('an older iPhone gets the phone layout written out in full, and nothing in it needs a newer one', async () => {
+  const { flat, oldSheet } = await import('../src/ui/iphone.js'), tidy = (s) => s.replace(/\s+/g, ' ').trim();
+  assert.equal(tidy(flat('/* x { */ #a { top: 1px; } body.t { left: 0; .b, &.c .d:is(.e, .f) { top: 2px; i { top: 3px; } } @media (x) { .g { top: 4px } } .h::after { content: "};"; } } @keyframes k { from { top: 0; } }')), tidy('#a { top: 1px; } body.t { left: 0; } body.t .b, body.t.c .d:is(.e, .f) { top: 2px; } :is(body.t .b, body.t.c .d:is(.e, .f)) i { top: 3px; } @media (x) { body.t .g { top: 4px; } } body.t .h::after { content: "};"; } @keyframes k { from { top: 0; } }'));
+  const css = await readFile(new URL('../css/touch.css', import.meta.url), 'utf8'), all = flat(css); assert.ok(!all.includes('&')); assert.ok(all.split('\n').length > 250); for (const l of all.split('\n').filter((l) => / \{ /.test(l))) assert.match(l, /^(@|:root|#thumbs, #aim, #turn, \.verb|:is\(body|body\[data-device="touch"\])/, l.slice(0, 90));
+  const bare = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/[{};]\s*([a-z][a-z0-9-]*[^{};]*)\{/g)].map((m) => m[1].trim()).filter((s) => !/^(body\[|from$|to$)/.test(s)); assert.deepEqual(bare, [], 'these need an & in front, or Safari 16.5 to 17.1 skips them');
+  let asked = 0; const w = (yes) => ({ CSS: { supports: () => yes }, fetch: async () => { asked++; return { ok: true, text: async () => 'b { .c { top: 0; } }' }; }, document: { querySelector: () => link, createElement: () => ({}) } }), got = [], link = { href: 'x/touch.css', after: (s) => got.push(s.textContent), remove: () => got.push('gone') };
+  assert.equal(await oldSheet(w(true)), false); assert.equal(asked, 0); assert.equal(await oldSheet(w(false)), true); assert.equal(tidy(got[0]), 'b .c { top: 0; }'); assert.equal(got[1], 'gone');
+});
+test('a phone stays on while others are waiting for it, and may sleep again afterwards', async () => {
+  let on = 0, asked = 0; const lamp = () => ({ released: false, release: async function () { this.released = true; on--; } }), nav = { wakeLock: { request: async () => { asked++; on++; return lamp(); } } };
+  await awake(true, nav); await awake(true, nav); assert.equal(asked, 1); assert.equal(on, 1); await awake(false, nav); assert.equal(on, 0); await awake(false, nav); await awake(true, {}); await awake(true, { wakeLock: { request: async () => { throw new Error('no'); } } }); await awake(true, nav); assert.equal(on, 1, 'it asks again after a no'); await awake(false, nav);
 });
 test('only an iPhone or iPad gets the Home Screen steps, and only until the game is started from there', () => {
   const phone = on('iphone'), home = { ...phone, app: true }, mac = on('macSafari'), ui = { joining: { by: {}, name: '<Ada>' } }, bare = { joining: null };
   assert.ok(homeless(phone)); assert.ok(!homeless(home)); assert.ok(!homeless(mac)); assert.equal(elsewhere(home), ''); assert.match(elsewhere(phone), /copyinvite/); assert.equal(joinSteps(mac), '');
   assert.match(joinSteps(home, 'iPhone'), /Do not tap it/); assert.doesNotMatch(joinSteps(phone, 'iPhone'), /Do not tap it/); assert.match(homeScreen(true, 'iPad'), /Add to Home Screen/); assert.match(homeScreen(true), /Saves/); assert.doesNotMatch(homeScreen(false), /Saves/);
-  assert.match(turned(bare, phone, 'iPhone'), /Safari/); assert.doesNotMatch(turned(bare, home, 'iPhone'), /Safari/); assert.match(turned(ui, phone, 'iPhone'), /copyinvite/); assert.doesNotMatch(turned(ui, phone, 'iPhone'), /<Ada>/); assert.doesNotMatch(turned(ui, home, 'iPhone'), /copyinvite/); assert.equal(turned(bare, mac), '<i></i><b>Turn your phone sideways</b>');
+  assert.match(turned(bare, phone, 'iPhone'), /Safari/); assert.doesNotMatch(turned(bare, home, 'iPhone'), /Safari/); assert.match(turned(ui, phone, 'iPhone'), /copyinvite/); assert.doesNotMatch(turned(ui, phone, 'iPhone'), /<Ada>/); assert.doesNotMatch(turned(ui, home, 'iPhone'), /copyinvite/); assert.match(turned(bare, mac), /Auto-rotate/); assert.doesNotMatch(turned(bare, mac) + turned(ui, mac), /Safari|copyinvite|<Ada>/); assert.match(turned(ui, mac), /&lt;Ada&gt; has invited you/);
   assert.equal(thing({ navigator: { userAgent: UA.iphone } }), 'iPhone'); assert.equal(thing({ navigator: { userAgent: UA.macSafari } }), 'iPad');
 });

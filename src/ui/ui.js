@@ -2,7 +2,7 @@
 import { BTN } from '../core/input.js';
 import { sfx, setVolume, setScore, initAudio } from '../core/audio.js';
 import { settings, saveSettings, saveHero, deleteHero, tabsOf, tabPrice, buyTab, TAB_PRICES, saveStash, exportSave, importSave, loadHeroes, forLink, fromLink, against, takeIn, goBack } from '../core/save.js';
-import { pack, unpack, page, copy } from '../core/code.js';
+import { pack, unpack, page, copy, kindOf } from '../core/code.js';
 import { hold, since } from '../core/keep.js';
 import { setAside, points } from '../core/restore.js';
 import { savesScreen, arriveScreen } from './saves.js';
@@ -13,7 +13,7 @@ import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { openCrate } from '../game/gamble.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
-import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, spareEmpty, unspent, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
+import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST, recharge } from '../data/classes.js';
 import { FORMS, canPick, picksOf } from '../data/forms.js';
 import { reshape } from '../game/forms.js';
@@ -40,12 +40,14 @@ import { machine } from '../net/journal.js';
 import { CLASSES } from '../data/classes.js';
 import { findGames } from '../net/lobby.js';
 import { readInvite } from '../net/invite.js';
-import { addressOf } from '../net/digits.js';
+import { addressOf, SEATS } from '../net/digits.js';
+import { Eye } from './eye.js';
 import { ARENA, floorLabel } from '../data/depth.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
 import { HINT, nextHint } from './hints.js';
+import { Lesson, begin, firstTime, taught } from './lessons.js';
 import { goals } from '../game/goals.js';
 import { gradeMark, gradeName, gradeText, soldGrade } from '../data/supplies.js';
 import { SHRINES } from '../data/shrines.js';
@@ -64,7 +66,7 @@ const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
 export class UI {
   constructor(input, hooks) {
     Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, passed: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
-    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this); this.talk = new Talk(this);
+    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this); this.talk = new Talk(this); this.lesson = new Lesson(this);
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.touch.echo()) return; if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
     root.addEventListener('mouseleave', () => { if (this.input.device !== 'pad') this.setHover(null); }); // a mouse lying still counts as leaving when a window closes under it
@@ -86,6 +88,8 @@ export class UI {
   get pad() { return this.input.device === 'pad'; }
   get touch() { return this.input.device === 'touch'; }
   /** Never in co-op: the others are still playing. On a phone a panel covers the whole mine, so the mine waits for you. */
+  /** Held upright, where the game does not fit. A code to show somebody does. */
+  get upright() { return Boolean(this.tall) && this.screen !== 'reply'; }
   get paused() { return !this.G?.party && (this.screenStops || (this.touch && (this.busy || this.upright))); }
   get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'joinin' || this.screen === 'iphone' || this.screen === 'passed' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
@@ -132,15 +136,15 @@ export class UI {
   duel(what) { if (what === 'start' && this.G.duel) { this.closeAll(); if (this.screen === 'pause' || this.screen === 'controls' || this.screen === 'friends') this.screen = null; } this.dirty = true; }
   /** The card that asks you to a duel. It stays out of the way, so you can finish a fight before answering. */
   dareCard() {
-    const { G, els: { dare: el } } = this, D = G?.dare; this.set('dare', D ? `${D.id}|${this.pad}` : '', (v) => {
-      el.hidden = !v; if (!v) return; const others = D.seats.filter((s) => s !== G.me), k = this.pad ? ['D-pad up', 'D-pad down'] : ['Y', 'N'];
+    const { G, els: { dare: el } } = this, D = G?.dare; this.set('dare', D ? `${D.id}|${this.input.device}|${this.busy}` : '', (v) => {
+      el.hidden = !v; if (!v) return; const others = D.seats.filter((s) => s !== G.me), k = this.touch ? ['', ''] : !this.pad ? ['Y', 'N'] : this.busy ? [cap('RT'), cap('LT')] : ['D-pad up', 'D-pad down'];
       el.innerHTML = `<b>${esc(nameOf(G, D.by))} challenges you to a duel</b><small>${others.length ? `${esc(names(G, others))} ${others.length > 1 ? 'are' : 'is'} invited too. ` : ''}Nothing is at stake.${G.level.town ? '' : ' A beacon will mark your place in the mine.'}</small><div class="row"><button class="btn" data-act="dareyes">Accept <em>${k[0]}</em></button><button class="btn" data-act="dareno">Decline <em>${k[1]}</em></button></div><i></i>`;
     }); if (D) this.set('daret', Math.round((D.t / DUEL.ask) * 100), (v) => { const bar = el.querySelector(':scope > i'); if (bar) bar.style.width = `${v}%`; });
   }
-  reply(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
+  answerDuel(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   /** told: they have just told you a story, so the next one waits for another visit. */
   openPanel(id, told = false) {
-    this.confirm = null; this.reel = id === 'broker' && this.G.hero.crate ? { ...this.G.hero.crate, t: 1 } : null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
+    this.confirm = null; this.fusable = null; this.reel = id === 'broker' && this.G.hero.crate ? { ...this.G.hero.crate, t: 1 } : null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     // The first thing anyone does is tell you their story. Their panel opens after it
     const pages = !told && this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
@@ -190,12 +194,12 @@ export class UI {
     if (k.has('escape')) this.escape(); if (k.has('p') && this.screen !== 'create') this.run('perfshow');
     if (k.has('enter') && this.screen === 'create') this.run('start');
     if (this.tale && !this.screen && k.delete('enter')) this.turnPage(1); // and it does not open the chat as well
+    if (G?.dare) { if (k.has('y')) this.answerDuel(true); else if (k.has('n')) this.answerDuel(false); }
     if (G && !this.screen) {
       if (k.has('i') || k.has('b')) this.toggle('bag');
       if (k.has('c')) this.toggle('char');
       if (k.has('k')) this.toggle('skills'); if (k.has('x')) { G.swapWeapons(this.bag); this.dirty = true; }
       if (k.has('tab') || k.has('m')) this.cycleMap();
-      if (G.dare) { if (k.has('y')) this.reply(true); else if (k.has('n')) this.reply(false); }
       if (k.has('q')) G.useStim('stim'); if (k.has('e')) G.useStim('cell'); if (k.has('t')) G.openBeacon(); if (k.has('l')) G.toggleLamp();
       const hs = this.hover?.dataset;
       if (this.left === 'skills' && hs?.act === 'learn') for (let i = 1; i <= 4; i++) if (k.has(String(i))) this.bindSkill(hs.id, i + 1);
@@ -225,8 +229,8 @@ export class UI {
 
   padInput(dt) {
     const { pad } = this.input, h = pad.hit;
+    if (this.G?.dare) { const [yes, no] = this.busy ? [BTN.RT, BTN.LT] : [BTN.UP, BTN.DOWN]; if (h[yes] || h[no]) { this.answerDuel(Boolean(h[yes])); return; } } // in a window the D-pad is for moving about
     if (!this.busy) {
-      if (this.G?.dare && (h[BTN.UP] || h[BTN.DOWN])) { this.reply(Boolean(h[BTN.UP])); return; }
       if (h[BTN.MENU]) this.escape();
       if (h[BTN.VIEW]) this.toggle('bag'); if (h[BTN.LEFT]) this.toggle('char'); if (h[BTN.RIGHT]) this.toggle('skills');
       if (h[BTN.RS]) this.G?.swapWeapons(); if (h[BTN.LS]) this.G?.toggleLamp(); if (h[BTN.DOWN]) { if (this.talk.can) this.talk.down = 0.001; else this.cycleMap(); } if (h[BTN.UP]) this.G?.openBeacon(); if (h[BTN.LB]) this.G?.useStim('stim'); if (h[BTN.LT]) this.G?.useStim('cell');
@@ -356,11 +360,11 @@ export class UI {
   }
   clickSlot(s, second) {
     const { G } = this, h = G.hero, it = h.held?.chip ? null : h.held;
-    if (!it) s = filledBy(h, s); else if (s === 'offhand' && baseOf(it).hands === 2) s = 'weapon'; // both slots stand for a two-handed weapon
+    if (!it) s = filledBy(h, s); else if (s === 'offhand' && (baseOf(it).hands === 2 || (pairs(it) && (!h.equip.weapon || baseOf(h.equip.weapon).hands === 2)))) s = 'weapon'; // both slots stand for a two-handed weapon, and a pistol on its own goes in the main hand
     const cur = h.equip[s];
     if (h.held) {
       if (h.held.chip && cur?.sockets) { this.socket(cur); return; }
-      if (!slotAccepts(s, h.held)) { G.warn('That does not go there'); return; }
+      if (!slotAccepts(s, h.held, h)) { G.warn(s === 'offhand' && pairs(it) ? (h.cls === 'marine' ? 'It only goes with another pistol' : 'Only a Marine can hold two pistols') : 'That does not go there'); return; }
       const r = equipItem(h, G.S, h.held, s); if (!r.ok) { G.warn(r.why); return; }
       h.held = r.out || null; sfx('equip');
     } else if (cur) { if (second) { if (!autoPlace(h.inv, cur)) { G.warn('No room in your bag'); return; } } else h.held = cur; h.equip[s] = null; sfx('pickup'); }
@@ -394,8 +398,10 @@ export class UI {
   }
 
   // ---------- actions ----------
+  /** The choice has only just opened. Whoever was still pressing the button that spent the points has not seen it yet, so nothing is picked for a moment. */
+  get settling() { return performance.now() - (this.chose ?? -1e9) < 600; }
   /** Opens the two versions of a skill. */
-  choose(id) { this.bind = id; this.forms = true; this.navKey = null; sfx('ui'); this.dirty = true; }
+  choose(id) { this.bind = id; this.forms = true; this.chose = performance.now(); this.navKey = null; sfx('ui'); this.dirty = true; }
   bindSkill(id, slot) {
     const h = this.G.hero; if (id !== 'attack' && (!h.skills[id] || SKILLS[id].type === 'passive')) { this.G.warn('Learn it first'); return; }
     const old = h.slots.indexOf(id); if (old >= 0) h.slots[old] = h.slots[slot];
@@ -422,7 +428,7 @@ export class UI {
       case 'attr': { const n = Math.min(second ? 5 : 1, h.attrPoints); h.attrPoints -= n; h.attrs[d.k] += n; click(); G.refresh(); break; }
       case 'learn': if (!second && canPick(h, d.id)) { this.choose(d.id); break; } if (second) { if (h.skills[d.id] && SKILLS[d.id].type !== 'passive') { this.bind = d.id; this.forms = false; this.navKey = null; click(); } else G.warn(SKILLS[d.id].type === 'passive' ? 'Passives are always on' : 'Learn it first'); } else if (learnSkill(h, d.id)) { sfx('drop_magic'); G.refresh(); if (canPick(h, d.id)) this.choose(d.id); } else sfx('error'); break;
       case 'form': this.choose(d.id); break;
-      case 'formset': if (pickForm(h, d.id, +d.i, G.level.town && !G.duel)) { this.bind = null; reshape(G, d.id); sfx('protocol'); G.message(`${SKILLS[d.id].name}: ${FORMS[d.id][d.i - 1].name}`, '#8fd6ff'); G.save(); } else sfx('error'); break;
+      case 'formset': if (this.settling) break; if (pickForm(h, d.id, +d.i, G.level.town && !G.duel)) { this.bind = null; reshape(G, d.id); sfx('protocol'); G.message(`${SKILLS[d.id].name}: ${FORMS[d.id][d.i - 1].name}`, '#8fd6ff'); G.save(); } else sfx('error'); break;
       case 'bindto': this.bindSkill(this.bind, +d.i); break;
       case 'bindcancel': this.bind = null; click(); break;
       case 'bar': this.toggle('skills'); break;
@@ -448,8 +454,8 @@ export class UI {
       case 'pick': { const s = +d.i; if (!this.sitOut.delete(s)) this.sitOut.add(s); click(); break; }
       case 'dare': G.party?.duel('ask', [...G.party.team.keys()].filter((s) => !this.sitOut.has(s))); sfx('bell'); break;
       case 'daroff': if (G.wait) G.party?.duel('cancel', G.wait.id); click(); break;
-      case 'dareyes': case 'dareno': this.reply(d.act === 'dareyes'); break;
-      case 'fuse': { const list = h.inv.items.filter((e) => e.it.chip === d.id).slice(0, 3); if (list.length === 3) { list.forEach((e) => removeItem(h.inv, e.it)); autoPlace(h.inv, makeChip(CHIPS[CHIPS.findIndex((c) => c.id === d.id) + 1].id)); sfx('drop_chip'); } break; }
+      case 'dareyes': case 'dareno': this.answerDuel(d.act === 'dareyes'); break;
+      case 'fuse': { const tabs = tabsOf(h), r = fuse([h.inv, ...tabs], d.id), n = r && tabs.indexOf(r.to) + 1; if (!r) break; sfx('drop_chip'); if (n) G.message(`${r.it.chip} is in ${tabs.length > 1 ? `stash tab ${n}` : 'your stash'}`); if (r.from.some((g) => g !== h.inv)) this.stored('stash'); break; }
       case 'ride': { const f = +d.f; this.closeAll(); sfx('lift'); if (G.level.floor === 0 && f) this.shop = null; G.enter(f, 'lift'); break; }
       case 'desk': this.openPanel('clerk'); break;
       case 'tab': this.desk = d.k; click(); break;
@@ -490,7 +496,7 @@ export class UI {
       case 'lighter': settings.graphics = 'low'; saveSettings(); this.cut = null; this.hooks.graphics?.(); this.toast('Graphics are on Low now', '#9fe8ff'); click(); break;
       case 'copypage': copy(page()).then((ok) => this.toast(ok ? 'Copied. Open Safari and paste it at the top' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'copyinvite': copy(this.joining.url).then((ok) => this.toast(ok ? 'Copied. Open the game from your Home Screen' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
-      case 'joinin': this.problem = ''; this.byLink = false; this.digits ??= settings.code; this.screen = 'joinin'; this.hooks.ready(); if (!this.touch) setTimeout(() => $('digits')?.select()); click(); break;
+      case 'joinin': if (this.joining?.spent) this.joining = null; this.problem = ''; this.byLink = false; this.digits ??= settings.code; this.screen = 'joinin'; this.hooks.ready(); if (!this.touch) setTimeout(() => $('digits')?.select()); click(); break;
       case 'bylink': this.problem = ''; this.byLink = !this.byLink; click(); break;
       case 'knock': this.knock(); click(); break;
       case 'unknock': this.knocking = false; this.hooks.away(); this.hooks.ready(); click(); break;
@@ -507,8 +513,12 @@ export class UI {
       case 'friendsback': this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; this.helper = false; }, (e) => { this.hosting = null; this.helper = Boolean(e.helper); this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
       case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
-      case 'invite': this.problem = ''; this.invite ||= { slots: [{ n: 1 }, { n: 2 }, { n: 3 }] }; click(); break;
+      case 'invite': this.problem = ''; this.invite ||= { slots: Array.from({ length: SEATS - 1 }, (_, i) => ({ n: i + 1 })) }; click(); break;
       case 'nohelp': this.invite.help = true; click(); break;
+      case 'links': this.invite.links = !this.invite.links; this.problem = ''; click(); break;
+      case 'lens': this.problem = ''; this.eye ||= new Eye((t) => this.seen(t), () => { if (this.eye?.state === 'off') { this.problem = this.eye.problem || this.problem; this.eye = null; } this.dirty = true; }); click(); break;
+      case 'lensnext': this.eye?.next(); click(); break;
+      case 'lensoff': this.eye?.close(); click(); break;
       case 'sendinvite': { const s = this.invite.slots[d.i - 1]; if (s.failed) { s.failed = false; this.problem = ''; } else { this.pass(s.url, `Copied. Send it to friend ${s.n}, and open what they send back`); s.sent = true; } click(); break; }
       case 'copyreply': this.pass(this.passed.url, 'Copied. Paste it under Play with friends, in the browser with your game in it'); click(); break;
       case 'sendreply': this.pass(this.reply.url, `Copied. Send it to ${this.joining.name}, and keep this page open`); click(); break;
@@ -516,16 +526,18 @@ export class UI {
       case 'joinlist': this.joining = this.found.game; this.problem = ''; this.screen = 'join'; click(); break;
       case 'title': this.joining?.line?.close(); this.knocking = false; this.hooks.away(); this.joining = this.asked = this.passed = null; this.problem = ''; this.screen = 'title'; click(); break;
       case 'join': this.connect(d.id); click(); break;
-      case 'joincancel': this.attempt = null; if (this.joining.line) { this.joining.line.close(); this.joining = null; this.run('joinin'); break; } this.reply?.close(); if (this.reply) this.joining.spent = true; this.problem = this.reply ? `You stopped waiting. Ask ${this.joining.name} for a new link to join` : ''; this.reply = null; this.screen = 'join'; click(); break;
+      case 'joincancel': this.attempt = null; if (this.joining.line) { this.joining.line.close(); this.joining = null; this.run('joinin'); break; } this.reply?.close(); if (this.reply) this.joining.spent = true; this.problem = this.reply ? `You stopped waiting. ${this.anew()}` : ''; this.reply = null; this.screen = 'join'; click(); break;
       case 'respawn': this.screen = null; G.respawn(); break;
       case 'play': click(); this.hooks.play(d.id); break;
       case 'delete': if (this.confirm === d.id) { deleteHero(d.id); this.confirm = null; } else this.confirm = d.id; click(); break;
-      case 'create': this.create = { cls: 'marine', name: T.randomName(), hardcore: Boolean(this.joining?.hardcore) }; this.screen = 'create'; click(); break;
+      case 'create': this.create = { cls: 'marine', name: T.randomName(), hardcore: Boolean(this.joining?.hardcore), lesson: firstTime() }; this.screen = 'create'; click(); break;
+      case 'lesson': this.create.lesson = !this.create.lesson; click(); break;
+      case 'skiplesson': { const l = h?.lesson; if (!l) break; l.off = !l.off; if (l.off) { taught(); this.toast('No more tutorial. The menu brings it back', '#9fe8ff'); } G.save(); click(); if (this.screen) this.screen = null; break; }
       case 'pickclass': this.create.cls = d.k; click(); break;
       case 'reroll': this.create.name = T.randomName(); click(); break;
       case 'hardcore': this.create.hardcore = !this.create.hardcore; click(); break;
       case 'back': this.screen = this.joining ? 'join' : 'title'; click(); break;
-      case 'start': { const c = this.create, hero = createHero(c.name.trim() || T.randomName(), c.cls, c.hardcore); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
+      case 'start': { const c = this.create, hero = createHero(c.name.trim() || T.randomName(), c.cls, c.hardcore); if (c.lesson) begin(hero); else taught(); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
       default: return;
     }
     if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'joinin', 'iphone', 'lighter', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
@@ -548,18 +560,18 @@ export class UI {
     const v = this.invite, { G } = this; if (!v || !G || G.guest) return; const team = G.party ? [...G.party.team.values()] : [];
     v.slots = v.slots.map((s) => { s.who = s.link && team.find((a) => a.link === s.link); if (s.who) s.in = true; return s.link && !s.who && (s.in || s.link.closed) ? { n: s.n } : s; });
     for (const a of team) if (!v.slots.some((s) => s.who === a)) { const s = v.slots.find((q) => !q.link && !q.sent) || v.slots.find((q) => !q.link); if (s) Object.assign(s, { link: a.link, who: a, in: true, i: null }); }
-    for (const s of v.slots) if (!s.link && !s.failed) { if (!s.i && !s.making) this.ask(s); else if (s.url && !s.sent && s.size !== team.length) this.seal(s); }
+    for (const s of v.slots) if (!s.link && !s.failed) { if (!s.making && (!s.i || (!s.near && !s.sent && this.eye?.state === 'on'))) this.ask(s); else if (s.url && !s.sent && s.size !== team.length) this.seal(s); }
   }
-  /** Makes the link for one of them. */
-  async ask(s) { s.making = true; try { s.i = await this.hooks.invite(); await this.seal(s); } catch (e) { s.failed = true; s.i = null; this.problem = e.message; } s.making = false; this.dirty = true; }
+  /** Makes the link for one of them, and another once the camera is on: a page that may use the camera is also told this device's real address, and some networks pass on nothing else. Whoever has scanned the first one can still use it. */
+  async ask(s) { const was = s.i || null; s.making = true; s.near = this.eye?.state === 'on'; try { const i = await this.hooks.invite(); if (!s.link) { s.i = i; s.was = was; } await this.seal(s); } catch (e) { if (!was) { s.failed = true; s.i = null; this.problem = e.message; } } s.making = false; this.dirty = true; }
   /** Puts an invitation into a link, again if an address was typed in or somebody has joined since. The address field is being typed in, so that is not drawn. */
-  async seal(s) { const { i } = s; s.size = this.G?.party?.team.size || 0; const code = await this.hooks.sealed(i, this.invite?.address); if (s.i === i) s.url = page() + code; }
+  async seal(s) { const { i } = s; if (!i) return; s.size = this.G?.party?.team.size || 0; const code = await this.hooks.sealed(i, this.invite?.address); if (s.i === i) s.url = page() + code; }
   /** A friend's reply. It may have been opened in a new tab, which then hands it to the one with the game in it. text: the link as it came. */
   async answered(json, text = '') {
     const d = JSON.parse(json); if (!this.G || this.G.guest) { const said = await this.hooks.handOver(json); if (this.G) this.toast(said === 'taken' ? 'Passed on to your game in the other tab' : 'That reply is not for this game', '#ffcf8a'); else { this.passed = { said, url: page() + text.slice(text.indexOf('#')) }; this.screen = 'passed'; } return; }
-    const v = this.invite, s = v?.slots.find((q) => q.i && q.i.id === d?.id && !q.busy); if (!s || !this.hooks.waiting(d.id)) { this.problem = 'That reply is for a link that has been used already. Send that friend a link of their own'; this.dirty = true; if (this.screen !== 'friends') this.toast('That link has been used already', '#ff9a8a'); return; }
+    const v = this.invite, s = v?.slots.find((q) => !q.busy && [q.i, q.was].some((i) => i && i.id === d?.id)); if (!s || !this.hooks.waiting(d.id)) { this.problem = v && !v.links ? 'That code has been used already. Ask them to scan the one that is here now' : 'That reply is for a link that has been used already. Send that friend a link of their own'; this.dirty = true; if (this.screen !== 'friends') this.toast('That link has been used already', '#ff9a8a'); return; }
     s.busy = true; this.problem = ''; this.dirty = true;
-    try { s.link = await this.hooks.letIn(d); s.i = null; s.busy = false; if (this.screen !== 'friends') this.toast(`Friend ${s.n} is connected`, '#9fe8ff'); } catch (e) { v.slots = v.slots.map((q) => (q === s ? { n: s.n } : q)); v.help = true; this.problem = `${e.message}. There is a new link for friend ${s.n}, to try again`; }
+    try { s.link = await this.hooks.letIn(d); s.i = s.was = null; s.busy = false; if (this.screen !== 'friends') this.toast(`Friend ${s.n} is connected`, '#9fe8ff'); } catch (e) { v.slots = v.slots.map((q) => (q === s ? { n: s.n } : q)); v.help = true; this.problem = `${e.message}. There is a new ${v.links ? 'link' : 'code'} for friend ${s.n}, to try again`; }
     this.navKey = null; this.dirty = true;
   }
   /** Somebody comes in by link, from the address bar or pasted under Join a friend or Saves. While a game is running they wait at the title screen. */
@@ -567,13 +579,15 @@ export class UI {
     this.problem = ''; try {
       const { kind, json } = await unpack(text); if (kind === 'reply') { await this.answered(json, text); this.navKey = null; this.dirty = true; return; }
       if (kind === 'back') { if (!this.hooks.knocked(JSON.parse(json))) throw new Error('That one is too old. Type the code again'); return; }
-      if (kind === 'join' && this.screen === 'friends') throw new Error('That is an invitation, for a friend to open. Paste what they send back');
+      if (kind === 'join' && this.screen === 'friends') throw new Error(this.invite && !this.invite.links ? 'That is an invitation. They pick a character first, and then their screen has a code for you' : 'That is an invitation, for a friend to open. Paste what they send back');
       if (kind === 'join') { this.asked = readInvite(JSON.parse(json)); this.asked.url = page() + text.slice(text.indexOf('#')); if (this.G) this.toast(`Save and quit to the title screen to join ${this.asked.name}`, '#9fe8ff'); else this.welcome(); this.navKey = null; this.dirty = true; return; }
       this.arrived = { hero: fromLink(json) };
       if (this.G) this.toast(`${this.arrived.hero.name} is waiting at the title screen`, '#9fe8ff'); else this.welcome();
-    } catch (e) { if (['saves', 'friends', 'joinin'].includes(this.screen)) this.problem = e.message; else this.toast(e.message, '#ff9a8a'); }
+    } catch (e) { if (!this.G && this.screen === 'title' && kindOf(text) === 'join') { this.byLink = false; this.screen = 'joinin'; this.hooks.ready(); } /* it stays up, and there is a way to try again */ if (['saves', 'friends', 'joinin'].includes(this.screen)) this.problem = e.message; else this.toast(e.message, '#ff9a8a'); }
     this.navKey = null; this.dirty = true;
   }
+  /** What the camera has read, from a friend's screen. */
+  seen(text) { if (!kindOf(text)) { this.problem = 'That code is not from this game'; this.dirty = true; return false; } sfx('equip'); this.arrive(text); return true; }
   welcome() { if (this.asked) { this.joining = this.asked; this.asked = null; this.problem = ''; this.screen = 'join'; if (this.upright) this.hooks.layout?.(); return; } // an upright phone says something else then
     const a = this.arrived; if (!a) return; a.how = against(a.hero); a.mine = loadHeroes().find((h) => h.id === a.hero.id); this.screen = 'arrive'; }
   /** The benchmark is over. R: what it found, or nothing if it was stopped. */
@@ -584,18 +598,20 @@ export class UI {
     const code = String(this.digits || '').replace(/\D/g, ''); this.problem = ''; if (!addressOf(code)) { this.problem = code.length === 6 ? 'That is not a code from the game. Check the digits' : 'The code has six digits'; return; }
     const going = this.knocking = {}, mine = () => this.knocking === going; this.hooks.knock(code).then((game) => { if (!mine()) { game.line.close(); return; } settings.code = code; saveSettings(); this.joining = game; this.screen = 'join'; }, (e) => { if (mine()) { this.problem = e.message.replace(/\.$/, ''); this.hooks.ready(); } }).finally(() => { if (mine()) { this.knocking = false; this.navKey = null; this.dirty = true; } });
   }
+  /** Every invitation works once, so another try needs another one. */
+  anew() { return `To try again, scan the code that is on ${this.joining.name}’s screen now, or ask for a new link`; }
   /** Goes into a friend's game with this character. */
   connect(id) {
     const attempt = this.attempt = {}; this.problem = ''; this.reply = null; this.screen = 'connecting';
-    const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by ? `${e.message.replace(/\.$/, '')}. Ask ${this.joining.name} for a new link to try again` : e.message; if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
+    const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by && !/full/.test(e.message) ? `${e.message.replace(/\.$/, '')}. ${this.anew()}` : e.message.replace(/\.$/, ''); if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
     if (this.joining.line) this.hooks.enter(id, this.joining.line, wanted).catch((e) => { if (!wanted()) return; this.joining.line.close(); this.joining = null; this.run('joinin'); this.problem = e.message.replace(/\.$/, ''); this.navKey = null; this.dirty = true; });
     else if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
   }
 
   // ---------- drawing ----------
   render() {
-    this.dirty = false;
-    const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll, .crates')].map((s) => s.scrollTop), sheet = panels.firstElementChild?.scrollTop || 0, typing = ['hero-name', 'digits'].find((i) => document.activeElement?.id === i);
+    this.dirty = false; document.body.classList.toggle('upright', this.upright);
+    const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll, .crates')].map((s) => s.scrollTop), sheet = panels.firstElementChild?.scrollTop || 0, typing = ['hero-name', 'digits', 'paste', 'address'].find((i) => document.activeElement?.id === i); /* a friend getting in must not take the box away from under the next reply */
     this.hover = null; if (this.bind) this.was = this.bind; else if (this.was) { if (this.pad && this.left === 'skills') this.navKey = `learn|||||${this.was}|||||`; this.was = null; } // back to the skill it was about
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';

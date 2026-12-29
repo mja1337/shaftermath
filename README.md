@@ -1,8 +1,10 @@
 # Shaftermath
 
-An action RPG in the slums under a steel city, and in the infested mine under the slums, played in the browser. Three classes, random loot, and co-op for up to four, with an arena to settle arguments in.
+An action RPG in the slums under a steel city, and in the infested mine under the slums, played in the browser. Three classes, random loot, and co-op for up to six, with an arena to settle arguments in.
 
 **[Play now](https://mja1337.github.io/shaftermath/)** on your own, with nothing to install.
+
+**New to this kind of game?** Leave **Tutorial** on when you make a character. It takes you down the mine and back one step at a time, on a phone, a keyboard or a controller, and you can skip it whenever you like.
 
 ## Controls
 
@@ -54,7 +56,7 @@ Turn **Graphics** down on the title screen. Try Low first, then Classic 2D, whic
 
 ## Play with friends
 
-Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up to four can play.
+Everyone needs to be on the same Wi-Fi, each on their own computer or phone. Up to six can play.
 
 **Enter** opens the chat. Hold the **middle mouse button** or **V** for a ring of gestures, or hold down on a controller's direction pad: wave, call people over, ask for help, or taunt. On a phone, the speech button does both. **Menu**, **Chat** switches the chat off for you.
 
@@ -91,15 +93,25 @@ The first time, the host's computer may ask about a downloaded file or about net
 - **Mac:** if it refuses to open the file, go to **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
 - **Windows:** if it says it protected your PC, choose **More info**, then **Run anyway**. If the firewall asks, allow private networks.
 
+### With QR codes
+
+For friends in the same room. There is nothing to download, and nothing goes through a server.
+
+1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite with QR codes or links**, and presses **Turn on the camera**.
+2. A friend scans the code on the host's screen with their phone's camera, opens the page and picks a character.
+3. The friend's phone now shows a code too. They hold it up to the host's camera, and they are in. The host's screen has a new code for the next friend.
+
+The game on an iPhone's or iPad's Home Screen has its own camera button, under **Join a friend**, **Scan a QR code**. What the camera sees stays on your device.
+
 ### With a link
 
-For when the host cannot run the helper. There is nothing to download, and nothing goes through a server.
+For friends who are somewhere else in the house, or a computer without a camera.
 
-1. The host opens the game, picks a character, then **Menu**, **Play with friends**, **Invite friends by link**. There is a link for each friend, up to three. Send each friend their own.
-2. Each friend opens theirs, or copies it and pastes it under **Join a friend**, **I have a link instead** on the title screen. They pick a character, and send back the reply they are given. They keep the page open.
+1. On the same screen, the host chooses **Send links instead**. There is a link for each friend, up to five. Send each friend their own.
+2. Each friend opens theirs, or copies it and pastes it under **Join a friend**, **I have a link instead** on the title screen. They pick a character, choose **Send a link instead** or **Copy a link instead**, and send that back. They keep the page open.
 3. The host opens each reply in the same browser as the game, and that friend is in. If it opens in a new tab, it passes the reply to the game by itself, and that tab can be closed. Pasting it into the game works too.
 
-The host's browser runs the game, so the host needs a computer and has to keep the page open. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
+The host's browser runs the game, so the host has to keep the page open, and a computer is best for it. Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so scan the code from there, or press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
 
 ## Your characters
 

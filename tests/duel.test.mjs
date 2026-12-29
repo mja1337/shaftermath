@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Game } from '../src/game/world.js';
 import { createHero } from '../src/game/hero.js';
 import { hurtMonster } from '../src/game/combat.js';
@@ -69,4 +70,14 @@ test('the arena is fair and open: the same cover on every side, and room to star
     for (const n of [2, 3, 4]) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + 0.785, x = 16 + Math.cos(a) * L.ring, y = 16 + Math.sin(a) * L.ring; assert.ok(L.tiles[(y | 0) * 32 + (x | 0)]); }
     assert.ok(seen.size > 300, `${s}: ${seen.size}`);
   }
+});
+// The answer to a challenge went missing for a day, because something the page remembers was given the same name as what sends it
+test('nothing an object remembers has the same name as something it does', () => {
+  const root = new URL('../src/', import.meta.url), files = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js')); let seen = 0;
+  for (const f of files) for (const [, name, body] of readFileSync(new URL(f, root), 'utf8').matchAll(/^(?:export )?(?:default )?class (\w+)[^\n{]*\{\n([\s\S]*?)^\}/gm)) {
+    const does = new Set([...body.matchAll(/^  (?:async )?(\w+)\([^\n]*\) \{/gm)].map((m) => m[1])), keeps = new Set([...body.matchAll(/\bthis\.(\w+) (?:=|\|\|=|\?\?=) /g)].map((m) => m[1])); seen++;
+    for (const [, list] of body.matchAll(/Object\.assign\(this, \{([\s\S]*?)\}\);/g)) for (const m of list.matchAll(/(?:^|, |\{ )\s*(\w+)(?=[:,]| *$)/g)) keeps.add(m[1]);
+    assert.deepEqual([...does].filter((k) => keeps.has(k)), [], `${name} in ${f}`);
+  }
+  assert.ok(seen > 20, `looked at ${seen}`); const ui = readFileSync(new URL('ui/ui.js', root), 'utf8'); assert.ok(ui.split('this.answerDuel(').length > 4); assert.match(ui, /^  answerDuel\(yes\) \{/m);
 });

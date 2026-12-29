@@ -48,3 +48,7 @@ export function seeded(seed, fn) { const was = rng.s; rng.s = seed >>> 0; try { 
 export const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
 let uidN = 0;
 export const uid = () => Date.now().toString(36) + (uidN++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
+
+const dials = new WeakMap();
+/** Moves one of the sound's dials towards v, but only if that makes a difference. A dial that is touched every frame never comes to rest, and then the browser works it out again for every single sample. */
+export function glide(dial, v, t, k, near = 0.02 * Math.abs(v)) { const was = dials.get(dial); if (v === was || (v && was && Math.abs(v - was) < near)) return; dials.set(dial, v); dial.setTargetAtTime(v, t, k); }

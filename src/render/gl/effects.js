@@ -2,6 +2,7 @@
 // Reads the game's effect list and never changes anything the rules depend on.
 import { lin, rgb } from './core.js';
 import { pulse } from '../../game/traps.js';
+import { beaconHue } from '../../data/supplies.js';
 import { grated, lane } from '../../game/kettle.js';
 
 const { sin, cos, max, min, abs, random: R, PI } = Math, PX = 1 / 39.2, hyp = Math.hypot, rr = (a, b) => a + R() * (b - a), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -73,9 +74,9 @@ export class Effects {
   /** One drop of water, falling. */
   drip(x, y, z) { this.part({ x, y, z, vz: 0, g: 8, r0: 0.014, life: 0.32 + z * 0.25, c: [0.42, 0.7, 0.68], a: 0.9, streak: 0.03 }); }
   portal(o, t, dt, key) {
-    const c = [0.18, 0.55, 1], n = 26; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + t * 1.8, w = 0.34 + sin(a * 3 + t * 5) * 0.025, X = cos(a) * w, z = 0.76 + sin(a) * 0.66, a2 = a + 0.2, X2 = cos(a2) * w, z2 = 0.76 + sin(a2) * 0.66, d = 0.7071; this.splat(o.x + X * d, o.y - X * d, z, 0.04, i % 5 ? c : [0.8, 0.95, 1], 1.5, { ax: (X2 - X) * d, ay: -(X2 - X) * d, az: z2 - z }); }
-    for (let i = 0; i < 7; i++) { const a = t * (1.1 + i * 0.13) + i * 0.9, q = 0.05 + (i / 7) * 0.2; this.splat(o.x + cos(a) * q * 0.7, o.y - cos(a) * q * 0.7, 0.76 + sin(a) * q * 2, 0.15, [0.05, 0.22, 0.6], 0.5, { noise: 0.5, seed: i / 7 }); } this.splat(o.x, o.y, 0.76, 0.36, [0.04, 0.15, 0.4], 0.55, { az: 0.5 });
-    this.every(key, 18, dt, () => { const a = R() * 6.28, X = cos(a) * 0.36 * 0.7071; this.part({ x: o.x + X, y: o.y - X, z: 0.76 + sin(a) * 0.66, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: rr(-0.1, 0.5), r0: 0.013, life: rr(0.4, 1.1), c: [0.4, 0.75, 1], a: 2.4, streak: 0.06 }); });
+    const [hi, lo] = beaconHue(o.seat).map(lin), tone = (p, k, w = 0) => c.map((v) => (v ** p + (1 - v ** p) * w) * k), c = hi.map((v, i) => v * 0.35 + lo[i] * 0.65), pale = tone(1, 1, 0.45), core = tone(1.5, 0.6), heart = tone(1.5, 0.4), spark = tone(1, 1, 0.3), n = 26; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + t * 1.8, w = 0.34 + sin(a * 3 + t * 5) * 0.025, X = cos(a) * w, z = 0.76 + sin(a) * 0.66, a2 = a + 0.2, X2 = cos(a2) * w, z2 = 0.76 + sin(a2) * 0.66, d = 0.7071; this.splat(o.x + X * d, o.y - X * d, z, 0.04, i % 5 ? c : pale, 0.95, { ax: (X2 - X) * d, ay: -(X2 - X) * d, az: z2 - z }); }
+    for (let i = 0; i < 7; i++) { const a = t * (1.1 + i * 0.13) + i * 0.9, q = 0.05 + (i / 7) * 0.2; this.splat(o.x + cos(a) * q * 0.7, o.y - cos(a) * q * 0.7, 0.76 + sin(a) * q * 2, 0.15, core, 0.5, { noise: 0.5, seed: i / 7 }); } this.splat(o.x, o.y, 0.76, 0.36, heart, 0.55, { az: 0.5 });
+    this.every(key, 18, dt, () => { const a = R() * 6.28, X = cos(a) * 0.36 * 0.7071; this.part({ x: o.x + X, y: o.y - X, z: 0.76 + sin(a) * 0.66, vx: rr(-0.3, 0.3), vy: rr(-0.3, 0.3), vz: rr(-0.1, 0.5), r0: 0.013, life: rr(0.4, 1.1), c: spark, a: 2.4, streak: 0.06 }); });
     this.light(o.x + 0.2, o.y + 0.2, 0.8, 4.6, c, 13 + sin(t * 9) * 1.5, 1.3);
   }
 

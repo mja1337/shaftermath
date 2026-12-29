@@ -2,6 +2,7 @@
 // Nothing in between knows about it. No server is asked for anything, so each side only finds its own address on this network, and it does not reach any further.
 import { Link } from './link.js';
 import { VERSION } from './pack.js';
+import { SEATS } from './digits.js';
 import { connection, gathered, greet } from './lobby.js';
 import { reachable, isLocal } from './address.js';
 import { pack } from '../core/code.js';
@@ -23,8 +24,8 @@ export class Invitation {
 }
 /** What an invitation says about the game, cleaned up, or an error in plain words. */
 export function readInvite(d) {
-  if (d?.v !== VERSION) throw new Error('That invitation is from another version of the game. Both of you should reload the page'); const i = d.info || {};
-  return { name: String(i.name || 'Someone').slice(0, 14), level: Number(i.level) || 1, players: Math.min(4, Number(i.players) || 1), hardcore: i.hardcore === true, by: { id: String(d.id).slice(0, 20), sdp: sdpOf(d) } };
+  if (d?.v !== VERSION) throw new Error('That invitation is from another version of the game. Both of you: close the game, open it again, and then use a new code or link'); const i = d.info || {};
+  return { name: String(i.name || 'Someone').slice(0, 14), level: Number(i.level) || 1, players: Math.min(SEATS, Number(i.players) || 1), hardcore: i.hardcore === true, by: { id: String(d.id).slice(0, 20), sdp: sdpOf(d) } };
 }
 /** Whoever opens the encrypted line gives up after about three minutes without an answer. So that is left to the host, who only starts once the reply is there, and the friend listens for as long as it takes. */
 const listen = (sdp) => sdp.replace(/^a=setup:actpass/gm, 'a=setup:active');

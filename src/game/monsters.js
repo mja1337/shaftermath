@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
+import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, heads, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -129,8 +129,8 @@ const EVEN = { life: 1, dmg: 1 };
 export function toughen(m, n, by = EVEN) {
   const was = m.crowd || 1, had = m.pace || EVEN; if (was === n && had.life === by.life && had.dmg === by.dmg) return;
   { const k = by.life / had.life, hit = (q) => (m.def.boss ? 1 + (q.dmg - 1) * PACE.boss : q.dmg); m.life *= k; m.maxLife *= k; m.dmgK *= hit(by) / hit(had); m.regen /= k; m.heal /= k; m.pace = by; }
-  const big = m.def.boss || m.def.unique || m.elite === 2, step = (per) => (1 + per * (n - 1)) / (1 + per * (was - 1)), k = step(big ? CROWD.leader : CROWD.life);
-  m.life *= k; m.maxLife *= k; m.dmgK *= step(big ? CROWD.leaderDmg : CROWD.dmg); m.crowd = n;
+  const big = m.def.boss || m.def.unique || m.elite === 2, { fewer } = CROWD, step = (per, less) => (1 + per * heads(n, less)) / (1 + per * heads(was, less)), k = step(big ? CROWD.leader : CROWD.life, fewer.life);
+  m.life *= k; m.maxLife *= k; m.dmgK *= step(big ? CROWD.leaderDmg : CROWD.dmg, fewer.dmg); m.crowd = n;
 }
 
 /** Every player standing on this floor. Alone, that is just you. */

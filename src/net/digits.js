@@ -1,6 +1,8 @@
 // The six digits a friend types to join. They are the host's address on this network, written shorter, so nobody has to look anything up:
 // the last two of its four numbers, and which kind of home network it is on. The same computer mostly keeps the same code.
 export const PORT = 5173;
+/** How many can play together, the host included. */
+export const SEATS = 6;
 /** How nearly every home, office and phone hotspot numbers its network. On any other there is no code, only the address. */
 const NETS = ['192.168', '10.0', '172.20', '172.16', '10.1', '10.10', '10.2', '10.100', '172.17', '172.18', '172.19', '172.21', '172.31', '10.8', '10.42'];
 /** Stirred, so that it looks like a code, and two computers side by side have codes that are nothing like each other. BACK undoes MIX. */

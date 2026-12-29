@@ -1,4 +1,4 @@
-// The balance bot, in co-op: one to four of them share a mine through the real co-op code. node tools/team.mjs [runs] [tiers] [jobs] [star]
+// The balance bot, in co-op: one to six of them share a mine through the real co-op code. node tools/team.mjs [runs] [tiers] [jobs] [star]
 // jobs: takes a contract every shift. star: everyone has an Employee of the Month waiting in every shift
 // hurt: how many full life bars each player lost on the floor. It should be about the same for every group size.
 import { execFile } from 'node:child_process';
@@ -17,7 +17,7 @@ import { makeMonster } from '../src/game/monsters.js';
 import { dist } from '../src/core/util.js';
 import { think, newMind, manage, restock } from './bot.mjs';
 
-const JOBS = process.argv.includes('jobs'), STAR = process.argv.includes('star'), DT = 1 / 30, CREW = ['marine', 'psion', 'engineer', 'marine'], still = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }), ui = { died() {}, openPanel() {}, save() {} };
+const JOBS = process.argv.includes('jobs'), STAR = process.argv.includes('star'), DT = 1 / 30, CREW = ['marine', 'psion', 'engineer', 'marine', 'psion', 'engineer'], still = (G) => ({ move: null, held: [false, false, false, false, false, false], aim: { x: G.p.x, y: G.p.y, target: null } }), ui = { died() {}, openPanel() {}, save() {} };
 
 function crew(n, first) {
   const cls = CREW.map((_, i) => CREW[(i + first) % 3]), H = new Game(createHero('Bot0', cls[0]), ui); H.party = new Host(H); const all = [H];
@@ -53,8 +53,8 @@ function play(n, first, tiers) {
 const [, file, a, b, c, d, scale] = process.argv.filter((x) => x !== 'jobs' && x !== 'star');
 if (scale) Object.assign(CROWD, JSON.parse(scale)); // to try other numbers
 if (a === '--one') console.log(JSON.stringify(play(+b, +c, +d))); else {
-  const runs = +a || 6, tiers = +b || 2, exec = promisify(execFile), jobs = [4, 3, 2, 1].flatMap((n) => Array.from({ length: runs }, (_, i) => ({ n, i }))), queue = [...jobs], out = {};
+  const runs = +a || 6, tiers = +b || 2, exec = promisify(execFile), jobs = [6, 5, 4, 3, 2, 1].flatMap((n) => Array.from({ length: runs }, (_, i) => ({ n, i }))), queue = [...jobs], out = {};
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, async () => { for (let j; (j = queue.shift());) j.out = JSON.parse((await exec(process.execPath, [file, '--one', j.n, j.i, tiers, ...(JOBS ? ['jobs'] : []), ...(STAR ? ['star'] : [])], { maxBuffer: 1e8 })).stdout); }));
-  for (let f = 0; f < tiers * FLOORS; f++) for (const n of [1, 2, 3, 4]) { const mine = jobs.filter((j) => j.n === n).map((j) => j.out[f]); out[`T${mine[0].tier} F${mine[0].floor}, ${n} player${n > 1 ? 's' : ''}`] = Object.fromEntries(['mins', 'boss', 'hurt', 'downs', 'helped', 'gaveUp', 'lvl', 'left'].map((k) => [k, +(mine.reduce((s, r) => s + r[k], 0) / mine.length).toFixed(1)])); }
+  for (let f = 0; f < tiers * FLOORS; f++) for (const n of [1, 2, 3, 4, 5, 6]) { const mine = jobs.filter((j) => j.n === n).map((j) => j.out[f]); out[`T${mine[0].tier} F${mine[0].floor}, ${n} player${n > 1 ? 's' : ''}`] = Object.fromEntries(['mins', 'boss', 'hurt', 'downs', 'helped', 'gaveUp', 'lvl', 'left'].map((k) => [k, +(mine.reduce((s, r) => s + r[k], 0) / mine.length).toFixed(1)])); }
   console.table(out);
 }

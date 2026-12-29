@@ -4,7 +4,7 @@ import { SKILLS, sd, machineSd, droneCount, turretCount, recharge } from '../dat
 import { kitOf } from '../data/forms.js';
 import { scale } from '../data/monsters.js';
 import { baseOf, isWeapon, itemProcs, reqLevel } from './items.js';
-import { computeStats, armourReduction, slotFor } from './hero.js';
+import { computeStats, armourReduction, slotFor, holdsTwo, pairs } from './hero.js';
 
 /** An ordinary fight. crowd: how many a blast catches, secs: how long a full tank has to last, near: changes smaller than this many percent are no change, hurts: what a monster's blows are made of. */
 export const FIGHT = { crowd: 2.2, secs: 12, near: 2, hurts: { phys: 0.76, heat: 0.06, cryo: 0.06, volt: 0.06, toxin: 0.06 }, blow: 5, machines: 0.3 };
@@ -47,7 +47,7 @@ export function toughness(hero, S) {
 
 /** The character with it on, in that slot. The bag is left out of it. */
 function wearing(hero, it, slot) {
-  const equip = { ...hero.equip, [slot]: it }; if (slot === 'weapon' && baseOf(it).hands === 2) equip.offhand = null; if (slot === 'offhand' && equip.weapon && baseOf(equip.weapon).hands === 2) equip.weapon = null; return { ...hero, equip };
+  const equip = { ...hero.equip, [slot]: it }; if (slot === 'weapon' && (baseOf(it).hands === 2 || (pairs(equip.offhand) && !pairs(it)))) equip.offhand = null; if (slot === 'offhand' && equip.weapon && baseOf(equip.weapon).hands === 2) equip.weapon = null; return { ...hero, equip };
 }
 /** Stats with your own lasting boosts running, as they are in most fights. Without them everything new would look better than it is. */
 function ready(hero) { const S = computeStats(hero), on = Object.keys(hero.skills).filter((id) => hero.skills[id] && SKILLS[id]?.buff && hero.slots?.includes(id)); return on.length ? computeStats(hero, on.map((id) => S.sk(id).buff(S.skill(id)))) : S; }
@@ -79,9 +79,9 @@ export const RANK = { better: 4, trade: 3, same: 2, worse: 1, not: 0 }, best = (
  */
 export function fitOf(hero, it) {
   if (!it || it.chip || !it.known || Object.values(hero.equip).includes(it)) return null;
-  const s = baseOf(it).slot, was = rate(hero), alt = hero.alt, two = s === 'module' && hero.equip.module1 && hero.equip.module2; let fit = against(hero, was, it, slotFor(hero, it));
-  if (two) fit = best(fit, against(hero, was, it, 'module2'));
-  if ((s === 'weapon' || s === 'offhand') && fit.kind !== 'better' && alt?.weapon && alt.weapon !== it && alt.offhand !== it && (s === 'offhand' || family(it) === family(alt.weapon))) { const other = { ...hero, equip: { ...hero.equip, weapon: alt.weapon, offhand: alt.offhand } }, o = against(other, rate(other), it, s); if (o.kind === 'better') fit = { ...fit, spare: { dmg: o.dmg, tough: o.tough } }; }
+  const s = baseOf(it).slot, was = rate(hero), alt = hero.alt, two = s === 'module' ? hero.equip.module1 && hero.equip.module2 : pairs(it) && holdsTwo(hero); let fit = against(hero, was, it, slotFor(hero, it));
+  if (two) fit = best(fit, against(hero, was, it, s === 'module' ? 'module2' : 'offhand'));
+  if ((s === 'weapon' || s === 'offhand') && fit.kind !== 'better' && alt?.weapon && alt.weapon !== it && alt.offhand !== it && (s === 'offhand' || family(it) === family(alt.weapon))) { const other = { ...hero, equip: { ...hero.equip, weapon: alt.weapon, offhand: alt.offhand } }, o = against(other, rate(other), it, slotFor(other, it)); if (o.kind === 'better') fit = { ...fit, spare: { dmg: o.dmg, tough: o.tough } }; }
   const need = baseOf(it).req, S = was.S, short = Object.keys(need || {}).filter((k) => S[k] < need[k]).map((k) => `${need[k]} ${k[0].toUpperCase()}${k.slice(1)}`), lvl = reqLevel(it);
   return { ...fit, two: Boolean(two), later: hero.level < lvl ? `From level ${lvl}` : short.length ? `With ${short.join(' and ')}` : null, room: it.protocol ? 0 : Math.max(0, (it.sockets || 0) - it.chips.length) };
 }

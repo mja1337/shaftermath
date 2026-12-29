@@ -13,19 +13,21 @@ import { burning, crackle, crawl, fault, fence, ignite, implode, landing, roll, 
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
-const muzzle = (G, p, dir) => { const k = foesIn(G, p.x, p.y, 0.3).length ? 0 : 0.45; return { x: p.x + Math.cos(dir) * k, y: p.y + Math.sin(dir) * k }; };
+const muzzle = (G, p, dir, aside = 0) => { const k = foesIn(G, p.x, p.y, 0.3).length ? 0 : 0.45, m = { x: p.x + Math.cos(dir) * k, y: p.y + Math.sin(dir) * k }, x = m.x - Math.sin(dir) * aside, y = m.y + Math.cos(dir) * aside; return aside && k && !isRock(G.level, x, y) ? { x, y } : m; };
 const SHOT_LOOK = { pistol: ['bullet', '#ffe2a0', 17], rifle: ['bullet', '#ffd070', 20], shotgun: ['bullet', '#ffc07a', 16], focus: ['bolt', '#c9a2ff', 13] };
 
-export function fireWeapon(G, dir, mult = 1, extra = {}, twin = false) {
-  if (G.S.knack?.double && !twin) G.after(0.09, () => { if (!G.p.dead) fireWeapon(G, dir, mult, extra, true); });
-  const { S, p } = G, w = S.weapon, [look, color, speed] = SHOT_LOOK[w.type] || SHOT_LOOK.pistol, m = muzzle(G, p, dir);
+/** @param again the shot this one is a copy of: { side } */
+export function fireWeapon(G, dir, mult = 1, extra = {}, again = null) {
+  const { S, p } = G, w = S.weapon, side = w.hands ? again?.side ?? (p.side = p.side === 0 ? 1 : 0) : 0, hand = w.hands?.[side] || w; // two pistols take turns, the main hand first
+  if (S.knack?.double && !again && (!w.hands || hand.own === 'double')) G.after(0.09, () => { if (!G.p.dead) fireWeapon(G, dir, mult, extra, { side }); });
+  const [look, color, speed] = SHOT_LOOK[w.type] || SHOT_LOOK.pistol, m = muzzle(G, p, dir, w.hands ? (side ? -0.1 : 0.1) : 0);
   for (let i = 0; i < w.pellets; i++) {
     const spread = w.pellets > 1 ? (i - (w.pellets - 1) / 2) * 0.11 + rng.range(-0.03, 0.03) : rng.range(-0.015, 0.015);
-    shoot(G, { ...m, dir: dir + spread, speed: speed * rng.range(0.95, 1.05), range: w.range + 1.5, team: 'p', dmg: () => weaponHit(S, mult), weapon: true, pierce: pierces(S), heft: w.pellets > 1 ? 0.4 : 1, look, color, ...extra });
+    shoot(G, { ...m, dir: dir + spread, speed: speed * rng.range(0.95, 1.05), range: w.range + 1.5, team: 'p', dmg: () => weaponHit(S, mult, hand), weapon: true, pierce: pierces(S), heft: w.pellets > 1 ? 0.4 : 1, look, color, ...extra });
   }
   flash(G, m.x, m.y, 0.8, color, 0.08);
   if (w.gun) burst(G, m.x, m.y, '#ffcf7a', 3, { dir, spread: 0.5, speed: 4, life: 0.15, glow: true, up: 10 });
-  sfx(`shot_${w.type}`, w.grade);
+  sfx(`shot_${w.type}`, hand.grade);
 }
 /** What an Engineer's tool does besides hitting: a spark from there to one more enemy the swing did not reach. */
 const SPARK = { r: 3.4, dmg: 0.6 };
