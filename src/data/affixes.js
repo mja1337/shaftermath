@@ -1,12 +1,13 @@
-// Magic and rare affixes. [name, group, minItemLevel, {stat: [min, max]}, where, weight?]
+// Magic and rare affixes. [name, group, minItemLevel, {stat: [min, max]}, where, weight?, the one class that finds it?]
 // An item never takes two affixes from the same group.
 import { WEAPON_TYPES, GUN_TYPES, MELEE_TYPES, ARMOUR_TYPES } from './bases.js';
-const W = WEAPON_TYPES, G = GUN_TYPES, M = MELEE_TYPES, A = ARMOUR_TYPES;
+import { HEWER } from './hewer.js';
+const W = WEAPON_TYPES, G = GUN_TYPES, M = MELEE_TYPES, A = ARMOUR_TYPES, ARMS = [...G, 'blade', 'hammer'];
 const J = ['implant', 'module'];
 const CAST = ['focus', 'tool', 'relay', 'helm', 'implant'];
 const PIERCE = ['pistol', 'rifle', 'shotgun', 'focus', 'module'];
 const ALL = [...W, ...A, ...J];
-const mk = (kind) => ([name, group, lvl, stats, types, w = 10]) => ({ kind, name, group, lvl, stats, types, w, id: `${kind}:${name}` });
+const mk = (kind) => ([name, group, lvl, stats, types, w = 10, only]) => ({ kind, name, group, lvl, stats, types, w, only, id: `${kind}:${name}` });
 
 export const PREFIXES = [
   ['Honed', 'dmg', 1, { dmgPct: [10, 25] }, W, 14], ['Military', 'dmg', 5, { dmgPct: [26, 45] }, W, 12],
@@ -19,9 +20,10 @@ export const PREFIXES = [
   ['Septic', 'elem', 3, { toxin: [3, 6] }, W], ['Venomous', 'elem', 12, { toxin: [10, 20] }, W, 7],
   ['Tuned', 'spell', 1, { spell: [6, 12] }, CAST], ['Resonant', 'spell', 8, { spell: [13, 22] }, CAST, 8], ['Harmonic', 'spell', 18, { spell: [23, 38] }, CAST, 5],
   ['Linked', 'minion', 1, { minionDmg: [8, 16] }, ['tool', 'relay', 'implant', 'gloves']], ['Networked', 'minion', 9, { minionDmg: [17, 30], minionLife: [10, 20] }, ['tool', 'relay', 'implant'], 7],
-  ["Marine's", 'skills', 5, { skillMarine: [1, 1] }, [...G, ...M, 'helm', 'implant'], 4], ["Commander's", 'skills', 17, { skillMarine: [2, 2] }, [...G, ...M, 'implant'], 2],
+  ["Marine's", 'skills', 5, { skillMarine: [1, 1] }, [...ARMS, 'helm', 'implant'], 4], ["Commander's", 'skills', 17, { skillMarine: [2, 2] }, [...ARMS, 'implant'], 2],
   ["Psion's", 'skills', 5, { skillPsion: [1, 1] }, ['focus', 'helm', 'implant'], 5], ["Oracle's", 'skills', 17, { skillPsion: [2, 2] }, ['focus', 'implant'], 2],
   ["Engineer's", 'skills', 5, { skillEngineer: [1, 1] }, ['tool', 'relay', 'helm', 'implant'], 5], ["Architect's", 'skills', 17, { skillEngineer: [2, 2] }, ['tool', 'relay', 'implant'], 2],
+  ["Hewer's", 'skills', 5, { skillMiner: [1, 1] }, ['pick', 'helm', 'implant'], 5, HEWER], ["Overman's", 'skills', 17, { skillMiner: [2, 2] }, ['pick', 'implant'], 2, HEWER],
   ['Insulated', 'res', 4, { resAll: [4, 8] }, ['shield', 'chest', 'implant', 'module'], 7], ['Shielded', 'res', 14, { resAll: [9, 16] }, ['shield', 'chest', 'implant', 'module'], 5], ['Prismatic', 'res', 24, { resAll: [17, 25] }, ['shield', 'implant'], 2],
   ['Capacitive', 'energy', 1, { energy: [6, 14] }, [...J, 'focus', 'tool', 'relay', 'helm', 'belt']], ['Reactor', 'energy', 10, { energy: [18, 36] }, [...J, 'focus', 'tool', 'relay', 'helm'], 7], ['Fusion', 'energy', 21, { energy: [40, 70] }, [...J, 'focus', 'relay'], 4],
   ['Lucky', 'mf', 3, { mf: [6, 14] }, [...J, 'helm', 'boots', 'gloves'], 7], ["Prospector's", 'mf', 13, { mf: [15, 28] }, [...J, 'boots'], 4],

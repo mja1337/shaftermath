@@ -177,10 +177,10 @@ export const CHIPS = [
 ].map((c, i) => ({ ...c, rank: i + 1 }));
 export const CHIP = Object.fromEntries(CHIPS.map((c) => [c.id, c]));
 
-const GUN = ['pistol', 'rifle', 'shotgun'], MELEE = ['blade', 'hammer'], TECH = ['focus', 'tool'], ANYW = [...GUN, ...MELEE, ...TECH];
+const GUN = ['pistol', 'rifle', 'shotgun'], MELEE = ['blade', 'hammer', 'pick'], TECH = ['focus', 'tool'], ANYW = [...GUN, ...MELEE, ...TECH];
 const GEAR = [...GUN, ...MELEE], HIT = [...MELEE, 'tool'], BIG = ['rifle', 'shotgun', 'hammer'], HEAD = ['helm', 'relay'], BODY = ['chest', 'shield'];
 const WHERE = new Map([[ANYW, 'Any weapon'], [GEAR, 'Gun or melee weapon'], [GUN, 'Any gun'], [HIT, 'Melee weapon or Engineer Tool'], [BIG, 'Two-handed gun or hammer'], [TECH, 'Engineer Tool or Psi Focus'], [HEAD, 'Helmet or Relay'], [BODY, 'Body armour or Shield']]);
-const ONE = { pistol: 'One-handed gun', rifle: 'Rifle', shotgun: 'Shotgun', blade: 'Blade', hammer: 'Hammer', focus: 'Psi Focus', tool: 'Engineer Tool', helm: 'Helmet', relay: 'Relay', chest: 'Body armour', shield: 'Shield' };
+const ONE = { pistol: 'One-handed gun', rifle: 'Rifle', shotgun: 'Shotgun', blade: 'Blade', hammer: 'Hammer', pick: 'Pick', focus: 'Psi Focus', tool: 'Engineer Tool', helm: 'Helmet', relay: 'Relay', chest: 'Body armour', shield: 'Shield' };
 const run = (id, name, chips, types, stats, more = {}) => { const list = typeof types === 'string' ? types.split(' ') : types; return { id, name, chips: chips.split(' '), types: list, where: WHERE.get(types) || list.map((t, i) => (i ? ONE[t].replace(/^[A-Z](?=[a-z]+ ?[a-z]*$)/, (c) => (/^(Engineer|Psi|Relay)/.test(ONE[t]) ? c : c.toLowerCase())) : ONE[t])).join(' or '), stats, ...more }; };
 // Protocols need a plain socketed item (not magic, rare, set or unique) with exactly this many sockets,
 // filled in exactly this order. Chip bonuses still apply on top. knack: see data/knacks.js.
@@ -253,7 +253,7 @@ export const PROTOCOLS = [
   run('scorchedearth', 'Scorched Earth', 'IRO ORN PYR IRO', 'shotgun', { dmgPct: 280, heat: 45, ias: 25, skillAll: 1, resHeat: 25 }, { procs: [proc('kill', 35, 'blast', 2.2), proc('hit', 10, 'blast', 1.5)] }),
   run('boardapproval', 'Board Approval', 'OMN IRO', 'relay', { skillAll: 2, minionDmg: 75, minionLife: 70, spell: 75, energyRegen: 40 }, { knack: ['escort', 25] }),
   run('management', 'Management Material', 'OMN PYR', HEAD, { skillAll: 2, attrs: 16, crit: 10, fcr: 25, ias: 20, move: 10 }),
-  run('godcode', 'God Code', 'PYR QIN OMN', [...TECH, 'blade', 'pistol'], { skillAll: 3, spell: 110, minionDmg: 110, dmgPct: 200, fcr: 40, ias: 30, lifeOnKill: 10 }, { where: 'One-handed weapon', procs: [proc('kill', 25, 'arc', 2)] }),
+  run('godcode', 'God Code', 'PYR QIN OMN', [...TECH, 'blade', 'pistol', 'pick'], { skillAll: 3, spell: 110, minionDmg: 110, dmgPct: 200, fcr: 40, ias: 30, lifeOnKill: 10 }, { where: 'One-handed weapon', procs: [proc('kill', 25, 'arc', 2)] }),
   run('bigidea', 'The Big Idea', 'OMN QIN PYR', 'focus', { skillPsion: 4, spell: 135, fcr: 35, energy: 60, energyRegen: 70 }, { knack: ['overflow', 30] }),
   run('assemblyline', 'Assembly Line', 'OMN QIN IRO', 'tool', { skillEngineer: 4, minionDmg: 135, minionLife: 90, dmgPct: 120, ias: 25 }, { knack: ['mark', 70] }),
   run('perpetual', 'Perpetual Motion', 'IRO NUL PYR OMN', 'chest', { skillAll: 1, defPct: 190, life: 85, move: 20, resAll: 18, energyRegen: 70 }, { knack: ['momentum', 35] }),

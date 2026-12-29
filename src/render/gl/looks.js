@@ -55,6 +55,15 @@ export const LOOKS = {
   nerve(S, f) { S.mark('wave', f.x, f.y, 0, f.r * 1.05, [1, 0.3, 0.1], 0.8, { life: 0.75, from: 0.05, to: 0.96 }); S.mark('wave', f.x, f.y, 0, f.r * 1.05, [1, 0.22, 0.06], 0.6, { life: 0.75, from: 0.05, to: 0.96, wait: 0.16 }); S.bend(f.x, f.y, f.r, 0.8); S.dust(f.x, f.y, f.r * 0.6, 14, [0.16, 0.12, 0.11]); },
   plates(S, f) { S.throw(f.x, f.y, 0.7, 9, SCRAP, [0.45, 0.8], { v: [3, 6], up: [0.6, 2.6], hot: 0.7 }); S.spray(f.x, f.y, 0.7, 18, 'hot', null, { v: [2, 6], up: [0, 2.6] }); S.wave(f.x, f.y, f.r, [0.75, 0.85, 1], 0.6, 0.28, 0.8); S.flash(f.x, f.y, 0.8, 3, WARM, 11, 0.18); },
 
+  // ---------- Hewer ----------
+  /** A pick through the air and into something: a short spray of sparks where the point goes, hotter with every beat (the colour comes from the game). */
+  cut(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.72, y = f.y + sin(f.dir) * f.reach * 0.72; S.spray(x, y, 0.55, 7, 'hot', c, { dir: f.dir + 0.5, spread: 0.7, v: [1.5, 5], up: [0.4, 2.6], life: [0.25, 0.6], lit: 0.4 }); },
+  cutB(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.72, y = f.y + sin(f.dir) * f.reach * 0.72; S.spray(x, y, 0.55, 7, 'hot', c, { dir: f.dir - 0.5, spread: 0.7, v: [1.5, 5], up: [0.4, 2.6], life: [0.25, 0.6], lit: 0.4 }); },
+  /** Both picks at once. */
+  heavy(S, f, c) { const x = f.x + cos(f.dir) * f.reach * 0.8, y = f.y + sin(f.dir) * f.reach * 0.8; S.spray(x, y, 0.4, 26, 'hot', c, { dir: f.dir, spread: 1, v: [2.5, 7.5], up: [0.6, 3.8], life: [0.35, 0.95], lit: 0.5 }); S.wave(x, y, 0.9, c, 0.6, 0.26, 0.6); S.throw(x, y, 0.1, 4, STONES, [0.05, 0.1], { v: [1.5, 4], up: [1.5, 3.4] }); S.flash(x, y, 0.5, 2.2, c, 9, 0.16); },
+  /** The chain itself is a row of real links (renderer.js), so there is nothing to add to it. */
+  links() {},
+
   // ---------- Psion ----------
   ember(S, f) { const k = f.r / 1.1; flames(S, f.x, f.y, 0.5 * k, 9 * k, { up: 1.2 }); S.mark('ember', f.x, f.y, 0, 0.5 * k, [1, 1, 1], 0.95, { life: 1.5, from: 1 }); S.flash(f.x, f.y, 0.6, 2.6 * k, [1, 0.45, 0.14], 15, 0.22); S.wave(f.x, f.y, 0.85 * k, [1, 0.5, 0.2], 0.5, 0.26, 0.3); },
   flame(S, f) { S.blast(f.x, f.y, f.r, { sparks: 0.6, smoke: 0.35 }); },
@@ -91,4 +100,4 @@ export const LOOKS = {
   fence(S, f, c) { for (const z of [0.25, 0.62]) S.arc(f.x, f.y, z, f.x1, f.y1, z, c, { life: f.life, w: 0.009, jag: 0.1, side: 2, a: 1.05 }); const d = Math.hypot(f.x1 - f.x, f.y1 - f.y); for (let q = 0.5; q < d; q += 1.4) S.flash(f.x + ((f.x1 - f.x) * q) / d, f.y + ((f.y1 - f.y) * q) / d, 0.6, 2.2, c, 5, f.life); },
 };
 /** These add to what every setting draws. All others replace it. */
-export const ADDS = new Set(['strike']);
+export const ADDS = new Set(['strike', 'cut', 'cutB', 'heavy']);

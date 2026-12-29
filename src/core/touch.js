@@ -43,7 +43,7 @@ export class Touch {
 
   /**
    * Starts listening. on.zone(target, x, y): what is under a finger, as for down(), or { act } for something that happens at once, { sheet } for a panel, which scrolls by itself and is pressed when the finger lifts, or { leave } for what the browser should handle.
-   * on.first(): any touch at all. on.press(act) and on.tap(x, y): one of those buttons, and a tap on a panel.
+   * on.first(): any touch at all. on.press(act) and on.tap(x, y): one of those buttons, and a tap on a panel. on.flick(x, y, dx, dy): a finger that slid over one instead.
    */
   listen(on, doc = document) {
     const quiet = { passive: false, capture: true }, each = (e, fn) => { for (const t of e.changedTouches) fn(t); }, seen = new WeakSet();
@@ -57,7 +57,7 @@ export class Touch {
     const move = (e) => { let sheet = false; each(e, (t) => { const s = this.sheets.get(t.identifier); if (s) { sheet = true; s.far = Math.max(s.far, Math.hypot(t.clientX - s.x, t.clientY - s.y)); } else this.move(t.identifier, t.clientX, t.clientY); }); if (!sheet && e.cancelable) e.preventDefault(); };
     const end = (lost) => (e) => each(e, (t) => {
       const s = this.sheets.get(t.identifier); if (!s) { this.up(t.identifier, lost); return; }
-      this.last = this.now(); this.sheets.delete(t.identifier); if (lost || s.far >= TOUCH.far) return; if (e.cancelable) e.preventDefault(); on.tap(t.clientX, t.clientY); // stopping it keeps the browser from making up a mouse click as well
+      this.last = this.now(); this.sheets.delete(t.identifier); if (!lost && s.far >= TOUCH.far) on.flick?.(s.x, s.y, t.clientX - s.x, t.clientY - s.y); if (lost || s.far >= TOUCH.far) return; if (e.cancelable) e.preventDefault(); on.tap(t.clientX, t.clientY); // stopping it keeps the browser from making up a mouse click as well
     });
     doc.addEventListener('touchmove', move, quiet); doc.addEventListener('touchend', end(false), quiet); doc.addEventListener('touchcancel', end(true), quiet);
     doc.addEventListener('gesturestart', (e) => e.preventDefault(), quiet); // pinching, on an iPhone

@@ -1,6 +1,6 @@
 # Shaftermath
 
-An action RPG in the slums under a steel city, and in the infested mine under the slums, played in the browser. Three classes, random loot, and co-op for up to six, with an arena to settle arguments in.
+An action RPG in the slums under a steel city, and in the infested mine under the slums, played in the browser. Four classes, random loot, and co-op for up to six, with an arena to settle arguments in.
 
 **[Play now](https://mja1337.github.io/shaftermath/)** on your own, with nothing to install.
 
@@ -10,11 +10,15 @@ An action RPG in the slums under a steel city, and in the infested mine under th
 
 Mouse and keyboard: click to move and attack, or walk with **WASD** and attack with **Space** and **Shift** (or **R**), which suits a laptop trackpad. You can shoot while walking, at a slower pace. The **mouse wheel** looks closer. **X** swaps weapon sets, **Q** and **E** use a stim or an energy cell, **T** opens a beacon to town. An Xbox or PlayStation controller works too, and the game shows the names of its buttons. On a phone, hold it sideways: your left thumb walks, and the big button on the right attacks. The full list is under **Controls** on the title screen.
 
+**Four classes.** The **Marine** fights with guns, or with a blade and a shield. The **Psion** burns, freezes and shocks from a distance. The **Engineer** lets drones and turrets do the work. The **Hewer** has a pick in each hand and never touches a gun.
+
+**Playing the Hewer.** Every swing that lands adds a beat, up to ten. Beats make you swing faster and take less from every hit, and with Second Wind each swing gives a little life back. Stop swinging for three seconds and the beats go, so keep moving from one monster to the next. Hook Line pulls small monsters to you and you to big ones. Brace just before a close blow lands, and it does nothing. For crowds, kick loose stone in their faces, run straight through them, or bring the roof down. That roof hurts you and your friends as well.
+
 **Every skill comes in two versions.** Put five points into one and you choose how it works from then on. Burst Fire can jump from enemy to enemy, or speed up while you stand your ground. A Sentry Turret can get up and walk beside you, or become one heavy gun. You can change your mind in town at any time, for nothing.
 
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
 
-The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off.
+The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off. A Hewer can dig away a fallen roof in the same way, for the same experience, but not one they pulled down themselves.
 
 Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say each time you reach somewhere new. The **Story** button in their panel plays any of it again.
 
@@ -113,7 +117,12 @@ For friends who are somewhere else in the house, or a computer without a camera.
 
 The host's browser runs the game, so the host has to keep the page open. A phone can host as well, but a computer is best for it.
 
-If it does not connect, the screen says how far it got and what may help. **Copy the details** puts the whole log of the attempt on the clipboard. On a Mac the usual cause is the browser not being allowed on the local network: quit it completely and open it again, then look under System Settings, Privacy & Security, Local Network.
+If it does not connect, the screen says how far it got and what may help. **Copy the details** puts the whole log of the attempt on the clipboard. The usual cause is a device that does not let its browser talk to others on the network:
+
+- **Android 17 and newer:** Settings, Apps, the browser, Permissions, **Nearby devices**, Allow. Then close the browser completely and open the game again.
+- **iPhone and iPad:** Settings, the browser, **Local Network**.
+- **Mac:** quit the browser completely and open it again, then look under System Settings, Privacy & Security, **Local Network**.
+- **Windows:** allow the browser through the firewall.
 
 Friends can join from a phone, held sideways. On an iPhone or iPad the game shows how to put it on the Home Screen, which gets rid of the address bar. The game on the Home Screen has characters of its own, and links do not open in it, so scan the code from there, or press and hold an invitation to copy it, and paste it under **Join a friend**, **I have a link instead**. If a browser or computer asks about devices on your network, allow it. If it does not connect, make sure nobody is on a guest network or a VPN, or use a code.
 

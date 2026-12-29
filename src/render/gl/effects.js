@@ -92,7 +92,7 @@ export class Effects {
       } else if (f.k === 'flash') {
         const r = f.r; this.light(f.x + 0.15, f.y + 0.15, 0.7, max(2.2, r * 2.4), c, (1 - k) * (7 + r * 7), 0.7); this.splat(f.x, f.y, 0.4, r * 0.34 * (0.6 + 0.5 * k), c, (1 - k) ** 2 * 1.5, { soft: 0.5 });
         if (fresh && r >= 1.8 && f.life >= 0.29 && f.life < 0.42) { if (HOT(f.color) || f.color === '#ffd9a0') { this.fireball(f.x, f.y, 0.1, r * 0.62); this.shock(f.x, f.y, r * 1.1); } else if (TOX(f.color)) this.cloud(f.x, f.y, r * 0.6, [0.32, 0.5, 0.06]); else if (f.color === '#c9a2ff') this.arcs(f.x, f.y, r * 0.7, [0.62, 0.4, 1]); }
-      } else if (f.k === 'swing') { const dur = k; this.shape(4, f.x, f.y, 0.52, f.reach, scale(lin(f.color), 1), (1 - dur) * 1.5, f.dir - f.arc / 2, max(0.05, f.arc * min(1, k * 1.8 + 0.15)), R()); } else if (f.k === 'beam') this.beam(f, k, c);
+      } else if (f.k === 'swing') { const dur = k; this.shape(4, f.x, f.y, 0.52, f.reach, scale(lin(f.color), 1), (1 - dur) * 1.5, f.dir - f.arc / 2, max(0.05, f.arc * min(1, k * 1.8 + 0.15)), R()); } else if (f.k === 'beam' && f.as !== 'links') this.beam(f, k, c);
     }
     for (const b of L.projs) if (seen(b)) this.proj(b, t, dt);
     for (const a of L.areas) if (seen(a)) this.area(a, t, dt);

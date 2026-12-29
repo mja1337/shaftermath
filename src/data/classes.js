@@ -1,4 +1,6 @@
 // Classes and their skill trees. What a skill does when used lives in game/skills.js under the same id.
+import { BRACE, BREAK, BRING, HOOK, RHYTHM, SCATTER, SHIFT, SHOULDER, TOUGH, windMost } from './hewer.js';
+
 /** Skill damage curve: roughly doubles every few points so points stay worthwhile. */
 export const sd = (base, l) => base * (1 + 0.9 * (l - 1) + 0.11 * (l - 1) ** 2);
 /** The same for what machines deal and withstand. It grows more slowly, because higher levels also bring more machines. */
@@ -27,6 +29,12 @@ export const CLASSES = {
     blurb: 'Kept the pumps running for eleven years. Now builds things that shoot, and can switch off things that bite. Never fights alone, and rarely fights at all.',
     base: { might: 15, reflex: 20, vitality: 20, focus: 25 }, life: 53, lifeLvl: 3.2, energy: 38, energyLvl: 2, color: '#b0752e', trim: '#7fe0c0', visor: '#9dffe0',
     start: ['tool1'], startSkills: ['drone', 'turret'], branches: ['Drones', 'Sentries', 'Demolitions'],
+  },
+  miner: { // the Hewer. In the code that name belongs to a monster, see data/hewer.js
+    name: 'Hewer', tag: 'Close combat, one swing after another',
+    blurb: 'Cut rock at the face by hand for twenty years, and has never held a gun. Walks into the swarm, keeps swinging, and gets better the longer it lasts. Stopping is the dangerous part.',
+    base: { might: 26, reflex: 18, vitality: 24, focus: 10 }, life: 60, lifeLvl: 3.8, energy: 24, energyLvl: 1.8, color: '#5d7a34', trim: '#d3e27c', visor: '#fff0b8',
+    start: ['pick1', 'pick1'], startSkills: ['twincut', 'secondwind'], branches: ['Pickwork', 'Grit', 'Rockwork'],
   },
 };
 
@@ -109,6 +117,28 @@ skill('engineer', 2, 1, 'gas', 'Toxic Canister', { cd: 4, req: 'mine', aim: 'poi
   info: (l, s) => [`${dmgText(6, l, s, 'toxin damage per second')}`, 'Lingers for 5 seconds', 'Your drones launch it if any are out, and share the damage'] });
 skill('engineer', 2, 2, 'overclock', 'Overclock', { req: 'gas', aim: 'self', cost: () => 14, icon: 'overclock', time: 0.35, desc: 'Remove the limiters. All of them.',
   dur: (l) => 14 + l, buff: (l) => ({ minionDmg: 25 + 6 * l, minionSpeed: 25 + l, fcr: 15 + l }), info: (l) => [`+${25 + 6 * l}% machine damage`, `+${25 + l}% machine fire rate`, `+${15 + l}% cast speed`, `Lasts ${14 + l} seconds`] });
+
+// ---------- Hewer ----------
+/** What a Breakthrough does, in percent of weapon damage: by itself, and for each beat it spends. */
+export const breakPct = (l) => [120 + 12 * (l - 1), 34 + 3.6 * (l - 1)];
+skill('miner', 0, 0, 'twincut', 'Twin Cut', { needs: 'melee', aim: 'melee', weaponSpeed: true, cost: (l) => 1.5 + 0.12 * l, icon: 'twincut', el: 'phys',
+  desc: 'Two fast cuts, one with each hand. The more often you land them, the faster they come.', pct: (l) => 110 + 11 * (l - 1), info: (l) => [`2 cuts at ${110 + 11 * (l - 1)}% weapon damage`, 'Each one that lands adds a beat', `Up to ${RHYTHM.most} beats. Each one: ${r1(RHYTHM.faster * 100)}% attack speed, and everything hurts you ${RHYTHM.steady}% less`, `They go after ${RHYTHM.idle} seconds without a hit`] });
+skill('miner', 0, 1, 'hookline', 'Hook Line', { req: 'twincut', cd: 5, range: HOOK.range, cost: () => 5, icon: 'hookline', el: 'phys', time: 0.36,
+  desc: 'A pick on a chain. Small ones come to you. Anything too big for that brings you to it.', pct: (l) => 70 + 8 * (l - 1), info: (l) => [`${70 + 8 * (l - 1)}% weapon damage`, `Reaches ${HOOK.range} tiles`, `Stuns what it pulls for ${HOOK.stun} seconds`, `Holds on to a boss for ${HOOK.hold} seconds: it pulls you along, and your beats stay`] });
+skill('miner', 0, 2, 'breakthrough', 'Breakthrough', { req: 'hookline', needs: 'melee', aim: 'melee', cd: 1.2, cost: (l) => 6 + 0.3 * l, icon: 'breakthrough', el: 'phys', time: 0.5,
+  desc: 'Everything you have built up, in one blow. Your beats are gone afterwards, but they protect you a moment longer.', pct: (l) => breakPct(l)[0], info: (l) => [`${breakPct(l)[0]}% weapon damage`, `+${r1(breakPct(l)[1])}% for each beat it spends`, `With all ${RHYTHM.most}, armour and plates stay open for ${BREAK.loose} seconds, for the whole team`, `They go on protecting you for ${BREAK.keep} seconds`] });
+skill('miner', 1, 0, 'secondwind', 'Second Wind', { type: 'passive', own: true, /* gear does not add to it */ icon: 'secondwind', desc: 'Every swing that lands gives you some life back while you have beats. How hard it lands does not matter. It toughens you as well. Always active.',
+  passive: (l) => ({ life: TOUGH.life * l, armourPct: TOUGH.armourPct * l, resAll: TOUGH.resAll * l }), info: (l, s) => [`Up to ${r1(windMost(s?.ownLife || CLASSES.miner.life, l))} life per second`, 'More for each swing the more beats you have', `+${TOUGH.life * l} life, +${TOUGH.armourPct * l}% armour, +${TOUGH.resAll * l}% all resistances`, 'Goes by your level and your own points, never by gear'] });
+skill('miner', 1, 1, 'brace', 'Brace', { req: 'secondwind', aim: 'self', cd: 2.5, cost: () => 4, icon: 'brace', el: 'phys', time: BRACE.window,
+  desc: 'Plant your feet just before a blow lands. It does nothing, and it gets an answer.', pct: (l) => 150 + 14 * (l - 1), info: (l) => [`Stops one blow from close by, for ${BRACE.window} seconds`, `Answers with ${150 + 14 * (l - 1)}% weapon damage`, `+${BRACE.gain} beats`, 'Not against shots, charges, or anything on the ground'] });
+skill('miner', 1, 2, 'doubleshift', 'Double Shift', { req: 'brace', aim: 'self', cd: 16, cost: () => 8, icon: 'doubleshift', time: 0.3, desc: 'For a few seconds your beats stay, and nothing slows you down.',
+  dur: (l) => r1(SHIFT.time + SHIFT.per * (l - 1)), info: (l) => [`Lasts ${r1(SHIFT.time + SHIFT.per * (l - 1))} seconds`, 'Beats do not go by themselves. Breakthrough still spends them', 'You walk at full speed while you swing', 'Cold and water do not slow you'] });
+skill('miner', 2, 0, 'scatter', 'Scatter', { cd: 3, range: SCATTER.reach, cost: (l) => 4 + 0.25 * l, icon: 'scatter', el: 'phys', time: 0.36, desc: 'Kick loose stone in their faces.',
+  pct: (l) => 80 + 9 * (l - 1), info: (l) => [`${80 + 9 * (l - 1)}% weapon damage to everything in front of you`, `Reaches ${SCATTER.reach} tiles`, `Stuns for ${SCATTER.stun} seconds`, 'Adds a beat if it hits anything'] });
+skill('miner', 2, 1, 'shoulder', 'Shoulder Through', { req: 'scatter', aim: 'point', range: SHOULDER.range, cd: 4, cost: () => 6, icon: 'shoulder', el: 'phys', time: 0.3, desc: 'Run through monsters, and through any wall that can break.',
+  pct: (l) => 110 + 13 * (l - 1), info: (l) => [`${110 + 13 * (l - 1)}% weapon damage in your path`, `Reaches ${SHOULDER.range} tiles`, `Throws them aside and stuns for ${SHOULDER.stun} seconds`, 'Goes through scenery, fallen stones and cracked walls', 'Adds a beat if it hits anything'] });
+skill('miner', 2, 2, 'bringdown', 'Bring It Down', { req: 'shoulder', aim: 'point', range: BRING.range, cd: 8, cost: (l) => 9 + 0.4 * l, icon: 'bringdown', el: 'phys', time: 0.5, desc: 'Pull part of the roof onto the spot in front of you. It hurts whoever is under it, you and your team as well.',
+  pct: (l) => 320 + 36 * (l - 1), info: (l) => [`${320 + 36 * (l - 1)}% weapon damage`, `Radius ${BRING.r}, lands after ${BRING.warn} second`, `Stuns for ${BRING.stun} second`, 'The stones block the way until they slump', 'Wedges a drill that is in the middle of a charge'] });
 
 /** The plain attack every class has in its first slot. */
 S.attack = { id: 'attack', name: 'Attack', cls: null, aim: 'weapon', cost: () => 0, icon: 'attack', weaponSpeed: true, desc: 'Use your equipped weapon.', info: () => [] };

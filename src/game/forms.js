@@ -3,12 +3,13 @@
 import { V, kitOf, plateDmg } from '../data/forms.js';
 import { SKILLS, sd, machineSd, droneCount } from '../data/classes.js';
 import { alive, canSee, cloud, el, explode, foesIn, frostNova, hitProps, hurtMonster, lob, shoot, weaponHit, afflict } from './combat.js';
-import { beam, burst, flash, float, ring, smoke, decal } from './fx.js';
+import { beam, burst, chips, flash, float, ring, smoke, decal } from './fx.js';
 import { hasLOS, isFree, moveBody } from './path.js';
 import { crewed } from './knacks.js';
 import { calm } from './senses.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
+import { beatsOf, gain, onShift } from './hewer.js';
 
 const TAU = Math.PI * 2, spell = (S, base, l) => sd(base, l) * S.spellMult;
 /** Pushes, slows or stops a monster without a scratch on it. Never another player. */
@@ -97,7 +98,7 @@ export function ignite(G, x, y, r) {
   for (const a of G.level.areas) if (a.gas && a.t > 0 && Math.hypot(a.x - x, a.y - y) < r + a.r * 0.8) { a.t = 0; const { x: u, y: v, gas } = a; a.gas = 0; G.after(0.08, () => { G.spot = { x: u, y: v }; explode(G, u, v, V.flammable.r, { heat: gas * V.flammable.k }); flash(G, u, v, 5, '#9be564', 0.3); }); }
 }
 /** A monster has died near you. mine is not asked: what matters is that your fire was on it. */
-export function fallen(G, m) { const w = m.wild; if (!w || w.till < G.time || G.level.areas.filter((a) => a.mark).length >= V.wild.most) return; burning(G, m.x, m.y, V.wild.r, w.dps * V.wild.share, V.wild.t); flash(G, m.x, m.y, 1.6, '#ff8a3c', 0.25, 'ignite'); sfx('fire', undefined, 0.8, m); }
+export function fallen(G, m) { felled(G, m); const w = m.wild; if (!w || w.till < G.time || G.level.areas.filter((a) => a.mark).length >= V.wild.most) return; burning(G, m.x, m.y, V.wild.r, w.dps * V.wild.share, V.wild.t); flash(G, m.x, m.y, 1.6, '#ff8a3c', 0.25, 'ignite'); sfx('fire', undefined, 0.8, m); }
 
 // ---------- when something hits you ----------
 /** Burst Shell: the shell is gone, whether it was broken or ran out. */
@@ -111,6 +112,51 @@ export function struck(G) {
   const { p, S } = G; if (S.form('plating') !== 1 || G.level.arena || p.dead || G.time - (p.plateAt ?? -9) < V.react.wait) return; p.plateAt = G.time; const k = plateDmg(S.skill('plating')) / 100, r = V.react.r;
   ring(G, p.x, p.y, r, '#ffcf8a', 0.3, { thick: true, as: 'plates' }); burst(G, p.x, p.y, '#dfe6ea', 12, { speed: r * 2.4, up: 60, life: 0.35 }); sfx('shell', undefined, 0.9); for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, k), { src: 'player', proc: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
 }
+
+// ---------- the Hewer ----------
+/** Deep Cuts: a wound that bleeds. A new one takes the place of the last, unless that one was worse. */
+export function wounded(G, m, d) { if (m.rival !== undefined || !alive(m)) return; const per = (d * V.deep.share * V.deep.every) / V.deep.t; m.bleed = { t: V.deep.t, per: m.bleed?.t > 0 ? Math.max(per, m.bleed.per) : per, next: V.deep.every }; }
+/** Three Hooks: the small ones next to what the first chain caught. */
+export const besides = (G, m, small) => foesIn(G, m.x, m.y, V.three.r).filter((q) => q !== m && small(q) && canSee(G, G.p, q)).sort((a, b) => dist(a, m) - dist(b, m)).slice(0, V.three.n - 1);
+/** Zip Line: you are there. */
+export function arrive(G) { const { p } = G, r = V.zip.r; ring(G, p.x, p.y, r, '#cfd6c0', 0.3, { thick: true }); burst(G, p.x, p.y, '#8a7a66', 14, { speed: r * 2, up: 70 }); sfx('slam', 0.5, 1.2); G.shake = Math.max(G.shake, 4); for (const m of foesIn(G, p.x, p.y, r)) shove(G, m, { stun: V.zip.stun }); }
+/** Rockburst: what goes into the ground. caught: whoever the blow itself hit. */
+export function rockburst(G, k, caught) {
+  const { p, S } = G, r = V.rock.r; ring(G, p.x, p.y, r, '#ffcf8a', 0.35, { thick: true, as: 'ripple' }); chips(G, p.x, p.y, 'stone', 10); smoke(G, p.x, p.y, 4, '#8a7a66'); hitProps(G, p.x, p.y, r, 1);
+  for (const m of foesIn(G, p.x, p.y, r)) if (!caught.includes(m) && canSee(G, p, m)) hurtMonster(G, m, weaponHit(S, k * V.rock.share), { src: 'player', weapon: true, stun: 0.3 });
+}
+const beside = (G, a) => !a.p.dead && dist(a.p, G.p) < V.breath.r;
+/** Second Wind: how much more or less of it there is, going by the version. */
+export function windy(G) { const f = G.S.form('secondwind'); return f === 2 ? (G.p.life < G.S.maxLife * V.hungry.below ? V.hungry.k : 0) : f === 1 && !(G.allies || []).some((a) => beside(G, a)) ? V.breath.alone : 1; }
+/** Wall of Picks: covers whoever stands beside you, from the moment you press it. */
+export function cover(G) { const { p } = G; G.wire?.('aid', p.x, p.y, V.picks.r, 'brace', V.picks.window, { guard: V.picks.guard }); ring(G, p.x, p.y, V.picks.r, '#d3e27c', 0.4); }
+/** Grit in the Eye: whether this blow or shot goes past you. */
+export function missed(G, m, o) { if (!(m?.grit > G.time) || m.def?.boss || o.dot || o.area || !rng.chance(V.grit.miss)) return false; float(G, G.p.x, G.p.y, 'Missed', '#d8c8a8', 12); return true; }
+/** They have grit in their eyes. told: this came from somebody else. */
+export function blinded(G, list, told = false) { const all = list.filter((m) => m && alive(m) && !m.def.boss && m.rival === undefined); for (const m of all) m.grit = G.time + V.grit.t; if (!told && all.length) G.party?.wire('grit', all.map((m) => m.id).slice(0, 16)); }
+/** Battering Ram: whether there is a wall right behind it, seen from you. */
+export const walled = (G, m, cos, sin) => !hasLOS(G.level, m.x, m.y, m.x + cos * (m.r + V.ram.look), m.y + sin * (m.r + V.ram.look));
+/** Something died near you: Clean Cut and Piece Rate. */
+function felled(G, m) {
+  const { p, S } = G; if (p.dead) return; if (m.clean?.till > G.time) { gain(p, m.clean.n); float(G, p.x, p.y - 0.4, 'Clean', '#ffe0a0', 13); m.clean = null; }
+  if (S.form('doubleshift') === 1 && onShift(p)) { const b = p.buffs.find((q) => q.id === 'doubleshift'), more = Math.min(V.piece.per, V.piece.most - (p.paid || 0)); if (more > 0) { b.t += more; b.dur = Math.max(b.dur, b.t); p.paid = (p.paid || 0) + more; } }
+}
+/** One moment of what the versions leave behind: wounds, the shift that ends, a tunnel, and breath for your friends. */
+function tickHewing(G, dt) {
+  const { p, S, level: L } = G; if (S.form('twincut') === 2) for (const m of [...L.mons]) if (m.bleed?.t > 0) { m.bleed.t -= dt; if ((m.bleed.next -= dt) <= 0) { m.bleed.next += V.deep.every; if (!m.hidden) hurtMonster(G, m, { phys: m.bleed.per }, { src: 'player', dot: true, proc: true }); } }
+  const on = !p.dead && onShift(p); if (p.shift && !on && !p.dead && S.form('doubleshift') === 2) clockOff(G); if (!p.shift && on) p.paid = 0; p.shift = on;
+  const z = p.tunnel; if (z && ((z.t -= dt) <= 0 || z.level !== L || p.dead)) p.tunnel = null; else if (z && (z.beat = (z.beat || 0) - dt) <= 0) {
+    z.beat = V.tunnel.every; const stats = { move: V.tunnel.move }, r = z.len / 2 + V.tunnel.wide, t = V.tunnel.every + 0.25; G.wire?.('aid', z.x, z.y, r, 'shoulder', t, stats); if (dist(z, p) < r) G.buff('shoulder', t, stats); for (let k = -0.5; k <= 0.5; k += 0.25) ring(G, z.x + z.cos * z.len * k, z.y + z.sin * z.len * k, 0.5, '#d8c8a8', 0.5);
+  }
+  if (S.form('secondwind') === 1 && p.breath > 0 && (p.breathT = (p.breathT || 0) - dt) <= 0) { p.breathT = V.breath.every; const rate = Math.round((p.breath * V.breath.share * 10) / V.breath.every) / 10; p.breath = 0; if (rate > 0 && (G.allies || []).some((a) => beside(G, a))) G.wire?.('aid', p.x, p.y, V.breath.r, 'secondwind', V.breath.every + 0.2, { lifeRegen: rate }); }
+}
+/** Clocking Off: every beat at once. */
+function clockOff(G) {
+  const { p, S } = G, n = beatsOf(p), r = V.clock.r; if (!n) return; p.beats = 0; ring(G, p.x, p.y, r, '#ffb45a', 0.4, { thick: true, as: 'land' }); flash(G, p.x, p.y, r, '#ffb45a', 0.25, 'lit'); burst(G, p.x, p.y, '#ffd08a', 12 + n * 2, { glow: true, speed: r * 2, up: 80, z: 12 }); sfx('slam', 0.4 + n * 0.05, 1.1); G.shake = Math.max(G.shake, 2 + n * 0.4); hitProps(G, p.x, p.y, r, 1);
+  for (const m of foesIn(G, p.x, p.y, r)) if (canSee(G, p, m)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, n * V.clock.per), { src: 'player', weapon: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
+}
+/** Help from a teammate that lasts a moment at a time: breath, cover, or the way they cleared. */
+export const AIDS = { secondwind: 1, brace: 1, shoulder: 1 };
 
 // ---------- machines ----------
 /** Interceptors: shoots down one shot that is on its way to you. */
@@ -136,14 +182,14 @@ export function crawl(G, t, dt) { const foe = foesIn(G, t.x, t.y, V.crawl.sight)
 
 /** You chose a version just now. What is already out changes with it, or makes room for the new kind. */
 export function reshape(G, id) {
-  const { p } = G; G.refresh(); Object.assign(p, { mark: null, stand: null, dug: null }); const f = G.S.form(id);
+  const { p } = G; G.refresh(); Object.assign(p, { mark: null, stand: null, dug: null, tunnel: null }); const f = G.S.form(id);
   for (const t of G.pets) if (t.kind === id) { if (id === 'drone' || id === 'walker') { t.form = f; if (id === 'walker') t.taunt = f !== 2; flash(G, t.x, t.y, 1, '#8df0ff', 0.3); } else { t.life = 0; t.spent = true; } }
 }
 
 // ---------- once a frame ----------
 /** build: puts a machine down without paying for it. held: whether a bar slot is being held. */
 export function tickForms(G, dt, build) {
-  const { p, S, level: L } = G; G.spot = p; if (p.barrier > 0) p.shelled = true; else if (p.shelled) { p.shelled = false; shellGone(G); }
+  const { p, S, level: L } = G; G.spot = p; if (G.hero.cls === 'miner') tickHewing(G, dt); if (p.barrier > 0) p.shelled = true; else if (p.shelled) { p.shelled = false; shellGone(G); }
   if (p.mark && ((p.mark.t -= dt) <= 0 || p.mark.level !== L)) p.mark = null; if (p.mark && (p.mark.beat = (p.mark.beat || 0) - dt) <= 0) { p.mark.beat = 0.5; ring(G, p.mark.x, p.mark.y, 0.55, '#c9a2ff', 0.5); }
   const z = p.stand; if (z && ((z.t -= dt) <= 0 || z.level !== L || p.dead)) p.stand = null; else if (z && (z.beat = (z.beat || 0) - dt) <= 0) { z.beat = 0.6; const b = SKILLS.rally.buff(z.l), stats = { allDmg: Math.round(b.allDmg * V.stand.k), lifeRegen: Math.round(b.lifeRegen * 2), guard: 15 }; G.wire?.('aid', z.x, z.y, V.stand.r, 'rally', 1.1, stats); if (dist(z, p) < V.stand.r) stood(G, 1.1, stats); }
   if (p.rebuild?.length) for (const r of p.rebuild) { r.t -= dt; if (r.t > 0) continue; r.gone = true; const l = S.skill(r.kind), most = crewed(G, r.kind === 'drone' ? droneCount(l) : 1); if (!l || p.dead || G.pets.filter((t) => t.kind === r.kind && t.life > 0).length >= most) continue; build(r.kind, l); float(G, p.x, p.y - 0.6, 'Rebuilt', '#7dffd8', 13); }

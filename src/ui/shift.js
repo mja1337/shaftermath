@@ -42,7 +42,7 @@ export function liftPanel(ui, G) {
   const hint = !others.length && !here && run.lifts.length < 2 ? '<div class="note center">Find the lift on a floor and it will stop there too.</div>' : '';
   const rules = here ? rulesOn(run, here).map((id) => `<div class="note">${ruleName(id)} ${RULES[id].desc}</div>`).join('') : '';
   const paid = G.hero.owed?.length, desk = here ? '' : `<div class="desk-link">${worked(run) && !paid ? '<div class="note center">This mine is worked out. Dot can start you on a fresh one.</div>' : ''}${btn('desk', paid ? 'Dot has your pay' : G.guest ? 'Talk to Dot' : 'New shift or contract', { cls: `wide ${paid || worked(run) ? 'primary' : ''}` })}</div>`;
-  return panel('left', 'Mine Lift', `${current(run)}${rules}${go}<div class="scroll">${list}${hint}</div>${desk}`, here ? floorLabel(here) : TIER_NAMES[run.tier]);
+  return panel('left lift', 'Mine Lift', `${current(run)}${rules}${go}<div class="scroll">${list}${hint}</div>${desk}`, here ? floorLabel(here) : TIER_NAMES[run.tier]);
 }
 
 // ---------- Dot's desk ----------
@@ -79,10 +79,10 @@ function warning(G) {
 export function deskPanel(ui, G) {
   const h = G.hero, say = `<p class="say">${ui.line}</p>`, sub = 'Shift Clerk';
   const owed = h.owed?.length ? `<div class="offer paid"><div><b>Contract done</b><small>${h.owed.map((e) => `${PAY[e.pay]?.name || 'Pay'}${e.big ? ' +' : ''}`).join(', ')}</small></div>${btn('collect', 'Collect your pay', { d: { first: 1 }, cls: 'primary' })}</div>` : '';
-  if (G.guest) return panel(`left ${h.book.length ? 'desk' : ''}`, 'Dot', `${say}${owed}<div class="note">This is the host’s mine. Only they can start a new shift.</div>${h.book.length ? `<h3 class="sec">Your Accident Book</h3><div class="scroll choice">${bookTab(ui, G).body}</div>` : ''}`, sub);
+  if (G.guest) return panel(`left ${h.book.length ? 'desk' : ''}`, 'Dot', `${say}${owed}<div class="note">This is the host’s mine. Only they can start a new shift.</div>${h.book.length ? `<h3 class="sec">Your Accident Book</h3><div class="scroll choice book">${bookTab(ui, G).body}</div>` : ''}`, sub);
   const tabs = deskTabs(G), at = tabs.includes(ui.desk) ? ui.desk : 'job', tier = ui.tier ?? G.run.tier, T = { job: jobTab, daily: dailyTab, over: overTab, book: bookTab }[at](ui, G, tier);
   const bar = `<div class="kinds">${ui.pad ? `<kbd>${cap('LB')}</kbd>` : ''}${tabs.map((k) => btn('tab', TAB[k], { d: { k }, cls: k === at ? 'sel' : '' })).join('')}${ui.pad ? `<kbd>${cap('RB')}</kbd>` : ''}</div>`;
-  if (at === 'book') return panel('left desk', 'Dot', `${owed || `<p class="say">${ui.dot || ui.line}</p>`}${bar}<div class="scroll choice">${T.body}</div>`, sub);
+  if (at === 'book') return panel('left desk', 'Dot', `${owed || `<p class="say">${ui.dot || ui.line}</p>`}${bar}<div class="scroll choice book">${T.body}</div>`, sub);
   // Nobody needs to hear about Threat Levels until there is one to choose
   const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}, tougher as you level up</small></span>${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? `<small>Beat ${ZONES.at(-1).who.replace('The', 'the')}</small>` : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
   return panel('left desk', 'Dot', `${owed || say}${bar}${levels}<div class="scroll choice">${T.body}</div>${warning(G)}<div class="row">${btn('newshift', T.start, { d: T.plain ? {} : { first: 1 }, cls: 'primary' })}${T.plain ? btn('plainshift', 'No contract') : ''}</div>`, sub);

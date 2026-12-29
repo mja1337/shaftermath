@@ -13,6 +13,7 @@ import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { openCrate } from '../game/gamble.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
+import { pairFor, barred } from '../data/bases.js';
 import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
 import { SKILLS, RESPEC_COST, recharge } from '../data/classes.js';
 import { FORMS, canPick, picksOf } from '../data/forms.js';
@@ -173,7 +174,7 @@ export class UI {
 
   stockShop() {
     const lvl = this.G.hero.level; this.shop = makeGrid(10, 10); this.shopLvl = lvl;
-    for (let i = 0; i < 18; i++) { const it = rollItem({ ilvl: lvl + 1, rarity: rng.chance(0.42) ? 'magic' : 'normal' }); it.known = true; autoPlace(this.shop, it); }
+    for (let i = 0; i < 18; i++) { const it = rollItem({ ilvl: lvl + 1, cls: this.G.hero.cls, rarity: rng.chance(0.42) ? 'magic' : 'normal' }); it.known = true; autoPlace(this.shop, it); }
     for (let i = 0; i < 2; i++) { const c = makeChip(CHIPS[rng.int(0, Math.min(3, 1 + Math.floor(lvl / 4)))].id); autoPlace(this.shop, c); }
   }
 
@@ -364,11 +365,11 @@ export class UI {
   }
   clickSlot(s, second) {
     const { G } = this, h = G.hero, it = h.held?.chip ? null : h.held;
-    if (!it) s = filledBy(h, s); else if (s === 'offhand' && (baseOf(it).hands === 2 || (pairs(it) && (!h.equip.weapon || baseOf(h.equip.weapon).hands === 2)))) s = 'weapon'; // both slots stand for a two-handed weapon, and a pistol on its own goes in the main hand
+    if (!it) s = filledBy(h, s); else if (s === 'offhand' && (baseOf(it).hands === 2 || (pairs(it) && (!h.equip.weapon || baseOf(h.equip.weapon).hands === 2)))) s = 'weapon'; // both slots stand for a two-handed weapon, and a pistol or a pick on its own goes in the main hand
     const cur = h.equip[s];
     if (h.held) {
       if (h.held.chip && cur?.sockets) { this.socket(cur); return; }
-      if (!slotAccepts(s, h.held, h)) { G.warn(s === 'offhand' && pairs(it) ? (h.cls === 'marine' ? 'It only goes with another pistol' : 'Only a Marine can hold two pistols') : 'That does not go there'); return; }
+      if (!slotAccepts(s, h.held, h)) { G.warn(s === 'offhand' && pairs(it) ? (barred(h.cls, baseOf(it).type) ? equipProblem(h, G.S, { ...it, known: true }) : pairFor(baseOf(it).type).cls === h.cls ? `It only goes with another ${baseOf(it).type}` : 'Only a Marine can hold two pistols') : 'That does not go there'); return; }
       const r = equipItem(h, G.S, h.held, s); if (!r.ok) { G.warn(r.why); return; }
       h.held = r.out || null; sfx('equip');
     } else if (cur) { if (second) { if (!autoPlace(h.inv, cur)) { G.warn('No room in your bag'); return; } } else h.held = cur; h.equip[s] = null; sfx('pickup'); }
@@ -384,7 +385,7 @@ export class UI {
     const { G } = this, h = G.hero, price = P.gamblePrice(h, type); if (this.reel?.spin) return;
     if (h.crate) { G.warn('Choose one of these three first'); return; } if (h.credits < price) { G.warn('Not enough credits'); return; }
     // The roll is already decided and saved. The reels only reveal it.
-    h.credits -= price; h.crate = openCrate(h.level, type); G.save();
+    h.credits -= price; h.crate = openCrate(h.level, type, h.cls); G.save();
     this.reel = { ...h.crate, spin: true, t: 0, stop: [0.7, 1.15, 1.75], shown: [0, 0, 0], tick: 0 }; this.dirty = true;
   }
   spinReels(dt) {
@@ -453,7 +454,7 @@ export class UI {
       case 'choose': this.pick = P.workable(G, this.left)[+d.i] || null; click(); break;
       case 'work': { // Brannigan's drill or Quill's bench, on the item picked from the list
         const it = this.pick, dig = this.left === 'brannigan', p = it && (dig ? drillPrice(it) : rerollPrice(it)); if (!it || !(dig ? canDrill(it) : canReroll(it)) || !P.workable(G, this.left).includes(it) || h.credits < p) break;
-        h.credits -= p; if (dig) { drill(it); sfx('hit_metal'); sfx('equip'); } else { reroll(it); sfx('reel_stop', 1); sfx(it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); } G.refresh(); G.save(); break;
+        h.credits -= p; if (dig) { drill(it); sfx('hit_metal'); sfx('equip'); } else { reroll(it, undefined, h.cls); sfx('reel_stop', 1); sfx(it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); } G.refresh(); G.save(); break;
       }
       case 'pick': { const s = +d.i; if (!this.sitOut.delete(s)) this.sitOut.add(s); click(); break; }
       case 'dare': G.party?.duel('ask', [...G.party.team.keys()].filter((s) => !this.sitOut.has(s))); sfx('bell'); break;
@@ -518,7 +519,7 @@ export class UI {
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; this.helper = false; }, (e) => { this.hosting = null; this.helper = Boolean(e.helper); this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
       case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
       case 'invite': this.problem = ''; this.invite ||= { slots: Array.from({ length: SEATS - 1 }, (_, i) => ({ n: i + 1 })) }; click(); break;
-      case 'nohelp': this.invite.help = true; click(); break;
+      case 'nohelp': this.invite.help = !this.invite.help; click(); break;
       case 'again': this.invite.last = null; this.problem = ''; this.els.modal.firstElementChild?.scrollTo?.(0, 0); click(); break;
       case 'bare': this.invite.bare = true; this.problem = ''; click(); break;
       case 'trail': this.trail = !this.trail; click(); break;
@@ -641,7 +642,7 @@ export class UI {
     document.querySelectorAll('[data-portrait]').forEach((c) => {
       if (c.dataset.portrait === 'star') { this.mugshot(c); return; }
       if (c.dataset.portrait === 'folk') { this.sitter(c); return; }
-      const g = c.getContext('2d'), cls = c.dataset.portrait, type = { marine: 'rifle', psion: 'focus', engineer: 'tool' }[cls], look = { time: 1, p: { face: 0.1, walk: 0, moving: false, act: null, hurt: 0, barrier: 0 }, hero: { cls, equip: { weapon: { base: `${type}2` }, chest: { base: 'chest2' }, helm: { base: 'helm2' } } }, S: { weapon: { type } } };
+      const g = c.getContext('2d'), cls = c.dataset.portrait, type = { marine: 'rifle', psion: 'focus', engineer: 'tool', miner: 'pick' }[cls], look = { time: 1, p: { face: 0.1, walk: 0, moving: false, act: null, hurt: 0, barrier: 0 }, hero: { cls, equip: { weapon: { base: `${type}2` }, offhand: cls === 'miner' ? { base: `${type}2` } : null, chest: { base: 'chest2' }, helm: { base: 'helm2' } } }, S: { weapon: { type } } };
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); if (this.hooks.portrait?.(c, look)) return;
       { const k = c.width / 240; g.setTransform(3.6 * k, 0, 0, 3.6 * k, 120 * k, 205 * k); } drawHero(g, 0, 0, look);
     });

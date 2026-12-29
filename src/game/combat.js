@@ -17,7 +17,8 @@ import { SHARE, shareOf } from '../data/classes.js';
 import { eased, foamed, hatted, snag, soothed, tally, warm } from './memos.js';
 import { MEMOS } from '../data/memos.js';
 import { temper } from './kettle.js';
-import { frailty, feed, ignite, mirrored, struck, braced } from './forms.js';
+import { frailty, feed, ignite, mirrored, missed, struck, braced } from './forms.js';
+import { isLoose, light, parried, seated, steady } from './hewer.js';
 import { edge, finish, onBlock, onHit, onMachineHit, onStruck, soften, spared } from './knacks.js';
 import { sfx } from '../core/audio.js';
 import { rng, dist, angleDiff } from '../core/util.js';
@@ -46,14 +47,14 @@ export const canSee = (G, a, b) => hasLOS(G.level, a.x, a.y, b.x, b.y);
 export const warded = (G, m) => G.level.mons.some((o) => o !== m && o.mods.includes('warding') && alive(o) && dist(o, m) < ELITE_MODS.warding.aura);
 
 /** Whether a hit lands on the front of something with a shell. A blast counts from where it went off, anything else from where you stand. Stunned or frozen, it cannot cover itself. */
-const shelled = (G, m, o) => { if (!m.def?.guard || o.dot || o.src === 'env' || calm(m) || m.stun > 0 || m.frozen > 0) return false; const x = o.knock ? m.x - o.knock.x : G.p.x, y = o.knock ? m.y - o.knock.y : G.p.y; return Math.abs(angleDiff(m.face, Math.atan2(y - m.y, x - m.x))) < 1.15; };
+const shelled = (G, m, o) => { if (!m.def?.guard || isLoose(G, m) || o.dot || o.over || o.src === 'env' || calm(m) || m.stun > 0 || m.frozen > 0) return false; const x = o.knock ? m.x - o.knock.x : G.p.x, y = o.knock ? m.y - o.knock.y : G.p.y; return Math.abs(angleDiff(m.face, Math.atan2(y - m.y, x - m.x))) < 1.15; };
 /** Volts run through water into whatever else is standing in it. */
 function conduct(G, m, v, o) {
   const L = G.level; if (!wetAt(L, m.x, m.y)) return; let n = 0; ring(G, m.x, m.y, CONDUCT.reach * 0.7, '#9fd8ff', 0.3);
   for (const q of foesIn(G, m.x, m.y, CONDUCT.reach)) if (q !== m && wetAt(L, q.x, q.y) && n++ < CONDUCT.most) { beam(G, m.x, m.y, q.x, q.y, '#9fd8ff', 0.18, { w: 1.6, z: 3, z1: 3 }); hurtMonster(G, q, { volt: v * CONDUCT.share }, { src: o.src, proc: true, conducted: true }); }
 }
 
-/** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d}, conducted: it came through water, so it goes no further */
+/** @param o src 'player' | 'pet' | 'env', weapon (leech and hit procs), stun, slow, freeze, knock {x, y, d}, pull {x, y}: where a chain brings it, conducted: it came through water, so it goes no further, over: it fell on them from above, past anything they hold in front */
 export function hurtMonster(G, m, dmg, o = {}) {
   if (!alive(m) || m.hidden) return 0;
   if (m.rival !== undefined) return clash(G, m, dmg, o);
@@ -65,7 +66,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
-  if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; total *= temper(G.level, m); const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
+  total *= seated(G, m, o); if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; { const k = temper(G.level, m); total *= isLoose(G, m) ? Math.max(1, k) : k; } const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
   if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o); if (o.src !== 'env') total *= frailty(G, m);
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
@@ -79,7 +80,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12);
     burst(G, m.x, m.y, m.def.machine ? '#ffc46b' : m.def.blood, crit ? 9 : 4, { z: 18 * m.def.size, speed: 2.4, glow: m.def.machine });
   }
-  const blow = { stun: o.stun, freeze: o.freeze, slow: o.slow || (dmg.cryo ? 1 : 0), knock: o.knock };
+  const blow = { stun: o.stun, freeze: o.freeze, slow: o.slow || (dmg.cryo ? 1 : 0), knock: o.knock, pull: o.pull };
   if (G.auth) afflict(G, m, blow); else G.party.hurt(m, total, blow);
   if (dmg.volt && !o.dot && !o.conducted) conduct(G, m, dmg.volt, o);
   if (shell) { if (!(G.time - m.rang < 0.5)) { m.rang = G.time; float(G, m.x, m.y - 0.6, 'Shell', '#d8c8a8', 12); sfx('shell', undefined, 1, m); } burst(G, m.x + Math.cos(m.face) * 0.5, m.y + Math.sin(m.face) * 0.5, '#ffe2a0', 3, { glow: true, z: 14 }); }
@@ -117,6 +118,7 @@ export function afflict(G, m, b) {
   if (b.stun && !m.def.boss) { m.stun = Math.max(m.stun, m.elite || m.def.unique ? b.stun * 0.4 : b.stun); if (m.state === 'wind') m.state = 'chase'; }
   if (b.freeze && !m.def.boss) m.frozen = Math.max(m.frozen, m.elite || m.def.unique ? b.freeze * 0.4 : b.freeze);
   if (b.slow) m.slow = Math.max(m.slow, b.slow);
+  if (b.pull && light(m)) m.reel = { x: b.pull.x, y: b.pull.y, t: 0.9 };
   if (b.knock && !m.def.boss && m.def.speed) moveBody(G.level, m, b.knock.x * b.knock.d, b.knock.y * b.knock.d);
 }
 /** A teammate's hit, already worked out on their computer. */
@@ -214,12 +216,13 @@ export const novice = (G) => { const l = G.hero.lesson; return Boolean(l) && !l.
 export function hurtPlayer(G, dmg, m, o = {}) {
   const p = G.p, S = G.S;
   if (p.dead || G.level.town || p.safe > 0 || hatted(G, m)) return; { const all = dmg; dmg = eased(G, dmg); if (dmg !== all && !(TOTAL(dmg) > 0)) return; }
+  if (parried(G, m, o) || missed(G, m, o)) return;
   if (!o.dot && !o.area && S.block && rng.chance(S.block / 100)) { float(G, p.x, p.y, 'Blocked', '#9fc4ff', 12); sfx('block'); onBlock(G); return; }
   let total = 0; const parts = {}; if (dmg.volt && wetAt(G.level, p.x, p.y)) dmg = { ...dmg, volt: dmg.volt * CONDUCT.you };
   if (o.dot && S.knack?.canary && dmg.toxin) dmg = { ...dmg, toxin: 0 }; if (o.dot && S.knack?.oven && dmg.heat) dmg = { ...dmg, heat: 0 };
   for (const e in dmg) total += parts[e] = e === 'phys' ? dmg.phys * (1 - armourReduction(S.armour, m?.lvl || G.level.mlvl || 1)) : dmg[e] * (1 - (S.res[e] || 0) / 100);
   if (!o.dot) total = Math.max(1, total - (S.dr || 0)); { const cap = o.cap || m?.def?.cap; if (cap) total = Math.min(total, S.maxLife * cap); }
-  total = soften(G, shielded(G, total, o), m) * soothed(G) * (1 - Math.min(60, (S.guard || 0) + braced(G)) / 100); const was = p.life;
+  total = soften(G, shielded(G, total, o), m) * soothed(G) * (1 - Math.min(60, (S.guard || 0) + braced(G) + steady(G)) / 100); const was = p.life;
   if (p.barrier > 0) {
     if (o.shot && !G.level.arena) mirrored(G, m);
     const soak = Math.min(p.barrier, total);

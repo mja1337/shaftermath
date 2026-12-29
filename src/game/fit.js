@@ -1,10 +1,12 @@
 // Fit Check: what wearing something would do for this character. It is put on a copy of them, everything is worked out again, and the two are compared.
 // So set bonuses, both modules and a two-handed weapon taking the place of two things need no rules of their own. Special powers are named, never given a number.
-import { SKILLS, sd, machineSd, droneCount, turretCount, recharge } from '../data/classes.js';
+import { barred } from '../data/bases.js';
+import { BRACE, HEWER, RHYTHM } from '../data/hewer.js';
+import { SKILLS, breakPct, sd, machineSd, droneCount, turretCount, recharge } from '../data/classes.js';
 import { kitOf } from '../data/forms.js';
 import { scale } from '../data/monsters.js';
 import { baseOf, isWeapon, itemProcs, reqLevel } from './items.js';
-import { computeStats, armourReduction, slotFor, holdsTwo, pairs } from './hero.js';
+import { computeStats, armourReduction, slotFor, holdsTwo, pairs, equipProblem } from './hero.js';
 
 /** An ordinary fight. crowd: how many a blast catches, secs: how long a full tank has to last, near: changes smaller than this many percent are no change, hurts: what a monster's blows are made of. */
 export const FIGHT = { crowd: 2.2, secs: 12, near: 2, hurts: { phys: 0.76, heat: 0.06, cryo: 0.06, volt: 0.06, toxin: 0.06 }, blow: 5, machines: 0.3 };
@@ -12,10 +14,15 @@ export const FIGHT = { crowd: 2.2, secs: 12, near: 2, hurts: { phys: 0.76, heat:
 const blow = (S, k = 1, pellets = S.weapon.pellets) => { const w = S.weapon; return (((w.min + w.max) / 2) * k + Object.values(w.elem).reduce((a, b) => a + b, 0) * (0.5 + k * 0.5)) * pellets * (1 + (S.crit / 100) * (S.critMult - 1)); };
 /** What one use of a skill does. crit: how much critical hits add. Returns [damage, seconds it takes you]. */
 const each = (S) => 1 / S.weapon.speed, spell = (base, l, S) => sd(base, l) * S.spellMult, cast = (id, S) => SKILLS[id].time / S.castMult;
+/** How many beats a Hewer has in the middle of a fight, on average. */
+const BEATS = 7;
 const USE = {
   burst: (l, S) => [3 * blow(S, SKILLS.burst.pct(l) / 100), each(S)], strike: (l, S) => [1.2 * blow(S, SKILLS.strike.pct(l) / 100), each(S)],
   rail: (l, S) => [1.4 * blow(S, (SKILLS.rail.pct(l) / 100) * (S.weapon.pellets > 1 ? 2.2 : 1), 1), cast('rail', S)],
   charge: (l, S) => [1.5 * blow(S, SKILLS.charge.pct(l) / 100), cast('charge', S)], slam: (l, S) => [FIGHT.crowd * blow(S, SKILLS.slam.pct(l) / 100), cast('slam', S)],
+  twincut: (l, S) => [2.2 * blow(S, SKILLS.twincut.pct(l) / 100), each(S) / (1 + RHYTHM.faster * BEATS)], hookline: (l, S) => [blow(S, SKILLS.hookline.pct(l) / 100), cast('hookline', S)],
+  breakthrough: (l, S) => [1.3 * blow(S, (breakPct(l)[0] + breakPct(l)[1] * BEATS) / 100), cast('breakthrough', S)], brace: (l, S) => [blow(S, SKILLS.brace.pct(l) / 100), BRACE.window * 2],
+  scatter: (l, S) => [FIGHT.crowd * blow(S, SKILLS.scatter.pct(l) / 100), cast('scatter', S)], shoulder: (l, S) => [1.5 * blow(S, SKILLS.shoulder.pct(l) / 100), cast('shoulder', S)], bringdown: (l, S) => [FIGHT.crowd * blow(S, SKILLS.bringdown.pct(l) / 100), cast('bringdown', S)],
   grenade: (l, S, crit) => [spell(14, l, S) * FIGHT.crowd * crit, cast('grenade', S)],
   ember: (l, S, crit) => [spell(7.7, l, S) * 1.4 * crit, cast('ember', S)], immolate: (l, S) => [spell(6.5, l, S) * 2.5 * FIGHT.crowd, cast('immolate', S)], flare: (l, S, crit) => [spell(30, l, S) * FIGHT.crowd * crit, cast('flare', S)],
   shard: (l, S, crit) => [spell(4, l, S) * (3 + Math.floor(l / 6)) * 0.7 * crit, cast('shard', S)], nova: (l, S, crit) => [spell(9, l, S) * FIGHT.crowd * crit, cast('nova', S)],
@@ -69,7 +76,7 @@ function against(hero, was, it, slot) {
   return { kind, dmg, tough, more, less, gains, loses, why, slot, score: log(now.dmg / was.dmg) + log(now.tough / was.tough) };
 }
 /** Guns, things to swing, and what a Psion or an Engineer holds. */
-const family = (it) => { const t = baseOf(it).type; return ['pistol', 'rifle', 'shotgun'].includes(t) ? 'gun' : ['blade', 'hammer'].includes(t) ? 'melee' : t; };
+const family = (it) => { const t = baseOf(it).type; return ['pistol', 'rifle', 'shotgun'].includes(t) ? 'gun' : ['blade', 'hammer', 'pick'].includes(t) ? 'melee' : t; };
 export const RANK = { better: 4, trade: 3, same: 2, worse: 1, not: 0 }, best = (a, b) => (RANK[b.kind] - RANK[a.kind] || b.score - a.score) > 0 ? b : a;
 
 /**
@@ -79,6 +86,7 @@ export const RANK = { better: 4, trade: 3, same: 2, worse: 1, not: 0 }, best = (
  */
 export function fitOf(hero, it) {
   if (!it || it.chip || !it.known || Object.values(hero.equip).includes(it)) return null;
+  if (barred(hero.cls, baseOf(it).type)) return { kind: 'not', dmg: 0, tough: 0, more: [], less: [], gains: false, loses: false, why: equipProblem(hero, {}, it), slot: 'weapon', score: -99, two: false, later: null, room: 0 };
   const s = baseOf(it).slot, was = rate(hero), alt = hero.alt, two = s === 'module' ? hero.equip.module1 && hero.equip.module2 : pairs(it) && holdsTwo(hero); let fit = against(hero, was, it, slotFor(hero, it));
   if (two) fit = best(fit, against(hero, was, it, s === 'module' ? 'module2' : 'offhand'));
   if ((s === 'weapon' || s === 'offhand') && fit.kind !== 'better' && alt?.weapon && alt.weapon !== it && alt.offhand !== it && (s === 'offhand' || family(it) === family(alt.weapon))) { const other = { ...hero, equip: { ...hero.equip, weapon: alt.weapon, offhand: alt.offhand } }, o = against(other, rate(other), it, slotFor(other, it)); if (o.kind === 'better') fit = { ...fit, spare: { dmg: o.dmg, tough: o.tough } }; }
@@ -96,4 +104,4 @@ export function fitFor(hero, it) {
 /** Whether it beats what you wear and can go straight on. This is what the green arrow means. */
 export const beats = (hero, it) => { const f = fitFor(hero, it); return Boolean(f && f.kind === 'better' && !f.later); };
 /** Stats that do nothing for this character: another class's skills, and machines you cannot build. */
-export const wasted = (hero, k) => ({ skillMarine: 'marine', skillPsion: 'psion', skillEngineer: 'engineer', minionDmg: 'engineer', minionLife: 'engineer', minionRegen: 'engineer', minionSpeed: 'engineer' })[k] !== undefined && ({ skillMarine: 'marine', skillPsion: 'psion' }[k] || 'engineer') !== hero.cls;
+export const wasted = (hero, k) => ({ skillMarine: 'marine', skillPsion: 'psion', skillEngineer: 'engineer', skillMiner: HEWER, minionDmg: 'engineer', minionLife: 'engineer', minionRegen: 'engineer', minionSpeed: 'engineer' })[k] !== undefined && ({ skillMarine: 'marine', skillPsion: 'psion', skillMiner: HEWER }[k] || 'engineer') !== hero.cls;

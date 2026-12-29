@@ -29,7 +29,7 @@ export function shriek(G, m) {
   ring(G, m.x, m.y, SHRIEK * 0.55, '#ffe45c', 0.5); sfx('shriek', undefined, 1, m); G.noise(SHRIEK, m);
 }
 
-/** A Hewer that is cut off from you goes to the nearest stones and works its way through. */
+/** A Collier that is cut off from you goes to the nearest stones and works its way through. */
 function hewerAI(G, m, dt) {
   const L = G.level; if (m.state === 'wind') return false; const t = L.piles.some(standing) && pickTarget(G, m), stop = () => { if (m.state === 'dig') { m.state = 'chase'; m.cd = Math.max(m.cd, 0.4); } return false; };
   if (!t || hasLOS(L, m.x, m.y, t.x, t.y)) return stop(); const reach = (q) => dist(q, m), q = L.piles.filter(standing).sort((a, b) => reach(a) - reach(b))[0], far = reach(q);
@@ -65,7 +65,7 @@ function ponyAI(G, m, dt) {
   }
   if (m.state === 'rush') {
     m.t += dt; m.face = m.dir; const v = CHARGE.speed * dt, moved = onward(L, m, v); m.walk += moved * 3; smoke(G, m.x, m.y, 1, '#5b5248');
-    if (!m.hitRush && dist(m, t) < m.r + t.r + 0.3) { m.hitRush = true; hurtTarget(G, t, { phys: roll(m, CHARGE.hit) }, m); quake(G, 5); }
+    if (!m.hitRush && dist(m, t) < m.r + t.r + 0.3) { m.hitRush = true; hurtTarget(G, t, { phys: roll(m, CHARGE.hit) }, m, { rush: true }); quake(G, 5); }
     const met = moved < v * 0.35; if (!met && m.t < CHARGE.time) return true; m.state = 'chase'; m.bolt = CHARGE.gap * m.cdK; m.cd = 0.5;
     if (met) { const { o } = inTheWay(L, m, m.dir, m.r + 0.9); if (o) G.dent(o, 9); m.stun = CHARGE.daze; quake(G, 4); sfx('slam', 0.6, 1, m); burst(G, m.x + Math.cos(m.dir) * 0.5, m.y + Math.sin(m.dir) * 0.5, '#8a7a66', 12, { up: 90 }); } return true;
   }
@@ -74,7 +74,7 @@ function ponyAI(G, m, dt) {
 }
 
 /** A Timberman was holding the roof up. Now nobody is. */
-export function letGo(G, m) { if (G.auth && m.def.holds && !m.noLoot) giveWay(G, m.x, m.y, HOLDS_UP); }
+export function letGo(G, m) { if (G.auth && m.def.holds && !m.noLoot) giveWay(G, m.x, m.y, HOLDS_UP, true); }
 
 // ---------- The Mole ----------
 
@@ -101,6 +101,11 @@ export function flushed(G, m) {
   if (m.def.drills) { m.state = 'stuck'; m.t = 0; m.stun = Math.max(m.stun, DRILL.jam); sfx('drill_jam', undefined, 1, m); }
 }
 
+/** The same for roof that a Hewer pulled down. A drill only wedges in the middle of a charge, and not in two charges running, so it takes good timing and never holds the machine for good. */
+export function wedged(G, m) {
+  if (!m.def.drills) { flushed(G, m); return; } if (m.state !== 'rush' || m.runs === (m.wedge ?? -9) + 1) return; m.wedge = m.runs; flushed(G, m); m.special = Math.max(m.special, 2.2);
+}
+
 // ---------- The Contractor ----------
 
 const CREW = ['hewer', 'hewer', 'canary', 'canary', 'shotfirer'], LINES = ['“You there. HOLD THIS UP.”', '“Double rate after midnight, that. DOUBLE RATE.”'];
@@ -113,7 +118,7 @@ export function contractorAI(G, m, dt) {
   if (m.state === 'call') { if (m.t > 1) { shift(G, m); m.state = 'chase'; m.cd = 0.6; m.special = 1.6; } return; }
   if (m.state === 'aim') {
     if (m.t < DRILL.aim * 0.62) { m.dir = a; look(m, a, dt, 7); } if (rng.chance(dt * 14)) burst(G, m.x + Math.cos(m.face) * 1.6, m.y + Math.sin(m.face) * 1.6, '#ffd060', 2, { glow: true, up: 70 });
-    if (m.t > DRILL.aim) { m.state = 'rush'; m.t = 0; m.hitRush = false; m.face = m.dir; sfx('charge', undefined, 1, m); } return;
+    if (m.t > DRILL.aim) { m.runs = (m.runs || 0) + 1; m.state = 'rush'; m.t = 0; m.hitRush = false; m.face = m.dir; sfx('charge', undefined, 1, m); } return;
   }
   if (m.state === 'rush') { bore(G, m, t, dt); return; }
   if (m.state === 'slam') {
@@ -137,7 +142,7 @@ export function contractorAI(G, m, dt) {
 function bore(G, m, t, dt) {
   const L = G.level, v = DRILL.speed * dt; m.face = m.dir; for (let i = 0; i < 4; i++) { const met = inTheWay(L, m, m.dir, 1.5); if (met.pile) dugOut(G, met.pile); else if (met.o && (met.o.breakable || SCENERY[met.o.type])) G.dent(met.o, 99); else break; }
   const moved = onward(L, m, v); m.walk += moved * 2; smoke(G, m.x, m.y, 1, '#5b5248');
-  if (!m.hitRush && dist(m, t) < m.r + t.r + 0.45) { m.hitRush = true; hurtTarget(G, t, { phys: roll(m, DRILL.hit) }, m); quake(G, 8); }
+  if (!m.hitRush && dist(m, t) < m.r + t.r + 0.45) { m.hitRush = true; hurtTarget(G, t, { phys: roll(m, DRILL.hit) }, m, { rush: true }); quake(G, 8); }
   if (moved >= v * 0.35) { if (m.t > DRILL.time) { m.state = 'chase'; m.cd = 0.7; m.special = 2.8; } return; }
   const x = m.x + Math.cos(m.dir) * 1.1, y = m.y + Math.sin(m.dir) * 1.1; Object.assign(m, { state: 'stuck', t: 0, stun: DRILL.stuck, special: 2.2 }); quake(G, 12); G.rumble?.(1, 0.8, 300); sfx('drill_jam', undefined, 1, m); burst(G, x, y, '#8a7a66', 26, { up: 130, speed: 4 }); chips(G, x, y, 'stone', 12);
   if (!G.warned.drill) { G.warned.drill = 1; G.shout(null, 'The drill is stuck. Get behind it', '#7dffb0'); }

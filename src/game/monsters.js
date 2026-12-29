@@ -13,6 +13,7 @@ import { NOTICE } from '../data/senses.js';
 import { hushed } from './arrive.js';
 import { NIGHT } from '../data/office.js';
 import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
+import { drawn } from './hewer.js';
 import { crewAI, contractorAI, shriek, throwStick, letGo } from './crew.js';
 import { tickRoof } from './seam.js';
 import { climb, scorch, snag, tickFit } from './memos.js';
@@ -175,6 +176,7 @@ function updateMonsters(G, dt) {
     }
     if (m.regen) m.life = Math.min(m.maxLife, m.life + m.maxLife * m.regen * dt);
     m.cd -= dt; m.slow = Math.max(0, m.slow - dt); m.haste = Math.max(0, (m.haste || 0) - dt);
+    if (m.reel && drawn(G, m, dt)) continue; // on the end of a Hewer's chain
     if (m.frozen > 0) { m.frozen -= dt; continue; }
     if (m.stun > 0) { m.stun -= dt; continue; }
     const k = (m.slow > 0 ? 0.6 : 1) * stroke(L, m) * (m.haste > 0 ? ELITE_MODS.rallying.haste : 1) * (m.def.staff && late(L) ? NIGHT.haste : 1) * pep(L, m);
@@ -318,7 +320,7 @@ function bossAI(G, m, dt) {
     m.face = m.dir;
     const v = 12.5 * dt, moved = moveBody(L, m, Math.cos(m.dir) * v, Math.sin(m.dir) * v);
     m.walk += moved * 2; smoke(G, m.x, m.y, 1, '#5b5248');
-    if (!m.hitRush && dist(m, target) < m.r + target.r + 0.35) { m.hitRush = true; hurtTarget(G, target, { phys: rng.range(...m.def.dmg) * m.dmgK * 1.5 }, m); quake(G, 8); }
+    if (!m.hitRush && dist(m, target) < m.r + target.r + 0.35) { m.hitRush = true; hurtTarget(G, target, { phys: rng.range(...m.def.dmg) * m.dmgK * 1.5 }, m, { rush: true }); quake(G, 8); }
     if (moved < v * 0.3 || m.t > 0.75) { m.state = 'chase'; m.cd = 0.7; m.special = 3.4; if (moved < v * 0.3) { quake(G, 9); sfx('slam'); burst(G, m.x, m.y, '#8a7a66', 18, { up: 120 }); m.stun = 0.9; } }
     return;
   }

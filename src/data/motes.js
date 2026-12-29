@@ -12,6 +12,7 @@ export const MOTES = [
     marine: ['Is that all of you?', 'I have had worse Mondays.', 'Next, please.'],
     psion: ['I knew you would do that.', 'I read your mind. It was short.', 'You may kneel now.'],
     engineer: ['That is going on the invoice.', 'I have fixed worse than you.', 'You are out of warranty.'],
+    miner: ['I have hit harder rock than you.', 'Is that your whole shift?', 'Tea first. Then you.'],
   }, art: 'M4 4.5h16v11.5h-8.5L7 20v-4H4zM12 7.5v3.8M12 13.3v.1' },
 ];
 export const linesOf = (m, cls) => (Array.isArray(m.say) ? m.say : m.say[cls] || m.say.marine);

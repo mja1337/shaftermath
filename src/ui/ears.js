@@ -98,7 +98,7 @@ export class Ears {
   }
   steps(G) {
     const L = G.level, wet = (o) => wetAt(L, o.x, o.y), on = (o) => { const k = L.kind[(o.y | 0) * L.w + (o.x | 0)]; return `step_${(k === GRATE && L.zone === 4 && 'grate') || FLOOR[k] || 'rock'}`; };
-    const tread = (p, cls, k) => { if (p.dead || p.dash || !this.walked(p, 0.95)) return; const v = cls === 'marine' ? 0.75 : cls === 'psion' ? 0.4 : 0.55; if (!wet(p)) sfx(on(p), v, k, p); if (cls === 'marine') sfx('servo', v, k, p); };
+    const tread = (p, cls, k) => { if (p.dead || p.dash || !this.walked(p, 0.95)) return; const v = cls === 'marine' ? 0.75 : cls === 'psion' ? 0.4 : cls === 'miner' ? 0.65 : 0.55; if (!wet(p)) sfx(on(p), v, k, p); if (cls === 'marine') sfx('servo', v, k, p); };
     tread(G.p, G.hero.cls, 1); for (const a of G.allies) tread(a.p, a.hero.cls, 0.7);
   }
   /** Whatever comes and goes gives a warning first: spikes click, cables spit, vents rattle. */

@@ -20,13 +20,16 @@ export function here(nav = globalThis.navigator) {
   const app = nav?.brave ? 'Brave' : /Edg/.test(ua) ? 'Edge' : /OPR/.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /CriOS|Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) || ios ? 'Safari' : 'the browser';
   return { app, on: ios ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : 'other' };
 }
-/** What to do about a block, on this device first. Safari is part of the system, so it has no switch of its own there. */
-function unblock(them) {
-  const { app, on } = here(), l = [];
+/** Since version 17 an Android browser needs a permission of its own for this. Without it nothing goes out or comes in, and nothing says so. It is what stopped the first real phone. */
+const nearby = (app) => `open Settings, Apps, ${app}, Permissions, Nearby devices, and choose Allow`;
+/** What to do about a block: a phone first, because that is where it usually is. Safari is part of the system, so it has no switch of its own there. */
+function unblock(them, back) {
+  const { app, on } = here(), l = []; if (on === 'android') l.push(`On this phone, ${nearby(app)}`, `Close ${app} completely, open the game again, and ${back}`);
+  const iphone = 'On an iPhone, open Settings, the browser, and switch on Local Network'; l.push(on === 'android' ? `If ${them} is an Android phone as well, do the same there. ${iphone}` : `Look on ${them} first. On Android, ${nearby('the browser')}. ${iphone}`);
   if (on === 'mac') { l.push(`On this Mac, quit ${app} completely with Cmd and Q, then open it again`); if (app !== 'Safari') l.push(`Then open System Settings, Privacy & Security, Local Network, and switch on every ${app} in the list`); }
   if (on === 'ios' && app !== 'Safari') l.push(`On this device, open Settings, Privacy & Security, Local Network, and switch on ${app}`);
   if (on === 'windows') l.push(`On this computer, open Allow an app through Windows Firewall, and tick both boxes for ${app}`);
-  l.push(l.length ? `Check the same on ${them}` : `Look on ${them}: an iPhone or a Mac has a Local Network list in its privacy settings, and Windows has a firewall`, 'Put both on the same Wi-Fi. Not a guest network, and no VPN', 'Then use a new code or link'); return l;
+  l.push('Put both on the same Wi-Fi. Not a guest network, and no VPN. If a phone shares its hotspot, switch that on before you open the game'); if (on !== 'android') l.push(`Then ${back}`); return l;
 }
 
 /** The latest attempts, newest last. */
@@ -54,7 +57,8 @@ export class Trace {
   watch(pc) {
     if (!pc || this.pc) return this; this.pc = pc;
     for (const e of ['icegatheringstatechange', 'iceconnectionstatechange', 'connectionstatechange', 'signalingstatechange']) pc.addEventListener?.(e, () => this.heed());
-    let n = 0; this.timer = setInterval(() => { if (this.known || n++ % 3 === 0) this.poll(); }, 1000); this.timer.unref?.(); this.heed(); return this;
+    let n = 0; this.timer = setInterval(() => { if (this.known || n++ % 3 === 0) this.poll(); }, 1000); this.timer.unref?.(); this.heed();
+    Promise.resolve(globalThis.navigator?.userAgentData?.getHighEntropyValues?.(['platformVersion'])).then((v) => { if (v?.platformVersion) this.note(`System: ${v.platform || ''} ${v.platformVersion}`); }).catch(() => {}); return this; // a browser says Android 10 for every phone, unless it is asked like this
   }
   /** Notes what has changed since the last look. */
   heed() {
@@ -107,9 +111,9 @@ export class Trace {
       left: `${Who} was there, and then stopped. The page was closed, or the screen went off`, oneway: `${Who} can be heard here, but it does not hear this one`, hidden: `The code from ${them} does not say where their device is`, blocked: waiting ? `Nothing comes back from ${who} yet. Something may be blocking it` : `Nothing comes back from ${who}. Something is blocking it` }[this.case].replace(/^Your friend’s device/, Them === 'Your friend' ? 'Your friend’s device' : Who);
   }
   get tips() {
-    const { who, them, role } = this; if (this.state !== 'bad') return [];
+    const { who, them, role } = this, back = role === 'friend' && !this.direct ? `scan the code on ${this.name ? `${them}’s` : 'their'} screen again` : 'use a new code or link'; if (this.state !== 'bad') return [];
     return { left: [`Ask ${them} to keep the page open and the screen on`, role === 'friend' ? 'Then scan the code on their screen again' : 'Then let them scan the new code'], nowhere: ['Join the Wi-Fi on this device, then try again'], refused: [], gone: [`Check that the game is still open on ${who}, and that its screen is on`, role === 'friend' ? `Then scan the code that is on the screen of ${them} now` : 'Then let them scan the new code'],
       hidden: role === 'host' ? ['Turn on the camera on this screen first', 'Then let them scan the new code. It says where this device is'] : [`Ask ${them} to turn on the camera, under Play with friends`, 'Then scan the new code on their screen. The old one will not work'],
-      dumb: ['Close the game on both devices and open it again', 'Then use a new code or link'], oneway: unblock(who), blocked: unblock(who) }[this.case];
+      dumb: ['Close the game on both devices and open it again', 'Then use a new code or link'], oneway: unblock(who, back), blocked: unblock(who, back) }[this.case];
   }
 }

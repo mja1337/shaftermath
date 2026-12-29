@@ -38,7 +38,7 @@ export function seat(L, mlvl, s, r = rng) {
 }
 
 /** What it drops on top of a leader's loot: a good chip, and an item that is better the deeper it was. */
-export function starDrops(lvl, floor, r = rng) {
+export function starDrops(lvl, floor, r = rng, cls) {
   const rarity = r.chance(STAR.named[floor] ?? 0) ? (r.chance(0.5) ? 'unique' : 'set') : 'rare';
-  return [{ kind: 'item', it: rollItem({ ilvl: lvl + 3, rarity, r }) }, { kind: 'item', it: goodChip(lvl, r) }];
+  return [{ kind: 'item', it: rollItem({ ilvl: lvl + 3, rarity, r, cls }) }, { kind: 'item', it: goodChip(lvl, r) }];
 }

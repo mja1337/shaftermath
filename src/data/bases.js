@@ -1,4 +1,6 @@
 // Item bases. Four tiers per type, unlocked by item level (lvl). Size is in inventory cells.
+import { HEWER } from './hewer.js';
+
 const TIER_LVL = [1, 6, 14, 24];
 const TIER_REQ = [1, 5, 12, 20];
 const B = {};
@@ -17,6 +19,7 @@ const DMG = {
   hammer: [[9, 15], [18, 30], [38, 62], [70, 112]],
   focus: [[3, 5], [5, 9], [10, 17], [18, 30]],
   tool: [[4, 9], [9, 17], [18, 32], [32, 56]],
+  pick: [[4, 7], [7, 14], [15, 27], [27, 48]],
 };
 const REQ = [0, 16, 32, 54];
 const weapon = (type, attr, extra = {}) => (t) => ({ dmg: DMG[type][t], req: REQ[t] ? { [attr]: REQ[t] } : {}, ...(extra.implicit ? { implicit: extra.implicit(t) } : {}) });
@@ -31,6 +34,8 @@ family('blade', { slot: 'weapon', w: 1, h: 3, hands: 1, speed: 1.6, range: 1.5, 
   ['Cutter Blade', 'Vibro Blade', 'Plasma Edge', 'Monofilament Sabre'], weapon('blade', 'might'));
 family('hammer', { slot: 'weapon', w: 2, h: 3, hands: 2, speed: 1.0, range: 1.8, sockets: 4, kind: 'Two-Handed Melee' },
   ['Rock Breaker', 'Piston Maul', 'Seismic Hammer', 'Graviton Maul'], weapon('hammer', 'might'));
+family('pick', { slot: 'weapon', w: 1, h: 3, hands: 1, speed: 1.6, range: 1.45, sockets: 3, kind: 'One-Handed Pick, Hewers Only' },
+  ['Hand Pick', 'Carbide Pick', 'Sonic Pick', 'Monolith Pick'], weapon('pick', 'might'));
 family('focus', { slot: 'weapon', w: 1, h: 2, hands: 1, ranged: true, psi: true, speed: 1.5, range: 9, sockets: 3, kind: 'Psi Focus' },
   ['Crystal Shard', 'Tuned Focus', 'Resonator', 'Void Prism'], weapon('focus', 'focus', { implicit: (t) => ({ spell: [10, 18, 28, 40][t], energy: [8, 16, 28, 45][t] }) }));
 family('tool', { slot: 'weapon', w: 1, h: 3, hands: 1, arc: true, speed: 1.4, range: 1.7, sockets: 3, kind: 'Engineer Tool, Melee' },
@@ -59,11 +64,17 @@ B.chip = { id: 'chip', type: 'chip', tier: 0, name: 'Data Chip', slot: null, w: 
 export const BASES = B;
 /** Two pistols at once, for a Marine. They take turns, and speed is how much quicker the pair fires than one on its own. */
 export const PAIR = { cls: 'marine', type: 'pistol', speed: 1.2 };
-export const WEAPON_TYPES = ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'focus', 'tool'];
+/** And two picks at once, for a Hewer, in the same way. */
+export const PICKS = { cls: HEWER, type: 'pick', speed: 1.2 };
+/** The rule for holding two of these, or null if nobody can. */
+export const pairFor = (type) => [PAIR, PICKS].find((q) => q.type === type) || null;
+/** Whether a class cannot use this kind of thing at all: only a Hewer knows what to do with a pick, and a Hewer never carries a gun. Without a class, a pick is not for them. */
+export const barred = (cls, type) => (type === PICKS.type ? cls !== PICKS.cls : cls === PICKS.cls && GUN_TYPES.includes(type));
+export const WEAPON_TYPES = ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'focus', 'tool', 'pick'];
 export const GUN_TYPES = ['pistol', 'rifle', 'shotgun'];
-export const MELEE_TYPES = ['blade', 'hammer'];
+export const MELEE_TYPES = ['blade', 'hammer', 'pick'];
 export const ARMOUR_TYPES = ['shield', 'relay', 'helm', 'chest', 'gloves', 'belt', 'boots'];
-/** How often each type turns up when an item drops. */
-export const TYPE_WEIGHT = { pistol: 8, rifle: 8, shotgun: 7, blade: 8, hammer: 7, focus: 9, tool: 8, shield: 8, relay: 6, helm: 11, chest: 11, gloves: 10, belt: 9, boots: 10, implant: 4, module: 7 };
+/** How often each type turns up when an item drops. A Hewer finds picks and no guns, everybody else the other way round. */
+export const TYPE_WEIGHT = { pistol: 8, rifle: 8, shotgun: 7, blade: 8, hammer: 7, focus: 9, tool: 8, pick: 16, shield: 8, relay: 6, helm: 11, chest: 11, gloves: 10, belt: 9, boots: 10, implant: 4, module: 7 };
 export const SLOTS = ['weapon', 'offhand', 'helm', 'chest', 'gloves', 'belt', 'boots', 'implant', 'module1', 'module2'];
 export const SLOT_NAME = { weapon: 'Weapon', offhand: 'Off-hand', helm: 'Helmet', chest: 'Armour', gloves: 'Gloves', belt: 'Belt', boots: 'Boots', implant: 'Implant', module1: 'Module', module2: 'Module' };

@@ -5,6 +5,7 @@ import { ARENA } from './mapgen.js';
 import { nearestFree } from './path.js';
 import { hurtPlayer, hurtPet } from './combat.js';
 import { autoPlace } from './grid.js';
+import { MELEE_TYPES } from '../data/bases.js';
 import { flash, ring, burst } from './fx.js';
 import { sfx } from '../core/audio.js';
 import * as K from '../net/pack.js';
@@ -32,13 +33,15 @@ export function standIns(G) {
   L.mons = list;
 }
 
+/** Weapons that hit from close by. A Hewer can brace against those. */
+const CLOSE = [...MELEE_TYPES, 'tool', 'fist'];
 /** Another player has hit you or one of your machines. kind: 0 a direct hit, 1 a blast, 2 damage over time or thorns. */
 export function struck(G, [from, pid, dmg, kind, slow]) {
   if (!fighting(G) || !G.level.arena || from === G.me || !G.duel.seats.includes(from) || G.duel.out.has(from)) return;
   const hit = K.cleanDmg(dmg); for (const e in hit) hit[e] *= pid ? DUEL.wreck : DUEL.scale; // machines break as easily as they would in the mine
   const m = G.level.mons.find((q) => q.key === `p${from}`) || null; G.live(true); G.spot = G.p;
   if (pid) { const t = G.pets.find((q) => q.pid === pid && q.life > 0); if (t) hurtPet(G, t, hit); } else {
-    hurtPlayer(G, hit, m, { area: kind === 1, dot: kind === 2, cap: DUEL.cap }); if (slow && !G.p.dead && !(G.p.barrier > 0)) G.p.chill = Math.max(G.p.chill, 0.8);
+    hurtPlayer(G, hit, m, { area: kind === 1, dot: kind === 2, shot: !CLOSE.includes(G.allies.find((a) => a.seat === from)?.S?.weapon.type), cap: DUEL.cap }); if (slow && !G.p.dead && !(G.p.barrier > 0)) G.p.chill = Math.max(G.p.chill, 0.8);
   }
   G.live(false);
 }

@@ -29,7 +29,7 @@ export function removeItem(g, it) {
 
 /** Repacks the grid, biggest first. Leaves everything where it was if the new packing would not fit. */
 export function sortGrid(g) {
-  const TYPE_ORDER = ['rifle', 'shotgun', 'hammer', 'shield', 'chest', 'blade', 'tool', 'pistol', 'relay', 'helm', 'gloves', 'boots', 'focus', 'belt', 'implant', 'module', 'chip'];
+  const TYPE_ORDER = ['rifle', 'shotgun', 'hammer', 'shield', 'chest', 'pick', 'blade', 'tool', 'pistol', 'relay', 'helm', 'gloves', 'boots', 'focus', 'belt', 'implant', 'module', 'chip'];
   const list = g.items.map((e) => e.it).sort((a, b) => {
     const A = size(a), Bs = size(b);
     return Bs.h - A.h || Bs.w * Bs.h - A.w * A.h || TYPE_ORDER.indexOf(A.type) - TYPE_ORDER.indexOf(Bs.type) || RARITY[b.rarity].rank - RARITY[a.rarity].rank || (a.chip || '').localeCompare(b.chip || '');

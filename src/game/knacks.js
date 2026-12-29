@@ -83,7 +83,7 @@ export function onKill(G, m) {
   if (k.streak) { n.streak = G.p.buffs.some((b) => b.id === 'streak') ? Math.min(K.streak.most, n.streak + 1) : 1; const v = n.streak * k.streak; G.buff('streak', K.streak.t, { ias: v, fcr: v, move: v }); }
   if (k.shatter && (m.slow > 0 || m.frozen > 0) && !G.level.arena) { const { x, y } = m; G.after(K.shatter.wait, () => { burst(G, x, y, '#d8f6ff', 14, { glow: true, speed: 3.4 }); frostNova(G, x, y, K.shatter.reach, grand(G, k.shatter), K.shatter.freeze, { proc: true }); }); }
   if (k.scavenge && !G.level.arena && rng.chance(k.scavenge / 100)) G.scatter([{ kind: rng.chance(0.6) ? 'stim' : 'cell', n: 1 }], m.x, m.y);
-  if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
+  if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, cls: G.hero.cls, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
 }
 /** Something hit you. @param was your life before it */
 export function onStruck(G, was) {

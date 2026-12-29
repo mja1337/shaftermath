@@ -1,6 +1,6 @@
 // Plays the game without a screen to measure balance: node tools/bot.mjs [runs] [startTier] [tiers] [class] [jobs,star]
 // jobs: takes a contract every shift. star: has an Employee of the Month waiting in every shift, or star:loader for one kind. folk: breaks out whoever is knocking
-// class: marine, psion, engineer, or brawler (a Marine who fights hand to hand) or sapper (an Engineer who lays mines)
+// class: marine, psion, engineer, miner (a Hewer with the skills for single fights), or brawler (a Marine who fights hand to hand), sapper (an Engineer who lays mines) or rocker (a Hewer with the skills for crowds)
 // v0, v1, v2: never chooses a version of a skill, or always the first or the second. Otherwise it picks at random, so that a batch covers both
 // over: once the tiers are done, goes into Overtime three times, each time until it dies
 import { execFile } from 'node:child_process';
@@ -9,18 +9,20 @@ import { promisify } from 'node:util';
 import { Game } from '../src/game/world.js';
 import { createHero, learnSkill, equipFromGrid, slotFor, computeStats, skillLock, swapSets, pickForm } from '../src/game/hero.js';
 import { SKILLS, classSkills, droneCount, turretCount, sd } from '../src/data/classes.js';
-import { picksOf } from '../src/data/forms.js';
+import { V, picksOf } from '../src/data/forms.js';
 import { hasLOS, clearShot, isFree, findPath, nearestFree } from '../src/game/path.js';
 import { alive } from '../src/game/combat.js';
 import { sellPrice } from '../src/game/items.js';
 import { removeItem, sortGrid } from '../src/game/grid.js';
-import { dist } from '../src/core/util.js';
+import { angleDiff, dist } from '../src/core/util.js';
+import { BRING, SCATTER, SHOULDER } from '../src/data/hewer.js';
 import { hire } from '../src/game/star.js';
 import { MONSTERS, floorLevel } from '../src/data/monsters.js';
 import { canHold } from '../src/data/star.js';
 import { FIRST, FLOORS, nth } from '../src/data/depth.js';
 import { wetAt } from '../src/game/water.js';
 import { beneath, standing } from '../src/game/seam.js';
+import { armoured, beatsOf, canDig, dig, isLoose, light } from '../src/game/hewer.js';
 import { grated } from '../src/game/kettle.js';
 import { makeMonster, under } from '../src/game/monsters.js';
 
@@ -30,6 +32,8 @@ export const PLAN = {
   brawler: { cls: 'marine', skills: ['strike', 'stims', 'charge', 'plating', 'slam', 'rally'], main: { strike: 1, plating: 1, slam: 1 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['blade', 'hammer'], bar: ['strike', 'charge', 'slam', 'stims', 'rally'] },
   psion: { skills: ['ember', 'shard', 'immolate', 'nova', 'barrier', 'flare', 'spark'], main: { ember: 1, barrier: 1, flare: 1, immolate: 1 }, attr: ['focus', 'vitality', 'focus', 'vitality', 'might'], types: ['focus'], bar: ['ember', 'immolate', 'nova', 'barrier', 'flare'] },
   engineer: { skills: ['drone', 'turret', 'mine', 'repair', 'flamer', 'gas', 'walker', 'pylon', 'overclock'], main: { drone: 1, turret: 1, walker: 1, repair: 1 }, attr: ['focus', 'vitality', 'focus', 'vitality', 'might'], types: ['tool'], bar: ['drone', 'turret', 'walker', 'pylon', 'overclock'] },
+  miner: { skills: ['twincut', 'secondwind', 'hookline', 'brace', 'scatter', 'breakthrough'], main: { twincut: 1, secondwind: 1, breakthrough: 1 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['pick'], bar: ['twincut', 'hookline', 'breakthrough', 'brace', 'scatter'] },
+  rocker: { cls: 'miner', skills: ['twincut', 'secondwind', 'scatter', 'hookline', 'shoulder', 'brace', 'bringdown', 'doubleshift'], main: { bringdown: 1, secondwind: 1, scatter: 1, twincut: 1 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['pick'], bar: ['twincut', 'scatter', 'shoulder', 'bringdown', 'brace'] },
   sapper: { cls: 'engineer', skills: ['mine', 'turret', 'gas', 'drone', 'flamer', 'pylon', 'repair', 'walker'], main: { mine: 2, gas: 2, turret: 1 }, attr: ['focus', 'vitality', 'focus', 'vitality', 'might'], types: ['tool'], bar: ['mine', 'gas', 'turret', 'pylon', 'walker'] },
 };
 const planOf = (h) => PLAN[h.style || h.cls];
@@ -46,8 +50,9 @@ export function manage(G) {
     const it = e.it; it.known = true; if (it.chip || !h.inv.items.includes(e)) continue;
     const type = it.base.replace(/\d/, ''), before = JSON.stringify([h.equip, h.inv]), p0 = power(h);
     if (slotFor(h, it) === 'weapon' && !plan.types.includes(type)) continue;
-    if (!equipFromGrid(h, G.S, h.inv, it).ok) continue;
-    if (power(h) <= p0) [h.equip, h.inv] = JSON.parse(before);
+    if (h.cls === 'miner' && it.base.startsWith('shield')) continue; // a pick in each hand
+    let best = p0, keep = before; for (const slot of h.cls === 'miner' && type === 'pick' && h.equip.offhand ? ['weapon', 'offhand'] : [undefined]) { [h.equip, h.inv] = JSON.parse(before); const mine = h.inv.items.find((e) => e.it.uid === it.uid); if (!mine || !equipFromGrid(h, G.S, h.inv, mine.it, slot).ok) continue; G.refresh(); if (power(h) > best) { best = power(h); keep = JSON.stringify([h.equip, h.inv]); } }
+    [h.equip, h.inv] = JSON.parse(keep);
     G.refresh();
   }
   // Spare chips go too. A bag full of them once left the bot waiting for ever beside loot it could not carry.
@@ -83,14 +88,15 @@ function decide(G, st, dt, follow) {
   const leave = job && st.dull > 40 && st.dull % 40 < 25;
   if (L.quota && st.dull > 40) { st.dull = 0; const m = live.filter((o) => o.state !== 'sleep').sort((a, b) => dist(a, p) - dist(b, p))[0]; if (m) (st.shun ||= new Set()).add(m); } // in Overtime it only needs most of them
   if (p.act?.set && !(p.life < G.S.maxLife * 0.3) && !live.some((m) => m.state !== 'sleep' && dist(m, p) < 1.3)) { st.path = null; return ctl; } // hands full
-  const foe = !leave && up.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  let foe = !leave && up.filter((m) => m.state !== 'sleep' && dist(m, p) < 9 && hasLOS(L, p.x, p.y, m.x, m.y)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  if (foe && h.cls === 'miner' && beatsOf(p) >= 10) foe = up.find((m) => armoured(m) && !isLoose(G, m) && m.state !== 'sleep' && dist(m, p) < m.r + p.r + 1.2) || foe; // all ten beats are for whoever hides behind armour
   const blocked = foe && G.S.weapon.ranged && !clearShot(L, p.x, p.y, foe.x, foe.y); // cover in the way: step round it
   if (blocked && foe.def.speed && dist(foe, p) < 5 && !follow?.dead) { // sidestep to where the shot is clear, and never closer to it. Something that cannot move has to be walked up to
     st.side = (st.sideT = (st.sideT || 0) - dt) > 0 ? st.side : (st.sideT = 0.7, sidestep(L, p, foe)); if (st.side) { st.path = null; ctl.move = { x: Math.cos(st.side.a), y: Math.sin(st.side.a) }; return ctl; }
   }
   if (foe && !blocked && !(follow?.dead && dist(foe, p) > 3.5)) {
     st.path = null; ctl.aim = { x: foe.x, y: foe.y, target: foe };
-    const use = p.act?.charge && !p.act.fired && p.act.k < 1 ? p.act.slot : pick(G, foe, live); // holds on until it is as strong as it gets
+    const use = p.act?.charge && !p.act.fired && p.act.k < 1 ? p.act.slot : pick(G, foe, live, ctl); // holds on until it is as strong as it gets
     // Backs off like a cautious player when something gets close
     if (G.S.weapon.melee && st.kite <= 0 && p.life > G.S.maxLife * 0.3) ctl.held[Math.max(0, use)] = true; // hand to hand it stands its ground, unless it is badly hurt
     else if (st.kite > 0 || (dist(foe, p) < 2.2 && !p.act && Math.random() < 0.05 && foe.def.speed < 3)) { st.kite = st.kite > 0 ? st.kite - dt : 0.5; const a = Math.atan2(p.y - foe.y, p.x - foe.x); ctl.move = { x: Math.cos(a), y: Math.sin(a) }; } else {
@@ -101,6 +107,7 @@ function decide(G, st, dt, follow) {
   }
   if (h.cls === 'engineer' && !live.some((m) => m.state !== 'sleep' && dist(m, p) < 8)) { const k = missing(G); if (k > 0) { st.path = null; ctl.held[k] = true; return ctl; } } // puts back what it lost, while it is quiet
   if (call && (call.lost ? dist(call, p) < 1.6 : dist(call.front, p) < 0.8)) { st.path = null; if (call.lost) G.interact(call); else { ctl.aim = { x: call.x, y: call.y, target: null }; ctl.held[0] = true; } return ctl; } // breaking somebody out
+  if (p.act?.id === 'dig') return ctl; if (h.cls === 'miner' && !p.act && !follow?.dead) { const q = L.piles.find((o) => standing(o) && dist(o, p) < 1.5 && !o.by && canDig(G, o)); if (q) { dig(G, q); if (p.act?.id === 'dig') { st.path = null; return ctl; } } } // clears the stones beside it, once it is quiet
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
   if (st.gate && (st.gate.o.type !== 'shutter' || st.gate.o.open)) { st.gate = null; st.path = null; }
   if (st.gate && dist(st.gate.front, p) < 0.6) { st.path = null; ctl.aim = { x: st.gate.o.x, y: st.gate.o.y, target: null }; ctl.held[0] = true; return ctl; }
@@ -162,7 +169,7 @@ export function playFloor(G, floor, log) {
 function missing(G) {
   const more = G.S.knack?.crew || 0, n = (k) => G.pets.filter((t) => t.kind === k && t.life > 0).length; for (const [k, most] of [['walker', 1], ['drone', droneCount(G.S.skill('drone'))]]) { const l = G.S.skill(k), s = G.hero.slots.indexOf(k); if (l && s > 0 && n(k) < most + more && G.p.energy >= SKILLS[k].cost(l)) return s; } return -1;
 }
-function pick(G, foe, live) {
+function pick(G, foe, live, ctl = {}) { // it may aim somewhere else than at the nearest one
   const h = G.hero, near = live.filter((m) => m.state !== 'sleep' && dist(m, foe) < 2.2).length, ok = (id) => { const s = G.S.sk(id), l = G.S.skill(id); return l && !(G.p.cds[id] > 0) && G.p.energy >= s.cost(l) && h.slots.includes(id) ? h.slots.indexOf(id) : -1; };
   const count = (k) => G.pets.filter((t) => t.kind === k && dist(t, G.p) < 10).length, /* one left three rooms back is no use */ buff = (id) => G.p.buffs.some((b) => b.id === id), tries = [], ver = (id, a, b) => [1, a, b][G.S.form(id)]; // what a version does to the damage, roughly
   if (h.cls === 'marine') { // whatever does the most damage a second right now, going by what the tooltips say
@@ -181,6 +188,20 @@ function pick(G, foe, live) {
      const more = G.S.knack?.crew || 0; if (dist(foe, G.p) > 3.5) { if (count('walker') < 1 + more) tries.push('walker'); if (count('drone') < droneCount(l) + more) tries.push('drone'); } for (const k of ['turret', 'pylon']) if (count(k) < (k === 'turret' && G.S.form(k) === 2 ? 1 : turretCount(G.S.skill(k))) + more) tries.push(k); if (!buff('overclock') && G.pets.length > (G.S.form('turret') === 2 ? 1 : 2)) tries.push('overclock');
     const S = G.S, gassed = G.level.areas.some((z) => z.team === 'p' && z.dps > 0 && dist(z, foe) < 1.4), worth = [['mine', count('mine') < (G.S.form('mine') === 2 ? 12 : 6) ? (sd(17, S.skill('mine')) * S.spellMult * near) / SKILLS.mine.time : 0], ['gas', gassed ? 0 : (sd(6, S.skill('gas')) * S.spellMult * 2.5 * near) / SKILLS.gas.time]];
     tries.push(...worth.filter((q) => q[1] > S.dps).sort((x, y) => y[1] - x[1]).map((q) => q[0]));
+  }
+  if (h.cls === 'miner') {
+    const p = G.p, d = dist(foe, p), big = foe.def.boss || foe.def.unique || foe.elite, beats = beatsOf(p), S = G.S, hit = S.dps / S.weapon.speed;
+    // Sees a blow coming, and after a moment to notice gets the picks up, seven times out of ten
+    const blow = live.find((m) => m.state === 'wind' && !m.def.ranged && !m.trick && dist(m, p) < m.r + p.r + 1 && m.t > 0.2); if (blow && (blow.nerve ??= Math.random()) < 0.7) tries.push('brace'); for (const m of live) if (m.state !== 'wind') m.nerve = undefined;
+    const awake = live.filter((m) => m.state !== 'sleep' && !under(m) && dist(m, p) < 9), at = {}, a = Math.atan2(foe.y - p.y, foe.x - p.x), front = awake.filter((m) => dist(m, p) < SCATTER.reach + m.r - 0.2 && Math.abs(angleDiff(a, Math.atan2(m.y - p.y, m.x - p.x))) < SCATTER.wide);
+    if (blow && blow.t > 0.2 && front.includes(blow) && !blow.def.boss && !blow.elite) tries.push('scatter'); // stones in the face stop a blow as well
+    if (ok('bringdown') > 0 && !blow) { const wide = S.form('bringdown') === 2 ? V.cave.r : BRING.r, pile = awake.filter((m) => { const e = dist(m, p); return e > wide + 0.5 && e < BRING.range && hasLOS(G.level, p.x, p.y, m.x, m.y); }).map((m) => [m, awake.filter((o) => dist(o, m) < wide).length + (m.def.ranged || m.def.boss ? 1 : 0)]).sort((x, y) => y[1] - x[1])[0]; if (pile?.[1] > 1) { at.bringdown = pile[0]; tries.push('bringdown'); } }
+    if (!buff('doubleshift') && beats >= 4 && (awake.length > 3 || big || p.chill > 0)) tries.push('doubleshift');
+    if (d > 2.6 && d < 6.5 && clearShot(G.level, p.x, p.y, foe.x, foe.y)) tries.push('hookline'); if (foe.def.boss && !p.hook) tries.push('hookline');
+    if (beats >= 10 && d < 2.4 && (armoured(foe) ? !isLoose(G, foe) : (big || foe.life > hit * 6) && !live.some((m) => armoured(m) && dist(m, p) < 6))) tries.push('breakthrough');
+    if (front.length > 2 || (front.length > 1 && front.some((m) => m.def.ranged))) tries.push('scatter');
+    if (ok('shoulder') > 0 && !blow) { const far = awake.filter((m) => m.def.ranged && dist(m, p) > 2.4 && dist(m, p) < SHOULDER.range + 0.5 && clearShot(G.level, p.x, p.y, m.x, m.y)).sort((x, y) => dist(x, p) - dist(y, p))[0] || (d > 2.6 && d < SHOULDER.range ? foe : null); if (far && !G.level.falls.some((f) => dist(f, far) < f.r + 1)) { at.shoulder = far; tries.push('shoulder'); } } // gets among those who shoot
+    tries.push('twincut'); for (const id of tries) { const s = ok(id); if (s > 0) { if (at[id]) ctl.aim = { x: at[id].x, y: at[id].y, target: at[id] }; return s; } } return -1;
   }
   for (const id of tries) { const s = ok(id); if (s > 0) return s; }
   return -1;

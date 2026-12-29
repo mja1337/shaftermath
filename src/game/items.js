@@ -1,5 +1,5 @@
 // Item instances: rolling, naming, stats and tooltips. Items are plain JSON so they save as they are.
-import { BASES, TYPE_WEIGHT, WEAPON_TYPES, PAIR } from '../data/bases.js';
+import { BASES, TYPE_WEIGHT, WEAPON_TYPES, PICKS, pairFor, barred } from '../data/bases.js';
 import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
 import { fmtKnack } from '../data/knacks.js';
 import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
@@ -31,8 +31,8 @@ export const baseOf = (it) => BASES[it.base];
 const rollRange = ([a, b], r) => r.int(a, b);
 const rollStats = (stats, r) => Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, rollRange(v, r)]));
 
-function pickBase(ilvl, r, type) {
-  const pool = Object.values(BASES).filter((b) => b.type !== 'chip' && b.lvl <= ilvl && (!type || b.type === type));
+function pickBase(ilvl, r, type, cls) {
+  const pool = Object.values(BASES).filter((b) => b.type !== 'chip' && b.lvl <= ilvl && (type ? b.type === type : !barred(cls, b.type)));
   // Higher tiers are favoured once unlocked, but old junk still turns up.
   const best = {};
   for (const b of pool) best[b.type] = Math.max(best[b.type] ?? 0, b.tier);
@@ -50,13 +50,13 @@ function rollRarity(ilvl, mf, r, boost) {
   return 'normal';
 }
 
-function rollAffixes(base, ilvl, count, r) {
+function rollAffixes(base, ilvl, count, r, cls) {
   const out = [], groups = new Set();
   let pre = 0, suf = 0;
   const cap = Math.ceil(count / 2);
   for (let i = 0; i < count; i++) {
     const wantPre = count === 2 ? i === 0 : count === 1 ? r.chance(0.5) : pre >= cap ? false : suf >= cap ? true : r.chance(0.5);
-    const from = (list) => list.filter((a) => a.lvl <= ilvl && a.types.includes(base.type) && !groups.has(a.group));
+    const from = (list) => list.filter((a) => a.lvl <= ilvl && a.types.includes(base.type) && !groups.has(a.group) && (!a.only || a.only === cls || base.type === PICKS.type));
     let pool = from(wantPre ? PREFIXES : SUFFIXES);
     if (!pool.length) pool = from(wantPre ? SUFFIXES : PREFIXES);
     if (!pool.length) break;
@@ -93,8 +93,8 @@ export const chipOdds = (ilvl) => CHIPS.filter((c) => c.lvl <= ilvl).map((c) => 
 export const rollChip = (ilvl, r = rng) => makeChip(r.weighted(chipOdds(ilvl)).id);
 
 /** Gives a magic or rare item its stats and a name to match. */
-function enchant(it, base, r) {
-  const affixes = rollAffixes(base, it.ilvl, it.rarity === 'magic' ? (r.chance(0.45) ? 2 : 1) : r.int(3, base.jewel ? 5 : 6), r); it.stats = {};
+function enchant(it, base, r, cls) {
+  const affixes = rollAffixes(base, it.ilvl, it.rarity === 'magic' ? (r.chance(0.45) ? 2 : 1) : r.int(3, base.jewel ? 5 : 6), r, cls); it.stats = {};
   for (const a of affixes) addStats(it.stats, rollStats(a.stats, r));
   if (it.rarity === 'rare') it.name = `${r.pick(RARE_FIRST)} ${r.pick(RARE_LAST[base.slot])}`;
   else it.name = [affixes.find((a) => a.kind === 'prefix')?.name, base.name, affixes.find((a) => a.kind === 'suffix')?.name].filter(Boolean).join(' ');
@@ -102,20 +102,20 @@ function enchant(it, base, r) {
 
 /**
  * Pull the lever.
- * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice)
+ * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice), cls (whose it will be: nothing turns up that their class cannot use)
  */
-export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
-  const base = pickBase(ilvl, r, type);
+export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng, cls }) {
+  const base = pickBase(ilvl, r, type, cls), ours = (id) => (type ? BASES[id].type === type : !barred(cls, BASES[id].type));
   let q = rarity || rollRarity(ilvl, mf, r, boost);
   if (q === 'normal' && base.jewel) q = 'magic';
 
   if (q === 'unique') {
-    const all = UNIQUES.filter((u) => u.lvl <= ilvl && (!type || BASES[u.base].type === type)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
+    const all = UNIQUES.filter((u) => u.lvl <= ilvl && ours(u.base)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
     if (pool.length) return makeUnique(r.weighted(pool).id, ilvl, r);
     q = 'rare';
   }
   if (q === 'set') {
-    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w }))).filter((p) => !type || BASES[p.base].type === type);
+    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w }))).filter((p) => ours(p.base));
     if (pool.length) return makeSetPiece(r.weighted(pool).id, ilvl, r);
     q = 'rare';
   }
@@ -123,7 +123,7 @@ export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
   const it = newItem(base, ilvl, r);
   it.rarity = q;
   if (q === 'magic' || q === 'rare') {
-    enchant(it, base, r); it.known = false;
+    enchant(it, base, r, cls); it.known = false;
     if (q === 'magic' && base.sockets && r.chance(0.08)) it.sockets = r.int(1, Math.min(2, maxSockets(base, ilvl)));
   } else {
     if (base.sockets && r.chance(0.34)) it.sockets = r.int(1, maxSockets(base, ilvl));
@@ -147,7 +147,7 @@ export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng }) {
 /** Quill: the same item with new stats. */
 export const canReroll = (it) => Boolean(it?.known && ['magic', 'rare'].includes(it.rarity) && !it.chips.length);
 export const rerollPrice = (it) => Math.round((60 + it.ilvl * 22) * (it.rarity === 'rare' ? 2 : 1));
-export function reroll(it, r = rng) { if (canReroll(it)) enchant(it, BASES[it.base], r); return it; }
+export function reroll(it, r = rng, cls) { if (canReroll(it)) enchant(it, BASES[it.base], r, cls); return it; }
 /** Brannigan: one more socket. Plain items can be filled with them, anything better has room for just one. */
 export const canDrill = (it) => Boolean(it?.known && !it.chip && !it.protocol && BASES[it.base].sockets && it.sockets < (it.rarity === 'normal' ? maxSockets(BASES[it.base], it.ilvl) : 1));
 export const drillPrice = (it) => Math.round((90 + it.ilvl * 24) * (1 + it.sockets) * (it.rarity === 'normal' ? 1 : 3));
@@ -262,7 +262,7 @@ export function itemLines(it, ctx = {}) {
     add(`Damage: ${lo}-${hi}${b.pellets ? ` × ${b.pellets}` : ''}`, 'base');
     add(`Attacks per Second: ${b.speed.toFixed(2)}`, 'base');
     if (b.arc) add('A spark jumps to one more enemy nearby', 'base');
-    if (b.type === PAIR.type && ctx.cls === PAIR.cls) add('You can hold one in each hand', 'base');
+    if (ctx.cls && pairFor(b.type)?.cls === ctx.cls) add('You can hold one in each hand', 'base');
   }
   if (it.armour) add(`Armour: ${itemArmour(it)}`, 'base');
   if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');

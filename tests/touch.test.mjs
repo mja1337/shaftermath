@@ -9,7 +9,7 @@ import { SKILLS } from '../src/data/classes.js';
 import { CELL } from '../src/render/icons.js';
 import { Touch, TOUCH, handheld } from '../src/core/touch.js';
 import { Controls, slotNames, PAD_SLOTS } from '../src/ui/controls.js';
-import { verbFor, gridScale } from '../src/ui/thumbs.js';
+import { verbFor, gridScale, paginate } from '../src/ui/thumbs.js';
 import { HINTS } from '../src/ui/hints.js';
 import { START } from '../src/render/create.js';
 import { Pace, RUNGS } from '../src/render/pace.js';
@@ -105,6 +105,14 @@ test('a controller is read exactly as before', () => {
 
 test('the squares of a bag are a fingertip wide on every phone held sideways', () => {
   for (const w of [667, 736, 812, 844, 896, 932]) assert.ok(gridScale(w - 14) * CELL >= 43.9 && gridScale(w - 14) * CELL <= 50, `${w}: ${gridScale(w - 14) * CELL}`);
+});
+
+test('a long list comes a page at a time: nothing is cut, lost or out of order, and a heading stays with what is under it', () => {
+  const rows = (...h) => { let y = 0; return h.map((v) => { const head = v < 0, top = y; y += Math.abs(v) + 4; return [top, top + Math.abs(v), head]; }); };
+  assert.deepEqual(paginate(rows(50, 50, 50), 400), [0, 0, 0], 'no pages if it all fits'); assert.deepEqual(paginate(rows(50, 50, 50, 50, 50), 170), [0, 0, 0, 1, 1]);
+  assert.deepEqual(paginate(rows(50, 50, -20, 50, 50), 140), [0, 0, 1, 1, 1], 'the heading would have been alone at the bottom'); assert.deepEqual(paginate([[0, 50], [0, 70], [80, 130], [80, 100]], 100), [0, 0, 1, 1], 'two side by side');
+  assert.deepEqual(paginate(rows(300, 50, 50), 120), [0, 1, 1], 'one that is too tall has a page to itself'); assert.deepEqual(paginate([], 100), []);
+  for (let n = 0; n < 200; n++) { const list = rows(...Array.from({ length: 1 + (n % 23) }, (_, i) => (i * 7 + n) % 6 ? 30 + ((i * 13 + n * 5) % 40) : -18)), room = 90 + (n % 90), on = paginate(list, room); assert.equal(on[0], 0); on.forEach((p, i) => { if (i) assert.ok(p === on[i - 1] || p === on[i - 1] + 1); const of = list.filter((_, k) => on[k] === p); assert.ok(of.at(-1)[1] - of[0][0] <= room || of.filter((r) => !r[2]).length === 1); if (list[i][2] && i < list.length - 1) assert.equal(on[i + 1], p); }); }
 });
 
 test('every hint says something a thumb can do, and never names a key', () => {

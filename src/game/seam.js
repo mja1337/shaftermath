@@ -1,14 +1,16 @@
 // The roof of the Deep Seam. A pit prop holds up a patch of it: break the prop, and after a short warning the roof there comes down on whoever is under it.
 // What falls blocks the way like a wall until it slumps, so it can shut a pack out, but never shuts you in for long. The numbers are in data/seam.js.
 // Everyone hears that a prop has gone. The host's browser decides when the roof falls and where the stones land, and tells the others.
-//   L.falls  roof about to come down: { x, y, r, t }, t: seconds left
-//   L.piles  what came down: { x, y, t, s }, t: seconds until it slumps, and 0 or less once it has. s: its shape
+//   L.falls  roof about to come down: { x, y, r, t, worth, by }, t: seconds left. worth: clearing it earns something, if anybody is near. Only the host knows. by: a Hewer pulled it down, 1 plus which version of the skill, see bringDown in hewer.js
+//   L.piles  what came down: { x, y, t, s, f, r, xp }, t: seconds until it slumps, and 0 or less once it has. s: its shape. f: which fall it belongs to. xp: worth something to a Hewer who clears it. by: as for falls, see hewer.js. Only the host knows that too
 import { ROOF, PILE, span } from '../data/seam.js';
+import { BRING, DIGOUT } from '../data/hewer.js';
+import { V } from '../data/forms.js';
 import { scale } from '../data/monsters.js';
 import { hasLOS, nearestFree } from './path.js';
-import { hurtPlayer, hurtPet, hurtMonster, alive } from './combat.js';
+import { hurtPlayer, hurtPet, hurtMonster, weaponHit, alive } from './combat.js';
 import { burst, ring, smoke, chips, decal } from './fx.js';
-import { flushed } from './crew.js';
+import { flushed, wedged } from './crew.js';
 import { sfx } from '../core/audio.js';
 import { rng } from '../core/util.js';
 
@@ -23,26 +25,27 @@ export const pileAt = (L, x, y) => L.piles.find((q) => standing(q) && (q.x | 0) 
 export const beneath = (L, f, e, pad = 0) => Math.hypot(e.x - f.x, e.y - f.y) < f.r + pad && hasLOS(L, f.x, f.y, e.x, e.y);
 
 /** The roof starts to go. Runs in everybody's browser, because everybody hears that the prop broke. */
-export function creak(G, x, y, r) {
-  const L = G.level; L.falls.push({ x, y, r, t: ROOF.warn }); L.areas.push({ x, y, r, t: ROOF.warn, life: ROOF.warn, marker: true, color: CREAK, team: 'm', dps: 0, harm: 0, tick: 0 });
-  if (!G.here) return; sfx('creak', undefined, 1, { x, y }); if (!G.warned.roof) { G.warned.roof = 1; G.message('That was holding the roof up. Get out from under it', '#ffcf8a'); }
+export function creak(G, x, y, r, worth = false, warn = ROOF.warn, by = false) {
+  const L = G.level; L.falls.push({ x, y, r, t: warn, worth, by }); L.areas.push({ x, y, r, t: warn, life: warn, marker: true, color: CREAK, team: 'm', dps: 0, harm: 0, tick: 0 });
+  if (!G.here) return; sfx('creak', undefined, 1, { x, y }); if (!G.warned.roof && !by) { G.warned.roof = 1; G.message('That was holding the roof up. Get out from under it', '#ffcf8a'); }
 }
-/** A prop has gone, whoever broke it. */
-export const propGone = (G, o) => creak(G, o.x, o.y, span(o));
-/** Roof that nobody saw a prop under: only the host knows it is going, so the others have to be told. */
-export function giveWay(G, x, y, r) { G.wire?.('creak', x, y, r); creak(G, x, y, r); }
+/** A prop has gone, whoever broke it. One that somebody put back up is worth nothing, or two people could go on like that all day. */
+export const propGone = (G, o) => creak(G, o.x, o.y, span(o), !o.again);
+/** Roof that nobody saw a prop under: only the host knows it is going, so the others have to be told. worth: only if it was not a Hewer who pulled it down. */
+export function giveWay(G, x, y, r, worth = false, warn = ROOF.warn, by = false) { G.wire?.('creak', x, y, r, warn, by); creak(G, x, y, r, worth, warn, by); }
 
 /** Down it comes. Only where the monsters are decided. */
 function comeDown(G, f) {
   const L = G.level, k = scale(L.mlvl);
   for (const m of [...L.mons]) {
-    if (!alive(m) || !beneath(L, f, m, m.r * 0.5)) continue; const big = Boolean(m.def.boss); flushed(G, m);
+    if (!alive(m) || !beneath(L, f, m, m.r * 0.5)) continue; const big = Boolean(m.def.boss); if (f.by) { wedged(G, m); continue; } flushed(G, m); // what a Hewer pulled down hurts them when it lands, see below
     hurtMonster(G, m, { phys: ROOF.foe * k.life * rng.range(0.85, 1.15) * (big ? ROOF.boss : 1) }, { src: 'env', stun: ROOF.stun, passed: true });
   }
-  G.noise(ROOF.heard, f); const at = landing(G, f); G.wire?.('fall', f.x, f.y, f.r, at); land(G, f, at);
+  G.noise(ROOF.heard, f); const at = landing(G, f), id = ++G.ids.n, xp = Boolean(f.worth) && G.crew.some((p) => !p.dead && Math.hypot(p.x - f.x, p.y - f.y) < f.r + DIGOUT.near); G.wire?.('fall', f.x, f.y, f.r, at, id, f.by || 0); land(G, f, at, id, xp);
 }
-/** The tiles the stones land on. Never on anybody, on a way out, or on anything you might want to reach. */
+/** The tiles the stones land on. Never on anybody, on a way out, or on anything you might want to reach. A Cave-In leaves none. */
 function landing(G, f) {
+  if (f.by === 3) return [];
   const L = G.level, R = Math.ceil(f.r), bodies = [...G.crew, ...G.pets, ...G.allies.flatMap((a) => a.pets), ...L.mons.filter((m) => alive(m) && !m.hidden)], keep = L.objs.filter((o) => KEEP.includes(o.type)), track = L.task?.track || [], out = [];
   for (let y = (f.y | 0) - R; y <= (f.y | 0) + R; y++) for (let x = (f.x | 0) - R; x <= (f.x | 0) + R; x++) {
     const i = y * L.w + x, q = { x: x + 0.5, y: y + 0.5 }; if (x < 1 || y < 1 || x >= L.w - 1 || y >= L.h - 1 || !L.tiles[i] || L.block[i] || !beneath(L, f, q)) continue;
@@ -51,16 +54,17 @@ function landing(G, f) {
   return rng.shuffle(out).slice(0, PILE.most);
 }
 const KEEP = ['up', 'down', 'lift', 'sealed', 'portal', 'chest', 'shrine', 'corpse', 'pump', 'box', 'haul', 'npc', 'crack'];
-/** What everyone sees and feels of it. @param at the tiles the stones land on, by number */
-export function land(G, f, at) {
-  const L = G.level, { p } = G, dmg = { phys: ROOF.hit * scale(L.mlvl).dmg }, got = !p.dead && beneath(L, f, p, p.r * 0.5), pets = G.pets.filter((t) => t.life > 0 && t.kind !== 'drone' && beneath(L, f, t, t.r * 0.5)); L.falls = L.falls.filter((q) => Math.hypot(q.x - f.x, q.y - f.y) > 0.3);
+/** What everyone sees and feels of it. @param at the tiles the stones land on, by number @param id which fall this is @param xp see the top */
+export function land(G, f, at, id = 0, xp = false) {
+  const L = G.level, { p } = G, mine = G.here && p.pulled?.find((q) => Math.hypot(q.x - f.x, q.y - f.y) < 0.3), foes = mine ? L.mons.filter((m) => alive(m) && !m.hidden && beneath(L, f, m, m.r * 0.5)) : [], dmg = { phys: ROOF.hit * scale(L.mlvl).dmg }, got = !p.dead && beneath(L, f, p, p.r * 0.5), pets = G.pets.filter((t) => t.life > 0 && t.kind !== 'drone' && beneath(L, f, t, t.r * 0.5)); L.falls = L.falls.filter((q) => Math.hypot(q.x - f.x, q.y - f.y) > 0.3);
   // Who is under it was settled before the stones land, or they would hide behind them
-  for (const i of at) { if (!L.tiles[i] || L.block[i]) continue; L.block[i] = 2; L.piles.push({ x: (i % L.w) + 0.5, y: Math.floor(i / L.w) + 0.5, t: PILE.time * rng.range(0.92, 1.05), s: rng.next(), born: G.time }); }
+  for (const i of at) { if (!L.tiles[i] || L.block[i]) continue; L.block[i] = 2; L.piles.push({ x: (i % L.w) + 0.5, y: Math.floor(i / L.w) + 0.5, t: PILE.time * (f.by === 2 ? V.prop.k : 1) * rng.range(0.92, 1.05), s: rng.next(), born: G.time, f: id, r: 0.5, xp, by: f.by || 0 }); }
   if (L.piles.length > KEPT) { const spare = L.piles.filter((q) => !standing(q)).slice(0, L.piles.length - KEPT); L.piles = L.piles.filter((q) => !spare.includes(q)); } settled(G);
   if (G.here) {
     smoke(quiet(G), f.x, f.y, 12, DUST); chips(quiet(G), f.x, f.y, 'stone', 16); burst(quiet(G), f.x, f.y, DUST, 26, { speed: 5, up: 90 }); ring(quiet(G), f.x, f.y, f.r, '#cdb99a', 0.35, { thick: true }); decal(quiet(G), f.x, f.y, '#15110d', 1.6);
     const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < 16) { G.shake = Math.max(G.shake, 10 - d * 0.5); sfx('cave_in', Math.max(0.3, 1 - d / 18), 1, f); if (d < 7) G.rumble?.(0.9, 0.7, 320); }
   }
+  if (mine) { p.pulled = p.pulled.filter((q) => q !== mine); for (const m of foes) hurtMonster(G, m, weaponHit(G.S, mine.k), { src: 'player', weapon: true, over: true, stun: BRING.stun }); }
   if (got) hurtPlayer(G, dmg, { name: 'the Roof', lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { area: true });
   for (const t of pets) hurtPet(G, t, dmg);
   // On the others' screens somebody may have moved in the meantime
@@ -93,5 +97,5 @@ export function tickRoof(G, dt) {
 /** Somebody puts a broken prop back up, with the roof on it. False if something is in the way. */
 export function raise(G, o) {
   const L = G.level, i = (o.y | 0) * L.w + (o.x | 0); if (o.type !== 'rubble' || o.was !== 'timber' || L.block[i]) return false;
-  Object.assign(o, { type: 'timber', was: undefined, solid: true, hp: undefined, setT: G.time }); L.block[i] = 1; settled(G); if (G.here) smoke(quiet(G), o.x, o.y, 3, DUST); return true;
+  Object.assign(o, { type: 'timber', was: undefined, solid: true, hp: undefined, setT: G.time, again: true }); L.block[i] = 1; settled(G); if (G.here) smoke(quiet(G), o.x, o.y, 3, DUST); return true;
 }

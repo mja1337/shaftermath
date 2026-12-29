@@ -98,7 +98,7 @@ test('a Canary that sees you tells everybody, once', () => {
 test('a Birdcage keeps letting them out, and there is an end to it', () => {
   const { G, L } = hall(), c = put(G, 'birdcage', 36.5); let most = 0; run(G, 30, () => { G.p.life = G.S.maxLife; most = Math.max(most, L.mons.filter((m) => m.key === 'canary').length); }); assert.ok(most >= 3 && most < 14, String(most)); hurtMonster(G, c, { phys: 1e6 }, { src: 'player' }); run(G, 0.2); assert.ok(!L.mons.includes(c));
 });
-test('a Hewer that is cut off digs its way through, faster than waiting', () => {
+test('a Collier that is cut off digs its way through, faster than waiting', () => {
   const { G, L } = hall(); for (let y = 20; y < 40; y++) if (y !== 30) L.tiles[y * L.w + 33] = 0; const m = put(G, 'hewer', 36.5), q = { x: 33.5, y: 30.5, t: PILE.time, s: 0.5, born: G.time }; L.block[30 * L.w + 33] = 2; L.piles.push(q); let at = null, dug = false; run(G, 8, (t) => { G.p.life = G.S.maxLife; dug ||= m.state === 'dig'; if (at === null && !standing(q)) at = t; }); assert.ok(dug); assert.ok(at !== null && at < PILE.time / 2, String(at)); assert.ok(DIG.rate > 1);
 });
 test('a Shotfirer’s dynamite gives you time to move, takes props down, and does not care who it works with', () => {

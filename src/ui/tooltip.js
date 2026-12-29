@@ -1,4 +1,4 @@
-import { itemLines, sellPrice, openTo, enough } from '../game/items.js';
+import { baseOf, itemLines, sellPrice, openTo, enough } from '../game/items.js';
 import { setPieces, rivalsOf } from '../game/hero.js';
 import { fitFor, beats, wasted } from '../game/fit.js';
 import { settings } from '../core/save.js';
@@ -17,7 +17,7 @@ const LEFT = ['module1', 'weapon'];
 /** What Fit Check has to say about a thing, or nothing. */
 export function fitHtml(G, it) {
   const f = advised() ? fitFor(G.hero, it) : null; if (!f) return ''; const [mark, words] = VERDICT[f.kind], say = f.room && f.kind === 'worse' ? 'Worse as it is' : words, nums = [signed(f.dmg, 'damage'), signed(f.tough, 'toughness'), ...[...f.more, ...f.less].map(([k, v]) => signed(v, ASIDE[k]))].filter(Boolean).join(', ');
-  const notes = [f.why, f.spare ? `With your other weapon${it.dmg ? ' replaced' : ''}: ${[signed(f.spare.dmg, 'damage'), signed(f.spare.tough, 'toughness')].filter(Boolean).join(', ')}` : '', f.two ? `In place of your ${LEFT.includes(f.slot) ? 'left' : 'right'} ${it.dmg ? 'pistol' : 'module'}` : '', f.loses ? 'You would lose a special power' : '', f.gains ? 'Its special power is not counted' : '', f.room ? `${f.room} empty socket${f.room > 1 ? 's' : ''} to fill` : ''].filter(Boolean);
+  const notes = [f.why, f.spare ? `With your other weapon${it.dmg ? ' replaced' : ''}: ${[signed(f.spare.dmg, 'damage'), signed(f.spare.tough, 'toughness')].filter(Boolean).join(', ')}` : '', f.two ? `In place of your ${LEFT.includes(f.slot) ? 'left' : 'right'} ${it.dmg ? baseOf(it).type : 'module'}` : '', f.loses ? 'You would lose a special power' : '', f.gains ? 'Its special power is not counted' : '', f.room ? `${f.room} empty socket${f.room > 1 ? 's' : ''} to fill` : ''].filter(Boolean);
   return `<div class="fit ${f.kind}"><b>${mark} ${f.later ? `${f.later}: ${say[0].toLowerCase()}${say.slice(1)}` : say}</b>${nums ? `<span>${nums}</span>` : ''}${notes.map((t) => `<small>${esc(t)}</small>`).join('')}</div>`;
 }
 

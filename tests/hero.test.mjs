@@ -16,7 +16,7 @@ test('each class starts armed, and has 3 branches of 3 skills', () => {
   for (const cls in CLASSES) {
     const h = createHero('T', cls), S = computeStats(h); assert.ok(S.dps > 1 && S.maxLife > 20 && S.maxEnergy > 5);
     const sk = classSkills(cls); assert.equal(sk.length, 9); assert.equal(new Set(sk.map((s) => s.branch)).size, 3);
-    for (const s of sk) { if (s.req) assert.equal(SKILLS[s.req].branch, s.branch); if (s.type !== 'passive') assert.ok(EFFECT[s.id], `${s.id} does nothing`); }
+    for (const s of sk) { if (s.req) assert.equal(SKILLS[s.req].branch, s.branch); if (s.type !== 'passive' && !s.soon) assert.ok(EFFECT[s.id], `${s.id} does nothing`); }
   }
 });
 
@@ -31,7 +31,7 @@ test('skills respect level, order and points', () => {
   for (const cls in CLASSES) {
     const h = createHero('T', cls); h.skillPoints = 5;
     const deep = classSkills(cls).filter((s) => s.req); for (const s of deep) assert.equal(learnSkill(h, s.id), false);
-    const first = classSkills(cls).find((s) => !s.req && !h.skills[s.id] && s.lvl === 1); if (first) assert.equal(learnSkill(h, first.id), true);
+    const first = classSkills(cls).find((s) => !s.req && !s.soon && !h.skills[s.id] && s.lvl === 1); if (first) assert.equal(learnSkill(h, first.id), true);
     const top = maxed(cls); for (let i = 0; i < 400; i++) for (const s of classSkills(cls)) learnSkill(top, s.id);
     for (const s of classSkills(cls)) { assert.ok((top.skills[s.id] || 0) <= s.max); assert.ok(skillLock(top, s.id)); }
     assert.ok(top.skillPoints >= 0);

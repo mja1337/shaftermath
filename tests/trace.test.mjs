@@ -30,6 +30,13 @@ test('somebody who keeps trying and gets no answer is still there, and what it w
   const { t, go } = set('host', 'Bix', ['192.168.1.5']); for (let i = 1; i < 14; i++) await go(1, { stats: tries(i * 9, 0, i * 5) }); const said = 'Bix’s device can be heard here, but it does not hear this one'; assert.equal(t.said, said); assert.equal(t.state, 'bad');
   t.end(false, 'Gave up'); await go(60); assert.equal(t.said, said); assert.ok(t.tips.length > 1);
 });
+test('a phone that lets nothing through is told where the switch is, and so is whoever plays with it', () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), as = (userAgent, role) => { Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, maxTouchPoints: 5 } }); const { t } = set(role, 'Ada', ['192.168.1.5']); t.end(false, 'Gave up'); return t.tips; };
+  try {
+    const a = as('Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36', 'friend'); assert.match(a[0], /^On this phone, open Settings, Apps, Chrome, Permissions, Nearby devices, and choose Allow$/); assert.match(a[1], /scan the code on Ada’s screen again/);
+    const w = as('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36', 'host'); assert.match(w[0], /Ada’s device first.*Nearby devices.*iPhone.*Local Network/); assert.match(w.join(' '), /Firewall/); assert.match(w.at(-1), /new code or link/);
+  } finally { if (was) Object.defineProperty(globalThis, 'navigator', was); else delete globalThis.navigator; }
+});
 test('what the game itself answered is what the screen says, and the reason comes with the error', () => {
   const { t } = set('friend', 'Ada', ['192.168.1.5']), e = new Error('That game is full. 6 can play.'); t.refused = true; assert.equal(t.fail(e), e); assert.equal(e.trace, t); assert.equal(t.said, e.message); t.end(true, 'later'); assert.equal(t.won, false, 'the first end counts');
 });

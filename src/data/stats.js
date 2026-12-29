@@ -17,7 +17,7 @@ export const STATS = {
   lifeOnKill: plus('Life after each Kill'), energyOnKill: plus('Energy after each Kill'),
   resHeat: pct('Heat Resistance'), resCryo: pct('Cryo Resistance'), resVolt: pct('Volt Resistance'), resToxin: pct('Toxin Resistance'),
   resAll: pct('All Resistances'), dr: (v) => `Damage Taken Reduced by ${v}`, guard: (v) => `${v}% Less Damage Taken`, thorns: (v) => `Attackers Take ${v} Damage`,
-  skillAll: plus('to All Skills'), skillMarine: plus('to Marine Skills'), skillPsion: plus('to Psion Skills'), skillEngineer: plus('to Engineer Skills'),
+  skillAll: plus('to All Skills'), skillMarine: plus('to Marine Skills'), skillPsion: plus('to Psion Skills'), skillEngineer: plus('to Engineer Skills'), skillMiner: plus('to Hewer Skills'),
   mf: pct('Better Chance of Rare Tech'), cf: pct('Credits from Kills'), light: plus('Light Radius'), stimCap: plus('Stim and Cell Capacity'),
   pierce: (v) => `${v}% Chance for Shots to Pierce`,
   wade: () => 'Water Neither Slows You nor Gives You Away', night: pct('Damage in the Dark and After Hours'), sockets: (v) => `Socketed (${v})`,

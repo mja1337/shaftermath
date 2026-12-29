@@ -7,6 +7,7 @@ import { hasLOS, clearShot } from '../game/path.js';
 import { GLOW } from '../data/senses.js';
 import { wanted } from '../game/contract.js';
 import { canDisarm, REACH } from '../game/traps.js';
+import { canDig } from '../game/hewer.js';
 import { dull } from '../game/hero.js';
 import { formOf, skillIn } from '../data/forms.js';
 import { RARITY } from '../game/items.js';
@@ -51,6 +52,7 @@ export class Controls {
     for (const g of L.items) if (g.kind === 'item' && g.t > 0.4) consider(g, 1.9, g.beam ? 1 : dull(G.hero, G.S, g.it) ? -1.2 : 0.2 + (g.it.chip ? 1 : RARITY[g.it.rarity].rank) * 0.2);
     for (const o of L.objs) if (usable(o)) consider(o, 2.1, 0);
     if (!p.act?.fix) for (const o of L.traps) if (canDisarm(G, o)) consider(o, o.r + REACH, -1); // anything else in reach comes first
+    if (!p.act?.dig) for (const q of L.piles) if (canDig(G, q)) consider(q, q.r + REACH, -1);
     return near;
   }
   /** Picks it up or uses it on the spot. True if you can keep walking. */
@@ -70,6 +72,7 @@ export class Controls {
     for (const o of L.objs) { if ((!usable(o) && !o.breakable) || !seen(o)) continue; const [z, r] = HIT[o.type] || [12, 20], q = this.r.toPage(o.x, o.y, z), d = Math.hypot(x - q.x, (y - q.y) * 0.75) / (r * Z); if (d < bd) { bd = d; best = o; } }
     // Traps an Engineer can click. With the keys, F does that instead, so you can still shoot across one
     if (!best && !this.byKeys) for (const o of L.traps) if (canDisarm(G, o) && seen(o)) { const q = this.r.toPage(o.x, o.y, 0), d = Math.hypot(x - q.x, (y - q.y) * 2) / (Math.min(o.r, 1.1) * 45 * Z); if (d < bd) { bd = d; best = o; } }
+    if (!best && !this.byKeys) for (const o of L.piles) if (canDig(G, o) && seen(o)) { const q = this.r.toPage(o.x, o.y, 8), d = Math.hypot(x - q.x, (y - q.y) * 1.5) / (26 * Z); if (d < bd) { bd = d; best = o; } } // and the stones a Hewer can
     return best;
   }
 

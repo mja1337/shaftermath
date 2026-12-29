@@ -42,9 +42,10 @@ export const TRICKS = {
   burst: ['volley', 'phys', '#ffd070'], grenade: ['bomb', 'heat', '#ff8a3c'], rail: ['beam', 'phys', '#a8d8ff'], strike: ['dash', 'phys', '#ffd27a'], charge: ['dash', 'heat', '#ff8a3c'], slam: ['slam', 'phys', '#ffcf8a'], stims: ['haste', '', '#7dff9a'], rally: ['haste', '', '#ffb347'],
   ember: ['volley', 'heat', '#ff8a3c'], immolate: ['bomb', 'heat', '#ff8a3c'], flare: ['bomb', 'heat', '#ff8a3c'], shard: ['volley', 'cryo', '#9be4ff'], nova: ['slam', 'cryo', '#9be4ff'], barrier: ['shield', '', '#c8f2ff'], spark: ['spray', 'volt', '#c9a2ff'], blink: ['blink', '', '#c9a2ff'], chain: ['beam', 'volt', '#cbb0ff'],
   drone: ['spray', 'phys', '#9dffe0'], walker: ['bomb', 'heat', '#d8a24a'], turret: ['volley', 'phys', '#9dffe0'], flamer: ['volley', 'heat', '#ff8a3c'], pylon: ['slam', 'volt', '#cbb0ff'], mine: ['bomb', 'phys', '#ffd9a0'], gas: ['bomb', 'toxin', '#9be564'], overclock: ['haste', '', '#ffb347'],
+  twincut: ['dash', 'phys', '#d3e27c'], hookline: ['beam', 'phys', '#cfd6c0'], breakthrough: ['slam', 'phys', '#ffe0a0'], brace: ['shield', '', '#d3e27c'], doubleshift: ['haste', '', '#d3e27c'], scatter: ['spray', 'phys', '#b8a888'], shoulder: ['dash', 'phys', '#b8a888'], bringdown: ['bomb', 'phys', '#cdb99a'],
 };
 /** What it does if you have not learned enough to copy, by weapon. */
-export const SPARE_TRICKS = { blade: ['strike', 'charge'], hammer: ['strike', 'slam'], fist: ['strike', 'slam'], focus: ['ember', 'nova'], tool: ['turret', 'mine'], pistol: ['burst', 'grenade'], rifle: ['burst', 'grenade'], shotgun: ['burst', 'grenade'] };
+export const SPARE_TRICKS = { blade: ['strike', 'charge'], hammer: ['strike', 'slam'], pick: ['twincut', 'breakthrough'], fist: ['strike', 'slam'], focus: ['ember', 'nova'], tool: ['turret', 'mine'], pistol: ['burst', 'grenade'], rifle: ['burst', 'grenade'], shotgun: ['burst', 'grenade'] };
 /** What goes dark when somebody pulls the fuse. Fire, gas, and whatever grows down here does not care. */
 /** Ground that hurts and needs the mains to do it. With the power off it is only a cable, or a hole with paper in it. */
 export const MAINS = ['live', 'shredder'];

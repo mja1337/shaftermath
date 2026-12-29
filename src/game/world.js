@@ -41,6 +41,7 @@ import { spawnFloor, bend, swarm, glideMonsters, deathEffects, risesAgain, walle
 import { setTide, swell } from './water.js';
 import { tickClock, flicker } from './office.js';
 import { propGone, tickRoof } from './seam.js';
+import { dig, gape } from './hewer.js';
 import { fined, refund, kitOf, tickMotion, adjourn } from './staff.js';
 import { hurtMonster, hurtPlayer, hurtPet, explode, foesIn, alive, blastPlayers, runProcs } from './combat.js';
 import { tickTalk } from './talk.js';
@@ -59,7 +60,7 @@ const GATES = [[15.5, 18.5], [13.5, 18.5], [12.5, 15.5], [18.5, 14.5], [17.5, 19
 /** Bodies brought up to town, laid out in a row. */
 const broughtUp = (list) => list.map((c, i) => ({ ...c, floor: 0, x: 13.5 + i, y: 19.5 }));
 /** Sounds teammates hear. The rest (menus, loot, your own hits) stay private. */
-export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block|slosh|sluice|chain|zap|shell|stamp|printer|gavel|paper|shriek|fuse|snort|burrow|rumble|drill|prop_up|jet|hiss|toot|strip|shovel|inhale|warden|plates_)/;
+export const HEARD = /^(rock_|shot_|swing|fire|flame|ice|volt|explode|slam|rail|charge|throw|gas|blink|summon|stim|shout|screech|spit|boss|die|petdie|pump|cart_|job_step|crate|chest|level|death|block|slosh|sluice|chain|zap|shell|stamp|printer|gavel|paper|shriek|fuse|snort|burrow|rumble|drill|prop_up|jet|hiss|toot|strip|shovel|inhale|warden|plates_|parry|snap$)/;
 /** Seconds a teammate has to stand by you to get you up. */
 export const REVIVE = 2.5;
 
@@ -146,7 +147,7 @@ export class Game {
     if (this.auth) makeRoom(L, via, this.party?.who(floor), this.time); // a guest's host has done it already
     const at = doorOf(L, via), [ox, oy] = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0.7, 0.7], [-0.7, 0.7]][this.me];
     const to = nearestFree(L, at.x + ox, at.y + oy, 0.32) || L.start;
-    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: ROOM.safe, chill: 0, stamped: 0, lift: 0, mark: null, stand: null, dug: null });
+    Object.assign(this.p, { x: to.x, y: to.y, act: null, dash: null, intent: null, path: null, reel: null, safe: ROOM.safe, chill: 0, stamped: 0, lift: 0, mark: null, stand: null, dug: null, hook: null });
     this.pets = this.pets.filter((t) => !t.fixed);
     this.pets.forEach((t, i) => Object.assign(t, nearestFree(L, to.x + Math.cos(i) * 0.8, to.y + Math.sin(i) * 0.8, 0.3) || to));
     this.flowAt = ''; L.mapDirty = true; this.sightT = 0; this.lastHit = null;
@@ -249,7 +250,7 @@ export class Game {
     if (!L) return; L.quota = null; const o = openShaft(L); if (L !== this.level) { this.save(); return; }
     const best = n > h.deep; if (best) h.deep = n;
     if (o) { ring(this, o.x, o.y, 2.6, '#ffb45a', 0.8, { thick: true, as: 'glad' }); flash(this, o.x, o.y, 3, '#ffb45a', 0.6); }
-    this.shake = Math.max(this.shake, 5); sfx('job_done'); this.scatter(overPay(n, L.mlvl), this.p.x, this.p.y);
+    this.shake = Math.max(this.shake, 5); sfx('job_done'); this.scatter(overPay(n, L.mlvl, undefined, this.hero.cls), this.p.x, this.p.y);
     this.banner('Quota Met', best ? `New record: Overtime ${n}. The way down is open` : 'The way down is open', '#7dffb0'); this.save();
   }
   /** Somebody died in Overtime and is going back to town. With nobody else down there, it is over. @param seat who */
@@ -270,7 +271,7 @@ export class Game {
   /** Pays out the oldest finished contract, on the ground by Dot's desk. */
   collect() {
     const at = this.level.objs.find((o) => o.npc === 'clerk'), e = at && this.hero.owed?.shift(); if (!e) return;
-    sfx('chest'); burst(this, at.x, at.y + 1, '#ffd27a', 20, { glow: true, up: 130 }); this.scatter(payDrops(e), at.x, at.y + 1.6); this.save();
+    sfx('chest'); burst(this, at.x, at.y + 1, '#ffd27a', 20, { glow: true, up: 130 }); this.scatter(payDrops(e, undefined, this.hero.cls), at.x, at.y + 1.6); this.save();
   }
   /** The host dug a fresh mine while you were in theirs. */
   shifted() {
@@ -291,7 +292,7 @@ export class Game {
   }
 
   interact(o) {
-    if (!o.type && SWITCHES.includes(o.kind)) disarm(this, o);
+    if (!o.type && SWITCHES.includes(o.kind)) disarm(this, o); else if (this.level.piles.includes(o)) dig(this, o);
     else if (o.lost) this.rescue(o);
     else if (o.type === 'npc') this.ui.openPanel(o.npc);
     else if (o.type === 'stash' || o.type === 'fabricator' || o.type === 'board') this.ui.openPanel(o.type);
@@ -331,7 +332,7 @@ export class Game {
 
   // ---------- loot ----------
   // In co-op everyone rolls their own loot and sees only that, so nobody has to race for it. Things dropped from a bag are for anyone.
-  luck() { const { find, cash } = this.level.rules, hot = rich(this.level); return { mf: (this.S.mf || 0) + CROWD.mf * this.allies.length + find + (hot?.find || 0), cf: (this.S.cf || 0) + cash + (hot?.cash || 0) }; }
+  luck() { const { find, cash } = this.level.rules, hot = rich(this.level); return { cls: this.hero.cls, mf: (this.S.mf || 0) + CROWD.mf * this.allies.length + find + (hot?.find || 0), cf: (this.S.cf || 0) + cash + (hot?.cash || 0) }; }
   openChest(o) { o.open = true; sfx('chest'); burst(this, o.x, o.y, '#ffd27a', 14, { glow: true }); this.scatter(rollDrops(o.rich ? 'vault' : 'chest', this.level.mlvl, { ...this.luck(), more: this.S.knack?.luck }), o.x, o.y + 0.3); }
   /** @param more extra fields for each: sid marks something from a teammate's bag */
   scatter(drops, x, y, more = {}) {
@@ -437,7 +438,7 @@ export class Game {
   }
   /** An Employee of the Month is dead. Everyone on the floor gets the bonus, and whoever it had killed gets their credits back. */
   starDown(m) {
-    const { hero } = this, s = hero.star, own = s?.id === m.star; this.scatter(starDrops(m.lvl, this.level.floor), m.x, m.y); sfx('job_done');
+    const { hero } = this, s = hero.star, own = s?.id === m.star; this.scatter(starDrops(m.lvl, this.level.floor, undefined, hero.cls), m.x, m.y); sfx('job_done');
     burst(this, m.x, m.y, GOLD, 30, { glow: true, up: 150, life: 0.9 });
     if (own) { hero.star = null; hero.credits += s.lost; hero.fired = (hero.fired || 0) + 1; news(hero, 'fired', m.name); }
     this.banner('Position Vacant', `${m.name} no longer works here.${own && s.lost ? ` You got ${s.lost.toLocaleString()} credits back.` : ''}`, GOLD); this.save();
@@ -584,6 +585,7 @@ export class Game {
     if ((this.sightT -= dt) <= 0) { this.sightT = 0.12; updateSight(L, p.x, p.y, this.sight(L)); }
     if (L.swell !== L.tide) swell(L, dt); updatePets(this, dt); let step = false;
     if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { tickClock(this, dt); tickFit(this, dt); tickKettle(this, dt); tickRoof(this, dt); glideMonsters(L, dt); glideJob(L, dt); }
+    for (const m of L.mons) if (m.loose) gape(this, m, dt);
     flicker(L, this.time, dt); tickMotion(this, dt); p.stamped = Math.max(0, (p.stamped || 0) - dt);
     this.spot = p; trapsOnUs(this, dt); tickSelf(this, dt);
     this.updateProjectiles(dt);

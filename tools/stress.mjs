@@ -48,7 +48,7 @@ export function rough(net, now, rand = Math.random) {
 /** Something close to what a player who had got this far would be: right level, skills learned, and in every place a rare, or a unique so that what those do is tried out too. One in three wears a full set. */
 export function dress(G, level) {
   const h = G.hero; if (h.level < level) { const n = level - h.level; h.level = level; h.xp = 0; h.attrPoints += n * 5; h.skillPoints += n; if (h.xp >= xpFor(level)) h.xp = 0; } manage(G);
-  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', ...(h.cls === 'marine' ? (Math.random() < 0.5 ? ['pistol', 'pistol'] : ['rifle']) : [{ psion: 'focus', engineer: 'tool' }[h.cls]])]) for (let i = 0; i < 25; i++) { const named = UNIQUES.filter((u) => BASES[u.base].type === type && u.lvl <= level), it = named.length && Math.random() < 0.6 ? makeUnique(named[Math.floor(Math.random() * named.length)].id, level) : rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
+  for (const type of ['helm', 'chest', 'gloves', 'boots', 'belt', 'implant', 'module', ...(h.cls === 'marine' ? (Math.random() < 0.5 ? ['pistol', 'pistol'] : ['rifle']) : h.cls === 'miner' ? ['pick', 'pick'] : [{ psion: 'focus', engineer: 'tool' }[h.cls]])]) for (let i = 0; i < 25; i++) { const named = UNIQUES.filter((u) => BASES[u.base].type === type && u.lvl <= level), it = named.length && Math.random() < 0.6 ? makeUnique(named[Math.floor(Math.random() * named.length)].id, level) : rollItem({ ilvl: level, rarity: 'rare', type }); it.known = true; if (!autoPlace(h.inv, it)) break; const ok = equipFromGrid(h, G.S, h.inv, it).ok; if (!ok) removeItem(h.inv, it); G.refresh(); if (ok) break; }
   const suits = SETS.filter((s) => s.lvl <= level); if (suits.length && Math.random() < 0.34) for (const q of suits[Math.floor(Math.random() * suits.length)].pieces) { const it = makeSetPiece(q.id, level); it.known = true; if (autoPlace(h.inv, it)) { if (!equipFromGrid(h, G.S, h.inv, it).ok) removeItem(h.inv, it); G.refresh(); } }
   if (!h.book.length) h.book = CAUSES.filter(() => Math.random() < 0.4).map((id, i) => ({ id, rev: 1 + Math.floor(Math.random() * 3), cert: Math.random() < 0.2, floor: 1 + Math.floor(Math.random() * level * 0.7), by: 'a Skitter', seed: 1, at: i + 1, n: 1, w: 0 }));
   restock(G); G.p.life = G.S.maxLife; G.p.energy = G.S.maxEnergy;
@@ -58,12 +58,12 @@ const gearOf = (h) => [...Object.values(h.equip), ...Object.values(h.alt || {}),
 const ids = (h) => new Set(gearOf(h).filter((it) => !it.chip).map((it) => it.uid));
 
 /** One long session. @returns what went wrong and how it went */
-export function session({ seed = 1, players = 3, from = 1, to = 16, tier = 1, minutes = 10, only = null, net: rest = { lag: 0.05, jitter: 0.06, loss: 0.03 } }) {
+export function session({ cast = CREW.slice(0, 3), seed = 1, players = 3, from = 1, to = 16, tier = 1, minutes = 10, only = null, net: rest = { lag: 0.05, jitter: 0.06, loss: 0.03 } }) {
   let a = seed >>> 0; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const net = { ...rest }, steps = [], faults = new Map(), count = {}, slow = []; let T = 0, bytes = 0; const chance = (perMinute) => Math.random() < (perMinute / 60) * DT, pick = (l) => l[Math.floor(Math.random() * l.length)], tally = (k, n = 1) => { count[k] = (count[k] || 0) + n; };
   const fault = (kind, detail) => { const f = faults.get(kind) || { n: 0, first: `${Math.floor(T / 60)}:${String(Math.floor(T % 60)).padStart(2, '0')} ${detail}` }; f.n++; faults.set(kind, f); globalThis.onFault?.(kind, detail, T); };
   const ui = (P) => ({ died: () => tally('downs'), revived: () => tally('picked up by a teammate'), openPanel() {}, changed() {}, banner() {}, message() {}, rumble() {}, save(h) { P.saved = JSON.stringify(h); }, hostGone(why) { P.over = why; } });
-  const crew = NAMES.slice(0, players).map((name, i) => ({ i, name, cls: CREW[(i + seed) % 3], mind: null, saved: null, frozen: 0, back: 0, G: null, line: null, trip: null, body: null, owned: null, over: null })), H0 = crew[0];
+  const crew = NAMES.slice(0, players).map((name, i) => ({ i, name, cls: cast[(i + seed) % cast.length], mind: null, saved: null, frozen: 0, back: 0, G: null, line: null, trip: null, body: null, owned: null, over: null })), H0 = crew[0];
   const lines = new Set(), goal = { floor: from, t: 0 }, trades = [], since = new Map();
   let shiftT = 0, calmT = 0, duel = null;
 

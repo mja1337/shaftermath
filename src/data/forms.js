@@ -1,6 +1,7 @@
 // The two versions of every skill. With enough points in a skill you choose one, and from then on the skill works differently.
 // What each does when used is in game/skills.js, under the same skill: c.f is 0 before you have chosen, then 1 or 2.
 import { SKILLS, sd, machineSd, dmgText, turretCount, upTo, droneCount, landText } from './classes.js';
+import { BRACE, BRING, SHOULDER, windMost } from './hewer.js';
 
 /** Points in a skill before you choose. Only your own points count, not what gear adds, so taking something off never undoes a choice. */
 export const FORM_AT = 5;
@@ -18,6 +19,10 @@ export const V = {
   shootDown: { every: 1.6, reach: 3.2 }, rebuild: { wait: 8, life: 0.5 }, feed: { gap: 0.25, at: (l) => 0.3 + 0.02 * l }, fence: { reach: 7, every: 0.4, share: 0.4, most: 4 }, capacitor: { r: 1.2, stun: 0.8, share: 0.4 },
   crawl: { sight: 6, speed: 4.4, share: 0.85 }, field: { n: 3, most: 12, share: 0.42, out: 0.75, link: 2.4 }, flammable: { k: 4.5, r: 2.6 }, nerveGas: { share: 0.8, slow: 0.8, k: 0.2 },
   overload: { r: 2.6, base: 11, stun: 0.5 }, patch: { heal: (l) => Math.min(0.8, 0.38 + 0.02 * l), safe: 5, more: 8 },
+  // the Hewer. wide.arc: how far to each side, in radians. deep: the bleeding is a share of one cut, over t seconds
+  wide: { share: 0.85, reach: 0.3, arc: 1.5 }, deep: { share: 1.2, t: 3, every: 0.5 }, three: { n: 3, r: 2.2, share: 0.7 }, zip: { r: 1.7, stun: 0.8 }, clean: { back: 0.5 }, rock: { r: 2.1, share: 0.5 },
+  breath: { r: 5, share: 0.4, alone: 1.1, every: 0.6 }, hungry: { below: 0.6, k: 1.7 }, riposte: { k: 2 }, picks: { window: 0.8, r: 2, guard: 45 }, piece: { per: 0.7, most: 8 }, clock: { r: 2.6, per: 0.32 },
+  grit: { t: 3, miss: 0.5 }, heavy: { back: 1.4, share: 1.25 }, tunnel: { t: 5, move: 30, wide: 1.2, every: 0.4 }, ram: { share: 0.75, stun: 0.4, back: 1.2, look: 1.6 }, prop: { k: 2.2 }, cave: { r: 3, share: 0.85 },
 };
 
 /** How each machine shoots: how far, how many times a second, and its base damage. The second line of each pair is what a version changes. */
@@ -34,6 +39,9 @@ const spell = (base, l, s, el, k = 1) => dmgText(base * k, l, s, el), minion = (
 const lifeOf = (base, l, s) => `${Math.round(machineSd(base, l) * s.minionLifeMult)} life`, shards = (l) => 3 + Math.floor(l / 6), bolts = (l) => 3 + Math.floor(l / 3);
 /** Without the line that no longer holds. */
 const less = (id, no, ...more) => (l, s) => [...old(id)(l, s).filter((t) => !no.test(t)), ...more];
+
+/** The Hewer's own skills in fewer words, so that two cards fit a phone. */
+const beat = (l, s) => old('twincut')(l, s).filter((t) => /^Up to/.test(t)), hook = (l, s) => old('hookline')(l, s).map((t) => t.replace(/: it pulls.*/, '')), run = less('shoulder', /^Adds|^Goes/, 'Breaks what is in the way');
 
 /** What Overdose gives, for the card and the fight alike. */
 const dosed = (l) => ({ ias: Math.round(V.overdose.k * (14 + 2 * l)), move: Math.round(V.overdose.k * (10 + l)), crit: Math.round(V.overdose.k * (2 + Math.floor(l / 2))) });
@@ -59,6 +67,25 @@ export const FORMS = {
   plating: [F('Reactive Plates', 'burst', 'When something hits you, a plate blows outwards and hits everything around you.', and('plating'), {}), F('Force Field', 'shield', 'A field takes the first blows for you, and comes back when you have not been hurt for 8 seconds.', and('plating'), {})],
   rally: [F('Break Their Nerve', 'frail', 'Everything that hears the shout is shaken. It slows down and takes more damage from you.', (l, s) => [...old('rally')(l, s), `Enemies within ${V.nerve.r} tiles take ${pc(V.nerve.k)} more damage from you for ${V.nerve.t} seconds`]),
     F('Hold This Spot', 'plant', 'Mark a circle on the floor. You and your teammates are stronger inside it, and get nothing outside it.', (l) => { const b = SKILLS.rally.buff(l); return [`+${Math.round(b.allDmg * V.stand.k)}% damage inside the circle`, `Regenerate ${Math.round(b.lifeRegen * 2)} life per second`, 'Damage taken is 15% lower', 'Stuns nearby enemies for 1 second', `Radius ${V.stand.r}, lasts ${V.stand.t} seconds`]; })],
+  // ---------- Hewer ----------
+  twincut: [F('Wide Swings', 'round', 'Both cuts go through everything in front of you, and none of it is spared. One enemy alone takes a little less.', (l, s) => [`2 cuts at ${Math.round((110 + 11 * (l - 1)) * V.wide.share)}% weapon damage to everything in front of you`, ...beat(l, s)]),
+    F('Deep Cuts', 'frail', 'The second cut leaves a wound that goes on bleeding after you have moved on.', (l, s) => [old('twincut')(l, s)[0], ...beat(l, s), `The wound bleeds for ${Math.round((110 + 11 * (l - 1)) * V.deep.share)}% weapon damage over ${V.deep.t} seconds`])],
+  hookline: [F('Three Hooks', 'many', 'Three chains instead of one. Up to three small ones come to you at once.', (l, s) => [...hook(l, s), `Two more small ones come along, for ${pc(V.three.share)} of the damage`]),
+    F('Zip Line', 'speed', 'It always takes you to them, however small they are, and you land hard.', (l, s) => [...hook(l, s).filter((t) => !/^Stuns/.test(t)), `Stuns within ${V.zip.r} tiles for ${V.zip.stun} seconds as you arrive`])],
+  breakthrough: [F('Clean Cut', 'back', 'If it kills, half of the beats it spent come straight back.', and('breakthrough', `A kill gives ${pc(V.clean.back)} of the beats back`)),
+    F('Rockburst', 'burst', 'The blow goes into the ground as well, and hits everything around you.', (l, s) => [...old('breakthrough')(l, s), `${pc(V.rock.share)} of it to everything within ${V.rock.r} tiles`])],
+  secondwind: [F('Shared Breath', 'heal', 'Teammates close to you get some of the life that you get back.', (l, s) => [...old('secondwind')(l, s), `Teammates within ${V.breath.r} tiles get ${pc(V.breath.share)} of it as well`, `With nobody there, you get ${pc(V.breath.alone - 1)} more yourself`]),
+    F('Hungry', 'held', 'It gives you nothing while you are well, and a great deal more once you are hurt.', (l, s) => [`Up to ${r1(windMost(s?.ownLife || 100, l) * V.hungry.k)} life per second, but only below ${pc(V.hungry.below)} of your life`, ...old('secondwind')(l, s).slice(1)])],
+  brace: [F('Riposte', 'one', 'The answer hits twice as hard.', (l, s) => [`Stops one blow from close by, for ${BRACE.window} seconds`, `Answers with ${Math.round((150 + 14 * (l - 1)) * V.riposte.k)}% weapon damage`, ...old('brace')(l, s).slice(2)]),
+    F('Wall of Picks', 'shield', 'Hold them up for longer. Shots stop as well, and teammates beside you are covered.', (l) => [`Stops one blow from close by, and every shot, for ${V.picks.window} seconds`, `Answers a blow with ${150 + 14 * (l - 1)}% weapon damage`, `+${BRACE.gain} beats for a blow, 1 for a shot`, `Teammates within ${V.picks.r} tiles take ${V.picks.guard}% less while you do it`, 'Not against charges, or anything on the ground'], { time: V.picks.window })],
+  doubleshift: [F('Piece Rate', 'loop', 'You are paid by the piece: everything that dies near you makes the shift last longer.', (l, s) => [old('doubleshift')(l, s)[0], 'Beats stay, and nothing slows you', `Every kill close by adds ${V.piece.per} seconds`, `Up to ${V.piece.most} seconds more in all`]),
+    F('Clocking Off', 'burst', 'When the shift ends, every beat you still have goes off at once.', (l, s) => [old('doubleshift')(l, s)[0], 'Beats stay, and nothing slows you', `Ends with ${pc(V.clock.per)} weapon damage for each beat`, `Radius ${V.clock.r}, and the beats are gone`])],
+  scatter: [F('Grit in the Eye', 'aim', 'They can hardly see. For a while, half of what they aim at you or your team misses.', (l, s) => [...old('scatter')(l, s).slice(0, 3), `They miss ${pc(V.grit.miss)} of the time for ${V.grit.t} seconds. Bosses do not`]),
+    F('Heavy Stone', 'fist', 'Bigger stones. They hit harder and throw everything back.', (l, s) => [`${Math.round((80 + 9 * (l - 1)) * V.heavy.share)}% weapon damage to everything in front of you`, ...old('scatter')(l, s).slice(1, 3), `Throws them back ${V.heavy.back} tiles`])],
+  shoulder: [F('Tunnel', 'line', 'The way you came stays open for a while. You and your team move faster along it.', (l, s) => [...run(l, s), `+${V.tunnel.move}% movement speed along your path for ${V.tunnel.t} seconds`]),
+    F('Battering Ram', 'wave', 'You push them ahead of you, not aside. Whoever ends up against a wall is hurt again.', (l, s) => [...run(l, s).map((t) => (/^Throws/.test(t) ? `Drives them forward and stuns for ${SHOULDER.stun} seconds` : t)), `Into a wall: ${pc(V.ram.share)} more damage, and a longer stun`])],
+  bringdown: [F('Pit Prop', 'plant', 'The stones hold for much longer, and nothing shoots through them.', less('bringdown', /^The stones|^Wedges/, `The stones block the way ${V.prop.k} times as long`)),
+    F('Cave-In', 'spread', 'Much more of the roof, in smaller pieces. Nothing is left standing to hide behind.', (l) => [`${Math.round((320 + 36 * (l - 1)) * V.cave.share)}% weapon damage`, `Radius ${V.cave.r}, lands after ${BRING.warn} second`, `Stuns for ${BRING.stun} second`, 'Leaves no stones in the way'])],
   // ---------- Psion ----------
   ember: [F('Splitting Ember', 'split', 'It breaks up when it hits, and the pieces go looking for somebody else.', (l, s) => [`${spell(7.7, l, s, 'heat', V.split.main)} damage`, 'Small burst on impact', `${V.split.n} pieces for ${spell(7.7, l, s, 'heat', V.split.share)} each`]),
     F('Held Flame', 'held', 'Hold the button and it grows. Let go to throw it. A quick tap still throws a small one.', (l, s) => [`${spell(7.7, l, s, 'heat')} damage from a tap`, `Up to ${spell(7.7, l, s, 'heat', 1 + V.held.dmg)} when held for ${V.held.t} seconds`, 'The burst grows as well', 'Full strength costs twice the energy'], { hold: V.held.t })],

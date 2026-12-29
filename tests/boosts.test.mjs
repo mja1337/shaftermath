@@ -98,13 +98,14 @@ test('a hit on a teammate carries the strength the host worked out', () => {
 
 // ---------- Protocols ----------
 test('every class can finish at least ten Protocols with gear it can wear', () => {
-  const OWN = { marine: ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'shield'], psion: ['focus', 'relay', 'shield'], engineer: ['tool', 'relay', 'shield'] };
+  const OWN = { marine: ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'shield'], psion: ['focus', 'relay', 'shield'], engineer: ['tool', 'relay', 'shield'], miner: ['pick', 'blade', 'hammer', 'shield'] };
   for (const cls of Object.keys(OWN)) { let n = 0; for (const p of PROTOCOLS) { const types = p.types.filter((t) => [...OWN[cls], 'helm', 'chest'].includes(t)); if (types.length) n++; for (const type of types) { const h = createHero('x', cls); h.level = 30; const it = { ...rollItem({ ilvl: 1, type, rarity: 'normal' }), sockets: p.chips.length, chips: [], known: true }; let done = null; for (const c of p.chips) done = socketChip(it, makeChip(c)); assert.ok(done, `${p.name} in a ${type}`); assert.ok(!equipProblem(h, computeStats(h), it), `${cls} cannot wear a ${type}`); } } assert.ok(n >= 10, `${cls} has ${n}`); }
 });
 
 // ---------- pictures ----------
+// Picks are not on the sheet yet: they are photographed from their models in the game, or drawn by hand without 3D graphics
 test('there is a picture of everything, and the sheet is the size the list says', () => {
-  const tiers = {}; for (const b of Object.values(BASES)) if (b.type !== 'chip') (tiers[b.type] ||= []).push(b);
+  const tiers = {}; for (const b of Object.values(BASES)) if (b.type !== 'chip' && b.type !== 'pick') (tiers[b.type] ||= []).push(b);
   for (const [type, l] of Object.entries(tiers)) for (let t = 1; t <= l.length; t++) for (const look of BASES[`${type}${t}`].jewel ? ['.normal', '.magic', '.rare', '.set', '.unique'] : ['', '.s', '.u']) assert.ok(PICTURES[`${type}${t}${look}`], `${type}${t}${look}`);
   for (const k of ['stim', 'cell']) for (let n = 1; n <= TOP_GRADE; n++) assert.ok(PICTURES[k + n]);
   const f = readFileSync(new URL(`../${SHEET.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(SHEET.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one');

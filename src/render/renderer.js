@@ -22,6 +22,7 @@ import { ELECTRIC, STRIP, TORCH } from '../data/office.js';
 import { span, guise } from '../data/seam.js';
 import { shrineOf } from '../data/shrines.js';
 import { standing } from '../game/seam.js';
+import { chains } from '../game/hewer.js';
 import { under, working } from '../game/office.js';
 import { isRock } from '../game/path.js';
 import { jobHue, progress, HOLD_TEXT } from '../game/contract.js';
@@ -139,7 +140,8 @@ export class Renderer {
       else if (e.h) { const u = e.h.p, x = isoX(u.x, u.y), y = isoY(u.x, u.y); if (!u.dead && L.zone === 1 && wetAt(L, u.x, u.y)) { wade(ctx, x, y, 12, 7, G.time, (X, Y) => drawHero(ctx, X, Y, e.h)); continue; } shadow(ctx, x, y, u.dead ? 18 : 13); if (u.dead) { ctx.save(); ctx.translate(x - 20, y - 4); ctx.rotate(1.45); drawHero(ctx, 0, 0, e.h); ctx.restore(); } else drawHero(ctx, x, y - (u.lift || 0) * 36, e.h); } else if (e.t) { ctx.globalAlpha = e.a ?? 1; drawPet(ctx, isoX(e.t.x, e.t.y), isoY(e.t.x, e.t.y), e.t, G.time); ctx.globalAlpha = 1; }
       else if (e.g) this.drawItem(e.g); else if (e.b) this.drawProj(e.b, G.time); else this.drawFx(e.f);
     }
-    if (p.reel) { const m = L.mons.find((q) => q.def.look === 'officer'), a = m || p.reel; this.chain(isoX(a.x, a.y), isoY(a.x, a.y) - 40, isoX(p.x, p.y), isoY(p.x, p.y) - 20); }
+    for (const [a, b] of chains(G)) if (seen(a) || seen(b)) this.chain(isoX(b.x, b.y), isoY(b.x, b.y) - 18, isoX(a.x, a.y), isoY(a.x, a.y) - 20);
+    if (p.reel && !p.reel.m) { const m = L.mons.find((q) => q.def.look === 'officer'), a = m || p.reel; this.chain(isoX(a.x, a.y), isoY(a.x, a.y) - 40, isoX(p.x, p.y), isoY(p.x, p.y) - 20); }
     this.lighting(G, seen);
     ctx.setTransform(S, 0, 0, S, this.canvas.width / 2 - this.cam.x * S, this.canvas.height / 2 - this.cam.y * S);
     if (L.zone === 4) this.drawSteam(L, G.time, cx, cy, R, visible, seen);
@@ -298,6 +300,7 @@ export class Renderer {
       for (let i = 10; i >= 0; i--) { const a = a0 + ((a1 - a0) * i) / 10, q = f.reach * 0.62, wx = f.x + Math.cos(a) * q, wy = f.y + Math.sin(a) * q; ctx.lineTo(isoX(wx, wy), isoY(wx, wy) - 17); }
       ctx.closePath(); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
     } else if (f.k === 'beam') {
+      if (f.as === 'links') return; // a chain, drawn with the others
       const x1 = isoX(f.x1, f.y1), y1 = isoY(f.x1, f.y1) - f.z1, y0 = y - f.z, d = Math.hypot(x1 - x, y1 - y0) || 1, n = f.jag ? Math.max(3, Math.round(d / 16)) : 1, nx = -(y1 - y0) / d, ny = (x1 - x) / d;
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const [w, c, al] of [[f.w * 3.4, f.color, 0.35], [f.w * 1.3, f.color, 0.9], [f.w * 0.55, '#ffffff', 1]]) { ctx.globalAlpha = al * (1 - k); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y0); for (let i = 1; i < n; i++) { const o = Math.sin(f.seed + i * 12.9 + Math.floor(f.t * 40) * 7) * f.jag; ctx.lineTo(x + ((x1 - x) * i) / n + nx * o, y0 + ((y1 - y0) * i) / n + ny * o); } ctx.lineTo(x1, y1); ctx.stroke(); }
@@ -359,8 +362,8 @@ export class Renderer {
     for (const l of this.labels) { const on = l.g === ui.focus, a = l.dim ? 0.55 : 1; font(l.dim ? 11 : 12.5, 600); ctx.globalAlpha = a; const f = ctx.createLinearGradient(0, l.y - l.h / 2, 0, l.y + l.h / 2); f.addColorStop(0, on ? 'rgba(66,108,138,.96)' : 'rgba(34,41,48,.88)'); f.addColorStop(1, on ? 'rgba(20,40,56,.96)' : 'rgba(5,7,9,.88)'); ctx.fillStyle = f; ctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h); ctx.fillStyle = l.g.color; ctx.globalAlpha = 0.9 * a; ctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, 2, l.h); ctx.globalAlpha = a; if (l.g.beam || on) { ctx.strokeStyle = on ? '#9fe8ff' : l.g.color; ctx.lineWidth = 1; ctx.strokeRect(l.x - l.w / 2 + 0.5, l.y - l.h / 2 + 0.5, l.w - 1, l.h - 1); } ctx.fillStyle = l.g.color; ctx.fillText(l.g.label, l.x, l.y + 1); } ctx.globalAlpha = 1;
     for (const o of L.objs) if (o.name && (L.town || o.lost || o === ui.focus || o.type === 'corpse' || o.type === 'portal') && seen(o)) { const q = this.toPage(o.x, o.y, { npc: 62, lift: 86, stash: 52, fabricator: 62, board: 74, portal: 70 }[o.type] || 34); font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(o.name, q.x, q.y); ctx.fillStyle = o === ui.focus ? '#ffffff' : o.type === 'portal' ? beaconHue(o.seat)[0] : '#f0d9a8'; ctx.fillText(o.name, q.x, q.y); const due = o.npc === 'clerk' && G.hero.owed?.length > 0, news = !due && o.npc && !o.lost && tale(G.hero, o.npc), sub = due ? 'Has your pay' : news ? 'Has a story' : o.title; if (sub) { font(11, due || news ? 700 : 500); ctx.strokeText(sub, q.x, q.y + 13); ctx.fillStyle = due ? '#7dffb0' : news ? '#ffc861' : '#9fb4c0'; ctx.fillText(sub, q.x, q.y + 13); } }
     if (ui.focus && !ui.focus.name && FOCUS_NAME[ui.focus.type]) { const o = ui.focus, name = o.type === 'lift' && !liftOn(G.run, o) ? 'Switch the Lift On' : o.type === 'shrine' ? `Shrine: ${shrineOf(o).say}` : (L.zone === 2 && OFFICE_NAME[o.type]) || FOCUS_NAME[o.type], q = this.toPage(o.x, o.y, { lift: 84, sealed: 74, pump: 70, shrine: 74, notice: 62, aidbox: 60, fusebox: 60, maskbox: 58, relief: 58, placard: 56 }[o.type] || 38); font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(name, q.x, q.y); ctx.fillStyle = '#fff'; ctx.fillText(name, q.x, q.y); }
-    const work = G.p.act?.fix || G.p.act?.set || (ui.focus && !ui.focus.type && !ui.focus.def && !ui.focus.uidG && HAZARDS[ui.focus.kind] ? ui.focus : null);
-    if (work) { const q = this.toPage(work.x, work.y, G.p.act?.set === work ? 58 : 34), a = G.p.act, k = a && (a.fix === work || a.set === work) ? clamp(a.t / a.dur, 0, 1) : -1, s = k < 0 ? `Disarm ${HAZARDS[work.kind].name}` : a.set ? `Setting up ${SKILLS[a.id].name}` : 'Disarming'; font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(s, q.x, q.y); ctx.fillStyle = '#fff'; ctx.fillText(s, q.x, q.y); if (k >= 0) { ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(q.x - 33, q.y + 11, 66, 8); ctx.fillStyle = '#7dffb0'; ctx.fillRect(q.x - 31, q.y + 13, 62 * k, 4); } }
+    const work = G.p.act?.fix || G.p.act?.dig || G.p.act?.set || (ui.focus && !ui.focus.type && !ui.focus.def && !ui.focus.uidG && (HAZARDS[ui.focus.kind] || ui.focus.f) ? ui.focus : null);
+    if (work) { const q = this.toPage(work.x, work.y, G.p.act?.set === work ? 58 : 34), a = G.p.act, k = a && (a.fix === work || a.dig === work || a.set === work) ? clamp(a.t / a.dur, 0, 1) : -1, s = work.f ? (k < 0 ? 'Clear the stones' : 'Digging out') : k < 0 ? `Disarm ${HAZARDS[work.kind].name}` : a.set ? `Setting up ${SKILLS[a.id].name}` : 'Disarming'; font(13, 700); ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(s, q.x, q.y); ctx.fillStyle = '#fff'; ctx.fillText(s, q.x, q.y); if (k >= 0) { ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(q.x - 33, q.y + 11, 66, 8); ctx.fillStyle = '#7dffb0'; ctx.fillRect(q.x - 31, q.y + 13, 62 * k, 4); } }
     this.jobBar(G, seen, font);
     if (ui.showNumbers) for (const f of G.floats) { const q = this.toPage(f.x, f.y, f.z), k = f.t / f.life; font(f.size * Math.min(1.35, Math.max(1, Z)), 700); ctx.globalAlpha = 1 - k * k; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(f.text, q.x, q.y); ctx.fillStyle = f.color; ctx.fillText(f.text, q.x, q.y); }
     ctx.globalAlpha = 1;

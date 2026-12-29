@@ -23,11 +23,12 @@ export const MUFFLE = 0.55;
 /** The loudest thing there is. */
 export const LOUDEST = 14;
 /** How far a weapon is heard. */
-export const WEAPON_NOISE = { pistol: 7, rifle: 8.5, shotgun: 10, focus: 5, tool: 4, blade: 2.5, hammer: 4.5, fist: 2 };
+export const WEAPON_NOISE = { pistol: 7, rifle: 8.5, shotgun: 10, focus: 5, tool: 4, pick: 3.5, blade: 2.5, hammer: 4.5, fist: 2 };
 /** Skills with a noise of their own. The others are as loud as the weapon in your hand if they use it, and silent if not. */
 export const SKILL_NOISE = {
   rail: 11, charge: 5, slam: 9, rally: 11, grenade: 2,
   ember: 5.5, immolate: 5.5, flare: 5, shard: 4.5, nova: 5, spark: 5, chain: 6, blink: 2,
+  hookline: 4, brace: 2, breakthrough: 7, doubleshift: 2, scatter: 4, shoulder: 6, bringdown: 3, // the roof itself is heard further
   drone: 3, turret: 3, flamer: 3, pylon: 3, walker: 5, gas: 4, overclock: 2,
 };
 export const MACHINE_NOISE = { drone: 4.5, turret: 5.5, flamer: 4.5, pylon: 4.5 };

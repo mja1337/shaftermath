@@ -9,7 +9,7 @@ export const ROOF = { reach: 1.9, more: 0.6, warn: 1.35, hit: 12, foe: 23, boss:
 export const span = (o) => ROOF.reach + ROOF.more * (o.seed ?? 0.5);
 /** What comes down blocks the way for this long, and then slumps into stones you can walk over. gap: how close to anybody a stone will land. most: the most at once from one fall. */
 export const PILE = { time: 12, gap: 0.85, most: 14 };
-/** A Hewer clears stones this many times faster than waiting does, from this close, and comes to them from this far off when they are in its way. */
+/** A Collier clears stones this many times faster than waiting does, from this close, and comes to them from this far off when they are in its way. */
 export const DIG = { rate: 7, near: 1.35, far: 7 };
 /** How far the first Canary to see you can be heard. */
 export const SHRIEK = 8.5;

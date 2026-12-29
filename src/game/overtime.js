@@ -19,9 +19,9 @@ export const owing = (L) => (L.quota ? Math.max(0, L.quota.need - L.quota.n + L.
 export function openShaft(L) { const o = L.objs.find((q) => q.type === 'sealed'); if (o) { o.type = 'down'; L.exit = { x: o.x, y: o.y + 1 }; L.mapDirty = true; } return o || null; }
 
 /** What finishing a floor pays each player: an item, credits, and a good chip every other floor. */
-export function overPay(n, lvl, r = rng) {
+export function overPay(n, lvl, r = rng, cls) {
   const rarity = r.chance(Math.min(0.6, 0.12 + n * 0.04)) ? (r.chance(0.5) ? 'unique' : 'set') : 'rare', cash = Math.round((60 + lvl * 9) * r.range(0.9, 1.1));
-  return [{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, lvl + 3), rarity, r }) }, ...(n % 2 ? [] : [{ kind: 'item', it: goodChip(lvl, r) }]), ...[1, 2, 3].map(() => ({ kind: 'credits', n: cash }))];
+  return [{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, lvl + 3), rarity, r, cls }) }, ...(n % 2 ? [] : [{ kind: 'item', it: goodChip(lvl, r) }]), ...[1, 2, 3].map(() => ({ kind: 'credits', n: cash }))];
 }
 /** What the list under the map says. */
 export function overLine(L) {

@@ -121,7 +121,7 @@ test('anyone in Head Office who can lead a pack can be Employee of the Month, an
 
 // ---------- the Replacement ----------
 test('the Replacement has a trick for every active skill of every class, and two different ones for anybody', () => {
-  for (const id in SKILLS) if (!SKILLS[id].passive && SKILLS[id].time !== undefined) assert.ok(TRICKS[id] || ['plating', 'repair'].includes(id), id);
+  for (const id in SKILLS) if (!SKILLS[id].passive && SKILLS[id].time !== undefined) assert.ok(TRICKS[id] || SKILLS[id].soon || ['plating', 'repair', 'secondwind'].includes(id), id);
   for (const w in SPARE_TRICKS) for (const id of SPARE_TRICKS[w]) assert.ok(TRICKS[id], id);
   for (const cls in CLASSES) { const h = createHero('A', cls), t = bestTricks(h); assert.equal(t.length, 2); assert.notEqual(TRICKS[t[0]][0], TRICKS[t[1]][0]); h.skills = Object.fromEntries(Object.keys(SKILLS).filter((id) => SKILLS[id].cls === cls).map((id, i) => [id, i + 1])); assert.equal(bestTricks(h).length, 2); }
 });

@@ -1,0 +1,218 @@
+// The Hewer: picks and no guns, beats and the life they bring back, the hook, opening armour, the brace, and digging out from under a fall.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../src/game/world.js';
+import { createHero, computeStats, equipItem, equipProblem, holdsTwo, learnSkill, settleHands, skillLock } from '../src/game/hero.js';
+import { hurtMonster, hurtPlayer, alive } from '../src/game/combat.js';
+import { makeMonster } from '../src/game/monsters.js';
+import { rollItem, itemLines } from '../src/game/items.js';
+import { rollDrops } from '../src/game/loot.js';
+import { giveWay, pileAt, propGone, raise, standing } from '../src/game/seam.js';
+import { meleeSwing } from '../src/game/skills.js';
+import { armoured, beatsOf, canDig, chains, dig, isLoose, light } from '../src/game/hewer.js';
+import { FIX, FIX_XP } from '../src/game/traps.js';
+import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEWER, HOOK, RHYTHM, SCATTER, SHIFT, SHOULDER, WIND, windMost } from '../src/data/hewer.js';
+import { DRILL, ROOF } from '../src/data/seam.js';
+import { pace } from '../src/game/player.js';
+import { recharge } from '../src/data/classes.js';
+import { CLASSES, SKILLS, classSkills, breakPct } from '../src/data/classes.js';
+import { BASES, barred, pairFor } from '../src/data/bases.js';
+import { MONSTERS, scale } from '../src/data/monsters.js';
+import { drawHero } from '../src/render/actors.js';
+import { MODELS } from '../src/render/gl/models.js';
+import { Rig } from '../src/render/gl/rig.js';
+import { hero as figure, GESTURES } from '../src/render/gl/body.js';
+import { Controls } from '../src/ui/controls.js';
+import { Host, Guest } from '../src/net/party.js';
+import { pair } from '../src/net/link.js';
+import * as K from '../src/net/pack.js';
+
+const stub = () => { const log = { said: [] }; return { log, banner: (a, b) => log.said.push(`${a}: ${b}`), message: (t) => log.said.push(t), rumble() {}, changed() {}, openPanel() {}, save() {}, died() {}, revived() {}, hostGone() {} }; };
+const held = (i) => [0, 1, 2, 3, 4, 5].map((k) => k === i), look = (G, slot, at) => ({ move: null, held: held(slot), aim: at ? { x: at.x, y: at.y, target: at.def ? at : null } : { x: G.p.x + 1, y: G.p.y, target: null } });
+const run = (all, s, each) => { for (let t = 0; t < s; t += 1 / 30) { for (const G of [all].flat()) G.update(1 / 30, look(G, -1)); each?.(t); } };
+/** Holds a slot for a while, aimed at something. */
+const use = (G, slot, at, s = 0.1, each) => { for (let t = 0; t < s; t += 1 / 30) { G.update(1 / 30, look(G, slot, at)); each?.(t); } };
+const SKILLED = { twincut: 5, hookline: 3, breakthrough: 3, secondwind: 5, brace: 3 };
+const start = (cls = HEWER, more = {}) => { const h = Object.assign(createHero('T', cls), { level: 24 }, more); h.attrs.vitality = 300; if (cls === HEWER) { h.skills = { ...SKILLED }; h.slots = ['attack', 'twincut', 'hookline', 'breakthrough', 'brace', null]; } const G = new Game(h, stub()); G.run.lifts.push(5, 9, 13); return G; };
+/** Clears a floor down to one empty hall, 20 across, with you in the middle of it. */
+const clear = (G) => { const L = G.level; Object.assign(L, { mons: [], traps: [], objs: [], born: [], areas: [], falls: [], piles: [], vaults: [] }); L.tiles.fill(0); L.block.fill(0); for (let y = 20; y < 40; y++) for (let x = 20; x < 40; x++) L.tiles[y * L.w + x] = 1; Object.assign(G.p, { x: 30.5, y: 30.5 }); return L; };
+const hall = (floor = 15, cls) => { const G = start(cls); G.enter(floor); const L = clear(G); G.p.energy = 1e4; return { G, L, p: G.p }; };
+/** Something that stands still and never dies, unless told otherwise. */
+const put = (G, key, x, y = 30.5, more = {}) => { const m = makeMonster(key, G.level.mlvl, x, y); Object.assign(m, { id: ++G.ids.n, state: 'chase', cd: 1e9, life: 1e8, maxLife: 1e8, wake: true }, more); G.level.mons.push(m); G.level.born.push(m); return m; };
+const still = (m, x = m.x, y = m.y) => { m.x = x; m.y = y; m.stun = 9; };
+const thing = (type, stats = {}, o = {}) => ({ ...rollItem({ ilvl: 1, type, rarity: 'normal', cls: type === 'pick' ? HEWER : undefined }), rarity: 'magic', name: 'Test', known: true, sockets: 0, chips: [], stats, ...o });
+const blow = (G, m, o = {}) => { G.p.safe = 0; const was = G.p.life; hurtPlayer(G, { phys: 10 }, m, o); return was - G.p.life; };
+
+// ---------- the class ----------
+test('the fourth class starts with a pick in each hand, and has nine skills in three branches that can all be learned', () => {
+  assert.equal(Object.keys(CLASSES).length, 4); const c = CLASSES[HEWER], h = createHero('T', HEWER), S = computeStats(h); assert.equal(c.name, 'Hewer'); assert.ok(h.equip.weapon.base === 'pick1' && h.equip.offhand.base === 'pick1'); assert.ok(holdsTwo(h)); assert.equal(S.weapon.hands.length, 2); assert.deepEqual(h.slots.slice(0, 2), ['attack', 'twincut']); assert.ok(h.skills.secondwind);
+  const all = classSkills(HEWER); assert.equal(all.length, 9); assert.ok(!all.some((s) => s.soon)); h.level = 40; h.skillPoints = 99; for (const s of all) for (let i = 0; i < 3; i++) learnSkill(h, s.id); for (const s of all) assert.ok(h.skills[s.id] >= 3, s.id);
+  for (const s of all) for (const l of [1, 10, 20]) for (const t of s.info(l, S)) assert.ok(typeof t === 'string' && t && !/undefined|NaN|Infinity|\d\.\d{3}|Not ready/.test(t), `${s.id}: ${t}`);
+});
+test('the monster that used to be called a Hewer is a Collier now, and nothing else about it has changed', () => {
+  assert.equal(MONSTERS.hewer.name, 'Collier'); assert.ok(!Object.values(MONSTERS).some((m) => /hewer/i.test(m.name)));
+});
+test('only a Hewer can use picks, and a Hewer never uses a gun', () => {
+  const pick = thing('pick'), h = createHero('T', HEWER); for (const cls of ['marine', 'psion', 'engineer']) { const o = createHero('T', cls); assert.match(equipProblem(o, computeStats(o), pick), /Only a Hewer/); assert.ok(barred(cls, 'pick')); assert.equal(equipItem(o, computeStats(o), pick).ok, false); }
+  for (const type of ['pistol', 'rifle', 'shotgun']) { const gun = thing(type), was = h.equip.weapon; assert.match(equipProblem(h, computeStats(h), gun), /does not use guns/); assert.equal(equipItem(h, computeStats(h), gun).ok, false); assert.equal(h.equip.weapon, was); assert.ok(barred(HEWER, type)); }
+  for (const type of ['blade', 'hammer', 'shield']) assert.ok(!barred(HEWER, type), type); assert.equal(pairFor('pick').cls, HEWER); assert.equal(pairFor('pistol').cls, 'marine'); assert.ok(itemLines(pick).length);
+});
+test('what falls suits who it falls for: no guns for a Hewer, no picks for anybody else', () => {
+  const G = start(), kinds = (cls) => { const n = {}; for (let i = 0; i < 1500; i++) { const it = rollItem({ ilvl: 12, cls }); const t = BASES[it.base].type; n[t] = (n[t] || 0) + 1; } return n; }; const mine = kinds(HEWER), theirs = kinds('marine'), none = kinds(); assert.ok(mine.pick > 20); for (const t of ['pistol', 'rifle', 'shotgun']) { assert.ok(!mine[t], t); assert.ok(theirs[t] > 5, t); } assert.ok(!theirs.pick && !none.pick);
+  for (let i = 0; i < 300; i++) for (const d of rollDrops('boss', 12, { cls: HEWER })) if (d.it || d.base) assert.ok(!['pistol', 'rifle', 'shotgun'].includes(BASES[(d.it || d).base]?.type)); assert.equal(G.luck().cls, HEWER);
+});
+
+// ---------- beats and Second Wind ----------
+test('every swing that lands is a beat, up to ten: you swing quicker, and they go three seconds after the last one', () => {
+  const { G, p } = hall(), m = put(G, 'hewer', 31.6), slow = G.S.weapon.speed; use(G, 0, m, 0.05); const first = p.act.dur; assert.ok(Math.abs(first - 1 / slow) < 1e-9); use(G, 0, m, 9, () => still(m, 31.6)); assert.equal(beatsOf(p), RHYTHM.most); run(G, 0.8); assert.equal(p.act, null); use(G, 0, m, 0.05); assert.ok(Math.abs(p.act.dur - 1 / (slow * (1 + RHYTHM.faster * 10))) < 1e-9, 'a quarter faster');
+  run(G, 0.6); m.x = 38; const kept = RHYTHM.idle - 0.8; run(G, kept); assert.equal(beatsOf(p), 10, 'for three seconds they stay'); run(G, 1.4); assert.ok(beatsOf(p) < 8 && beatsOf(p) > 0, 'then they drain'); run(G, 2); assert.equal(beatsOf(p), 0);
+  const was = beatsOf(p); meleeSwing(G, Math.PI, 1); assert.equal(beatsOf(p), was, 'a swing at nothing is not one'); put(G, 'hewer', 31.5, 30.2); put(G, 'hewer', 31.5, 30.9); meleeSwing(G, 0, 1); assert.equal(beatsOf(p), was + 1, 'and one that hits two is only one');
+  const { G: O } = hall(15, 'marine'); O.hero.equip.weapon = thing('blade'); O.refresh(); put(O, 'hewer', 31.6); meleeSwing(O, 0, 1); assert.equal(beatsOf(O.p), 0, 'nobody else has them');
+});
+test('Second Wind gives life for swings, never more in a second than its ceiling, whatever you wear and however hard you hit', () => {
+  const rate = (gear = {}, dmg, n = 1) => { const { G, p } = hall(); G.hero.equip.weapon = thing('pick', gear, { dmg: dmg || [10, 12] }); G.hero.equip.offhand = thing('pick', gear, { dmg: dmg || [10, 12] }); G.refresh(); const all = Array.from({ length: n }, (_, i) => put(G, 'hewer', 31.5, 30.1 + i * 0.35)); use(G, 1, all[0], 6, () => { all.forEach((m, i) => still(m, 31.5, 30.1 + i * 0.35)); p.life = 50; p.energy = 1e4; }); p.healed = 0; const most = windMost(G.S.ownLife, G.S.skill('secondwind')); use(G, 1, all[0], 10, () => { all.forEach((m, i) => still(m, 31.5, 30.1 + i * 0.35)); p.life = 50; p.energy = 1e4; }); return { got: p.healed / 10, most, own: G.S.ownLife }; };
+  const plain = rate(), hard = rate({ dmgPct: 300 }, [400, 500]), geared = rate({ life: 200, skillAll: 5, skillMiner: 5, vitality: 100 }), crowd = rate({}, null, 3); assert.ok(plain.got > 0 && plain.got <= plain.most * 1.02, `${plain.got} of ${plain.most}`); assert.ok(Math.abs(hard.got - plain.got) < plain.most * 0.12, 'not by damage'); assert.ok(Math.abs(geared.most - plain.most) < 1e-9, 'gear does not raise the ceiling'); assert.ok(crowd.got <= crowd.most * 1.02, 'a crowd gives no more');
+  assert.ok(Math.abs(plain.most - plain.own * (WIND.most + WIND.per * 5)) < 1e-9); assert.equal(windMost(100, 0), 0); const { G, p } = hall(); G.hero.skills.secondwind = 0; G.refresh(); const m = put(G, 'hewer', 31.5); p.life = 50; use(G, 1, m, 3, () => still(m, 31.5)); assert.ok(!p.healed, 'nothing without a point in it');
+});
+
+// ---------- the skills ----------
+test('Twin Cut is two swings, one with each pick', () => {
+  const { G, p } = hall(); G.hero.equip.weapon = thing('pick', {}, { dmg: [10, 10] }); G.hero.equip.offhand = thing('pick', {}, { dmg: [100, 100] }); G.refresh(); G.S.crit = 0; const m = put(G, 'hewer', 31.6, 30.5, { res: {}, def: { ...MONSTERS.hewer, res: {}, armor: 0 } }), hits = []; let was = m.life; use(G, 1, m, 0.06); use(G, -1, m, 1, () => { still(m, 31.6); if (m.life < was) hits.push(was - m.life); was = m.life; });
+  assert.equal(hits.length, 2); assert.ok(hits[1] > hits[0] * 6, `${hits}`); assert.equal(beatsOf(p), 2);
+});
+test('Hook Line brings the small ones to you, and you to the big ones', () => {
+  const { G, p } = hall(), small = put(G, 'nipper', 36, 30.5, { cd: 1e9 }); assert.ok(light(small)); use(G, 2, small, 0.4); run(G, 0.35); assert.ok(small.x - p.x < 2, `${small.x - p.x}`); assert.ok(p.x < 30.8, 'and you stay where you are'); assert.equal(beatsOf(p), 1); assert.equal(p.hook ?? null, null);
+  const b = hall(), big = put(b.G, 'shellback', 36); assert.ok(!light(big)); use(b.G, 2, big, 0.3, () => still(big, 36)); run(b.G, 0.6, () => still(big, 36)); assert.ok(b.p.x > 34, `${b.p.x}`); assert.equal(b.p.hook ?? null, null, 'only a boss keeps the chain');
+  const w = hall(), far = put(w.G, 'nipper', 36); w.L.tiles[30 * w.L.w + 33] = 0; use(w.G, 2, far, 0.4); run(w.G, 0.4); assert.ok(far.life === far.maxLife, 'not through a wall');
+});
+test('the hook stays in a boss for three seconds: you go where it goes, but walk away, or let something come between, and it snaps', () => {
+  const ready = (key = 'contractor') => { const { G, L, p } = hall(), m = put(G, key, 35); use(G, 2, m, 0.3, () => still(m, 35)); run(G, 0.7, () => still(m, 35)); return { G, L, p, m }; };
+  const a = ready(); assert.ok(a.p.hook?.m === a.m, 'it holds'); assert.equal(chains(a.G)[0]?.[1], a.m); const gap = Math.hypot(a.m.x - a.p.x, a.m.y - a.p.y); for (let i = 0; i < 30; i++) { still(a.m, a.m.x + 0.06, 30.5); a.G.update(1 / 30, look(a.G, -1)); } assert.ok(a.p.hook); assert.ok(Math.hypot(a.m.x - a.p.x, a.m.y - a.p.y) < Math.max(gap, a.m.r + a.p.r + HOOK.slack) + 0.35, 'you went along'); run(a.G, HOOK.hold, () => still(a.m)); assert.equal(a.p.hook, null, 'and then it lets go');
+  const b = ready(); assert.ok(b.p.hook); b.p.x = 24; b.G.update(1 / 30, look(b.G, -1)); assert.equal(b.p.hook, null, 'too far'); const c = ready(); assert.ok(c.p.hook); c.p.x = 30.5; for (let y = 20; y < 40; y++) c.L.tiles[y * c.L.w + 32] = 0; c.G.update(1 / 30, look(c.G, -1)); assert.equal(c.p.hook, null, 'a wall');
+  const d = ready(), was = d.p.x; for (let i = 0; i < 20; i++) { still(d.m); d.G.update(1 / 30, { move: { x: -1, y: 0 }, held: held(-1), aim: { x: d.p.x - 1, y: d.p.y, target: null } }); } assert.ok(d.p.x < was - 0.5, 'you can always walk'); assert.ok(d.m.stun >= 0 && alive(d.m));
+});
+test('Breakthrough spends the beats, and with all ten it opens armour for two seconds, for the whole team', () => {
+  const { G, p } = hall(), m = put(G, 'contractor', 31.7); G.S.crit = 0; assert.ok(armoured(m)); m.face = Math.PI; p.beats = 9; p.beatT = 9; use(G, 3, m, 0.5, () => still(m, 31.7)); assert.equal(beatsOf(p), 0); assert.ok(!isLoose(G, m), 'nine are not enough'); p.cds = {}; p.act = null; p.beats = 10; p.beatT = 9; use(G, 3, m, 0.5, () => still(m, 31.7)); assert.ok(isLoose(G, m)); assert.equal(beatsOf(p), 0);
+  const hit = () => { const was = m.life; hurtMonster(G, m, { phys: 100 }, { src: 'player', from: p, x: p.x, y: p.y }); return was - m.life; }, open = hit(); run(G, BREAK.loose + 0.1, () => { still(m, 31.7); m.face = Math.PI; }); assert.ok(!isLoose(G, m)); assert.ok(open >= hit(), 'while it is open, everything gets through'); const [b, e] = breakPct(1), [, e5] = breakPct(5); assert.ok(b > 0 && e5 > e);
+  const soft = put(G, 'nipper', 31.5); assert.ok(!armoured(soft));
+});
+test('beats take the edge off everything that hits you, and what a Breakthrough spends goes on doing so for a moment', () => {
+  const { G, p } = hall(), m = put(G, 'hewer', 31.7), took = (n) => { p.beats = n; p.beatT = 9; G.S.armour = 0; G.S.dr = G.S.block = 0; p.life = G.S.maxLife; return blow(G, m); }, bare = took(0), full = took(10); assert.ok(Math.abs(full / bare - (1 - (RHYTHM.steady * 10) / 100)) < 0.02, `${full} of ${bare}`);
+  p.beats = 10; p.beatT = 9; p.act = null; p.cds = {}; use(G, 3, m, 0.5, () => still(m, 31.7)); assert.equal(beatsOf(p), 0); assert.ok(Math.abs(took(0) - full) < 0.02 * bare, 'still as safe'); run(G, BREAK.keep, () => still(m, 31.7)); assert.ok(Math.abs(took(0) - bare) < 0.02 * bare, 'and then not');
+  const { G: O } = hall(15, 'marine'); O.p.beats = 10; assert.ok(!O.p.spent);
+});
+test('Brace stops one blow from close by and answers it. Not a shot, a blast, a charge, or the ground', () => {
+  const ready = () => { const q = hall(), m = put(q.G, 'hewer', 31.7); use(q.G, 4, m, 0.07, () => still(m, 31.7)); m.stun = 0; assert.equal(q.p.act?.id, 'brace'); return { ...q, m }; };
+  const a = ready(), was = a.m.life; assert.equal(blow(a.G, a.m), 0); assert.ok(a.m.life < was, 'and hits back'); assert.ok(a.m.stun > 0); assert.equal(beatsOf(a.p), BRACE.gain + 0 + (beatsOf(a.p) - BRACE.gain)); assert.ok(beatsOf(a.p) >= BRACE.gain); assert.equal(a.p.act, null); assert.ok(blow(a.G, a.m) > 0, 'only one');
+  for (const o of [{ dot: true }, { area: true }, { shot: true }, { rush: true }]) { const b = ready(); assert.ok(blow(b.G, b.m, o) > 0, JSON.stringify(o)); } const far = ready(); still(far.m, 36); assert.ok(blow(far.G, far.m) > 0, 'from far off');
+  const late = ready(); run(late.G, BRACE.window + 0.1, () => still(late.m, 31.7)); assert.ok(blow(late.G, late.m) > 0, 'too late'); const boss = hall(), B = put(boss.G, 'contractor', 31.9); use(boss.G, 4, B, 0.07); assert.equal(blow(boss.G, B), 0); assert.ok(!(B.stun > 0), 'a boss is never stunned');
+});
+
+// ---------- crowds ----------
+/** A hall with the four later skills on the bar: 1 Scatter, 2 Shoulder Through, 3 Bring It Down, 4 Double Shift, 5 Twin Cut. */
+const CROWDS = { ...SKILLED, scatter: 3, shoulder: 3, bringdown: 3, doubleshift: 3 }, ready = (G) => { G.hero.skills = { ...CROWDS }; G.hero.slots = ['attack', 'scatter', 'shoulder', 'bringdown', 'doubleshift', 'twincut']; G.refresh(); G.p.life = G.S.maxLife; G.p.energy = 1e4; };
+const pit = (floor) => { const q = hall(floor); ready(q.G); q.G.S.crit = 0; return q; }, post = (G, key, x, y) => put(G, key, x, y, { speed: 0 });
+test('Scatter hurts and stuns whatever is in front of you and in reach, for one beat, and nothing behind you or behind a wall', () => {
+  const { G, L, p } = pit(), front = [post(G, 'nipper', 32), post(G, 'nipper', 32.6, 31.6), post(G, 'nipper', 33, 29.4)], back = post(G, 'nipper', 28.5), far = post(G, 'nipper', p.x + SCATTER.reach + 1.2), hid = post(G, 'nipper', 32.5, 33.3); use(G, 1, front[0], 0.3);
+  for (const m of front) { assert.ok(m.life < m.maxLife); assert.ok(m.stun > 0.3, `${m.stun}`); } for (const m of [back, far, hid]) { assert.equal(m.life, m.maxLife); assert.ok(!(m.stun > 0)); } assert.equal(beatsOf(p), 1, 'one, however many it caught'); assert.ok(p.cds.scatter > 1);
+  const w = pit(), m = post(w.G, 'nipper', 33); for (let y = 20; y < 40; y++) w.L.tiles[y * w.L.w + 32] = 0; use(w.G, 1, m, 0.3); assert.equal(m.life, m.maxLife, 'not through rock'); assert.equal(beatsOf(w.p), 0); assert.ok(L); const b = pit(), boss = put(b.G, 'contractor', 32.6); use(b.G, 1, boss, 0.3); assert.ok(boss.life < boss.maxLife); assert.ok(!(boss.stun > 0), 'no boss is stunned');
+});
+test('Shoulder Through runs through a crowd and throws it aside, once each, and stops at rock', () => {
+  const { G, p } = pit(), all = [32, 33, 34].map((x, i) => post(G, 'nipper', x, 30.5 + (i - 1) * 0.3)), off = post(G, 'nipper', 33, 34); use(G, 2, { x: 40, y: 30.5 }, 0.1); let hits = 0; const was = new Map(all.map((m) => [m, m.life])); run(G, 0.7, () => { for (const m of all) if (m.life < was.get(m)) { was.set(m, m.life); hits++; } }); assert.equal(hits, 3, 'once each'); assert.ok(p.x > 30.5 + SHOULDER.range - 1 && p.x < 30.5 + SHOULDER.range + 0.6, `${p.x}`); assert.equal(p.dash, null); assert.equal(off.life, off.maxLife); assert.equal(beatsOf(p), 1); for (const m of all) assert.ok(Math.abs(m.y - 30.5) > 0.3 || m.x > 34, 'out of the way');
+  const w = pit(); w.p.x = 37; use(w.G, 2, { x: 44, y: 30.5 }, 0.1); run(w.G, 0.6); assert.ok(w.p.x < 40, 'rock stops it'); assert.equal(w.p.dash, null);
+});
+test('Shoulder Through goes through scenery, a cracked wall and fallen stones, but not through a chest or a door', () => {
+  const { G, L, p } = pit(), solid = (type, x, y = 30, more = {}) => { const o = { type, x: x + 0.5, y: y + 0.5, r: 0.5, solid: true, seed: 0.5, i: L.objs.length, ...more }; L.objs.push(o); L.block[y * L.w + x] = 1; return o; }, o = solid('locker', 32); use(G, 2, { x: 40, y: 30.5 }, 0.1); run(G, 0.6); assert.equal(o.type, 'rubble'); assert.ok(p.x > 34, `${p.x}`);
+  const b = pit(); for (let y = 20; y < 40; y++) b.L.tiles[y * b.L.w + 33] = 0; const crack = { type: 'crack', x: 33.5, y: 30.5, r: 0.7, solid: true, seed: 0.5, i: 0, dir: 1 }; b.L.objs.push(crack); b.L.block[30 * b.L.w + 33] = 1; use(b.G, 2, { x: 40, y: 30.5 }, 0.1); run(b.G, 0.6); assert.equal(b.L.tiles[30 * b.L.w + 33], 1, 'the wall is open'); assert.ok(b.p.x > 34, `${b.p.x}`);
+  const c = pit(); giveWay(c.G, 33.5, 30.5, 1.4); run(c.G, 2.4, () => { c.p.life = c.G.S.maxLife; }); assert.ok(pileAt(c.L, 33.5, 30.5)); c.p.cds = {}; use(c.G, 2, { x: 40, y: 30.5 }, 0.1); run(c.G, 0.6); assert.ok(!pileAt(c.L, 33.5, 30.5)); assert.ok(c.p.x > 35, `${c.p.x}`); assert.ok(c.L.piles.some(standing), 'the rest of the fall stays');
+  for (const type of ['chest', 'sealed']) { const d = pit(), shut = { type, x: 33.5, y: 30.5, r: 0.5, solid: true, seed: 0.5, i: 0 }; d.L.objs.push(shut); for (let y = 20; y < 40; y++) if (y !== 30) d.L.tiles[y * d.L.w + 33] = 0; d.L.block[30 * d.L.w + 33] = 1; use(d.G, 2, { x: 40, y: 30.5 }, 0.1); run(d.G, 0.6); assert.equal(shut.type, type); assert.ok(d.p.x < 33.2, type); }
+});
+test('Bring It Down drops the roof where you point: it hurts them, and you, leaves stones, and is not worth digging out', () => {
+  const { G, L, p } = pit(), under = put(G, 'shellback', 34.5), out = post(G, 'nipper', 38.5); under.face = Math.PI; use(G, 3, { x: 34.5, y: 30.5 }, 0.3, () => still(under, 34.5)); assert.equal(L.falls.length, 1); assert.ok(L.areas.some((a) => a.marker), 'everybody can see where'); assert.equal(under.life, under.maxLife, 'not yet'); const was = p.life; let stun = 0; run(G, BRING.warn + 0.3, () => { still(under, 34.5); stun = Math.max(stun, under.stun); });
+  const got = under.maxLife - under.life, most = G.S.weapon.max * (SKILLS.bringdown.pct(3) / 100) * Math.max(1, G.S.critMult) * 1.5; assert.ok(got > G.S.weapon.min && got <= most, `${got} of ${most}`); assert.equal(out.life, out.maxLife); assert.ok(p.life >= was, 'you stood clear'); const stones = L.piles.filter(standing); assert.ok(stones.length > 1); p.x = stones[0].x - 1; p.y = stones[0].y; assert.ok(canDig(G, stones[0])); assert.equal(xpFrom(G, () => { dig(G, stones[0]); run(G, 1.4); }), 0, 'no experience for your own fall');
+  const me = pit(); me.p.safe = 0; use(me.G, 3, { x: me.p.x + 1, y: me.p.y }, 0.3); const life = me.p.life; run(me.G, BRING.warn + 0.3); assert.ok(me.p.life < life, 'it does not care who is under it');
+  const d = pit(); d.L.arena = true; d.G.p.act = null; use(d.G, 3, { x: 34.5, y: 30.5 }, 0.3); assert.equal(d.L.falls.length, 0); assert.ok(d.G.ui.log.said.some((t) => /no roof/.test(t))); d.L.arena = false;
+});
+test('the drill wedges under a roof that a Hewer pulled down only in the middle of a charge, and not in two charges running', () => {
+  const drop = (G, m) => { m.stun = 0; giveWay(G, m.x, m.y, BRING.r, false, 0.01, true); G.p.x = 22; const { state, runs } = m; G.update(1 / 60, look(G, -1)); return [state, runs]; }, { G } = pit(), m = put(G, 'contractor', 33); const wedge = (state, runs) => { Object.assign(m, { x: 33, y: 30.5, state, runs, t: 0.05, dir: 0, stun: 0, hitRush: true, special: 9 }); drop(G, m); return m.stun > DRILL.jam * 0.8 && m.state === 'stuck'; };
+  for (const s of ['chase', 'aim', 'wind']) assert.ok(!wedge(s, 1), s); assert.ok(wedge('rush', 1)); assert.ok(!wedge('rush', 2), 'not the next one'); assert.ok(wedge('rush', 3), 'but the one after'); giveWay(G, m.x, m.y, 2); m.state = 'chase'; m.stun = 0; run(G, ROOF.warn + 0.1, () => { Object.assign(m, { x: 33, y: 30.5 }); }); assert.ok(m.stun > 0, 'a prop still does it any time');
+});
+test('Double Shift: beats stay, cold and water do not slow you, and you walk at full speed as you swing', () => {
+  const { G, p } = pit(); p.beats = 6; p.beatT = 1; p.chill = 3; const cold = pace(G); use(G, 4, { x: 31, y: 30.5 }, 0.2); assert.ok(p.buffs.some((b) => b.id === 'doubleshift')); p.chill = 3; assert.ok(pace(G) > cold * 1.4); run(G, SHIFT.time - 1); assert.equal(beatsOf(p), 6); run(G, 6); assert.equal(beatsOf(p), 0, 'and then they go'); assert.ok(!p.buffs.some((b) => b.id === 'doubleshift')); assert.ok(recharge(SKILLS.doubleshift, G.S) > SHIFT.time + SHIFT.per * 19, 'never all the time');
+  const step = (on) => { const q = pit(); if (on) q.G.buff('doubleshift', 9, {}); const m = put(q.G, 'nipper', 31.6); for (let i = 0; i < 30; i++) { still(m, q.p.x + 1.1); q.G.update(1 / 30, { move: { x: -1, y: 0 }, held: held(5), aim: { x: m.x, y: m.y, target: m } }); } return 30.5 - q.p.x; }; assert.ok(step(true) > step(false) * 2, `${step(true)} against ${step(false)}`);
+});
+test('the Board shrugs off part of what a Hewer does on Threat Level 1, and nothing of what anybody else does', () => {
+  const took = (cls, tier, key, o = { src: 'player' }) => { const { G } = hall(12, cls), m = put(G, key, 31.7); G.run.tier = tier; G.S.crit = 0; m.res = {}; const was = m.life; hurtMonster(G, m, { phys: 1000 }, o); return (was - m.life) / 1000; }, near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-6, `${why}: ${a}, not ${b}`);
+  for (const key of ['chair', 'treasurer', 'secretary']) { near(took(HEWER, 1, key), 1 - BOARD.proof[1], key); near(took(HEWER, 3, key), 1, `${key} on Midnight`); near(took('marine', 1, key), 1, `${key} against a Marine`); } near(took(HEWER, 1, 'chair', { src: 'env' }), 1, 'the roof'); near(took(HEWER, 1, 'foreman'), 1, 'another boss');
+});
+
+// ---------- digging out ----------
+/** A fall of three stones beside you. worth: a prop broke, rather than somebody pulling it down. */
+const fallen = (G, worth = true, x = G.p.x + 1.7) => { giveWay(G, x, G.p.y, 1.6, worth); run([G], 2.4, () => { G.p.life = G.S.maxLife; }); return G.level.piles.filter(standing); };
+const xpFrom = (G, fn) => { const was = G.hero.xp + G.hero.level * 1e7; fn(); return G.hero.xp + G.hero.level * 1e7 - was; };
+test('a Hewer clears a whole fall in one go, for what a trap is worth, once', () => {
+  const { G, p } = hall(), all = fallen(G); assert.ok(all.length > 1 && all.every((q) => q.f === all[0].f)); const near = all.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; assert.ok(canDig(G, near)); const other = { ...near, x: 25.5, y: 25.5, f: near.f + 1000 }; G.level.piles.push(other); G.level.block[25 * G.level.w + 25] = 2;
+  const sent = []; const learn = G.learn; G.learn = (xp, l) => { sent.push(xp); return learn.call(G, xp, l); }; const got = xpFrom(G, () => { dig(G, near); assert.equal(p.act.id, 'dig'); assert.equal(p.act.dur, FIX); run(G, FIX - 0.2); assert.ok(standing(near), 'only at the end'); run(G, 0.3); }); assert.ok(got > 0); assert.deepEqual(sent, [FIX_XP * scale(G.level.mlvl).xp]);
+  assert.ok(all.every((q) => !standing(q))); for (const q of all) assert.equal(G.level.block[(q.y | 0) * G.level.w + (q.x | 0)], 0, 'the way is open'); assert.ok(standing(other), 'another fall stays'); assert.ok(!canDig(G, near)); assert.equal(xpFrom(G, () => { dig(G, near); run(G, 1.5); }), 0, 'once');
+});
+test('walking off stops it, and so does attacking', () => {
+  const { G, p } = hall(), all = fallen(G); dig(G, all[0]); run(G, 0.5); for (let i = 0; i < 4; i++) G.update(1 / 30, { move: { x: -1, y: 0 }, held: held(-1), aim: { x: p.x, y: p.y, target: null } }); assert.notEqual(p.act?.id, 'dig'); run(G, 1.2); assert.ok(all.every(standing));
+  dig(G, all[0]); run(G, 0.3); const m = put(G, 'nipper', p.x - 1.1); use(G, 0, m, 0.1); assert.notEqual(p.act?.id, 'dig'); run(G, 1.2); assert.ok(all.every(standing));
+});
+test('nobody but a Hewer has the button, and it is offered where the stones are', () => {
+  for (const cls of ['marine', 'psion', 'engineer']) { const { G } = hall(15, cls), all = fallen(G); assert.ok(all.length); assert.ok(!canDig(G, all[0])); dig(G, all[0]); assert.equal(G.p.act ?? null, null); }
+  const { G } = hall(), all = fallen(G); assert.ok(G.warned && all.length); G.level.arena = true; assert.ok(!canDig(G, all[0])); G.level.arena = false;
+});
+test('no experience for roof that was pulled down on purpose, for one that fell far from everybody, or for a prop somebody put back', () => {
+  const zero = (fn) => { const { G } = hall(), all = fn(G); assert.ok(all.length, 'something fell'); G.p.x = all[0].x - 1; G.p.y = all[0].y; assert.equal(xpFrom(G, () => { dig(G, all[0]); run(G, 1.4); }), 0); assert.ok(all.every((q) => !standing(q)), 'but the way opens'); };
+  zero((G) => fallen(G, false)); zero((G) => { giveWay(G, G.p.x + 1.7, G.p.y, 1.6); run(G, 2.4, () => { G.p.life = G.S.maxLife; }); return G.level.piles.filter(standing); }); zero((G) => { const x = G.p.x; G.p.x = 22; giveWay(G, 36, 30.5, 1.4, true); run(G, 2.4); G.p.x = x; return G.level.piles.filter(standing); });
+  const prop = (G, again) => { const L = G.level, o = { type: 'timber', x: 32.5, y: 30.5, r: 0.3, solid: true, seed: 0.5, i: 0 }; L.objs.push(o); if (again) { Object.assign(o, { type: 'rubble', was: 'timber', solid: false }); assert.ok(raise(G, o)); } propGone(G, o); L.objs.length = 0; run(G, 2.4, () => { G.p.life = G.S.maxLife; }); return L.piles.filter(standing); }; zero((G) => prop(G, true)); const { G } = hall(), all = prop(G, false); assert.ok(all.length); assert.ok(xpFrom(G, () => { G.p.x = all[0].x - 1; G.p.y = all[0].y; dig(G, all[0]); run(G, 1.4); }) > 0, 'a prop that broke by itself is'); assert.ok(DIGOUT.near > 0);
+});
+test('the fall itself hurts as much as it ever did', () => {
+  const hurt = (cls) => { const { G, p } = hall(15, cls); p.safe = 0; G.S.armor = 0; const was = p.life; giveWay(G, p.x, p.y, 1.6, true); run(G, 2.2); return was - p.life; }; assert.ok(hurt(HEWER) > 0); assert.ok(hurt('marine') > 0);
+});
+
+// ---------- together ----------
+const hosting = (cls = 'marine') => { const G = start(cls); G.party = new Host(G); return G; };
+const join = (H, cls) => { const [a, b] = pair(), hero = start(cls).hero; H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, look(H, -1)); const reply = b.drain().find((m) => m[0] === 'welcome'); assert.ok(reply); const G = new Game(hero, stub(), (g) => new Guest(g, b, reply[1])); G.run.lifts.push(5, 9, 13); run([H, G], 0.2); return G; };
+const both = (host, guest) => { const H = hosting(host), G = join(H, guest); H.enter(15); G.enter(15); run([H, G], 0.4); for (const q of [H, G]) { q.p.safe = 1e9; q.p.energy = 1e4; } clear(H); clear(G); G.p.y = 31.5; run([H, G], 0.2); return { H, G }; };
+test('version 17: a Hewer looks the same to a friend, with both picks, the beats and the chain', () => {
+  assert.equal(K.VERSION, 17); const { H, G } = both(HEWER, HEWER), seen = G.allies[0]; assert.equal(seen.hero.cls, HEWER); assert.equal(seen.hero.equip.weapon.base, 'pick1'); assert.equal(seen.hero.equip.offhand.base, 'pick1'); const m = put(H, 'contractor', 35, 30.5); run([H, G], 0.3, () => still(m, 35)); H.p.beats = 7; H.p.beatT = 9; H.p.hook = { m, t: 3, x: m.x, y: m.y }; run([H, G], 0.2, () => still(m, 35)); assert.equal(Math.floor(seen.p.beats), 7); assert.equal(seen.p.line, m.id); assert.ok(chains(G).some(([a, b]) => a === seen.p && b.id === m.id));
+});
+test('digging out together: whoever does it gets the experience, once, and the way opens for both', () => {
+  for (const [host, guest, who] of [['marine', HEWER, 1], [HEWER, 'marine', 0], [HEWER, HEWER, 1]]) {
+    const { H, G } = both(host, guest), all = [H, G]; giveWay(H, 33, 31, 1.6, true); run(all, 2.8); const mine = all[who], stones = mine.level.piles.filter(standing); assert.ok(stones.length, 'both see it'); assert.equal(stones.length, all[1 - who].level.piles.filter(standing).length); const q = stones[0]; mine.p.x = q.x - 1; mine.p.y = q.y; run(all, 0.3); assert.ok(canDig(mine, q));
+    const other = all[1 - who], a = mine.hero.xp + mine.hero.level * 1e7, b = other.hero.xp + other.hero.level * 1e7; dig(mine, q); if (canDig(other, other.level.piles.find((z) => z.f === q.f))) { other.p.x = q.x - 1; other.p.y = q.y; run(all, 0.1); dig(other, other.level.piles.find((z) => z.f === q.f)); } run(all, 2); const da = mine.hero.xp + mine.hero.level * 1e7 - a, db = other.hero.xp + other.hero.level * 1e7 - b;
+    assert.ok(da > 0, 'paid'); assert.equal(db, 0, 'and nobody twice'); for (const g of all) assert.equal(g.level.piles.filter(standing).length, 0);
+  }
+});
+test('a guest’s hook pulls a monster on the host’s computer, their brace holds, and opened armour is open for everybody', () => {
+  const { H, G } = both('marine', HEWER), m = put(H, 'nipper', 36, 31.5); run([H, G], 0.4, () => still(m, 36, 31.5)); const mine = G.level.mons.find((q) => q.id === m.id); assert.ok(mine); m.stun = 0; for (let i = 0; i < 30; i++) { G.p.energy = 1e4; G.update(1 / 30, look(G, i < 4 ? 2 : -1, mine)); H.update(1 / 30, look(H, -1)); } run([H, G], 0.3); assert.ok(m.x - G.p.x < 2.6, `${m.x - G.p.x}`);
+  const big = put(H, 'contractor', G.p.x + 1.6, G.p.y); run([H, G], 0.4, () => still(big, G.p.x + 1.6, G.p.y)); const his = G.level.mons.find((q) => q.id === big.id); G.p.beats = 10; G.p.beatT = 9; G.p.cds = {}; G.p.energy = 1e4; for (let i = 0; i < 20; i++) { still(big, G.p.x + 1.6, G.p.y); G.update(1 / 30, look(G, i < 4 ? 3 : -1, his)); H.update(1 / 30, look(H, -1)); } assert.ok(isLoose(H, big)); assert.ok(isLoose(G, his));
+});
+
+test('the skills for crowds work the same from a guest’s screen: the host moves the monsters, drops the roof and clears the stones', () => {
+  const { H, G } = both('marine', HEWER), all = [H, G]; ready(G); const his = (m) => G.level.mons.find((q) => q.id === m.id), press = (slot, at, s) => { G.p.cds = {}; G.p.act = null; G.p.energy = 1e4; for (let t = 0; t < s; t += 1 / 30) { G.update(1 / 30, look(G, t < 0.1 ? slot : -1, at)); H.update(1 / 30, look(H, -1)); } }; H.p.x = 22; H.p.y = 38;
+  const m = put(H, 'nipper', 32.5, 31.5); run(all, 0.4, () => still(m, 32.5, 31.5)); m.stun = 0; press(1, his(m), 0.45); assert.ok(m.life < m.maxLife); assert.ok(m.stun > 0, 'stunned on the host’s computer'); const life = m.life, y = m.y; still(m, 33, 31.6); press(2, { x: 40, y: 31.5 }, 0.8); assert.ok(m.life < life); assert.ok(Math.abs(m.y - y) > 0.3 || m.x > 33.2, 'thrown aside there as well');
+  G.p.x = 28.5; G.p.y = 31.5; still(m, 33.5, 31.5); run(all, 0.4, () => still(m, 33.5, 31.5)); const before = m.life; press(3, { x: 33.5, y: 31.5 }, 0.4); assert.equal(H.level.falls.length, 1); assert.equal(G.level.falls.length, 1); let hurt = H.p.life; H.p.safe = 0; run(all, 1.4, () => still(m, 33.5, 31.5)); assert.equal(H.p.life, hurt, 'the host was not under it'); assert.ok(before - m.life > G.S.weapon.min, 'and the guest’s blow counts'); const stones = (g) => g.level.piles.filter(standing).map((q) => `${q.x},${q.y}`).sort(); assert.ok(stones(H).length); assert.deepEqual(stones(G), stones(H));
+  const row = H.level.piles.filter(standing).sort((a, b) => a.x - b.x)[0], n = stones(H).length; G.p.x = row.x - 2.5; G.p.y = row.y; run(all, 0.3); press(2, { x: row.x + 4, y: row.y }, 0.8); assert.ok(stones(H).length < n, 'the host cleared what they ran through'); assert.deepEqual(stones(G), stones(H)); assert.ok(G.p.x > row.x, `${G.p.x}`);
+  G.party.q.push(['bring', [20, 20]]); run(all, 0.2); assert.equal(H.level.falls.length, 0, 'too far away to be theirs'); H.p.safe = 0; hurt = H.p.life; G.p.x = 27.5; G.p.y = 36.5; H.p.x = 30.5; H.p.y = 36.5; run(all, 0.5); press(3, { x: 30.5, y: 36.5 }, 1.8); assert.ok(H.p.life < hurt, 'a friend under it is hurt as well');
+});
+test('nothing a Hewer does puts more into a message than a few numbers, whoever has caught whom', () => {
+  for (const [host, guest] of [[HEWER, 'marine'], ['marine', HEWER]]) {
+    const { H, G } = both(host, guest), me = host === HEWER ? H : G, m = put(H, 'nipper', 35, me.p.y), B = put(H, 'contractor', me.p.x - 3, me.p.y); m.friend = B; B.friend = m; /* two that know each other */ run([H, G], 0.4, () => { still(m, 35, me.p.y); still(B, me.p.x - 3, me.p.y); });
+    const sent = [], wire = me.party.wire; me.party.wire = (...e) => { sent.push(JSON.stringify(e).length); return wire(...e); }; const mine = (q) => me.level.mons.find((o) => o.id === q.id);
+    for (const [slot, q] of [[2, m], [2, B], [1, B], [3, B], [4, B], [11, B], [12, B], [13, B], [14, B]]) { if (slot === 11) ready(me); me.p.cds = {}; me.p.act = null; me.p.energy = 1e4; if (slot === 3) { me.p.beats = 10; me.p.beatT = 9; } for (let i = 0; i < 24; i++) { for (const g of [H, G]) g.update(1 / 30, g === me && i < 4 ? look(g, slot % 10, mine(q)) : look(g, -1)); } }
+    assert.ok(sent.length > 5, `${sent.length} were sent`); assert.ok(Math.max(...sent) < 400, `${Math.max(...sent)} letters in one`); assert.ok((me === H ? G : H).fx.length < 700);
+  }
+});
+
+// ---------- looks ----------
+test('there is something to draw for all of it, in 3D and in 2D', () => {
+  for (const n of ['pick1', 'pick3']) assert.ok(MODELS[n], n); assert.ok(GESTURES.taunt_miner); const lost = new Set(), R = new Rig((n, M) => { if (!MODELS[n]) lost.add(n); for (let i = 0; i < 12; i++) assert.ok(Number.isFinite(M[i]), n); }), ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ctx), set: (o, k, v) => { o[k] = v; return true; } });
+  for (const tier of [1, 2, 3, 4]) for (const off of ['pick', 'shield', null]) for (const id of ['attack', 'twincut', 'hookline', 'breakthrough', 'brace', 'dig', 'scatter', 'shoulder', 'bringdown', 'doubleshift', null]) { const { G } = LOOKS; Object.assign(G.hero.equip, { weapon: thing('pick', {}, { base: `pick${tier}` }), offhand: off ? thing(off, {}, { base: `${off}${tier}` }) : null, chest: tier > 1 ? thing('chest', {}, { base: `chest${tier}` }) : null, helm: tier > 1 ? thing('helm', {}, { base: `helm${tier}` }) : null }); G.refresh(); G.p.beats = tier * 2; const body = {}; for (let i = 0; i < 12; i++) { G.time += 1 / 60; G.p.act = id ? { id, look: ['hookline', 'scatter', 'shoulder', 'bringdown', 'doubleshift'].includes(id) ? 'cast' : 'swing', t: i / 24, dur: 0.5, fireAt: 0.19 } : null; figure(R, G, { body }); drawHero(ctx, 0, 0, G); } } assert.deepEqual([...lost], []);
+});
+const LOOKS = hall();
+test('a word the first time you can dig, and the button says what it does', async () => {
+  const { G } = hall(), all = fallen(G); G.p.x = all[0].x - 0.95; G.p.y = all[0].y; const { HINTS } = await import('../src/ui/hints.js').then((m) => ({ HINTS: m.HINTS || m.default || m })); { const h = HINTS.find((q) => q.id === 'stones'); assert.ok(h.when(G)); for (const q of all) q.by = 1; assert.ok(!h.when(G), 'not for roof you pulled down yourself, which is worth nothing'); for (const q of all) q.by = 0; } assert.ok(JSON.stringify(HINTS, (k, v) => (typeof v === 'function' ? String(v) : v)).includes('stones')); assert.ok(Controls && Object.keys(HINTS).length);
+});

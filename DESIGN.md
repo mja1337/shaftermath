@@ -9,7 +9,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 | 1 | View | Isometric. Started as simple drawn shapes; now real-time 3D seen from the same fixed angle, with the 2D version kept as a fallback |
 | 2 | Controls | Click to move or WASD, plus full Xbox and PlayStation controller support (Bluetooth or USB), menus included. Thumbs on a phone, added later |
 | 3 | Setting | Infested mining colony: frontier town above, alien swarm below |
-| 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets) |
+| 4 | Classes | Marine (guns and melee), Psion (caster), Engineer (drones and turrets). The Hewer (close combat, no guns) came in December 2026 |
 | 5 | Dungeon | One descent: 16 random floors in 4 zones, a boss per zone, lifts that unlock. All four are built |
 | 6 | Loot rate | D2 style: lots of junk, uniques and set items properly rare |
 | 7 | Runewords | "Protocols": data chips socketed in the right order |
@@ -48,7 +48,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Attack keys.** Space is the main attack, Shift or R the second. Shift with a click still means "attack without moving" for people who walk by clicking, so `second()` in `src/ui/controls.js` waits a moment to see which it is. R exists because five quick taps of Shift open Sticky Keys on Windows.
 - **Machines are helpers, not a wall** (`LURE` in `src/data/monsters.js`). Most of the swarm ignores them and goes for a player. Leaders and bosses always do. Only a Siege Walker still draws them, when it is much closer than you are. What machines deal and withstand grows more slowly per skill level (`machineSd`) than spells do.
 - **Strong skills recharge** (`cd` in `src/data/classes.js`). The plain attack and the first skill of every fighting branch are always there. Everything that hits harder takes 1 to 6 seconds, and the hardest hitters take longest. Hold the button and it goes off again as soon as it is ready. Cast speed shortens it, at half its strength (`recharge`). At first the Marine died nearly three times as often, because Railshot and Seismic Slam are most of what they do. Those two now hit harder and take 1.6 seconds, and leaders that heal do it 30% more slowly, because nobody can out-hit them with one skill any more.
-- **Every skill has two versions** (`src/data/forms.js`, 54 in all). Before, the last new skill came at level 8 of 54, and after that points only made numbers bigger. Now the fifth point in a skill asks how it should work from then on, so there is something new to decide about every five levels, and two Marines need not play alike.
+- **Every skill has two versions** (`src/data/forms.js`, 72 in all). Before, the last new skill came at level 8 of 54, and after that points only made numbers bigger. Now the fifth point in a skill asks how it should work from then on, so there is something new to decide about every five levels, and two Marines need not play alike.
   - **The rules.** Five points of your own, so gear does not bring it forward. The first choice can be made anywhere, down in the mine too. Changing it is free, but only in town. Starting your skills over clears it.
   - **Each version works differently, and you can see it.** It is never only a bigger number. Machines are built from different parts, a small mark on the skill bar says which one you have, and the choice shows both side by side with their numbers.
   - **Where things are.** `forms.js` in `src/data` holds the names, the numbers (`V`, `KIT`) and what the cards say, so the card and the rule cannot disagree. `S.sk(id)` gives a skill as this character has it, and `S.form(id)` is 0, 1 or 2. What happens after the button is pressed (shots that jump or steer, ground that stays behind, being hit) is in `src/game/forms.js`.
@@ -89,6 +89,8 @@ Touch is a third input beside the mouse and the pad. The first finger on the gla
 - **Where it is.** `src/core/touch.js` follows the fingers and knows nothing about the game. `readTouch()` in `src/ui/controls.js` turns them into a pad (left stick, A, right stick), so aiming, picking up and talking are the same code as for a controller. `src/ui/thumbs.js` has the buttons and the panels.
 - **Layout** (`css/touch.css`). Every rule is under `body[data-device="touch"]`. Everything you press is at least 44 px and keeps clear of notches, and the bars, the task list and the map stay out from under your thumbs. The squares of the bag are drawn larger so each is a fingertip wide (`gridScale`).
 - **One panel at a time.** It fills the screen, with tabs for the ones that sit beside it on a computer. Voss's shop is two lists there instead of two grids, one to buy from and one to sell from (`src/ui/wares.js`): what beats your own gear the most comes first, every row says by how much, and the last sale can be undone. On your own, the game waits while one is open, and while the phone is upright.
+- **Nothing to scroll** on the phones it was laid out for: a Galaxy S26 or A27 (780 by 360), a Pixel 10 or 11 (923 by 412) and an 11-inch iPad Air (1180 by 746). Under 560 px high (`SHORT`) panels go in columns: the bag has what you wear beside it until you tap something, the stash shows all its squares at once with its tabs down the side, and Menu is three columns wide. Lists that no screen could hold (Voss, Sable, Quill and Brannigan, the Accident Book, your characters) come a page at a time (`paginate`), with arrows at the top, or slide a finger over them. If what you tapped and what you wear do not fit together, a Compare button swaps them. With the browser's own bars in the way a few of the tallest screens still move, and so do a few under the tutorial's card.
+- **The whole screen.** A browser's own bars take about 80 px, which is a fifth of a phone on its side, so the first tap on a menu asks for the full screen. Leaving it from Menu is remembered (`settings.fill`). iPhones do not allow it, which is what the Home Screen is for.
 - **Which skills wait for you to let go** (`placed()`): those that recharge or have to be set up, and need a place or a direction. The rest fire at once.
 - **A tap on bare ground does nothing,** because it is nearly always a missed button.
 - **Picture.** Auto starts at Medium with 2 million pixels and does not go above it (`START` in `src/render/create.js`). From there it finds its own sharpness, as everywhere else, but stops at the fourth step down: lower than that saves next to nothing on a small screen, and people turn into smudges.
@@ -98,9 +100,31 @@ Touch is a third input beside the mouse and the pad. The first finger on the gla
 - **When it is closed anyway.** While somebody plays on a phone, a note is kept of how long and where (`playing()` in `src/core/keep.js`), and taken away when the page is left in the usual way. If it is still there next time, the title screen says what happened and offers lighter graphics, and the report a player can copy says it too.
 - **iPhones and iPads** (`src/ui/iphone.js`). Only a page on the Home Screen fills the screen there and keeps its saves for good, and it has characters of its own that links do not reach. So the game explains it: how to put it there, how to unlock the rotation, and how to answer an invitation from there. Each only shows where it applies.
 
+## The Hewer
+
+A class for fighting up close. It is called `miner` in the code, because a monster of the Deep Seam, the Collier on screen, was already called `hewer` there. The rules are in `src/game/hewer.js`, the numbers in `src/data/hewer.js`.
+
+- **No guns.** Picks come in four grades, one for each hand, and only the Hewer can use them. Blades and hammers work too. Drops, shops, crates and Protocol tips do not offer guns to a Hewer.
+- **Beats** (`RHYTHM`). Every swing that lands adds one, up to ten. Each makes you swing 2.5% faster and everything hurt 3% less. After three seconds without a hit they drain away. So the danger is in stopping, not in standing close.
+- **Life from swinging** (`WIND`). Second Wind gives life for swings that land. It goes by the swing and not by the damage, so armour does not starve you. There is a most per second that gear cannot raise, and one boss gives no more than one monster.
+- **Three branches.** Pickwork is Twin Cut, Hook Line and Breakthrough, for one enemy at a time. Grit is Second Wind, Brace and Double Shift, for staying alive. Rockwork is Scatter, Shoulder Through and Bring It Down, for crowds.
+- **Bosses.** No extra damage to them, and no stun. Instead there are ways to keep swinging, and each has to be earned. Brace half a second before a close blow and it does nothing. The hook holds on to a boss for three seconds. Breakthrough with all ten beats opens armour for two seconds, for the whole team.
+- **The Board** (`BOARD`), on floor 12, is the exception: three bosses who stay close together suit this class better than any other. On Threat Level 1 they shrug off a quarter of what a Hewer does. That took the wins there, alone, from 92 and 96 in a hundred (single fights, crowds) to 77 and 90. The Marine has about 90. On the other Threat Levels nothing is taken off, because the Hewer is no better off there than anybody else.
+- **Falling roof.** Bring It Down hurts players as much as any other fall. It wedges the Contractor's drill only in the middle of a charge, and not twice in a row. There is no roof to pull down in town or in a duel.
+- **Digging out.** A Hewer clears a fallen roof with the button an Engineer uses for traps. A whole fall counts as one trap. One that the Hewer pulled down is worth nothing, or it would be free experience.
+- **In co-op** the host decides about monsters, scenery and falls, as with everything else. A guest says where they pull the roof or break through, and the host checks that they could.
+- **How it compares** (December 2026, bots with saved characters). Deaths a floor on floors 17 to 19, whole floors, 54 to 108 for each number:
+
+  | | Hewer, single fights | Hewer, crowds | Marine | Brawler | Psion | Engineer |
+  |---|---|---|---|---|---|---|
+  | Threat Level 1 | 1.5 | 2.6 | 0.8 | 0.7 | 3.4 | 1.5 |
+  | Midnight | 0.9 | 2.0 | 0.3 | 0.5 | 3.0 | 2.1 |
+
+  On Threat Level 1 it dies about once in ten floors on the way to floor 15, bosses left out, with the skills for single fights. The skills for crowds make it weaker against the bosses of floors 16 and 20.
+
 ## Class balance
 
-`npm run bot` plays five styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets) and `sapper` (an Engineer with mines and gas).
+`npm run bot` plays seven styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets), `sapper` (an Engineer with mines and gas), `miner` (a Hewer with the skills for single fights) and `rocker` (a Hewer with the skills for crowds). The tables with five columns are from before the Hewer.
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
 - **Last check** (all 20 floors on all three Threat Levels, 5 runs each: 2 without skill versions, 3 with versions picked at random). Deaths in one run went from 7 to 89, so only the big differences mean anything. Runs with versions were no deadlier than runs without.
@@ -207,7 +231,7 @@ Zone 4, floors 13 to 16: Pit Bottom, the Stables, Bad Ground and the Breakthroug
 - **The stones** block the way and the view for about 12 seconds, then slump into rubble you can walk over, so nobody is ever shut in for good. They never land on anybody, or on a lift, a chest or a way out. Tests bring down every prop on whole floors to check that.
 - **In co-op** whoever breaks the prop says so once, and every machine works out the same stones from the floor's own numbers. The host decides what happens to monsters, and each player what happens to them. Someone who arrives late is sent the stones that are still standing.
 - **Canary** and **Birdcage:** the first Canary to see you tells everybody near. A Birdcage keeps letting more out, up to a limit.
-- **Hewer:** the ordinary digger. It digs through fallen stones, so a cave-in only holds it up for a moment.
+- **Collier:** the ordinary digger. It digs through fallen stones, so a cave-in only holds it up for a moment.
 - **Shotfirer:** throws dynamite that lands with a fuse, hurts its own side as well, and breaks props.
 - **Pit Pony** (from the Stables down): paws the ground, then charges in a straight line. A wall or a prop stops it and leaves it seeing stars.
 - **Timberman:** slow and strong, with a prop on its shoulder. The roof over it falls when it dies.

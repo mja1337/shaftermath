@@ -37,9 +37,9 @@ export function sorted(G, items) {
 const HEAD = { now: '', chips: 'Chips', back: 'Sold by you, for the same price', later: 'You cannot use these yet' };
 export function buyList(ui, G) {
   const S = sorted(G, ui.shop.items), of = (k) => (S[k].length ? `${HEAD[k] ? `<h3 class="sec">${HEAD[k]}</h3>` : ''}${S[k].map((e) => { const p = e.it.back ?? itemPrice(e.it); return row(G, 'shop', e, p, p > G.hero.credits); }).join('')}` : '');
-  return panel('left', 'Voss', `<p class="say">${ui.line}</p>${['now', 'chips', 'back', 'later'].map(of).join('') || '<p class="note">Sold out.</p>'}`);
+  return panel('left', 'Voss', `<p class="say">${ui.line}</p><div class="wares">${['now', 'chips', 'back', 'later'].map(of).join('') || '<p class="note">Sold out.</p>'}</div>`);
 }
 export function sellList(ui, G) {
   const list = [...G.hero.inv.items].sort((a, b) => Boolean(a.it.chip) - Boolean(b.it.chip) || a.y - b.y || a.x - b.x);
-  return panel('left', 'Voss', list.length ? `<p class="say">${list.length === 1 ? 'One thing' : `${list.length} things`} in your bag. What you wear is not here.</p>${list.map((e) => row(G, 'inv', e, sellPrice(e.it))).join('')}` : '<p class="note">Your bag is empty.</p>');
+  return panel('left', 'Voss', list.length ? `<p class="say">${list.length === 1 ? 'One thing' : `${list.length} things`} in your bag. What you wear is not here.</p><div class="wares">${list.map((e) => row(G, 'inv', e, sellPrice(e.it))).join('')}</div>` : '<p class="note">Your bag is empty.</p>');
 }

@@ -18,6 +18,6 @@ export async function dress(studio) {
 }
 /** Paints the skill icons one at a time, so that opening a panel never waits for them. gap: how long to rest after each, in milliseconds. */
 export async function paintIcons(gap) {
-  const jobs = [...Object.values(SKILLS).filter((k) => k.icon !== 'attack').map((k) => [k.icon, k.el]), ...['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'focus', 'tool'].map((w) => ['attack', SKILLS.attack.el, w])];
+  const jobs = [...Object.values(SKILLS).filter((k) => k.icon !== 'attack').map((k) => [k.icon, k.el]), ...['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'focus', 'tool', 'pick'].map((w) => ['attack', SKILLS.attack.el, w])];
   for (const j of jobs) { try { glyph(...j); } catch (e) { console.warn('Skill icon failed:', j[0], e); } await pause(gap()); }
 }

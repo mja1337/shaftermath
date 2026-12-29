@@ -1,6 +1,6 @@
 // What each skill does. Keys match data/classes.js. ctx: { l: level, S, p, x, y: aim point, dir, target, f: which version (see data/forms.js, 0 before you choose), sk: the skill as that version has it, k: how far it was charged, 0 to 1 }
 import { V, heavyBase, kitOf } from '../data/forms.js';
-import { sd, machineSd, SKILLS, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
+import { sd, machineSd, SKILLS, breakPct, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
 import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
 import { nearestFree, moveBody, hasLOS, isRock, clearShot, walkLine, findPath } from './path.js';
@@ -9,7 +9,9 @@ import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
 import { crewed, onWreck } from './knacks.js';
-import { burning, crackle, crawl, fault, fence, ignite, implode, landing, roll, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wrecked } from './forms.js';
+import { armoured, beatsOf, bringDown, gain, hookLine, landed, loosen, scatter, shoulder, spend } from './hewer.js';
+import { RHYTHM } from '../data/hewer.js';
+import { burning, crackle, crawl, fault, fence, ignite, implode, landing, rockburst, roll, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wounded, wrecked } from './forms.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
 /** Where a shot starts: at the end of the barrel, or at the player when something is so close that the barrel is already past it. */
@@ -35,18 +37,20 @@ function spark(G, hit, mult) {
   const from = hit[0], next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.includes(m) && dist(m, from) < SPARK.r && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0]; burst(G, from.x, from.y, '#a8f4ff', 5, { speed: 3, z: 22, life: 0.25, glow: true });
   if (!next) return; const { min, max } = G.S.weapon; beam(G, from.x, from.y, next.x, next.y, '#a8f4ff', 0.18, { w: 2, as: 'spike' }); hurtMonster(G, next, el('volt', ((min + max) / 2) * mult * SPARK.dmg), { src: 'player', proc: true });
 }
+/** The colour of a Hewer's swing: dull steel at first, white hot with every beat there is. */
+const heat = (p) => ['#cfd6c0', '#ffc070', '#ff9a4c', '#ffe0b0'][Math.min(3, Math.floor(beatsOf(p) / 3.3))];
 /** Melee arc. Hits everything in front, not just the one target. */
 export function meleeSwing(G, dir, mult = 1, o = {}) {
-  const { S, p } = G, w = S.weapon, reach = w.range + 0.35 + (o.reach || 0);
+  const { S, p } = G, w = S.weapon, reach = w.range + 0.35 + (o.reach || 0), hand = w.hands?.[o.side ?? (p.side = p.side === 0 ? 1 : 0)]; // two picks take turns, the main hand first
   swing(G, p.x, p.y, dir, reach, o.color || (w.arc ? '#a8f4ff' : '#dfe9ff'), o.round ? 0.24 : 0.18, o.round ? 6.28 : 1.9, o.look);
-  sfx(['blade', 'hammer', 'tool'].includes(w.type) ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : w.grade);
+  sfx(['blade', 'hammer', 'tool', 'pick'].includes(w.type) ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : hand?.grade || w.grade);
   let n = 0; const hit = [];
   for (const m of foesIn(G, p.x, p.y, reach)) {
-    if (!o.round && Math.abs(angleDiff(dir, Math.atan2(m.y - p.y, m.x - p.x))) > 1.05 && dist(m, p) > 0.6) continue;
-    hurtMonster(G, m, weaponHit(S, mult * (n && !o.round ? 0.6 : 1)), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
+    if (!o.round && Math.abs(angleDiff(dir, Math.atan2(m.y - p.y, m.x - p.x))) > (o.even || 1.05) && dist(m, p) > 0.6) continue;
+    hurtMonster(G, m, weaponHit(S, mult * (n && !o.round && !o.even ? 0.6 : 1), hand), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
     n++; hit.push(m);
   }
-  if (w.arc && n) spark(G, hit, mult);
+  if (n) landed(G); if (w.arc && n) spark(G, hit, mult);
   hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7, { hammer: 2.5, fist: 0.5 }[w.type] || 1.2);
   if (n) G.shake = Math.max(G.shake, 1.5); o.caught?.push(...hit);
   return n;
@@ -127,6 +131,25 @@ export const EFFECT = {
   },
   stims(G, c) { if (c.f !== 2) G.p.life = Math.max(1, G.p.life - c.S.maxLife * (c.f ? V.overdose.cost : 0.06)); G.buff('stims', c.sk.dur(c.l), c.sk.buff(c.l)); flash(G, G.p.x, G.p.y, c.f === 1 ? 1.8 : 1.2, c.f === 1 ? '#ffd060' : c.f === 2 ? '#8dffc0' : '#7dff9a', 0.25, c.f === 1 ? 'overdose' : c.f === 2 ? 'calm' : 'stims'); sfx('stim'); },
   rally(G, c) { if (c.f === 2) { G.p.stand = { x: G.p.x, y: G.p.y, t: V.stand.t, l: c.l, level: G.level }; area(G, { x: G.p.x, y: G.p.y, r: V.stand.r, t: V.stand.t, el: 'haven', team: 'p', color: '#ffb347' }); } else { G.buff('rally', 20, SKILLS.rally.buff(c.l)); G.wire?.('aid', G.p.x, G.p.y, 8, 'rally', 20, SKILLS.rally.buff(c.l)); } if (c.f === 1) { ring(G, G.p.x, G.p.y, V.nerve.r, '#ffc27a', 0.6, { thick: true, as: 'nerve' }); for (const m of foesIn(G, G.p.x, G.p.y, V.nerve.r)) { weaken(G, m, V.nerve.t, V.nerve.k); hurtMonster(G, m, { phys: 1 }, { src: 'env', slow: V.nerve.slow }); } } ring(G, G.p.x, G.p.y, 4, '#ffb347', 0.5, { thick: true, as: 'rally' }); for (const m of foesIn(G, G.p.x, G.p.y, 4)) hurtMonster(G, m, { phys: 1 }, { src: 'env', stun: 1 }); G.shake = 5; sfx('shout'); },
+
+  // Hewer
+  twincut(G, c) {
+    const k = SKILLS.twincut.pct(c.l) / 100, deep = c.f === 2 && [], cut = (side) => { meleeSwing(G, c.dir, k * (c.f === 1 ? V.wide.share : 1), { side, look: side ? 'cutB' : 'cut', color: heat(G.p), ...(c.f === 1 && { even: V.wide.arc, reach: V.wide.reach }), ...(deep && side && { caught: deep }) }); if (deep && side) for (const m of deep) wounded(G, m, ((G.S.weapon.min + G.S.weapon.max) / 2) * k); };
+    cut(0); G.after(0.26 / c.S.weapon.speed, () => { if (!G.p.dead && !G.p.reel) cut(1); });
+  },
+  hookline(G, c) { hookLine(G, c); },
+  breakthrough(G, c) {
+    const { p } = G, n = spend(G), [base, each] = breakPct(c.l), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
+    meleeSwing(G, c.dir, (base + each * n) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); if (caught.length) p.beats = 0; // it does not count as a beat of its own
+    G.shake = Math.max(G.shake, 2 + n * 0.5); if (n > 3) { burst(G, x, y, '#ffe0a0', 6 + n * 2, { glow: true, speed: 3 + n * 0.4, z: 16, dir: c.dir, spread: 1.1 }); sfx('slam', n / 14, 1.1); G.rumble?.(0.3 + n * 0.05, 0.4, 120); }
+    if (c.f === 1 && n > 1) for (const m of caught) { const back = Math.floor(n * V.clean.back); if (alive(m)) m.clean = { till: G.time + 1, n: back }; else { gain(p, back); break; } } if (c.f === 2 && n) rockburst(G, (base + each * n) / 100, caught); // for a guest the word that it died comes later, see felled in forms.js
+    if (full) for (const m of caught) if (alive(m) && armoured(m)) loosen(G, m);
+  },
+  brace(G) { ring(G, G.p.x, G.p.y, 0.6, '#d3e27c', 0.3); }, // what it stops, it stops from the moment you press it: see parried in hewer.js
+  doubleshift(G, c) { const { p } = G; G.buff('doubleshift', c.sk.dur(c.l), {}); p.chill = 0; if (p.beats > 0) p.beatT = RHYTHM.idle; ring(G, p.x, p.y, 1.1, '#ffb45a', 0.35, { thick: true }); burst(G, p.x, p.y, '#ffd08a', 18, { glow: true, up: 90, speed: 2.4, z: 12 }); sfx('stim', undefined, 0.8); },
+  scatter(G, c) { scatter(G, c); },
+  shoulder(G, c) { shoulder(G, c); },
+  bringdown(G, c) { bringDown(G, c); },
 
   // Psion
   ember(G, c) {

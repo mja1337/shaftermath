@@ -113,7 +113,7 @@ function layout() {
   document.documentElement.style.setProperty('--ps', ui.scale);
   document.documentElement.style.setProperty('--hs', Math.min(1.15, Math.max(0.62, innerWidth / 1000)));
 }
-input.touch.listen({ zone: (el, x, y) => ui.thumbs.zone(el, x, y), first: () => input.use('touch'), press: (el) => ui.thumbs.press(el), tap: (x, y) => ui.thumbs.tap(x, y) }); if (handheld()) input.use('touch');
+input.touch.listen({ zone: (el, x, y) => ui.thumbs.zone(el, x, y), first: () => input.use('touch'), press: (el) => ui.thumbs.press(el), tap: (x, y) => ui.thumbs.tap(x, y), flick: (...a) => ui.thumbs.flick(...a) }); if (handheld()) input.use('touch');
 addEventListener('resize', layout); layout();
 // Leaving the page. The browser asks first, in its own words, if anything here has been clicked or pressed. The answer may be to stay, so nothing is given up until the page really goes
 let leaving = false; const keep = () => { if (G && !G.p.dead) G.save(); };

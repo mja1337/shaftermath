@@ -1,6 +1,6 @@
 // Co-op. Everyone runs their own character in their own browser, so moving, aiming and menus never wait for anyone.
 // The host's browser also runs the monsters, on every floor that has a player on it, and passes messages between the others.
-import { stood } from '../game/forms.js';
+import { AIDS, blinded, stood } from '../game/forms.js';
 import { makeRoom } from '../game/arrive.js';
 import { FOLK } from '../data/folk.js';
 import { nth, DEEPEST, floorLabel, FIRST } from '../data/depth.js';
@@ -27,7 +27,9 @@ import { SEATS } from './digits.js';
 import { SCENERY } from '../data/scenery.js';
 import { nearestFree } from '../game/path.js';
 import { HEARD } from '../game/world.js';
-import { creak, land, slump, raise, standing } from '../game/seam.js';
+import { creak, dugOut, land, slump, raise, standing } from '../game/seam.js';
+import { clearFall, letGo, loosen, paid } from '../game/hewer.js';
+import { BRING, HEWER, HOOK } from '../data/hewer.js';
 import { bless } from '../game/shrines.js';
 import { blow, pull } from '../game/memos.js';
 import { boils, heedSteam, passed, vent } from '../game/kettle.js';
@@ -118,14 +120,16 @@ class Party {
         case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
         case 'alert': { const m = this.monster(a[0]); if (m) m.alertT = G.time; break; }
         case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;
-        case 'aid': if (!G.p.dead && !G.duel && a[3] === 'rally' && Math.hypot(K.num(a[0]) - G.p.x, K.num(a[1]) - G.p.y) < K.num(a[2], 0, 12)) stood(G, K.num(a[4], 1, 60), K.cleanStats(a[5])); break;
+        case 'aid': if (!G.p.dead && !G.duel && Math.hypot(K.num(a[0]) - G.p.x, K.num(a[1]) - G.p.y) < K.num(a[2], 0, 12)) { if (a[3] === 'rally') stood(G, K.num(a[4], 1, 60), K.cleanStats(a[5])); else if (typeof a[3] === 'string' && Object.hasOwn(AIDS, a[3])) G.buff(a[3], K.num(a[4], 0.1, 2), K.cleanStats(a[5])); } break;
+        case 'grit': if (Array.isArray(a[0])) blinded(G, a[0].slice(0, 16).map((id) => this.monster(id)), true); break; // a Hewer has kicked stones in their eyes
         case 'broke': { const o = L.objs.find((x) => x.i === a[0] && breaks(x)), was = o?.type; if (o) { G.clearProp(o); if (was === 'crate') G.scatter(rollDrops('crate', L.mlvl, G.luck()), o.x, o.y); else G.spoils(was, o); } break; }
         case 'dent': { const o = L.objs.find((x) => x.i === a[0] && SCENERY[x.type]); if (o) { o.hp = K.num(a[1], 0.01, 20, 1); o.hitT = G.time; } break; }
         case 'task': if (!G.auth) heedJob(G, a.map((v) => (typeof v === 'boolean' ? v : K.num(v, 0, 1e3)))); break;
-        case 'creak': if (!G.auth) creak(G, K.num(a[0], 0, 200), K.num(a[1], 0, 200), K.num(a[2], 0.5, 4, 2)); break;
-        case 'fall': if (!G.auth && Array.isArray(a[3])) land(G, { x: K.num(a[0], 0, 200), y: K.num(a[1], 0, 200), r: K.num(a[2], 0.5, 4, 2) }, a[3].slice(0, 40).filter((i) => Number.isInteger(i) && i >= 0 && i < L.w * L.h)); break;
+        case 'creak': if (!G.auth) creak(G, K.num(a[0], 0, 200), K.num(a[1], 0, 200), K.num(a[2], 0.5, 4, 2), false, K.num(a[3], 0.3, 4, 1.35), K.int(a[4], 0, 3)); break;
+        case 'fall': if (!G.auth && Array.isArray(a[3])) land(G, { x: K.num(a[0], 0, 200), y: K.num(a[1], 0, 200), r: K.num(a[2], 0.5, 4, 2), by: K.int(a[5], 0, 3) }, a[3].slice(0, 40).filter((i) => Number.isInteger(i) && i >= 0 && i < L.w * L.h), K.int(a[4], 0, 1e9)); break;
         case 'slump': { const q = !G.auth && L.piles.find((o) => standing(o) && (o.y | 0) * L.w + (o.x | 0) === a[0]); if (q) slump(G, q); break; }
         case 'raise': { const o = !G.auth && L.objs.find((x) => x.i === a[0]); if (o) raise(G, o); break; }
+        case 'loose': loosen(G, this.monster(a[0]), true); break; // a Hewer has opened its armour
         case 'off': if (Number.isInteger(a[0])) switchOff(G, L.traps[a[0]]); break; // an Engineer has seen to a trap
         case 'opened': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'chest' && !x.open); if (o) G.openChest(o); break; }
         case 'shrine': { const o = L.objs.find((x) => x.i === a[0] && x.type === 'shrine'); if (o) bless(G, o); break; }
@@ -223,11 +227,22 @@ export class Host extends Party {
       }
       case 'hurt': {
         if (!a.sub) break; const v = this.view(a.sub), m = v.level.mons.find((x) => x.id === d[0]); if (!m) break;
-        this.within(v, () => { v.spot = m; wound(v, m, K.num(d[1], 0), { stun: K.num(d[2], 0, 10), freeze: K.num(d[3], 0, 10), slow: K.num(d[4], 0, 10), knock: d[7] ? { x: K.num(d[5], -1, 1), y: K.num(d[6], -1, 1), d: K.num(d[7], 0, 2) } : null }, a.seat); }); break;
+        this.within(v, () => { v.spot = m; wound(v, m, K.num(d[1], 0), { stun: K.num(d[2], 0, 10), freeze: K.num(d[3], 0, 10), slow: K.num(d[4], 0, 10), knock: d[7] ? { x: K.num(d[5], -1, 1), y: K.num(d[6], -1, 1), d: K.num(d[7], 0, 2) } : null, pull: d[8] && Math.hypot(K.num(d[8]) - m.x, K.num(d[9]) - m.y) < HOOK.range + 3 ? { x: K.num(d[8]), y: K.num(d[9]) } : null }, a.seat); }); break;
       }
       case 'noise': { // only from somewhere near them
         const e = Array.isArray(d[0]) ? d[0] : [], x = K.num(e[0], 0, 200), y = K.num(e[1], 0, 200); if (!a.sub || a.sub === ARENA || Math.hypot(x - a.p.x, y - a.p.y) > 18) break;
         const v = this.view(a.sub); this.within(v, () => hear(v, x, y, K.num(e[2], 0, LOUDEST))); break;
+      }
+      case 'dig': { // a Hewer has cleared what came down: only stones they are standing at, and a fall is worth something once
+        if (!a.sub || a.sub === ARENA || a.hero.cls !== HEWER) break; const v = this.view(a.sub), q = v.level.piles.find((o) => o.f === d[0] && d[0] > 0 && standing(o) && Math.hypot(o.x - a.p.x, o.y - a.p.y) < 3); if (!q) break;
+        let xp = 0; this.within(v, () => { xp = clearFall(v, q.f); }); this.say(a, 'dug', q.x, q.y, K.neat(xp)); break;
+      }
+      case 'bring': { // a Hewer pulls down a piece of roof: only close to them, and no more often than the skill allows
+        const e = Array.isArray(d[0]) ? d[0] : [], x = K.num(e[0], 0, 200), y = K.num(e[1], 0, 200); if (!a.sub || a.sub === ARENA || a.hero.cls !== HEWER || Math.hypot(x - a.p.x, y - a.p.y) > BRING.range + 3 || !may(a.brought ||= [], G.time, 2, 5)) break;
+        const v = this.view(a.sub); this.within(v, () => letGo(v, x, y, K.int(e[2], 0, 2))); break;
+      }
+      case 'ram': { // a Hewer ran through a stone: only one they are at
+        if (!a.sub || a.sub === ARENA || a.hero.cls !== HEWER) break; const v = this.view(a.sub), q = v.level.piles.find((o) => standing(o) && (o.y | 0) * v.level.w + (o.x | 0) === d[0] && Math.hypot(o.x - a.p.x, o.y - a.p.y) < 5); if (q) this.within(v, () => dugOut(v, q)); break;
       }
       case 'job': { // they started a pump or took a box: only if they are standing at it
         if (!a.sub || a.sub === ARENA) break; const T = this.view(a.sub).level.task, o = T?.at; if (!o || T.done || o.i !== d[0] || !wanted(o) || Math.hypot(o.x - a.p.x, o.y - a.p.y) > 4) break;
@@ -275,7 +290,7 @@ export class Host extends Party {
   }
 
   // Called by the rules
-  strike(t, dmg, m, o = {}) { const a = this.team.get(t.seat); if (a) this.say(a, 'hit', K.neat(dmg), m?.id || 0, t.pid || 0, o.dot ? 2 : o.area ? 1 : 0); }
+  strike(t, dmg, m, o = {}) { const a = this.team.get(t.seat); if (a) this.say(a, 'hit', K.neat(dmg), m?.id || 0, t.pid || 0, o.dot ? 2 : o.area ? 1 : o.rush ? 3 : 0); }
   /** A monster must never leave a floor without everyone there hearing of it, whatever took it. Whoever killMonster or leave() did not announce, or announced on another floor, is announced here. */
   sweep(L) { for (const m of L.mons) if (!(m.life > 0) && m.told !== L.floor) { this.note(`STRAY: ${m.key} ${m.id} on ${lower(L.floor)} went without a word (life ${m.life}, ${m.state}, ${m.told === undefined ? 'never announced' : `announced on ${lower(m.told)}`})`); this.gone(L, m); } }
   slain(L, m, by) { m.told = L.floor; this.on(L.floor, ['dead', m.id, by, ...K.neat([m.x, m.y]), Boolean(m.noLoot)]); }
@@ -362,7 +377,7 @@ export class Guest extends Party {
   mote(i, n) { this.q.push(['mote', i, n]); }
   chat(text) { this.q.push(['chat', text]); }
   smack(seat, ...hit) { this.q.push(['smack', seat, ...K.neat(hit)]); }
-  hurt(m, total, b) { this.q.push(['hurt', m.id, ...K.neat([total, b.stun || 0, b.freeze || 0, b.slow || 0, b.knock?.x || 0, b.knock?.y || 0, b.knock?.d || 0])]); }
+  hurt(m, total, b) { this.q.push(['hurt', m.id, ...K.neat([total, b.stun || 0, b.freeze || 0, b.slow || 0, b.knock?.x || 0, b.knock?.y || 0, b.knock?.d || 0, b.pull?.x || 0, b.pull?.y || 0])]); }
   /** What you do while waiting for the next floor stays with you: the host already has you down as being there, and would break things on it. */
   leaving() {
     if (!this.stream.length) return; const t = this.G.time, told = !this.going, l = this.stream.filter((e) => LASTING.includes(e[0])); if (told) this.q.push(['fx', this.stream]); this.stream = [];
@@ -405,7 +420,7 @@ export class Guest extends Party {
         break;
       }
       case 'fx': this.play(d[0]); break;
-      case 'hit': { if (this.asked && !this.going) break; /* you got away */ const dmg = K.cleanDmg(d[0]), m = this.monster(d[1]), t = d[2] && G.pets.find((q) => q.pid === d[2]); G.live(true); if (t) hurtPet(G, t, dmg); else if (!d[2]) hurtPlayer(G, dmg, m, { area: d[3] === 1, dot: d[3] === 2 }); G.live(false); break; }
+      case 'hit': { if (this.asked && !this.going) break; /* you got away */ const dmg = K.cleanDmg(d[0]), m = this.monster(d[1]), t = d[2] && G.pets.find((q) => q.pid === d[2]); G.live(true); if (t) hurtPet(G, t, dmg); else if (!d[2]) hurtPlayer(G, dmg, m, { area: d[3] === 1, dot: d[3] === 2, rush: d[3] === 3 }); G.live(false); break; }
       case 'dead': { const m = this.monster(d[0]); if (!m) break; Object.assign(m, { life: 0, x: K.num(d[2], 0, 200), y: K.num(d[3], 0, 200), noLoot: Boolean(d[4]) }); L.mons = L.mons.filter((o) => o !== m); G.live(true); G.reward(m, d[1] === this.me); G.live(false); break; }
       case 'gone': { const m = this.monster(d[0]); if (!m) break; m.life = 0; L.mons = L.mons.filter((o) => o !== m); G.went(m); break; }
       case 'born': { const l = K.cleanMonsters(d[0]), ids = new Set(l.map((m) => m.id)), twice = L.mons.filter((m) => ids.has(m.id)); if (twice.length) { this.oops(`born twice: ${twice.map((m) => `${m.key} ${m.id}`).join(', ')}`); L.mons = L.mons.filter((m) => !ids.has(m.id)); } L.mons.push(...l); break; }
@@ -421,6 +436,7 @@ export class Guest extends Party {
       case 'left': this.dropAlly(d[0]); break;
       case 'duel': news(G, d); break;
       case 'smack': struck(G, d); break;
+      case 'dug': paid(G, { x: K.num(d[0], 0, 200), y: K.num(d[1], 0, 200) }, K.num(d[2], 0, 1e5)); break;
       case 'job': G.jobDone(K.int(d[0], 1, FLOORS)); break;
       case 'saved': if (Object.hasOwn(FOLK, d[0])) G.saved(d[0]); break;
       case 'shut': { if (this.going) { this.going = null; G.warn('That way is shut now'); } const l = this.did.filter((q) => !q.told); if (l.length) this.q.push(['fx', l.map((q) => { q.told = true; return [q.k, q.i]; })]); break; } // you are staying, so the host hears what you did meanwhile

@@ -39,6 +39,7 @@ const WEAPON_DRAW = {
   shotgun: (h, c) => { limb([h[0] - 5, h[1], h[2]], [h[0] + 13, h[1], h[2]], 5.2, c); limb([h[0] + 4, h[1], h[2] - 1.5], [h[0] + 9, h[1], h[2] - 1.5], 4.6, '#6b4a2a'); },
   blade: (h, c, g, up) => { limb(h, [h[0] + 6 + 14 * (1 - up), h[1], h[2] + 20 * up + 2], 2.8, g, { d: 2 }); limb(h, [h[0] + 2, h[1], h[2] + 2], 4, c); },
   hammer: (h, c, g, up) => { const e = [h[0] + 5 + 14 * (1 - up), h[1], h[2] + 20 * up + 2]; limb([h[0] - 5, h[1], h[2] - 5], e, 3, '#5a4632'); limb([e[0], e[1] - 6, e[2]], [e[0], e[1] + 6, e[2]], 8.4, c, { d: 3 }); },
+  pick: (h, c, g, up) => { const d = 1 - up, e = [h[0] + 3 + 13 * d, h[1], h[2] + 15 * up + 2], tip = [e[0] + 8 * up + 1, e[1], e[2] - 9 * d - 3 * up], back = [e[0] - 6 * up, e[1], e[2] + 6 * d - 1]; limb([h[0] - 3, h[1], h[2] - 3 * up], e, 2.6, '#6b4a2c'); limb(back, e, 3.4, c, { d: 2 }); limb(e, tip, 2.8, c, { d: 3 }); if (g) ball(...tip, 1.5, g, { glow: true, d: 4 }); },
   focus: (h, c, g) => { ball(h[0] + 5, h[1], h[2] + 5, 3.6, g, { d: 3 }); ball(h[0] + 5, h[1], h[2] + 5, 1.6, '#ffffff', { glow: true, d: 4 }); },
   tool: (h, c, g, up) => { const e = [h[0] + 4 + 12 * (1 - up), h[1], h[2] + 16 * up + 2]; limb(h, e, 3, '#a33a22'); for (const s of [-1, 1]) limb([e[0], e[1] + s * 2, e[2]], [e[0] + 4 * (1 - up) + 1, e[1] + s * 4, e[2] + 6 * up + 1], 3.2, c, { d: 2 }); ball(e[0], e[1], e[2], 2, g, { glow: true, d: 3 }); },
   fist: () => {},
@@ -61,16 +62,18 @@ function person(o) {
   if (o.hood) ball(lean - 1.2, 0, T + 9.4, 6.2, o.hood, { d: 0.5 });
   if (o.hat) { ball(lean, 0, T + 12, 6, o.hat, { sq: 0.6, d: 3 }); }
   // Arms and whatever they hold
-  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer' || wt === 'tool', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer';
+  const wt = o.weapon, melee = wt === 'blade' || wt === 'hammer' || wt === 'tool' || wt === 'pick', two = wt === 'rifle' || wt === 'shotgun' || wt === 'hammer';
   const up = melee ? (o.act === null ? 0.75 : o.act < 0.38 ? 0.75 + o.act * 0.7 : Math.max(0, 1 - (o.act - 0.38) * 5)) : 0;
   const recoil = o.act !== null && !melee ? Math.max(0, 1 - o.act * 5) * 3 : 0, cast = o.cast ? hit : 0;
-  const hand = melee ? [lean + 9 + (1 - up) * 5, 5 * b, T - 5 + up * 5] : wt ? [lean + 9 - (o.pair?.side === 1 ? 0 : recoil), 4.5 * b, T - 4 + cast * 7] : [lean + 5 + hit * 9 + sw * 0.4, 8 * b, T - 9 + hit * 5];
+  const wait = o.pair && melee ? 0.75 : up, turn = o.pair && melee && o.pair.side === 1, U = turn ? wait : up, V = turn ? up : wait; // two picks: one swings, the other waits its turn
+  const hand = melee ? [lean + 9 + (1 - U) * 5, (o.pair ? 7 : 5) * b, T - 5 + U * 5] : wt ? [lean + 9 - (o.pair?.side === 1 ? 0 : recoil), 4.5 * b, T - 4 + cast * 7] : [lean + 5 + hit * 9 + sw * 0.4, 8 * b, T - 9 + hit * 5];
   limb([lean, 8.6 * b, T - 1], hand, 4.6 * b, shade(o.color, -0.15));
-  const off = two ? [hand[0] + 7, 0.5, hand[2] - 1] : o.pair ? [lean + 9 - (o.pair.side === 0 ? 0 : recoil), -5 * b, T - 4 + cast * 7] : cast ? [lean + 10, -5 * b, T - 2 + cast * 7] : o.wave !== undefined ? [lean + 5, -8 * b + Math.sin(o.wave * 11) * 3, T + 9] : [lean + 4 - sw * 0.5 + (o.reach ? 8 : 0), -8.4 * b, T - 11 + (o.reach ? 8 : 0)];
+  const off = o.pair && melee ? [lean + 9 + (1 - V) * 5, -7 * b, T - 5 + V * 5] : two ? [hand[0] + 7, 0.5, hand[2] - 1] : o.pair ? [lean + 9 - (o.pair.side === 0 ? 0 : recoil), -5 * b, T - 4 + cast * 7] : cast ? [lean + 10, -5 * b, T - 2 + cast * 7] : o.wave !== undefined ? [lean + 5, -8 * b + Math.sin(o.wave * 11) * 3, T + 9] : [lean + 4 - sw * 0.5 + (o.reach ? 8 : 0), -8.4 * b, T - 11 + (o.reach ? 8 : 0)];
   limb([lean, -8.6 * b, T - 1], off, 4.6 * b, shade(o.color, -0.15));
   ball(...hand, 2.7 * b, o.glove || '#2c3036', { d: 1 }); ball(...off, 2.7 * b, o.glove || '#2c3036');
   if (o.shield) { limb([lean + 8, -6 * b, T - 14], [lean + 8, -6 * b, T], 11, o.shield, { d: 3 }); }
-  if (wt) WEAPON_DRAW[wt]?.([hand[0] + 1, hand[1], hand[2]], o.metal, o.glow, up); if (o.pair) WEAPON_DRAW.pistol([off[0] + 1, off[1], off[2]], o.pair.metal);
+  if (wt) WEAPON_DRAW[wt]?.([hand[0] + 1, hand[1], hand[2]], o.metal, wt === 'pick' ? o.hot : o.glow, U); if (o.pair) WEAPON_DRAW[wt]([off[0] + 1, off[1], off[2]], o.pair.metal, o.hot, V);
+  if (o.lamp) ball(lean + 7.6 * b, 0, T - 5, 2.6, o.lamp, { glow: true, d: 3 }); if (o.coil) for (const u of [0, 2.4]) ball(-1, -8.5 * b, 14 + bob + u, 3.4, o.coil, { sq: 0.7, d: -1 });
 }
 
 export function drawHero(ctx, x, y, G) {
@@ -79,10 +82,10 @@ export function drawHero(ctx, x, y, G) {
   begin(ctx, x, y, p.face, 1.06, p.hurt > 0.12);
   person({
     time: G.time, id: 1, walk: p.walk, moving: p.moving, act: p.act ? Math.min(1, p.act.t / p.act.dur) : null, cast: p.act?.look === 'cast',
-    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16][chest]), plate: chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 ? '#8a6a55' : c.color,
-    robe: G.hero.cls === 'psion', bulk: G.hero.cls === 'marine' ? 1.12 : G.hero.cls === 'psion' ? 0.88 : 1, pack: G.hero.cls === 'psion' ? null : G.hero.cls === 'engineer' ? '#5e4a2c' : '#38485a', packGlow: c.trim,
+    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16][chest]), plate: chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 || (G.hero.cls === 'miner' && chest < 2) ? '#a8714f' : c.color,
+    robe: G.hero.cls === 'psion', bulk: G.hero.cls === 'marine' ? 1.12 : G.hero.cls === 'miner' ? 1.16 : G.hero.cls === 'psion' ? 0.88 : 1, lamp: G.hero.cls === 'miner' ? '#fff0b8' : null, coil: G.hero.cls === 'miner' ? '#9aa3a6' : null, hot: p.beats >= 2 ? (p.beats >= 7 ? '#ffd27a' : '#ff7a2a') : null, pack: G.hero.cls === 'psion' || G.hero.cls === 'miner' ? null : G.hero.cls === 'engineer' ? '#5e4a2c' : '#38485a', packGlow: c.trim,
     headColor: eq.helm ? shade(c.color, 0.15) : '#a07a5e', visor: eq.helm ? c.visor : null, eyes: eq.helm ? null : '#20242a', weapon: eq.weapon ? G.S.weapon.type : null, metal: TIER_METAL[w], glow: G.S.weapon.type === 'focus' ? c.trim : TIER_GLOW[w],
-    shield: eq.offhand?.base.startsWith('shield') ? '#6f7f8f' : null, pair: G.S.weapon.type === 'pistol' && eq.offhand?.base.startsWith('pistol') ? { metal: TIER_METAL[+eq.offhand.base.slice(-1) - 1], side: p.side } : null, wave: p.mote && !p.act ? G.time - p.mote.t : undefined,
+    shield: eq.offhand?.base.startsWith('shield') ? '#6f7f8f' : null, pair: ['pistol', 'pick'].includes(G.S.weapon.type) && eq.offhand?.base.startsWith(G.S.weapon.type) ? { metal: TIER_METAL[+eq.offhand.base.slice(-1) - 1], side: G.S.weapon.type === 'pick' && !p.act?.fired ? (p.side === 0 ? 1 : 0) : p.side } : null, wave: p.mote && !p.act ? G.time - p.mote.t : undefined,
   });
   end();
   if (p.barrier > 0) { ctx.beginPath(); ctx.ellipse(x, y - 22, 22, 31, 0, 0, 7); ctx.fillStyle = rgba('#9be4ff', 0.16); ctx.fill(); ctx.strokeStyle = rgba('#dff6ff', 0.6); ctx.lineWidth = 1.5; ctx.stroke(); }

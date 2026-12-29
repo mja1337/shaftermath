@@ -9,7 +9,7 @@ import { makeCanvas } from '../iso.js';
 const norm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], WHITE = [1, 1, 1];
 // Where the camera stands, and how far the item is turned on the picture
 const HELD = [0.22, -1, 0.34], WORN = [1, 0.5, 0.36], FLAT = [1, 0.32, 0.36];
-const VIEW = { pistol: [HELD, 0.5], rifle: [HELD, 0.95], shotgun: [HELD, 0.95], blade: [HELD, 1.5], hammer: [[0.4, -1, 0.3], 1.25], focus: [HELD, 1.5], tool: [HELD, 1.5], shield: [[1, 0.35, 0.22], 0], relay: [WORN, 0], helm: [WORN, 0], chest: [[1, 0.35, 0.2], 0], gloves: [WORN, 0], belt: [[1, 0.25, 0.5], 0], boots: [WORN, 0], implant: [FLAT, 0], module: [FLAT, 0], chip: [[1, 0.12, 0.12], 0] };
+const VIEW = { pistol: [HELD, 0.5], rifle: [HELD, 0.95], shotgun: [HELD, 0.95], blade: [HELD, 1.5], hammer: [[0.4, -1, 0.3], 1.25], focus: [HELD, 1.5], tool: [HELD, 1.5], pick: [HELD, 1.5], shield: [[1, 0.35, 0.22], 0], relay: [WORN, 0], helm: [WORN, 0], chest: [[1, 0.35, 0.2], 0], gloves: [WORN, 0], belt: [[1, 0.25, 0.5], 0], boots: [WORN, 0], implant: [FLAT, 0], module: [FLAT, 0], chip: [[1, 0.12, 0.12], 0] };
 
 export class Studio {
   constructor(r) { this.r = r; this.x = r.x; this.prog = this.x.program(S_PROGRAM[0], S_PROGRAM[1], '#define STUDIO'); this.t = this.x.target(512, 512, ['rgba8'], { depth: 'd24' }); this.buf = r.gl.createBuffer(); this.tmp = makeCanvas(512, 512); this.px = new Uint8Array(512 * 512 * 4); }
