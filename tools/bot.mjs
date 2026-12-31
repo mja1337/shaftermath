@@ -1,6 +1,6 @@
 // Plays the game without a screen to measure balance: node tools/bot.mjs [runs] [startTier] [tiers] [class] [jobs,star]
 // jobs: takes a contract every shift. star: has an Employee of the Month waiting in every shift, or star:loader for one kind. folk: breaks out whoever is knocking
-// class: marine, psion, engineer, miner (a Hewer with the skills for single fights), or brawler (a Marine who fights hand to hand), sapper (an Engineer who lays mines) or rocker (a Hewer with the skills for crowds)
+// class: marine, psion, engineer, miner (a Hewer with the skills for single fights), or brawler (a Marine who fights hand to hand), sapper (an Engineer who lays mines) rocker (a Hewer with the skills for crowds) or bracer (a Hewer who stands and answers)
 // v0, v1, v2: never chooses a version of a skill, or always the first or the second. Otherwise it picks at random, so that a batch covers both
 // over: once the tiers are done, goes into Overtime three times, each time until it dies
 import { execFile } from 'node:child_process';
@@ -15,7 +15,7 @@ import { alive } from '../src/game/combat.js';
 import { sellPrice } from '../src/game/items.js';
 import { removeItem, sortGrid } from '../src/game/grid.js';
 import { angleDiff, dist } from '../src/core/util.js';
-import { BRING, SCATTER, SHOULDER } from '../src/data/hewer.js';
+import { BRING, RHYTHM, SCATTER, SHOULDER } from '../src/data/hewer.js';
 import { hire } from '../src/game/star.js';
 import { MONSTERS, floorLevel } from '../src/data/monsters.js';
 import { canHold } from '../src/data/star.js';
@@ -34,6 +34,7 @@ export const PLAN = {
   engineer: { skills: ['drone', 'turret', 'mine', 'repair', 'flamer', 'gas', 'walker', 'pylon', 'overclock'], main: { drone: 1, turret: 1, walker: 1, repair: 1 }, attr: ['focus', 'vitality', 'focus', 'vitality', 'might'], types: ['tool'], bar: ['drone', 'turret', 'walker', 'pylon', 'overclock'] },
   miner: { skills: ['twincut', 'secondwind', 'hookline', 'brace', 'scatter', 'breakthrough'], main: { twincut: 1, secondwind: 1, breakthrough: 1 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['pick'], bar: ['twincut', 'hookline', 'breakthrough', 'brace', 'scatter'] },
   rocker: { cls: 'miner', skills: ['twincut', 'secondwind', 'scatter', 'hookline', 'shoulder', 'brace', 'bringdown', 'doubleshift'], main: { bringdown: 1, secondwind: 1, scatter: 1, twincut: 1 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['pick'], bar: ['twincut', 'scatter', 'shoulder', 'bringdown', 'brace'] },
+  bracer: { cls: 'miner', skills: ['twincut', 'secondwind', 'brace', 'hookline', 'doubleshift', 'scatter'], main: { brace: 1, secondwind: 1, twincut: 1, doubleshift: 0.4 }, attr: ['might', 'vitality', 'might', 'vitality', 'reflex'], types: ['pick'], bar: ['twincut', 'brace', 'hookline', 'doubleshift', 'scatter'] },
   sapper: { cls: 'engineer', skills: ['mine', 'turret', 'gas', 'drone', 'flamer', 'pylon', 'repair', 'walker'], main: { mine: 2, gas: 2, turret: 1 }, attr: ['focus', 'vitality', 'focus', 'vitality', 'might'], types: ['tool'], bar: ['mine', 'gas', 'turret', 'pylon', 'walker'] },
 };
 const planOf = (h) => PLAN[h.style || h.cls];
@@ -199,7 +200,8 @@ function pick(G, foe, live, ctl = {}) { // it may aim somewhere else than at the
     else if (ok('bringdown') > 0 && !blow) { const wide = S.form('bringdown') === 2 ? V.cave.r : BRING.r, pile = awake.filter((m) => { const e = dist(m, p); return e > wide + 0.5 && e < BRING.range && hasLOS(G.level, p.x, p.y, m.x, m.y); }).map((m) => [m, awake.filter((o) => dist(o, m) < wide).length + (m.def.ranged || m.def.boss ? 1 : 0)]).sort((x, y) => y[1] - x[1])[0]; if (pile?.[1] > 1) { at.bringdown = pile[0]; tries.push('bringdown'); } }
     if (!buff('doubleshift') && beats >= 4 && (awake.length > 3 || big || p.chill > 0)) tries.push('doubleshift');
     if (d > 2.6 && d < 6.5 && clearShot(G.level, p.x, p.y, foe.x, foe.y)) tries.push('hookline'); if (foe.def.boss && !p.hook) tries.push('hookline');
-    if (beats >= 10 && d < 2.4 && (armoured(foe) ? !isLoose(G, foe) : (big || foe.life > hit * 6) && !live.some((m) => armoured(m) && dist(m, p) < 6))) tries.push('breakthrough');
+    if (beats >= RHYTHM.alone && d < 2.4 && foe.life > hit * 3 && (beats < RHYTHM.most - 1 || (p.hotT || 0) < 1)) { if (front.length) tries.push('scatter'); tries.push('hookline'); } // swings alone get it no further, so it reaches for something else
+    if (beats >= 10 && d < 2.4 && (armoured(foe) ? !isLoose(G, foe) : (big || foe.life > hit * 4) && !live.some((m) => armoured(m) && dist(m, p) < 6))) tries.push('breakthrough');
     if (front.length > 2 || (front.length > 1 && front.some((m) => m.def.ranged))) tries.push('scatter');
     if (ok('shoulder') > 0 && !blow) { const far = awake.filter((m) => m.def.ranged && dist(m, p) > 2.4 && dist(m, p) < SHOULDER.range + 0.5 && clearShot(G.level, p.x, p.y, m.x, m.y)).sort((x, y) => dist(x, p) - dist(y, p))[0] || (d > 2.6 && d < SHOULDER.range ? foe : null); if (far && !G.level.falls.some((f) => dist(f, far) < f.r + 1)) { at.shoulder = far; tries.push('shoulder'); } } // gets among those who shoot
     tries.push('twincut'); for (const id of tries) { const s = ok(id); if (s > 0) { if (at[id]) ctl.aim = { x: at[id].x, y: at[id].y, target: at[id] }; return s; } } return -1;

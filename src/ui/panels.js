@@ -1,6 +1,6 @@
 // HTML for each panel. Anything clickable has data-act, and data-nav lets the pad reach it.
 import { fmtKnack } from '../data/knacks.js';
-import { CLASSES, SKILLS, classSkills, RESPEC_COST, recharge, setupTime } from '../data/classes.js';
+import { CLASSES, SKILLS, classSkills, recharge, setupTime } from '../data/classes.js';
 import { SLOT_NAME, TYPE_WEIGHT, BASES, barred } from '../data/bases.js';
 import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
@@ -9,7 +9,7 @@ import { fmtStat, fmtProc } from '../data/stats.js';
 import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker, openTo } from '../game/items.js';
 import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
-import { xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
+import { resetCost, xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
 import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, sign, CELL } from '../render/icons.js';
@@ -110,9 +110,9 @@ export const supplyPrice = (h, k, grade = 1) => Math.round(SUPPLIES[k][2] * (1 +
 export const supplyCap = (G, k) => ({ stim: G.S.stimCap, cell: G.S.stimCap, scan: 20, beacon: 10 })[k];
 export function medicPanel(ui, G) {
   const h = G.hero, sold = soldGrade(h, G.run), rows = Object.entries(SUPPLIES).map(([k, [n, d, , key]]) => { const cap = supplyCap(G, k), graded = GRADES[k], better = graded && sold > h.grades[k], full = h[key] >= cap, p = supplyPrice(h, k, sold); return `<div class="offer"><div><b>${graded ? gradeName(k, sold) : n}</b><small>${graded ? gradeText(k, sold) : d}${better ? '. One of these brings all of yours up to the same' : ''}</small></div><span class="have">${h[key]}/${cap}</span>${btn('supply', full && !better ? 'Full' : `${p} cr`, { d: { k }, off: (full && !better) || h.credits < p })}</div>`; }).join('');
-  const cost = RESPEC_COST(h.level);
+  const cost = resetCost(h);
   return panel('left pairs', 'Doc Imre', `<p class="say">${ui.line}</p>${rows}<div class="offer all"><div><b>Fill Everything</b><small>Tops up stims and cells, all of the best grade</small></div>${btn('fill', `${ui.fillCost(G)} cr`, { off: !ui.fillCost(G) || h.credits < 1 })}</div>
-    <div class="offer"><div><b>Neural Reset</b><small>Refunds every skill and attribute point</small></div>${btn('respec', ui.confirm === 'respec' ? 'Sure?' : `${cost} cr`, { off: h.credits < cost })}</div>`, 'Medic');
+    <div class="offer"><div><b>Neural Reset</b><small>Refunds every skill and attribute point${cost ? '' : '. The first one is free: a Hewer’s skills work differently now'}</small></div>${btn('respec', ui.confirm === 'respec' ? 'Sure?' : cost ? `${cost} cr` : 'Free', { off: h.credits < cost })}</div>`, 'Medic');
 }
 /** The kinds of item each class gets the most from. Anybody can wear a helmet or body armour. */
 const SUITS = { marine: [...['pistol', 'rifle', 'shotgun', 'blade', 'hammer'], 'shield'], psion: ['focus', 'relay', 'shield'], engineer: ['tool', 'relay', 'shield'], miner: ['pick', 'blade', 'hammer', 'shield'] };

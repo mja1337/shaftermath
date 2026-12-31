@@ -15,8 +15,8 @@ import { mealPrice, surveyPrice } from '../data/folk.js';
 import { openCrate } from '../game/gamble.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { pairFor, barred } from '../data/bases.js';
-import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, learnSkill, pickForm, respec, xpFor } from '../game/hero.js';
-import { SKILLS, RESPEC_COST, recharge } from '../data/classes.js';
+import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, learnSkill, pickForm, resetCost, respec, xpFor } from '../game/hero.js';
+import { SKILLS, recharge } from '../data/classes.js';
 import { FORMS, canPick, picksOf } from '../data/forms.js';
 import { reshape } from '../game/forms.js';
 import { CHIPS } from '../data/named.js';
@@ -452,7 +452,7 @@ export class UI {
       case 'told': this.tale = null; this.navKey = null; this.dirty = true; sfx('ui'); break;
       case 'supply': if (this.supply(G, d.k)) sfx('credits'); break;
       case 'fill': for (const [k, key] of [['stim', 'stims'], ['cell', 'cells']]) while (this.wants(G, k, key) > 0 && this.supply(G, k)); sfx('credits'); break;
-      case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= RESPEC_COST(h.level); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
+      case 'respec': if (this.confirm !== 'respec') { this.confirm = 'respec'; click(); } else { this.confirm = null; h.credits -= resetCost(h); respec(h); G.pets = []; sfx('level'); G.refresh(); this.toast('All points refunded', '#9fe8ff'); } break;
       case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip), ...Object.values(h.alt || {})]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
       case 'gamble': this.gamble(d.t); break;
       case 'keep': this.keep(+d.i); break;

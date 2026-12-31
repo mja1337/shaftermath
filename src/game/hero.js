@@ -3,7 +3,7 @@ import { knownRules } from '../data/rules.js';
 import { knownJob } from '../data/contracts.js';
 import { knownDay } from '../data/daily.js';
 import { ZONES, FIRST } from '../data/depth.js';
-import { CLASSES, SKILLS, classSkills, MAX_LEVEL } from '../data/classes.js';
+import { CLASSES, SKILLS, classSkills, MAX_LEVEL, RESPEC_COST } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES, PICKS, pairFor, barred } from '../data/bases.js';
 import { SET, UNIQUE, PROTOCOL, CHIPS } from '../data/named.js';
 import { addStats } from '../data/stats.js';
@@ -109,8 +109,10 @@ export function learnSkill(hero, id) {
 export function pickForm(hero, id, f, free = true) {
   if (!FORMS[id] || (f !== 1 && f !== 2) || !(canPick(hero, id) || (free && formOf(hero, id))) || hero.forms?.[id] === f) return false; hero.forms = { ...cleanForms(hero), [id]: f }; return true;
 }
+/** What it costs to have every point back. A Hewer gets the first one free, because points used to be worth something only in Twin Cut. */
+export const resetCost = (hero) => (hero.cls === 'miner' && !hero.reset ? 0 : RESPEC_COST(hero.level));
 export function respec(hero) {
-  const c = CLASSES[hero.cls];
+  const c = CLASSES[hero.cls]; hero.reset = true;
   hero.skillPoints += Object.values(hero.skills).reduce((a, b) => a + b, 0);
   hero.attrPoints += ATTRS.reduce((a, k) => a + hero.attrs[k] - c.base[k], 0);
   hero.attrs = { ...c.base }; hero.skills = {}; hero.forms = {};

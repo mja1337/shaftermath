@@ -3,7 +3,6 @@
 // now: does not wait for a quiet moment. soon: waits for the fight to end, but not for other messages to clear. basic: only for characters under level 10. [Q] is drawn as a key.
 import { canDisarm } from '../game/traps.js';
 import { canDig } from '../game/hewer.js';
-import { RHYTHM } from '../data/hewer.js';
 import { spareEmpty, unspent } from '../game/hero.js';
 import { working } from '../game/office.js';
 import { boils } from '../game/kettle.js';
@@ -29,7 +28,7 @@ export const HINTS = [
   { id: 'fight', keep: 'browser', basic: true, now: true, when: (G) => !G.level.town && !G.hero.kills && G.level.mons.some((m) => awake(m) && seen(G, m) && dist(m, G.p) < 9), say: (G, pad, touch) => (touch ? 'Hold the big button to attack. The smaller one is your skill, and sliding off it aims' : pad ? `[${cap('A')}] attacks, and [${cap('X')}] uses your skill` : 'Click a monster to attack it, and right click to use your skill. On a trackpad, [Space] and [Shift] do the same') },
   { id: 'traps', keep: 'hero', now: true, when: (G) => G.level.traps.some((o) => canDisarm(G, o) && dist(o, G.p) < 5 && seen(G, o)), say: (G, pad, touch) => `You can disarm that trap: ${touch ? 'tap it' : pad ? `walk up to it and press [${cap('A')}]` : 'click it, or walk up and press [F]'}. Or leave it on, for them` },
   { id: 'stones', keep: 'hero', now: true, when: (G) => G.level.piles.some((q) => canDig(G, q) && !q.by && dist(q, G.p) < 4), say: (G, pad, touch) => `You can clear those stones: ${touch ? 'tap them' : pad ? `walk up to them and press [${cap('A')}]` : 'click them, or walk up and press [F]'}. It is quick, and a fall that came down near you is worth experience` },
-  { id: 'beats', keep: 'hero', soon: true, when: (G) => G.p.beats >= 6, say: () => `Every swing that lands makes the next one quicker, and your picks heat up to show it. After ${RHYTHM.idle} seconds without a hit they cool down again` },
+  { id: 'beats', keep: 'hero', soon: true, when: (G) => G.p.beats >= 6, say: () => `Swings get your picks this hot and no hotter. Land any other skill to go further: white hot, everything you do hits harder` },
   { id: 'setup', keep: 'hero', now: true, when: (G) => Boolean(G.p.act?.set), say: (G, pad, touch) => `${touch ? 'Keep the button held' : 'Stand still'} until the bar is full and the machine is yours. Walking off stops the work, and then it costs no energy` },
   { id: 'recharge', keep: 'hero', when: (G) => Object.keys(G.p.cds).some((k) => G.p.cds[k] > 1.2), say: () => 'Your strongest skills need a few seconds to recharge. The number on the icon counts down, and if you keep the button held it goes off as soon as it is ready' },
   { id: 'ruin', keep: 'hero', now: true, when: (G) => G.p.ruined > 0 && G.time - G.p.ruined < 4, say: () => 'Live cables and steam wreck your machines. Disarm them, cut the power if there is a fuse box, or lead your machines round' },

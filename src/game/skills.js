@@ -9,8 +9,8 @@ import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
 import { crewed, onWreck } from './knacks.js';
-import { armoured, beatsOf, bringDown, gain, hookLine, landed, loosen, perk, scatter, shoulder, spend } from './hewer.js';
-import { HEAT, heatOf, RHYTHM } from '../data/hewer.js';
+import { armoured, beatsOf, bringDown, fury, gain, hookLine, landed, loosen, perk, scatter, shoulder, spend } from './hewer.js';
+import { BREAK, HEAT, heatOf, RHYTHM } from '../data/hewer.js';
 import { burning, crackle, crawl, fault, fence, ignite, implode, landing, rockburst, roll, runOn, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wounded, wrecked } from './forms.js';
 import { rng, dist, angleDiff } from '../core/util.js';
 
@@ -44,7 +44,7 @@ export function meleeSwing(G, dir, mult = 1, o = {}) {
   const { S, p } = G, w = S.weapon, reach = w.range + 0.35 + (o.reach || 0), hand = w.hands?.[o.side ?? (p.side = p.side === 0 ? 1 : 0)]; // two picks take turns, the main hand first
   const own = w.type === 'pick'; swing(G, p.x, p.y, dir, reach, o.color || (w.arc ? '#a8f4ff' : own ? heat(p) : '#dfe9ff'), o.round ? 0.24 : 0.18, o.round ? 6.28 : 1.9, o.look || (own ? (p.side ? 'cutB' : 'cut') : undefined));
   sfx(['blade', 'hammer', 'tool', 'pick'].includes(w.type) ? `swing_${w.type}` : 'swing', w.type === 'fist' ? 0.5 : hand?.grade || w.grade);
-  let n = 0; const hit = [];
+  let n = 0; const hit = []; if (own) mult *= fury(p);
   for (const m of foesIn(G, p.x, p.y, reach)) {
     if (!o.round && Math.abs(angleDiff(dir, Math.atan2(m.y - p.y, m.x - p.x))) > (o.even || 1.05) && dist(m, p) > 0.6) continue;
     hurtMonster(G, m, weaponHit(S, mult * (n && !o.round && !o.even ? 0.6 : 1), hand), { src: 'player', weapon: true, knock: { x: Math.cos(dir), y: Math.sin(dir), d: 0.12 }, ...o });
@@ -140,10 +140,10 @@ export const EFFECT = {
   },
   hookline(G, c) { hookLine(G, c); },
   breakthrough(G, c) {
-    const { p } = G, n = spend(G), [base, each] = breakPct(c.l), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
-    meleeSwing(G, c.dir, (base + each * n) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); if (caught.length) p.beats = 0; /* it does not count as a beat of its own */ { const left = Math.min(n, perk(G, 'refrain')); if (left) gain(p, left); }
+    const { p } = G, [n, gone] = spend(G), [base, each] = breakPct(c.l), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
+    meleeSwing(G, c.dir, (base + each * gone) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); p.beats = 0; /* it does not count as a beat of its own */ { const left = Math.min(n, BREAK.leave + perk(G, 'refrain')); if (left) gain(p, left); }
     G.shake = Math.max(G.shake, 2 + n * 0.5); if (n > 3) { burst(G, x, y, '#ffe0a0', 6 + n * 2, { glow: true, speed: 3 + n * 0.4, z: 16, dir: c.dir, spread: 1.1 }); sfx('slam_split', n / 10); G.rumble?.(0.3 + n * 0.05, 0.4, 120); }
-    if (c.f === 1 && n > 1) for (const m of caught) { const back = Math.floor(n * V.clean.back); if (alive(m)) m.clean = { till: G.time + 1, n: back }; else { gain(p, back); break; } } if (c.f === 2 && n) rockburst(G, (base + each * n) / 100, caught); // for a guest the word that it died comes later, see felled in forms.js
+    if (c.f === 1 && gone > 1) for (const m of caught) { const back = Math.floor(gone * V.clean.back); if (alive(m)) m.clean = { till: G.time + 1, n: back }; else { gain(p, back); break; } } if (c.f === 2 && gone) rockburst(G, (base + each * gone) / 100, caught); // for a guest the word that it died comes later, see felled in forms.js
     if (full) for (const m of caught) if (alive(m) && armoured(m)) loosen(G, m);
   },
   brace(G) { ring(G, G.p.x, G.p.y, 0.6, '#d3e27c', 0.3); sfx('swing_brace'); }, // what it stops, it stops from the moment you press it: see parried in hewer.js

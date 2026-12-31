@@ -85,7 +85,7 @@ export const KNACKS = {
   warmup: (v) => `When you have no beats, the next swing that lands adds ${v}`,
   answer: (v) => `When Brace answers a blow, you do ${v}% more damage for ${K.answer.t} seconds`,
   grist: (v) => `Scatter does ${v}% more damage for every beat you have`,
-  refrain: (v) => `Breakthrough leaves you ${v} of the beats it spends`,
+  refrain: (v) => `Breakthrough leaves you ${v} more of your beats`,
   roofer: (v) => `Bring It Down recharges ${v} ${v === 1 ? 'second' : 'seconds'} sooner for everything it lands on, up to ${v * K.roofer.most}. A boss counts as three`,
   crescendo: (v) => `${v}% more damage for every beat over ${K.crescendo.from}, up to ${v * (RHYTHM.most - K.crescendo.from)}%`,
   // Full sets

@@ -111,11 +111,13 @@ Touch is a third input beside the mouse and the pad. The first finger on the gla
 A class for fighting up close. It is called `miner` in the code, because a monster of the Deep Seam, the Collier on screen, was already called `hewer` there. The rules are in `src/game/hewer.js`, the numbers in `src/data/hewer.js`.
 
 - **No guns.** Picks come in four grades, one for each hand, and only the Hewer can use them. Blades and hammers work too. Drops, shops, crates and Protocol tips do not offer guns to a Hewer.
-- **Beats** (`RHYTHM`). Every swing that lands adds one, up to ten. Each makes you swing 2.5% faster and everything hurt 3% less. After three seconds without a hit they drain away. So the danger is in stopping, not in standing close.
+- **Beats** (`RHYTHM`). Every swing that lands adds one, up to six. Each makes you swing 2.5% faster and everything hurt 3% less. After three seconds without a hit they drain away. So the danger is in stopping, not in standing close.
+- **The last four beats** come from landing any other skill: two for each, three for a Brace. Each of those adds 12% damage and takes another 2% off what hurts you, and they go after five seconds, however much you swing. Before this a player said that one skill was really all you needed, and bots agreed: Twin Cut and nothing else did as well as the whole bar or better. During a Double Shift swings alone go all the way to ten.
+- **What a point is worth** (`PCT`). A point in Twin Cut works on every swing, so it used to be worth five to ten times as much as one in anything that has to recharge. Now the others get far more out of a point, and Breakthrough leaves you your last four beats and hits by how many it spends. The first Neural Reset is free for a Hewer (`resetCost`).
 - **Life from swinging** (`WIND`). Second Wind gives life for swings that land. It goes by the swing and not by the damage, so armour does not starve you. There is a most per second that gear cannot raise, and one boss gives no more than one monster.
 - **Three branches.** Pickwork is Twin Cut, Hook Line and Breakthrough, for one enemy at a time. Grit is Second Wind, Brace and Double Shift, for staying alive. Rockwork is Scatter, Shoulder Through and Bring It Down, for crowds.
 - **Bosses.** No extra damage to them, and no stun. Instead there are ways to keep swinging, and each has to be earned. Brace half a second before a close blow and it does nothing. The hook holds on to a boss for three seconds. Breakthrough with all ten beats opens armour for two seconds, for the whole team.
-- **The Board** (`BOARD`), on floor 12, is the exception: three bosses who stay close together suit this class better than any other. On Threat Level 1 they shrug off a quarter of what a Hewer does. That took the wins there, alone, from 92 and 96 in a hundred (single fights, crowds) to 77 and 90. The Marine has about 90. On the other Threat Levels nothing is taken off, because the Hewer is no better off there than anybody else.
+- **The Board** (`BOARD`), on floor 12, is the exception: three bosses who stay close together suit this class better than any other. On Threat Level 1 they shrug off 40% of what a Hewer does. That leaves 81 wins in a hundred there, alone, for single fights, 98 for Brace and Double Shift, about 52 for Twin Cut and nothing else, and all of them for the crowd skills, whose roof lands on all three. The Marine has about 90. On the other Threat Levels nothing is taken off, because the Hewer is no better off there than anybody else.
 - **Falling roof.** Bring It Down hurts players as much as any other fall. It wedges the Contractor's drill only in the middle of a charge, and not twice in a row. There is no roof to pull down in town or in a duel.
 - **Digging out.** A Hewer clears a fallen roof with the button an Engineer uses for traps. A whole fall counts as one trap. One that the Hewer pulled down is worth nothing, or it would be free experience.
 - **The figure.** Short, broad and bare-armed, in moss green, with the lamp on the chest and a coil of chain on the hip. The scarf stays green in every grade of helmet, because the Colliers on floors 13 to 16 wear yellow ones and the two have to be told apart in a crowd. The hook hangs from the coil and is gone while it is thrown. It has its own way of walking, swinging, being hit and falling (`KIT.miner` in `src/render/gl/body.js`), and Classic 2D draws the same figure.
@@ -127,7 +129,15 @@ A class for fighting up close. It is called `miner` in the code, because a monst
 - **Sounds.** Each skill has its own in `src/core/sounds.js`, of six parts at most and under a second long, because a Hewer never stops and a busy computer drops sounds.
 - **In town** the Hewer hears a few things that nobody else does: a last page on ten of the chapters (`own` in `src/data/story.js`) and a line each from eight people (`src/data/talk.js`). The mine was cut by hewers, and this one slept through the night it happened. No other class has lines of its own.
 - **In co-op** the host decides about monsters, scenery and falls, as with everything else. A guest says where they pull the roof or break through, and the host checks that they could.
-- **How it compares** (December 2026, bots with saved characters). Deaths a floor on floors 17 to 19, whole floors, 54 to 108 for each number:
+- **How the ways to play it compare** (bots with saved characters, alone, Threat Level 1). Twin Cut only has nothing else on the bar. Fights are 48 against each of the five bosses:
+
+  | | Twin Cut only | Single fights | Crowds | Stand and answer |
+  |---|---|---|---|---|
+  | Minutes a floor, floors 6 to 19 | 3.4 (was 2.9) | 3.1 (3.1) | 3.0 (3.7) | 3.1 |
+  | Floors without a death | 65% (82%) | 83% (77%) | 73% (65%) | 80% |
+  | Boss fights won | 69% (88%) | 83% (78%) | 83% (73%) | 83% |
+
+- **How it compares with the others** (December 2026, before the last four beats, bots with saved characters). Deaths a floor on floors 17 to 19, whole floors, 54 to 108 for each number:
 
   | | Hewer, single fights | Hewer, crowds | Marine | Brawler | Psion | Engineer |
   |---|---|---|---|---|---|---|
@@ -138,7 +148,7 @@ A class for fighting up close. It is called `miner` in the code, because a monst
 
 ## Class balance
 
-`npm run bot` plays seven styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets), `sapper` (an Engineer with mines and gas), `miner` (a Hewer with the skills for single fights) and `rocker` (a Hewer with the skills for crowds). The tables with five columns are from before the Hewer.
+`npm run bot` plays eight styles: `marine` (guns), `brawler` (a Marine with blades and hammers), `psion`, `engineer` (drones and turrets), `sapper` (an Engineer with mines and gas), `miner` (a Hewer with the skills for single fights), `rocker` (a Hewer with the skills for crowds) and `bracer` (a Hewer who stands and answers, with Brace and Double Shift). The tables with five columns are from before the Hewer.
 
 - **Check the bot before the class.** For a long time the Marine looked weak and died 6 to 9 times on Threat Level Midnight. In fact its bot threw a one-point grenade at everything, and other bots learned skills that never reached their action bar. The bots now pick whatever does the most damage, going by the numbers in the tooltips, and a test checks that they can press what they spend points on.
 - **Last check** (all 20 floors on all three Threat Levels, 5 runs each: 2 without skill versions, 3 with versions picked at random). Deaths in one run went from 7 to 89, so only the big differences mean anything. Runs with versions were no deadlier than runs without.
