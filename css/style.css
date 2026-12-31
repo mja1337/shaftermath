@@ -5,7 +5,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050608; col
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #view, #sheet { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#ui button, #ui .cell, #ui .slot, #ui .panel, #modal.full, #modal.dimmed, #ui input { pointer-events: auto; }
+#ui button, #ui .cell, #ui .slot, #ui .panel, #modal.full, #modal.dimmed, #ui input { pointer-events: auto; } #ui input { user-select: text; -webkit-user-select: text; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 h1, h2, h3, p { margin: 0; }
 [aria-disabled="true"] { opacity: .42; cursor: default; }

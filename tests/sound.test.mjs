@@ -1,18 +1,17 @@
 // The sound on a computer that is short of time: nothing silent is worked out, and there is less to hear before it breaks up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { initAudio, parts, loops, tend, sfx, setMuffle, mood, setVolume, tap } from '../src/core/audio.js';
+import { initAudio, parts, loops, tend, sfx, setMuffle, mood, setVolume, tap, sleep, health, setRoom } from '../src/core/audio.js';
 import { glide } from '../src/core/util.js';
 import { MODELS } from '../src/render/gl/models.js';
 import { KEPT } from '../src/render/gl/assets.js';
 
 /** Just enough of a browser's sound: every part remembers what it was joined to and what its dials were told. */
-function desk() {
+function desk(made = []) {
   const dial = () => ({ value: 0, automationRate: 'a-rate', told: 0, setTargetAtTime(v) { this.told++; this.last = v; }, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
   const node = (more = {}) => { const n = { to: new Set(), connect(q) { this.to.add(q); return q; }, disconnect() { this.to.clear(); }, start() {}, stop() {}, setPeriodicWave() {} }; for (const k of ['gain', 'frequency', 'Q', 'detune', 'pan', 'delayTime', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[k] = dial(); return Object.assign(n, more); };
   const buffer = (c, n, rate) => ({ length: n, sampleRate: rate, duration: n / rate, getChannelData: () => new Float32Array(n), copyToChannel() {} });
-  return new Proxy({ currentTime: 0, sampleRate: 8000, state: 'running', destination: node(), createBuffer: buffer, createPeriodicWave: () => ({}), woken: 0, resume() { this.woken++; this.state = 'running'; } }, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && k.startsWith('create') ? () => node() : undefined) });
+  return new Proxy({ currentTime: 0, sampleRate: 8000, state: 'running', destination: node(), createBuffer: buffer, createPeriodicWave: () => ({}), woken: 0, resume() { this.woken++; if (!this.stubborn) this.state = 'running'; }, suspend() { this.state = 'suspended'; }, close() { this.state = 'closed'; } }, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && k.startsWith('create') ? () => { const n = node(); made.push(n); return n; } : undefined), set: (o, k, v) => { o[k] = v; return true; } });
 }
 
 test('a loop is only plugged in while there is something to hear', () => {
@@ -44,5 +43,25 @@ test('no more sounds at once than there is room for, not even the big ones', () 
 
 test('a phone keeps in full only what it would miss, and every name on that list is real', () => {
   for (const n of KEPT) assert.ok(MODELS[n], n); assert.ok(KEPT.size > 60 && KEPT.size < Object.keys(MODELS).length / 3, `${KEPT.size}`); for (const n of ['up', 'boiler', 'chest2', 'rifle3']) assert.ok(KEPT.has(n), n);
-  const src = readFileSync(new URL('../src/core/audio.js', import.meta.url), 'utf8'); assert.match(src, /ctx\.state !== 'running'\) ctx\.resume\(\)/, 'an interrupted iPhone wakes up again');
+});
+
+test('a note is unplugged once it is over, whoever played it', () => {
+  tap.at = null; const made = [], ctx = desk(made); initAudio(ctx); const P = parts(), { B, score } = P, into = new Set([B.fx, B.ui, B.amb, B.echo, ...Object.values(score.L)]), there = () => made.filter((n) => [...n.to].some((q) => into.has(q))).length, rest = there();
+  const S = { place: 'mine', floor: 6, tier: 2, danger: 0.9, boss: 0, office: 0, psi: -1 }; score.style('baroque'); for (let i = 0; i < 3000; i++) { ctx.currentTime += 0.016; mood(S, 0.016); if (i % 9 === 0) sfx(['explode', 'shot_rifle', 'level'][i % 3], 1); } const busy = there(); assert.ok(busy > rest + 5, `${busy}`); assert.ok(busy < 400, `${busy} are still plugged in`);
+  ctx.currentTime += 200; mood({ ...S, place: null }, 0.016); assert.equal(there(), rest, 'and in the end nothing is left but the desk'); score.style('heavy');
+});
+
+test('sound that has stopped is started again, first the same and then a new one', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const ctx = desk(), was = globalThis.AudioContext, made = []; globalThis.AudioContext = function () { made.push(desk()); return made.at(-1); }; t.after(() => { globalThis.AudioContext = was; });
+  initAudio(ctx); setRoom('pit'); let now = 1e6; const pass = (s, c, speed) => { for (let i = 0; i < s * 20; i++) { now += 50; c.currentTime += 0.05 * speed; t.mock.timers.tick(50); tend(now); } }; pass(5, ctx, 1); assert.ok(!/off and on/.test(health())); const { tapes, strings, heavy } = parts().score;
+  pass(3.6, ctx, 0); assert.match(health(), /off and on: 1/, 'its clock stands still, whatever it says'); assert.equal(ctx.woken, 1); pass(4, ctx, 1); assert.doesNotMatch(health(), /stuck/, 'that was enough'); assert.equal(parts().ctx, ctx);
+  pass(9, ctx, 0); assert.match(health(), /stuck/); assert.equal(made.length, 0, 'a new one has to wait for a touch'); initAudio(); assert.equal(made.length, 1); assert.equal(ctx.state, 'closed'); const P = parts(); assert.equal(P.ctx, made[0]); assert.equal(P.score.tapes, tapes); assert.equal(P.score.strings, strings); assert.equal(P.score.heavy.tapes, heavy.tapes, 'nothing is recorded twice'); assert.ok(P.B.echo.buffer, 'in the same place'); assert.match(health(), /anew: 1/); assert.doesNotMatch(health(), /stuck/); assert.equal(P.strain, 0);
+  initAudio(); assert.equal(made.length, 1, 'once is enough'); initAudio(ctx);
+});
+
+test('an interrupted iPhone wakes up again, and one that will not gets a new sound', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const ctx = desk(), was = globalThis.AudioContext; let made = 0; globalThis.AudioContext = function () { made++; return desk(); }; t.after(() => { globalThis.AudioContext = was; });
+  initAudio(ctx); ctx.state = 'interrupted'; initAudio(); assert.equal(ctx.state, 'running'); assert.equal(ctx.woken, 1);
+  sleep(true); assert.equal(ctx.state, 'suspended'); for (let i = 0; i < 20; i++) tend(performance.now() + i * 1000); assert.doesNotMatch(health(), /stuck/, 'asleep is not stuck'); sleep(false); assert.equal(ctx.state, 'running');
+  ctx.stubborn = true; ctx.state = 'interrupted'; initAudio(); tend(performance.now() + 1000); initAudio(); assert.equal(made, 0, 'give it a moment'); tend(performance.now() + 6000); initAudio(); assert.equal(made, 1); initAudio(desk());
 });

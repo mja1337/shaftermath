@@ -47,13 +47,14 @@ export class Thumbs {
   // ---------- fingers ----------
   /** What is under a finger. See Touch.listen. */
   zone(target, x, y) {
-    const { ui } = this, el = target.closest ? target : target.parentElement; if (!el || el.closest('#boot, a, input')) return { leave: true };
-    if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); // puts the keyboard away
+    const { ui } = this, el = target.closest ? target : target.parentElement; if (!el || el.closest('#boot, a, input')) { ui.pressed = el?.tagName === 'INPUT' ? { el, at: performance.now() } : null; return { leave: true }; }
     if (ui.talk.ring) { const m = el.closest('#ring [data-m]'); return el.closest('#ring b') ? { sheet: true } : { act: m || this.el }; }
     if (!ui.G || ui.busy || ui.upright) return { sheet: true };
-    const b = el.closest('.hs, .sup, [data-t], [data-act]') || this.close(x, y); if (b?.classList.contains('hs')) return { slot: +b.dataset.i };
+    this.typed(); const b = el.closest('.hs, .sup, [data-t], [data-act]') || this.close(x, y); if (b?.classList.contains('hs')) return { slot: +b.dataset.i };
     return b ? { act: b } : { stick: x < innerWidth * 0.46 };
   }
+  /** Puts the keyboard away. On an iPhone the page can stay pushed up after it, and then every tap lands beside what it was meant for. */
+  typed() { const el = document.activeElement; if (el?.tagName !== 'INPUT') return; el.blur(); scrollTo(0, 0); }
   /** The round button a finger just missed. */
   close(x, y) {
     let best = null, bd = 10; for (const b of this.round) { const r = b.getBoundingClientRect(); if (!r.width) continue; const d = Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) - r.width / 2; if (d < bd) { bd = d; best = b; } }
@@ -67,7 +68,8 @@ export class Thumbs {
   }
   /** A tap on a panel or a menu. Items and skills are looked at first, and their buttons do the rest. */
   tap(x, y) {
-    this.fill(); const { ui } = this, el = document.elementFromPoint(x, y)?.closest('[data-act]'); if (!el || (ui.upright && !el.closest('#turn'))) return; const d = el.dataset, held = ui.G?.hero.held;
+    this.fill(); const { ui } = this, at = document.elementFromPoint(x, y), el = at?.closest('[data-act]'), box = !el && at?.closest('label')?.querySelector('input'); if (box) { box.focus(); return; } // the word next to a box is as good as the box
+    this.typed(); if (!el || (ui.upright && !el.closest('#turn'))) return; const d = el.dataset, held = ui.G?.hero.held;
     if (d.act.startsWith('t-')) { if (el.getAttribute('aria-disabled') === 'true') sfx('error'); else this.run(d.act.slice(2), d); return; }
     if (!['cell', 'slot', 'learn', 'keep'].includes(d.act)) { ui.act(el, false); return; }
     if (held) { const it = this.itemAt(el); if (it?.sockets) ui.act(el, false); else { sfx('error'); ui.G.warn('Tap an item with an empty socket'); } return; }

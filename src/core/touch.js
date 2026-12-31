@@ -7,7 +7,7 @@ const ECHO = 900, NONE = Object.freeze({ x: 0, y: 0, m: 0 });
 export const handheld = (w = globalThis) => Boolean(w.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || (w.navigator?.maxTouchPoints > 1 && /Android|iPhone|iPad|Mobile|Macintosh/.test(w.navigator.userAgent || '')));
 
 export class Touch {
-  constructor(now = () => performance.now()) { this.now = now; this.last = -1e9; this.at = new Map(); this.sheets = new Map(); this.letGo(); }
+  constructor(now = () => performance.now()) { this.now = now; this.last = -1e9; this.at = new Map(); this.sheets = new Map(); this.free = new Set(); this.letGo(); }
   /** Every finger on the picture is forgotten, and whatever it was doing with it. For when a panel opens, or the page is left. */
   letGo() { this.at.clear(); this.stick = null; this.held = new Map(); this.fresh = []; this.done = []; this.taps = []; }
   /** The mouse events that browsers make up after a touch. */
@@ -32,7 +32,7 @@ export class Touch {
     if (!lost && f.zone.slot === undefined && f.far < TOUCH.far && this.last - f.t < TOUCH.quick) this.taps.push({ x: f.x, y: f.y });
   }
   /** Forgets every finger that is not in this list of the ones on the glass, in case the phone never said that it lifted. */
-  only(touches) { const on = new Set([...touches].map((t) => t.identifier)); for (const id of [...this.at.keys()]) if (!on.has(id)) this.up(id, true); for (const id of [...this.sheets.keys()]) if (!on.has(id)) this.sheets.delete(id); }
+  only(touches) { const on = new Set([...touches].map((t) => t.identifier)); for (const id of [...this.at.keys()]) if (!on.has(id)) this.up(id, true); for (const id of [...this.sheets.keys()]) if (!on.has(id)) this.sheets.delete(id); for (const id of [...this.free]) if (!on.has(id)) this.free.delete(id); }
   /** Where the stick points on the screen, and how far: m from 0 to 1. The same shape as a pad's. */
   get l() { const f = this.stick; if (!f) return NONE; const x = f.x - f.cx, y = f.y - f.cy, d = Math.hypot(x, y); if (d < TOUCH.slack) return NONE; const m = Math.min(1, (d - TOUCH.slack) / (TOUCH.ring * 0.8 - TOUCH.slack)); return { x: (x / d) * m, y: (y / d) * m, m }; }
   /** Which way a finger has dragged from where it landed, and how far: k from 0 to 1. Nothing if it is back on its button. */
@@ -51,12 +51,13 @@ export class Touch {
     const follow = (el) => { if (!el || el === doc || seen.has(el)) return; seen.add(el); for (const [k, fn] of [['touchmove', move], ['touchend', end(false)], ['touchcancel', end(true)]]) el.addEventListener(k, (e) => { if (!el.isConnected) fn(e); }, quiet); };
     doc.addEventListener('touchstart', (e) => {
       this.last = this.now(); on.first(); this.only(e.touches); let own = false;
-      each(e, (t) => { follow(t.target); const z = on.zone(t.target, t.clientX, t.clientY); if (z.leave) return; if (z.sheet) { this.sheets.set(t.identifier, { x: t.clientX, y: t.clientY, far: 0 }); return; } own = true; if (z.act) on.press(z.act); else this.down(t.identifier, t.clientX, t.clientY, z); });
+      each(e, (t) => { follow(t.target); const z = on.zone(t.target, t.clientX, t.clientY); if (z.leave) { this.free.add(t.identifier); return; } if (z.sheet) { this.sheets.set(t.identifier, { x: t.clientX, y: t.clientY, far: 0 }); return; } own = true; if (z.act) on.press(z.act); else this.down(t.identifier, t.clientX, t.clientY, z); });
       if (own && e.cancelable) e.preventDefault();
     }, quiet);
-    const move = (e) => { let sheet = false; each(e, (t) => { const s = this.sheets.get(t.identifier); if (s) { sheet = true; s.far = Math.max(s.far, Math.hypot(t.clientX - s.x, t.clientY - s.y)); } else this.move(t.identifier, t.clientX, t.clientY); }); if (!sheet && e.cancelable) e.preventDefault(); };
+    // A finger on a box to type in is the browser's from start to end. Safari hears of the slightest wobble, and if that is stopped it does not count as a tap: no keyboard
+    const move = (e) => { let sheet = false, ours = false; each(e, (t) => { const s = this.sheets.get(t.identifier); if (s) { sheet = true; s.far = Math.max(s.far, Math.hypot(t.clientX - s.x, t.clientY - s.y)); } else if (!this.free.has(t.identifier)) { ours = true; this.move(t.identifier, t.clientX, t.clientY); } }); if (ours && !sheet && e.cancelable) e.preventDefault(); };
     const end = (lost) => (e) => each(e, (t) => {
-      const s = this.sheets.get(t.identifier); if (!s) { this.up(t.identifier, lost); return; }
+      const s = this.sheets.get(t.identifier); if (this.free.delete(t.identifier)) { this.last = this.now(); return; } if (!s) { this.up(t.identifier, lost); return; }
       this.last = this.now(); this.sheets.delete(t.identifier); if (!lost && s.far >= TOUCH.far) on.flick?.(s.x, s.y, t.clientX - s.x, t.clientY - s.y); if (lost || s.far >= TOUCH.far) return; if (e.cancelable) e.preventDefault(); on.tap(t.clientX, t.clientY); // stopping it keeps the browser from making up a mouse click as well
     });
     doc.addEventListener('touchmove', move, quiet); doc.addEventListener('touchend', end(false), quiet); doc.addEventListener('touchcancel', end(true), quiet);

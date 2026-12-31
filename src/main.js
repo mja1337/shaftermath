@@ -168,7 +168,7 @@ function loading() {
   if (r.loading && (scene < 1 || dressed < 1)) return; boot.off(); boot = null; document.getElementById('ui').inert = false;
 }
 // A lone game stops while its tab is hidden, so its sound does too. In co-op the fight goes on, and you should hear it
-document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); else { freshStash(); ui.dirty = true; } input.touch.letGo(); if (!G?.party) sleep(document.hidden); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); else { freshStash(); ui.dirty = true; } input.touch.letGo(); if (!G?.party || handheld()) sleep(document.hidden); }); // a phone stops the page anyway, and its sound only comes back if it was put to sleep
 requestAnimationFrame(frame);
 // In co-op the others are still playing when this window is hidden, so the rules keep running without the picture
 new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {

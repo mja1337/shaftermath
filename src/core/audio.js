@@ -14,19 +14,28 @@ export const ear = { x: 0, y: 0, wall: null };
 const last = {}, rnd = (a, b) => a + Math.random() * (b - a);
 /** How many pieces of sound may play at once, and from how many on the faint ones are left out, for each step of `strain` below. A phone starts from the second, and its echoes are shorter: both are lost on a small speaker, and its processor has everything else to do. */
 const MOST = [[90, 45], [44, 20], [20, 8]], small = handheld(), most = () => MOST[Math.max(strain, small ? 1 : 0)];
-let strain = 0, watch = null, patience = 20;
+let strain = 0, watch = null, patience = 20, place = null;
+/** What to unplug, and when. Chrome lets go of a note once it is over. Safari keeps working through every one there has been until it next tidies up, which can take minutes, and by then the sound has broken up and gone. */
+let ends = [], swept = 0;
+const until = (t, ...nodes) => { ends.push([t, nodes]); };
+function sweep() { const t = ctx.currentTime; if (t - swept < 0.2) return; swept = t; ends = ends.filter(([end, nodes]) => { if (end > t) return true; for (const n of nodes) n.disconnect(); return false; }); }
+
+/** Safari, on something you hold. Its sound can stop for good after another app, a call or a locked screen, while it still says that it is playing. Turning it off and on again helps, and if that does not, a new one does. */
+const apple = small && /iPhone|iPad|Macintosh/.test(globalThis.navigator?.userAgent || '');
+/** asleep: stopped by us. asked: since when it should have been playing. stands: how often its clock was found standing still. broken: the next touch starts a new one. turn: which off and on is the latest. */
+let asleep = false, asked = 0, stands = 0, broken = false, turn = 0; const woes = { again: 0, anew: 0 };
 
 /** Starts the sound. Browsers only allow it after a click or a key. @param given a context to use instead, for tests. */
 export function initAudio(given) {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!given && !AC) return;
-  if (!ctx || given) {
-    ctx = given || new AC({ latencyHint: 'balanced' }); voices = 0; strain = 0; watch = null; // a little more in hand, so one busy moment is not a crackle
+  if (!ctx || given || broken) {
+    const old = broken && !given ? { ctx, score } : null; ctx = given || new AC({ latencyHint: 'balanced' }); if (old) { woes.anew++; old.ctx.close?.()?.catch?.(() => {}); } asked = stands = 0; broken = asleep = false; turn++; voices = 0; strain = 0; watch = null; ends = []; swept = 0; // a little more in hand, so one busy moment is not a crackle
     for (const k in last) delete last[k];
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    B = desk(); score = new Score(ctx, B); score.style(audio.score); setVolume(audio.volume, audio.muted);
+    B = desk(); score = new Score(ctx, B, old?.score); score.style(audio.score); setVolume(audio.volume, audio.muted); const was = place; place = null; if (was) setRoom(was);
   }
-  if (!given && ctx.state !== 'running') ctx.resume()?.catch?.(() => {}); // an iPhone calls it interrupted after a call, Siri or a locked screen, and never starts again by itself
+  if (!given && ctx.state !== 'running') { asked ||= performance.now(); ctx.resume()?.catch?.(() => {}); } // an iPhone calls it interrupted after a call, Siri or a locked screen, and never starts again by itself
 }
 
 const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
@@ -35,14 +44,14 @@ const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type 
 
 /** World sounds, ambience and music meet in one filter, so being hurt can muffle everything. Menus skip it. */
 function desk() {
-  const limit = ctx.createDynamicsCompressor(); Object.assign(limit.threshold, { value: -10 }); limit.knee.value = 8; limit.ratio.value = 9; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(ctx.destination);
+  const limit = ctx.createDynamicsCompressor(); Object.assign(limit.threshold, { value: -10 }); limit.knee.value = 8; limit.ratio.value = 9; limit.attack.value = 0.002; limit.release.value = 0.16; const door = gain(1, ctx.destination); limit.connect(door);
   const master = gain(0, limit), muffle = filter('lowpass', 20000, 0.3, master), eq = (type, f, q, db, to) => { const n = filter(type, f, q, to); n.gain.value = db; return n; };
   const valve = (drive, lean, to, over = 'none') => { const w = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) c[i] = Math.tanh((i / 1024 - 1) * drive + lean) - Math.tanh(lean); w.curve = c; w.oversample = over; w.connect(to); return w; };
   // The world: sounds add up into a valve that bends slowly, with room above it, instead of a hard corner that hisses. Then less boom and more of the middle, which is what sounds thick on a small speaker
   const mids = eq('peaking', 150, 0.8, -4, eq('peaking', 700, 0.6, 7, muffle)), warm = valve(2.6, 0, gain(1.4, mids), '2x'), fx = gain(1, gain(0.42, warm)); weight(fx, mids, 1.1, valve);
   const wet = gain(0.9, muffle), echo = ctx.createConvolver(); echo.connect(wet);
   const quiet = gain(1, muffle), body = eq('peaking', 170, 0.8, -3, eq('peaking', 620, 0.6, 4, eq('highshelf', 2600, 0.6, 4, quiet))), music = gain(1, body), amb = gain(1, quiet); weight(music, body, 0.5, valve);
-  return { limit, master, muffle, fx, ui: gain(1, master), echo, wet, quiet, music, amb, musicSend: gain(0.5, echo), noise: noiseBuf, gain, filter, rooms: {} };
+  return { limit, door, master, muffle, fx, ui: gain(1, master), echo, wet, quiet, music, amb, musicSend: gain(0.5, echo), noise: noiseBuf, gain, filter, until, rooms: {} };
 }
 /** The speakers of a phone, a tablet or a laptop play next to nothing under 180 Hz, and that is where most of a shot, a blast or a low string is. The ear fills in a low note when it hears its overtones, so this makes them: the bottom goes through a valve, and only what that adds higher up is mixed in. The harder something hits, the more of it there is. */
 function weight(from, to, v, valve) { const over = filter('highpass', 260, 0.9, filter('lowpass', 1400, 0.5, gain(v, to))); from.connect(filter('lowpass', 170, 0.6, valve(4, 0.35, over))); }
@@ -57,7 +66,6 @@ function room(name) {
   }
   return (B.rooms[name] = buf);
 }
-let place = null;
 export function setRoom(name) { if (!ctx || place === name) return; place = name; if (name) B.echo.buffer = room(name); }
 
 export function setVolume(v, muted = audio.muted, music = audio.music) {
@@ -72,31 +80,31 @@ function duck(depth, hold) { const g = B.quiet.gain, t = ctx.currentTime; g.canc
 export function setMuffle(k) { if (ctx) glide(B.muffle.frequency, 20000 * 0.035 ** clamp(k, 0, 1), ctx.currentTime, 0.12); }
 
 // ---------- what sounds are made of ----------
-// Each piece plays into the sound being built, `cur`, which holds its pitch, loudness and place.
+// Each piece plays into the sound being built, `cur`, which holds its pitch, loudness and place, and when it starts: just ahead, because Safari's clock moves on while a sound is being put together, and would cut off how it begins.
 /** No two plays are quite alike: each piece of a sound is a little louder or softer, longer or shorter. Menus always sound the same. */
 const env = (g, t, a, d, v) => { if (cur.loose) { v *= 1 + rnd(-1, 1) * cur.loose; d *= 1 + rnd(-0.6, 0.6) * cur.loose; } g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
-const run = (n, t, end, off) => { voices++; n.onended = () => { voices--; }; n.start(t, off); n.stop(end); };
+const run = (n, t, end, off) => { voices++; cur.end = Math.max(cur.end, end); n.onended = () => { voices--; }; n.start(t, off); n.stop(end); };
 const kit = {
   rnd,
   /** A note that slides from f0 to f1. */
   tone(f0, f1, d, v = 0.2, type = 'sine', delay = 0, a = 0.004) {
-    const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain(), p = cur.pitch; o.type = type;
+    const t = cur.at + delay, o = ctx.createOscillator(), g = ctx.createGain(), p = cur.pitch; o.type = type;
     o.frequency.setValueAtTime(f0 * p, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * p), t + a + d); env(g, t, a, d, v); o.connect(g); g.connect(cur.out); run(o, t, t + a + d + 0.05);
   },
   /** Hiss through a filter that slides from f0 to f1. */
   noise(f0, f1, d, v = 0.2, type = 'lowpass', q = 1, delay = 0, a = 0.002) {
-    const t = ctx.currentTime + delay, s = ctx.createBufferSource(), p = cur.pitch, f = filter(type, f0 * p, q), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true;
+    const t = cur.at + delay, s = ctx.createBufferSource(), p = cur.pitch, f = filter(type, f0 * p, q), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true;
     f.frequency.setValueAtTime(f0 * p, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * p), t + a + d); env(g, t, a, d, v); s.connect(f); f.connect(g); g.connect(cur.out); run(s, t, t + a + d + 0.05, Math.random() * 1.9);
   },
   /** One note bending another: struck metal, bells, electronics. */
   metal(f, ratio, bend, d, v = 0.2, delay = 0, f1 = f, a = 0.002) {
-    const t = ctx.currentTime + delay, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(), p = cur.pitch;
+    const t = cur.at + delay, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(), p = cur.pitch;
     o.frequency.setValueAtTime(f * p, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * p), t + a + d); m.frequency.value = f * p * ratio;
     mg.gain.setValueAtTime(f * p * bend, t); mg.gain.exponentialRampToValueAtTime(1, t + a + d * 0.8); m.connect(mg); mg.connect(o.frequency); env(g, t, a, d, v); o.connect(g); g.connect(cur.out); run(o, t, t + a + d + 0.05); run(m, t, t + a + d + 0.05);
   },
   /** A throat: a rough buzz shaped by two mouth resonances. */
   growl(f0, f1, d, v = 0.2, rough = 34, mouth = [520, 1150], delay = 0, a = 0.03) {
-    const t = ctx.currentTime + delay, o = ctx.createOscillator(), r = ctx.createOscillator(), rg = ctx.createGain(), am = ctx.createGain(), g = ctx.createGain(), p = cur.pitch, end = t + a + d + 0.05; o.type = 'sawtooth';
+    const t = cur.at + delay, o = ctx.createOscillator(), r = ctx.createOscillator(), rg = ctx.createGain(), am = ctx.createGain(), g = ctx.createGain(), p = cur.pitch, end = t + a + d + 0.05; o.type = 'sawtooth';
     o.frequency.setValueAtTime(f0 * p, t); o.frequency.linearRampToValueAtTime(f0 * p * 1.12, t + a + d * 0.2); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * p), t + a + d);
     r.type = 'triangle'; r.frequency.setValueAtTime(rough * rnd(0.85, 1.15), t); r.frequency.linearRampToValueAtTime(rough * 0.6, end); rg.gain.value = 0.5; am.gain.value = 0.55; r.connect(rg); rg.connect(am.gain); o.connect(am);
     for (const [i, m] of mouth.entries()) { const b = filter('bandpass', m * p * 1.15, 4 - i, g); b.frequency.exponentialRampToValueAtTime(m * p * 0.8, end); am.connect(b); } env(g, t, a, d, v * 2.4); g.connect(cur.out); run(o, t, end); run(r, t, end);
@@ -126,12 +134,12 @@ export function sfx(name, v, level = 1, at = tap.at?.() || null) {
   let end = out;
   if (h && h.cut < 15000) { const f = filter('lowpass', h.cut, 0.4); end.connect(f); end = f; }
   if (h && Math.abs(h.pan) > 0.04) { const p = ctx.createStereoPanner(); p.pan.value = h.pan; end.connect(p); end = p; }
-  end.connect(o.ui ? B.ui : o.amb ? B.amb : B.fx); if (o.wet !== 0) end.connect(gain((h ? h.wet : 0.14) * (o.wet ?? 1), B.echo));
-  cur = { out, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05), loose: o.ui || o.vary === 0 ? 0 : 0.2 }; make(kit, v); cur = null;
+  const send = o.wet !== 0 && gain((h ? h.wet : 0.14) * (o.wet ?? 1), B.echo); end.connect(o.ui ? B.ui : o.amb ? B.amb : B.fx); if (send) end.connect(send);
+  cur = { out, at: ctx.currentTime + 0.004, end: 0, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05), loose: o.ui || o.vary === 0 ? 0 : 0.2 }; make(kit, v); until(cur.end + 0.05, end, ...(send ? [send] : [])); cur = null;
   if (o.duck && loud > 0.3) duck(o.duck * Math.min(1, loud), o.hold ?? 0.12);
 }
 /** What the score should be doing. See Score.set. */
-export function mood(state, dt) { if (ctx && !mute && (ctx.state === 'running' || B.test)) try { score.set(state, dt); } catch (e) { mute = true; console.error('The music stopped:', e); } } // a wrong note must never take the picture down with it
+export function mood(state, dt) { if (ctx && !mute && (ctx.state === 'running' || B.test)) try { sweep(); score.set(state, dt); } catch (e) { mute = true; console.error('The music stopped:', e); } } // a wrong note must never take the picture down with it
 let mute = false;
 /** Turns the loop of something close by up or down. */
 export function loops(name, k, pan) { if (ctx) score.loop(name, k, pan); }
@@ -140,12 +148,19 @@ export function loops(name, k, pan) { if (ctx) score.loop(name, k, pan); }
  * So there is less of it until that is over: first no loops and fewer sounds at once, then no echo either. Each time it was too early to go back, it waits longer.
  */
 export function tend(now = performance.now()) {
-  if (!ctx || ctx.state !== 'running') { watch = null; return; } if (!watch || now - watch.now > 3000) { watch = { now, at: ctx.currentTime, good: 0, fresh: true }; return; } // the first moments after a start or a pause do not count
-  const real = (now - watch.now) / 1000; if (real < 1.5) return; const slow = !watch.fresh && ctx.currentTime - watch.at < real * 0.94; Object.assign(watch, { now, at: ctx.currentTime, good: slow ? 0 : watch.good + real, fresh: false });
+  if (!ctx || asleep) { watch = null; asked = 0; return; } if (ctx.state !== 'running') { watch = null; if (asked && now - asked > 4000) broken = true; return; } asked = 0; if (!watch || now - watch.now > 3000) { watch = { now, at: ctx.currentTime, good: 0, fresh: true }; return; } // the first moments after a start or a pause do not count
+  const real = (now - watch.now) / 1000; if (real < 1.5) return; if (!watch.fresh && ctx.currentTime - watch.at < real * 0.1) { if (stands++) broken = true; else again(); watch = null; return; } if (!watch.fresh) stands = 0; const slow = !watch.fresh && ctx.currentTime - watch.at < real * 0.94; Object.assign(watch, { now, at: ctx.currentTime, good: slow ? 0 : watch.good + real, fresh: false });
   if (slow && strain < 2) { if (!strain) patience = Math.min(300, patience * 1.5); ease(strain + 1); } else if (strain && watch.good >= patience) { watch.good = 0; ease(strain - 1); }
 }
 function ease(n) { const was = strain; strain = n; score.lean = n > 0; if (n === 2) B.echo.disconnect(); else if (was === 2) B.echo.connect(B.wet); if (n > was) console.info(`The sound could not keep up, so there is less of it for now (${n} of 2)`); }
 /** Browsers keep playing sound in a hidden tab. A game that has stopped should not. */
-export function sleep(on) { if (ctx) (on ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); }
+export function sleep(on) { if (!ctx) return; asleep = on; turn++; if (on) ctx.suspend()?.catch?.(() => {}); else if (small) again(); else open(ctx); }
+const open = (c) => { c.resume()?.catch?.(() => {}); const g = B.door.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(1, c.currentTime, 0.015); };
+/** Off and on again, with a moment in between, because at once is not always enough. The way out closes first, so that it does not click. */
+function again() { const c = ctx, mine = ++turn, still = () => mine === turn && c === ctx; woes.again++; B.door.gain.setTargetAtTime(0, c.currentTime + 0.08, 0.015); setTimeout(() => { if (still()) c.suspend()?.catch?.(() => {}); }, 160); setTimeout(() => { if (still()) open(c); }, 410); }
+/** Somebody has opened the menu, which is where people go when the sound has gone. On an iPhone or an iPad nothing can tell that it has, so there it is simply started again. */
+export function freshen() { if (ctx && apple && !asleep && ctx.state === 'running') again(); }
+/** For a report: how the sound is doing, in a few words. */
+export const health = () => (!ctx ? 'not started' : `${ctx.state}, ${ctx.sampleRate} Hz${strain ? `, less of it (${strain} of 2)` : ''}${woes.again ? `, off and on: ${woes.again}` : ''}${woes.anew ? `, started anew: ${woes.anew}` : ''}${broken ? ', stuck' : ''}`);
 /** For tests: the parts, so a sound can be rendered and measured. */
 export const parts = () => ({ ctx, B, score, kit, names: Object.keys(SOUNDS), get voices() { return voices; }, get strain() { return strain; } });

@@ -7,6 +7,7 @@ import { itemName } from '../game/items.js';
 import { machine } from '../net/journal.js';
 import { summary, card } from './perf.js';
 import { settings } from '../core/save.js';
+import { health } from '../core/audio.js';
 
 /** Mistakes the game ran into since the page was opened. The same one is counted, not listed again. */
 export const faults = [];
@@ -28,5 +29,5 @@ export function tell(G, { renderer: r, perf, deaths = [], input = 'mouse' } = {}
   if (deaths.length) L.push(`Deaths since the page was opened: ${deaths.slice(-5).map((d) => `${d.by} on ${place(d.floor)} at level ${d.level}`).join('; ')}`);
   const S = perf ? summary(perf.ms) : null; L.push('', `Played on: ${machine(r?.quality || 'Classic 2D')}`, `With: ${{ pad: 'a controller', touch: 'touch' }[input] || 'mouse and keyboard'}`); if (r) L.push(`Graphics: ${card(r)}, setting ${settings.graphics}`);
   if (S?.fps) L.push(`Frame rate just now: ${Math.round(S.fps)} a second, slowest 1% ${Math.round(S.low)}${r?.T ? `, drawn at ${r.T.w} x ${r.T.h}` : ''}`);
-  L.push(`Errors: ${faults.length ? faults.map((f) => `${f.said}${f.n > 1 ? ` x${f.n}` : ''} at ${two(f.at.getHours())}:${two(f.at.getMinutes())}`).join('; ') : 'none'}`); return L.join('\n');
+  L.push(`Sound: ${health()}`); L.push(`Errors: ${faults.length ? faults.map((f) => `${f.said}${f.n > 1 ? ` x${f.n}` : ''} at ${two(f.at.getHours())}:${two(f.at.getMinutes())}`).join('; ') : 'none'}`); return L.join('\n');
 }

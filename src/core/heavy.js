@@ -40,10 +40,10 @@ export function thin(ctx, buf, small = handheld()) {
   if (!small) return buf; const d = buf.getChannelData(0), n = d.length >> 1, out = ctx.createBuffer(1, n, buf.sampleRate / 2), q = out.getChannelData(0); for (let i = 0; i < n; i++) q[i] = d[i * 2] * 0.5 + (d[i * 2 + 1] + (i ? d[i * 2 - 1] : 0)) * 0.25; return out;
 }
 export class Heavy {
-  /** @param score the Score, which lends its choir and voices */
-  constructor(ctx, B, score) {
+  /** @param score the Score, which lends its choir and voices @param old see Score */
+  constructor(ctx, B, score, old) {
     const { gain, filter } = B, side = (p, to) => { const n = ctx.createStereoPanner(); n.pan.value = p; n.connect(to); return n; };
-    Object.assign(this, { ctx, B, score, tapes: {}, kind: 'rest', bar: 0, at: 0, count: 0, next: 0, hot: false, turn: { quiet: 0, fight: 0 }, was: '', phase: 0, since: 0, H: heavyFor({ place: 'town' }), root: tuning({ place: 'town' }) });
+    Object.assign(this, { ctx, B, score, tapes: {}, kind: 'rest', bar: 0, at: 0, count: 0, next: 0, hot: false, turn: { quiet: 0, fight: 0 }, was: '', phase: 0, since: 0, H: heavyFor({ place: 'town' }), root: tuning({ place: 'town' }) }); if (old) { this.tapes = old.tapes; this.ready = old.ready; }
     // The top half of the guitars goes round the compressor as well, or the bottom string and the kick would push the bite down with them
     this.out = gain(1, B.music); this.squash = ctx.createDynamicsCompressor(); for (const [k, v] of [['threshold', -22], ['knee', 8], ['ratio', 3], ['attack', 0.012], ['release', 0.13]]) this.squash[k].value = v; this.squash.connect(this.out); this.loud = gain(0, this.squash); this.drums = gain(0.54, this.loud); this.drums.connect(gain(0.16, B.musicSend)); this.low = gain(0.72, this.loud); this.amps = [gain(1.05, this.loud), gain(1.05, this.loud)]; this.grit = gain(0, this.out); this.edge = gain(0, filter('highpass', 620, 0.7, this.grit)); for (const g of this.amps) g.connect(this.edge); this.guitars = [side(-0.85, this.amps[0]), side(0.85, this.amps[1])]; this.front = gain(0.46, this.loud); this.front.connect(gain(0.5, B.musicSend));
     this.sky = gain(0, this.out); this.sky.connect(gain(0.9, B.musicSend)); this.soft = gain(0, this.sky); this.under = gain(0.5, this.sky);
@@ -104,10 +104,10 @@ export class Heavy {
   }
 
   // ---------- playing them ----------
-  hit(name, t, v, rate = 1, to = this.drums) { if (METAL.has(name)) v *= 0.55; const q = this.tapes[name]; if (!q || v < 0.01) return; const s = this.ctx.createBufferSource(); s.buffer = q.buf; s.playbackRate.value = rate; s.connect(this.B.gain(v, to)); s.start(t); }
+  hit(name, t, v, rate = 1, to = this.drums) { if (METAL.has(name)) v *= 0.55; const q = this.tapes[name]; if (!q || v < 0.01) return; const s = this.ctx.createBufferSource(); s.buffer = q.buf; s.playbackRate.value = rate; s.connect(this.score.plug(v, to, t + q.buf.duration / rate)); s.start(t); }
   /** A note from the recordings, cut off when its time is up. bend: when it starts to climb a half step, in seconds, or 0. */
   strike(name, t, n, d, v, to, bend = 0, take = '', cut = 0.014) {
-    const at = STRINGS[name][0].reduce((p, q) => (Math.abs(q - n) < Math.abs(p - n) ? q : p)), q = this.tapes[name + at + take]; if (!q) return; const s = this.ctx.createBufferSource(), g = this.B.gain(v, to), rate = hz(n) / q.f; s.buffer = q.buf; s.playbackRate.setValueAtTime(rate, t);
+    const at = STRINGS[name][0].reduce((p, q) => (Math.abs(q - n) < Math.abs(p - n) ? q : p)), q = this.tapes[name + at + take]; if (!q) return; const s = this.ctx.createBufferSource(), g = this.score.plug(v, to, t + d + 0.02), rate = hz(n) / q.f; s.buffer = q.buf; s.playbackRate.setValueAtTime(rate, t);
     if (bend) { s.playbackRate.setValueAtTime(rate, t + bend); s.playbackRate.linearRampToValueAtTime(rate * 2 ** (1 / 12), t + d); } g.gain.setValueAtTime(v, t + Math.max(0.01, d - cut)); g.gain.linearRampToValueAtTime(0, t + Math.max(0.012, d)); s.connect(g); s.start(t); s.stop(t + d + 0.02);
   }
   /** Both guitars and the bass. */
@@ -115,12 +115,12 @@ export class Heavy {
   /** A dead string: only the click of the pick. */
   click(t, n) { this.guitars.forEach((g, i) => this.strike('chug', t, n + 5, 0.04, 0.4, g, 0, i ? 'b' : '', 0.02)); }
   sing(t, n, d, v) {
-    const at = LEAD.reduce((p, q) => (Math.abs(q - n) < Math.abs(p - n) ? q : p)), q = this.tapes[`lead${at}`]; if (!q) return; const { ctx, B } = this, s = ctx.createBufferSource(), g = B.gain(0, this.front), p = g.gain, rate = hz(n) / q.f; s.buffer = q.buf; s.loop = true; s.loopEnd = HELD; s.playbackRate.setValueAtTime(rate * 0.944, t); s.playbackRate.setTargetAtTime(rate, t, 0.018); // slides up into the note
+    const at = LEAD.reduce((p, q) => (Math.abs(q - n) < Math.abs(p - n) ? q : p)), q = this.tapes[`lead${at}`]; if (!q) return; const { ctx, B } = this, s = ctx.createBufferSource(), g = this.score.plug(0, this.front, t + d + 0.3), p = g.gain, rate = hz(n) / q.f; s.buffer = q.buf; s.loop = true; s.loopEnd = HELD; s.playbackRate.setValueAtTime(rate * 0.944, t); s.playbackRate.setTargetAtTime(rate, t, 0.018); // slides up into the note
     if (s.detune && d > 0.3) { const o = ctx.createOscillator(), w = B.gain(0, s.detune); o.frequency.value = 5.4; w.gain.setValueAtTime(0, t + 0.18); w.gain.linearRampToValueAtTime(18, t + Math.max(0.32, d * 0.8)); o.connect(w); o.start(t); o.stop(t + d + 0.3); } p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + 0.012); p.setValueAtTime(v, t + d * 0.92); p.setTargetAtTime(0, t + d * 0.92, 0.05); s.connect(g); s.start(t, Math.random()); s.stop(t + d + 0.3);
   }
 
   /** The backwards crash, timed to be over when the next part starts. d: seconds until then. */
-  rise(t, d, v) { const q = this.tapes.rise; if (!q) return; const s = this.ctx.createBufferSource(), from = Math.max(0, q.buf.duration - d); s.buffer = q.buf; s.connect(this.B.gain(v, this.drums)); s.start(t, from); s.stop(t + d); }
+  rise(t, d, v) { const q = this.tapes.rise; if (!q) return; const s = this.ctx.createBufferSource(), from = Math.max(0, q.buf.duration - d); s.buffer = q.buf; s.connect(this.score.plug(v, this.drums, t + d)); s.start(t, from); s.stop(t + d); }
 
   // ---------- what to play ----------
   /** Somebody has chosen the other soundtrack. */

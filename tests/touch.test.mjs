@@ -53,6 +53,13 @@ test('a finger is followed even when what it landed on is redrawn, and one that 
   stick.isConnected = key.isConnected = page.isConnected = true; tell('touchstart', 4, stick); tell('touchstart', 5, page); down.clear(); tell('touchstart', 6, key); assert.equal(T.stick, null); assert.equal(T.sheets.size, 0); assert.ok(T.held.has(1)); tell('touchend', 6, key); tell('touchstart', 7, stick); assert.ok(T.stick, 'and the stick can be taken again');
 });
 
+test('a finger on a box to type in is left to the browser, wobble and all, or no keyboard would come up', () => {
+  const on = [], doc = { addEventListener: (k, fn) => on.push([k, fn]) }, box = { isConnected: true, addEventListener() {} }, page = { isConnected: true, addEventListener() {} }, { touch: T } = clock(), taps = []; T.listen({ first() {}, press() {}, tap: (x) => taps.push(x), zone: (el) => (el === box ? { leave: true } : { stick: true }) }, doc);
+  const tell = (k, id, el, x = 100) => { let stopped = false; const t = { identifier: id, target: el, clientX: x, clientY: 9 }, e = { changedTouches: [t], touches: k === 'touchend' ? [] : [t], cancelable: true, preventDefault() { stopped = true; } }; for (const [q, fn] of on) if (q === k) fn(e); return stopped; };
+  assert.equal(tell('touchstart', 1, box), false); assert.equal(tell('touchmove', 1, box, 101), false, 'Safari tells of a wobble that is not even a pixel'); assert.equal(tell('touchend', 1, box, 101), false); assert.equal(T.free.size, 0); assert.equal(taps.length, 0); assert.ok(T.echo(), 'the mouse click that follows is known for what it is');
+  assert.equal(tell('touchstart', 2, page), true); assert.equal(tell('touchmove', 2, page, 130), true, 'everything else is still ours'); tell('touchend', 2, page, 130); tell('touchstart', 3, box); tell('touchstart', 4, page); assert.equal(T.free.size, 0, 'and one that the phone forgot to mention is let go');
+});
+
 test('mouse events that a browser makes up after a touch are known for what they are', () => {
   const c = clock(); assert.equal(c.touch.echo(), false); c.touch.down(1, 5, 5); c.touch.up(1); c.t += 300; assert.ok(c.touch.echo()); c.t += 2000; assert.equal(c.touch.echo(), false, 'a real mouse works again soon after');
 });
