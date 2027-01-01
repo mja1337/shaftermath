@@ -41,8 +41,8 @@ export const CLASSES = {
 const S = {};
 /** How long you stand there putting a machine together before it is any use, in seconds. Cast speed shortens it. s: your stats. */
 export const setupTime = (sk, s) => (sk?.setup ? sk.setup / (s?.castMult || 1) : 0);
-/** How long a skill takes to recharge, in seconds. Those that hit hardest take longest, and the plain ones none at all. Cast speed shortens it, at half its strength. s: your stats. */
-export const recharge = (sk, s) => (sk?.cd ? sk.cd / (1 + ((s?.castMult || 1) - 1) / 2) : 0);
+/** How long a skill takes to recharge, in seconds. Those that hit hardest take longest, and the plain ones none at all. Cast speed shortens it, at half its strength, and with a certain shrine there is no waiting at all. s: your stats. */
+export const recharge = (sk, s) => (sk?.cd && !s?.ready ? sk.cd / (1 + ((s?.castMult || 1) - 1) / 2) : 0);
 /** aim: 'dir' fires towards the cursor, 'point' lands on it, 'self' ignores it, 'melee' walks into reach first. */
 const skill = (cls, branch, tier, id, name, o) => { S[id] = { id, name, cls, branch, tier, lvl: [1, 4, 8][tier], req: null, max: 20, aim: 'dir', time: 0.45, cost: () => 0, ...o }; };
 

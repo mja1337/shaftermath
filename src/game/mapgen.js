@@ -4,6 +4,7 @@ import { flowField } from './path.js';
 import { PLAIN } from '../data/rules.js';
 import { FLOORS, ZONES, ARENA, FIRST, FLOOR_NAMES, nth, likeness, floorName, zoneOf, bossOf, inSlums } from '../data/depth.js';
 import { HOURS } from '../data/office.js';
+import { SKULLY } from '../data/skully.js';
 import { GRATE, ENAMEL, REFUGE, COPPER, PRESSURE, PADS, SHOWS } from '../data/kettle.js';
 
 export { FLOORS, ARENA, FLOOR_NAMES };
@@ -428,6 +429,31 @@ function vaults(L, r, rooms, reserved, at, deep, office, slum, kettle) {
     for (const [a, b] of [[v.x, v.y], [v.x + w - 1, v.y + h - 1]]) addObj(L, kind === 3 ? 'glowsac' : kind === 9 ? 'bulb' : kettle ? 'lamp' : slum ? 'neon' : 'crystal', a, b, { solid: true, seed: r.next(), hue: r.pick(['#ffd76a', '#c98bff', '#7dffb0']) });
     for (const [a, b] of [[v.x + w - 1, v.y], [v.x, v.y + h - 1]]) if (r.chance(0.7)) addObj(L, 'crate', a, b, { solid: true, breakable: true, seed: r.next() });
   }
+}
+
+/**
+ * Skully's office: a hidden room like the others, but big enough for a fight, with cabinets along the far wall. It goes in after everything else and leaves it all where it was.
+ * @returns the room, or null if there is no rock left to put one in
+ */
+export function lair(L, seed) {
+  const r = new RNG(seed ^ 0x5c0117), W = L.w, H = L.h, at = (x, y) => y * W + x, near = (q, x, y, d) => Math.hypot(q.x - x - 0.5, q.y - y - 0.5) < d, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss'), walk = flowField(L, L.start.x, L.start.y, null, 999);
+  const solid = (x0, y0, x1, y1) => { if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) return false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L.tiles[at(x, y)]) return false; return true; };
+  for (const [long, deep] of SKULLY.room) for (let i = 0; i < 1500; i++) {
+    const o = r.pick(rooms), [dx, dy] = r.pick(i < 700 ? [[0, -1], [-1, 0]] : [[0, 1], [1, 0], [0, -1], [-1, 0]]), w = dx ? deep : long, h = dx ? long : deep; let x = r.int(o.x, o.x + o.w - 1), y = r.int(o.y, o.y + o.h - 1); if (!L.tiles[at(x, y)]) continue;
+    while (L.tiles[at(x, y)]) { x += dx; y += dy; } const px = x + dx, py = y + dy, front = [x - dx, y - dy];
+    if (L.block[at(...front)] || walk[at(...front)] < 0) continue;
+    if (!solid(Math.min(x, px) - Math.abs(dy), Math.min(y, py) - Math.abs(dx), Math.max(x, px) + Math.abs(dy), Math.max(y, py) + Math.abs(dx))) continue;
+    const most = ((long - 1) >> 1) - 1, slide = r.int(-most, most), v = { w, h, x: dx ? (dx > 0 ? px + 1 : px - w) : px - (w >> 1) + slide, y: dy ? (dy > 0 ? py + 1 : py - h) : py - (h >> 1) + slide };
+    if (!solid(v.x - (dx > 0 ? 1 : 2), v.y - (dy > 0 ? 1 : 2), v.x + w - 1 + (dx < 0 ? 1 : 2), v.y + h - 1 + (dy < 0 ? 1 : 2))) continue;
+    if (L.traps.some((t) => near(t, x, y, t.r + 1)) || L.objs.some((q) => near(q, x, y, 1.5) || (q.solid && near(q, ...front, 1.2)))) continue; // last, because it takes the longest
+    const carve = (a, b, k) => { L.tiles[at(a, b)] = 1; L.kind[at(a, b)] = k; L.water[at(a, b)] = 0; }; for (let b = v.y; b < v.y + h; b++) for (let a = v.x; a < v.x + w; a++) carve(a, b, 13); carve(px, py, 14); L.kind[at(x, y)] = 14;
+    Object.assign(v, { cx: v.x + (w >> 1), cy: v.y + (h >> 1), door: { x, y }, who: SKULLY.key, lair: true }); L.vaults.push(v); L.lair = true; addObj(L, 'crack', x, y, { solid: true, r: 0.7, seed: r.next(), dir: dx ? 1 : 0 });
+    // Files along the far wall, with the prize in the middle of them. A lamp in each corner by the door
+    const wall = (k, d = 0) => (dx ? [dx > 0 ? v.x + w - 1 - d : v.x + d, v.y + k] : [v.x + k, dy > 0 ? v.y + h - 1 - d : v.y + d]), mid = long >> 1; addObj(L, 'chest', ...wall(mid), { solid: true, seed: r.next(), rich: true });
+    for (let k = 0; k < long; k++) if (Math.abs(k - mid) > 1) addObj(L, k === 0 || r.chance(0.82) ? 'cabinet' : 'plant', ...wall(k), { solid: true, seed: r.next(), dir: dx ? 1 : 0 });
+    for (const k of [0, long - 1]) addObj(L, 'lamp', ...wall(k, deep - 1), { solid: true, seed: r.next(), hue: '#ffd76a' }); addObj(L, 'desk', ...wall(r.chance(0.5) ? 0 : long - 1, 2), { solid: true, seed: r.next(), dir: dx ? 0 : 1 }); return v;
+  }
+  return null;
 }
 
 const HAZARD_MIX = {

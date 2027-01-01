@@ -9,7 +9,7 @@ import { sfx } from '../core/audio.js';
 import { MACHINE_NOISE } from '../data/senses.js';
 import { calm } from './senses.js';
 import { crewed, onWreck } from './knacks.js';
-import { armoured, beatsOf, bringDown, fury, gain, hookLine, landed, loosen, perk, scatter, shoulder, spend } from './hewer.js';
+import { armoured, beatsOf, bringDown, fury, gain, hack, hookLine, landed, loosen, perk, scatter, shoulder, spend } from './hewer.js';
 import { BREAK, HEAT, heatOf, RHYTHM } from '../data/hewer.js';
 import { burning, crackle, crawl, fault, fence, ignite, implode, landing, rockburst, roll, runOn, scatterBombs, seeker, shootDown, shove, splinter, tickForms, wave, weaken, wounded, wrecked } from './forms.js';
 import { rng, dist, angleDiff } from '../core/util.js';
@@ -53,7 +53,7 @@ export function meleeSwing(G, dir, mult = 1, o = {}) {
   if (own && beatsOf(p) >= RHYTHM.most) { const v = perk(G, 'crack'); if (v) runOn(G, dir, (mult * v) / 100, hand, hit); }
   if (n) landed(G); if (w.arc && n) spark(G, hit, mult);
   hitProps(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7, { hammer: 2.5, fist: 0.5 }[w.type] || 1.2);
-  if (n) G.shake = Math.max(G.shake, 1.5); o.caught?.push(...hit);
+  if (n) G.shake = Math.max(G.shake, 1.5); else hack(G, p.x + Math.cos(dir) * reach * 0.7, p.y + Math.sin(dir) * reach * 0.7, 0.7); o.caught?.push(...hit);
   return n;
 }
 

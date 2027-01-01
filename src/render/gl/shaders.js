@@ -145,7 +145,7 @@ void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; 
 }`;
 export const MODEL_FS = `${CAM}${TRIPLANAR}${BRDF}
 #ifdef STUDIO
-out vec4 oC; uniform vec3 uEye,uKey;
+out vec4 oC; uniform vec3 uEye,uKey; uniform float uOld; // old: the interface, whose edges are rubbed to a dull brown instead of bare steel, by warm light
 #else
 ${GOUT}
 in vec2 vMv;
@@ -160,7 +160,11 @@ void main(){
   if(fV<.02) discard; vec3 on=normalize(vN); vec4 a; vec3 b; vec2 rm; tri(fL,vO*2.1,on,a,b,rm);
   bool shell=fL==16.,meat=fL==17.,horn=fL==18.,organic=fL==12.||fL==4.||fL==8.||(fL>15.&&fL<25.); vec3 nz=texture(uNoise,vO*1.7+fL).xyz; vec3 base=vC.rgb*mix(vec3(1),fT.rgb,vC.a); vec3 alb=base*min(a.rgb*a.rgb*2.,vec3(1.6)); float rough=sat(mix(vM.x,rm.x,.45)),metal=vM.y,ao=vA.x; float glow=vM.z;
   // bare metal shows on the edges, dirt gathers in the creases
-  float wear=smoothstep(.34,.72,vA.y+(a.a-.5)*.55+(nz.x-.5)*.5)*(1.-glow)*fK; if(fL==10.||fL==14.){ alb=mix(alb,vec3(.42,.41,.4)*(.8+.4*nz.y),wear*.8); metal=mix(metal,1.,wear*.85); rough=mix(rough,.36,wear*.7); }
+  float wear=smoothstep(.34,.72,vA.y+(a.a-.5)*.55+(nz.x-.5)*.5)*(1.-glow)*fK; 
+#ifdef STUDIO
+  if(uOld>0.&&(fL==10.||fL==14.)){ float w=wear*smoothstep(.3,.66,nz.y+.25*(a.a-.5)); alb=mix(alb*(.75+.5*nz.x),alb*1.7+vec3(.05,.036,.02),w*.8); rough=clamp(rough+.1-.24*w+.2*(nz.z-.5),.3,1.); } else
+#endif
+  if(fL==10.||fL==14.){ alb=mix(alb,vec3(.42,.41,.4)*(.8+.4*nz.y),wear*.8); metal=mix(metal,1.,wear*.85); rough=mix(rough,.36,wear*.7); }
   if(organic){ alb*=mix(vec3(.5,.42,.48),vec3(1.12),sat(ao*1.25-.12)); if(!horn) rough=mix(rough,meat?.2:.28,.45*a.a);
     // a finer second layer: pores, fibres and ridges that hold up close to
     vec3 q=abs(on); vec2 fp=q.x>q.y&&q.x>q.z?vO.yz:q.y>q.z?vO.xz:vO.xy; float fl=shell?16.:horn?18.:meat?17.:19.; fp*=horn?5.:6.7; vec4 fa=texture(uAlb,vec3(fp,fl),-.6*step(uFine,.99)),fn=texture(uNrm,vec3(fp,fl)); vec2 fb=(fn.xy*2.-1.)*.75; b+=q.x>q.y&&q.x>q.z?vec3(0,fb):q.y>q.z?vec3(fb.x,0,fb.y):vec3(fb,0); alb*=.62+.76*fa.a; ao*=.7+.3*smoothstep(.2,.6,fa.a);
@@ -196,8 +200,8 @@ void main(){
 #endif
 #ifdef STUDIO
   vec3 V=uEye,c=gc*gc*glow*2.6+gc*glow*.55; fr=pow(1.-sat(dot(N,V)),2.5);
-  c+=brdf(alb,rough,metal,N,V,normalize(uKey),.1)*vec3(1.,.93,.82)*5.*(.35+.65*ao); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.9,.4,.15)),.2)*vec3(.45,.65,1.)*4.; c+=brdf(alb,rough,metal,N,V,normalize(vec3(.1,-.9,.5)),.2)*vec3(1.,.8,.6)*2.;
-  vec3 f0=mix(vec3(.04),alb,metal); c+=(alb*(1.-metal)*vec3(.34,.38,.46)+envir(reflect(-V,N),rough,vec3(.55,.6,.7),vec3(.75,.7,.62))*(f0+(1.-f0)*fr*.6*(1.-rough)))*ao; c+=vec3(.3,.5,.75)*fr*.25;
+  c+=brdf(alb,rough,metal,N,V,normalize(uKey),.1)*vec3(1.,.93,.82)*5.*(.35+.65*ao); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.9,.4,.15)),.2)*mix(vec3(.45,.65,1.)*4.,vec3(1.,.72,.45)*1.7,uOld); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.1,-.9,.5)),.2)*vec3(1.,.8,.6)*2.;
+  vec3 f0=mix(vec3(.04),alb,metal); c+=(alb*(1.-metal)*vec3(.34,.38,.46)+envir(reflect(-V,N),rough,mix(vec3(.55,.6,.7),vec3(.46,.39,.3),uOld),mix(vec3(.75,.7,.62),vec3(.62,.5,.36),uOld))*(f0+(1.-f0)*fr*.6*(1.-rough)))*ao; c+=mix(vec3(.3,.5,.75)*.25,vec3(.5,.36,.2)*.08,uOld)*fr;
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); oC=vec4(pow(sat(c),vec3(1./2.2)),1.);
 #else
   put(alb,ao*mix(1.,a.a*.5+.6,.5),N,sat(rough),organic?-(meat?.95:shell?.4:horn?.45:.65)*(1.-fz):metal,em,fV); if(who) o1.z+=4.; o3=vec4(vMv,0.,1.);

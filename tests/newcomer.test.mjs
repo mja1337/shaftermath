@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
+import { goals } from '../src/game/goals.js';
 import { createHero, placeFor, dull, equipItem, respec } from '../src/game/hero.js';
 import { hurtPlayer } from '../src/game/combat.js';
 import { makeMonster } from '../src/game/monsters.js';
@@ -44,6 +45,7 @@ test('a full bag does not stop you putting something on', () => {
 test('while your gear is on a body, its places are kept for it', () => {
   const G = start(), vest = G.hero.equip.chest; G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, makeMonster('miner', 1, G.p.x + 1, G.p.y)); assert.ok(G.p.dead); G.respawn(); assert.equal(G.bodies.length, 1); G.enter(1); G.level.mons = [];
   G.pickUp(put(G, plain('chest'))); assert.equal(G.hero.equip.chest, null); assert.equal(G.hero.inv.items.length, 1);
+  { const say = (Q) => goals(Q).find((e) => e.k === 'body')?.say, again = new Game(JSON.parse(JSON.stringify(G.hero)), G.ui); assert.match(say(G), /on this floor/, 'the list says where it is'); assert.match(say(again), /^Your body is next to the Mine Lift/); again.enter(1); assert.match(say(again), /in town, next to/); again.enter(0); again.recover(again.level.objs.find((o) => o.type === 'corpse')); assert.equal(say(again), undefined); assert.ok(again.hero.equip.chest); }
   const body = G.level.objs.find((o) => o.type === 'corpse'); G.recover(body); assert.equal(G.hero.equip.chest.uid, vest.uid); assert.equal(G.bodies.length, 0); G.pickUp(put(G, plain('gloves'))); assert.ok(G.hero.equip.gloves);
 });
 

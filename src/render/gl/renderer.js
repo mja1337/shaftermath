@@ -32,11 +32,12 @@ import { walking } from '../../game/senses.js';
 import { ELECTRIC, TORCH } from '../../data/office.js';
 import { span, STICK, guise } from '../../data/seam.js';
 import { standing } from '../../game/seam.js';
-import { chains } from '../../game/hewer.js';
+import { chains, isHewer } from '../../game/hewer.js';
 import { needle } from './kettlebeasts.js';
 import { brightness, working } from '../../game/office.js';
 import { isRock } from '../../game/path.js';
 import { ELITE_MODS } from '../../data/monsters.js';
+import { RELICS } from '../../data/relics.js';
 import { liftOn, nth } from '../../data/depth.js';
 import { power } from '../../game/memos.js';
 import { warded } from '../../game/combat.js';
@@ -59,7 +60,7 @@ export const QUALITY = {
   low: { px: 0.6, out: 1.15, shadows: 1, taps: 4, atlas: 2048, ao: false, fog: 0.8, splats: 0.45, lo: true, tex: 256, name: 'Low' },
 };
 // Light from things in the world: [colour, reach, height, strength, casts shadows]
-const LAMPS = { lamp: ['#ffd0a0', 6.4, 1.72, 13.5, 1], glowsac: ['#ff7a4a', 4, 0.75, 9, 0], console: ['#5cc8ff', 2.8, 0.85, 5, 0], lift: ['#a8dcff', 5.4, 1.75, 12, 1], stash: ['#7de0ff', 2.4, 0.9, 3.5, 0], board: ['#ffd98a', 2.6, 1.35, 5, 0], maptable: ['#6fe0ff', 2.4, 1.0, 5, 0], clockdesk: ['#ffe2a8', 2.6, 1.15, 5, 0], drillrig: ['#ffb347', 2.6, 1.5, 5, 0], stove: ['#ff8a3c', 3, 0.7, 9, 0], bench: ['#9dffc8', 2.4, 1.2, 5, 0], fabricator: ['#ff9048', 4.2, 1.0, 11, 0], up: ['#7dffb0', 3.2, 0.9, 6, 0], down: ['#ffb45a', 3.2, 0.7, 6, 0], sealed: ['#ff4c3a', 3.6, 1.5, 9, 0], breach: ['#6dffa4', 4.6, 1.15, 5.5, 0], chest: ['#ffcf5a', 1.9, 0.55, 3, 0], corpse: ['#9fc4ff', 3.4, 0.7, 8, 0], crystal: [null, 4.2, 0.9, 10, 0], bulb: ['#7dffe0', 5.2, 1.0, 10, 1], coral: ['#7dffe0', 2.6, 0.75, 3, 0], vending: ['#ffc79a', 2.6, 0.8, 4.5, 0], stall: ['#ffb060', 3, 0.85, 5, 0], firedrum: ['#ff8436', 5, 0.95, 13, 1], neon: [null, 4.4, 1.05, 9, 0], conduit: ['#5dff8e', 2.6, 0.6, 3.6, 0], lode: ['#8dffb0', 3, 0.75, 5.5, 0], notice: ['#ffe8b8', 2.4, 1.0, 5, 0], aidbox: ['#8dffc0', 2.6, 1.05, 5, 0], fusebox: ['#7ac8ff', 2.2, 0.9, 3.6, 0], maskbox: ['#cfe87a', 2, 0.8, 2.6, 0], mirror: ['#cfe6f4', 1.8, 0.8, 1.2, 0], heater: ['#ff8a3c', 4.4, 0.6, 10, 0], main: ['#5dff8e', 2.8, 0.75, 3.8, 0], boiler: ['#ffa25c', 2.6, 0.6, 4, 0], turbine: ['#8dffd0', 2.4, 0.95, 3, 0], gauge: ['#fff0d0', 2, 0.95, 2.6, 0], relief: ['#7dffb0', 2.6, 1.05, 4.5, 0], placard: ['#fff0d8', 2.4, 1.1, 5, 0] };
+const LAMPS = { lamp: ['#ffd0a0', 6.4, 1.72, 13.5, 1], glowsac: ['#ff7a4a', 4, 0.75, 9, 0], console: ['#5cc8ff', 2.8, 0.85, 5, 0], lift: ['#a8dcff', 5.4, 1.75, 12, 1], stash: ['#7de0ff', 2.4, 0.9, 3.5, 0], board: ['#ffd98a', 2.6, 1.35, 5, 0], maptable: ['#6fe0ff', 2.4, 1.0, 5, 0], clockdesk: ['#ffe2a8', 2.6, 1.15, 5, 0], drillrig: ['#ffb347', 2.6, 1.5, 5, 0], stove: ['#ff8a3c', 3, 0.7, 9, 0], bench: ['#9dffc8', 2.4, 1.2, 5, 0], scales: ['#ffd9a0', 2.4, 0.9, 5, 0], fabricator: ['#ff9048', 4.2, 1.0, 11, 0], up: ['#7dffb0', 3.2, 0.9, 6, 0], down: ['#ffb45a', 3.2, 0.7, 6, 0], sealed: ['#ff4c3a', 3.6, 1.5, 9, 0], breach: ['#6dffa4', 4.6, 1.15, 5.5, 0], chest: ['#ffcf5a', 1.9, 0.55, 3, 0], corpse: ['#9fc4ff', 3.4, 0.7, 8, 0], crystal: [null, 4.2, 0.9, 10, 0], bulb: ['#7dffe0', 5.2, 1.0, 10, 1], coral: ['#7dffe0', 2.6, 0.75, 3, 0], vending: ['#ffc79a', 2.6, 0.8, 4.5, 0], stall: ['#ffb060', 3, 0.85, 5, 0], firedrum: ['#ff8436', 5, 0.95, 13, 1], neon: [null, 4.4, 1.05, 9, 0], conduit: ['#5dff8e', 2.6, 0.6, 3.6, 0], lode: ['#8dffb0', 3, 0.75, 5.5, 0], notice: ['#ffe8b8', 2.4, 1.0, 5, 0], aidbox: ['#8dffc0', 2.6, 1.05, 5, 0], fusebox: ['#7ac8ff', 2.2, 0.9, 3.6, 0], maskbox: ['#cfe87a', 2, 0.8, 2.6, 0], mirror: ['#cfe6f4', 1.8, 0.8, 1.2, 0], heater: ['#ff8a3c', 4.4, 0.6, 10, 0], main: ['#5dff8e', 2.8, 0.75, 3.8, 0], boiler: ['#ffa25c', 2.6, 0.6, 4, 0], turbine: ['#8dffd0', 2.4, 0.95, 3, 0], gauge: ['#fff0d0', 2, 0.95, 2.6, 0], relief: ['#7dffb0', 2.6, 1.05, 4.5, 0], placard: ['#fff0d8', 2.4, 1.1, 5, 0] };
 const FIXED = { lamp: '#ffd9a0', lift: '#c8ecff', stash: '#7de0ff', down: '#ffb45a', up: '#7dffb0', sealed: '#ff3b30', breach: '#ffffff', chest: '#ffcf5a', corpse: '#ffb347', bulb: '#6affdc', coral: '#7dffe0' };
 /** Small or rough things that look the same with a quarter of the triangles. */
 const DEBRIS = new Set(['pebbles', 'scrap', 'bolts', 'cable', 'bones', 'egg', 'tendril', 'tuft', 'rock0', 'rock1', 'rock2', 'spine0', 'spine1', 'crystalS', 'glowsac', 'barrel', 'kelp', 'polyp', 'shards', 'link', 'tent', 'frill', 'rod', 'memos', 'cups', 'binder', 'sheet', 'heap0', 'heap1', 'tyres', 'splinters', 'straw', 'mound']);
@@ -80,7 +81,7 @@ const STRIPS = [1.3, 1.45, 1.32];
 /** How far each sinks into the water, for its size. Low ones keep their backs and eyes above it. */
 const DIP = { nipper: 0.06, bug: 0.05, spitter: 0.09, gulper: 0.085, shellback: 0.085, clutch: 0.04, angler: 0.1, drowned: 0.14, officer: 0.1, foreman: 0.1 };
 /** Rock fresh from the roof, paler than what has been walked on. */
-const CHALK = lin('#c9bba6'), open = (L, x, y) => L.tiles[(y | 0) * L.w + (x | 0)];
+const COINS = lin('#ffd98a'), GILDED = lin('#8a5f14'), COIN = lin('#ffc23a'), SPARK = lin('#fff0c0'), CHALK = lin('#e6dac4'), SLAG = lin('#7d5a49'), ORE = lin('#ffc640'), DAWN = lin('#4f4638'), EMBER = lin('#7a3416'), open = (L, x, y) => L.tiles[(y | 0) * L.w + (x | 0)];
 const Q90 = -1.5708;
 const hash = (v) => { v = Math.sin(v * 127.1) * 43758.5453; return v - Math.floor(v); };
 
@@ -117,7 +118,7 @@ export class GLRenderer extends Renderer {
   }
   /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save, and if not even Low at its smallest can do it, Classic 2D takes over. */
   balance() {
-    const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; const d = this.pace.frame(ms, this.script), i = this.steps.indexOf(this.quality); if (d === 'worse' && this.phone && bear(i < 1, this.pace.avg)) return;
+    const now = this.at || performance.now(), ms = now - (this.lastAt || now); this.lastAt = now; if (this.hold || this.full || !ms) return; let d = this.pace.frame(ms, this.script); const i = this.steps.indexOf(this.quality); if (d > 0 && this.auto && i === 3 && this.pace.rung > 2) d = 'worse'; /* High at full size looks better than a blurred Ultra */ if (d === 'worse' && this.phone && bear(i < 1, this.pace.avg)) return;
     if (d === 'worse') { if (this.auto && i > 0) { this.cap = i - 1; this.setQuality(this.steps[i - 1]); this.onDown?.(this.quality); } else if (this.auto && ++this.behind > 1) { this.behind = 0; this.onDown?.('classic'); } } else if (d === 'better') { if (this.auto && i < this.cap) this.setQuality(this.steps[i + 1]); } else if (d) this.targets(); else if (this.pace.calm > 1000) this.behind = 0; if (!d && this.pace.calm > 3000 && this.pace.trial < 1200 && this.kept !== this.pace.rung) { this.kept = this.pace.rung; this.onSettled?.(this.sizeKey(), this.kept); }
   }
   /** A new floor, or a fight that has just ended, is a good moment to try for full detail again. */
@@ -309,9 +310,14 @@ export class GLRenderer extends Renderer {
 
   drop(g, t) {
     const k = clamp(g.t / 0.4, 0, 1), x = lerp(g.x0, g.x, k), y = lerp(g.y0, g.y, k), z = Math.sin(k * Math.PI) * 0.95 + 0.02, spin = k < 1 ? k * 9 : 0, a = hash(g.x * 7 + g.y) * 6.28;
-    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') this.put('coins', mat(a, x, y, z, 1.15)); else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
+    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
     const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
     if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3); this.beam(g, c, q, t); if (g.corker) this.pillar(g, c, q, t); }
+  }
+  /** Credits catch the light: a little gold on the floor, and now and then a star on one of the coins, so they can be seen in passing. Each pile has its own moment. */
+  glint(g, t) {
+    const own = hash(g.x * 13 + g.y * 5), at = ((t / 1.5 + own) % 1) * 1.5, k = at < 0.42 ? Math.sin((at / 0.42) * Math.PI) : 0, a = Math.floor(t / 1.5 + own) * 2.4 + own * 6, x = g.x + Math.cos(a) * 0.05, y = g.y + Math.sin(a) * 0.05; this.fx.shape(7, g.x, g.y, 0.03, 0.34, COIN, 0.34 + k * 0.3); this.fx.splat(x, y, 0.09, 0.05, COIN, 0.5 + k * 0.9);
+    if (k > 0.02) { const s = 0.2 * k; this.fx.splat(x, y, 0.1, 0.008 + 0.012 * k, SPARK, 2.6 * k, { az: s }); this.fx.splat(x, y, 0.1, 0.007 + 0.011 * k, SPARK, 2.2 * k, { ax: s * 0.6, ay: -s * 0.6 }); this.fx.splat(x, y, 0.1, 0.02 + 0.02 * k, SPARK, 2.4 * k); }
   }
   /** A supply nobody has room for, coming apart into sparks that soak into the floor. */
   dissolve(g, s) {
@@ -339,7 +345,11 @@ export class GLRenderer extends Renderer {
     }
     for (const q of L.piles) {
       if (!near(q, 2) || !know(q)) continue; const up = standing(q) ? 1 : 0, h = hash(q.s * 77), drop = Math.max(0, 0.22 + q.s * 0.14 - (t - q.born)) * 9, e = q._up = lerp(q._up ?? up, up, Math.min(1, this.dt * 7)), low = up && q.t < 1.4 ? Math.sin(t * 47 + q.s * 9) * 0.012 : 0; // it shivers before it gives
-      this.own(q); this.put(`rock${(q.s * 3) | 0}`, mat(q.s * 40, q.x + low, q.y, drop + (e - 1) * 0.36 - 0.04, 1.32 + h * 0.2), CHALK); this.put(`rock${((q.s * 3 + 1) | 0) % 3}`, mat(h * 40, q.x + (h - 0.5) * 0.3 - low, q.y + (q.s - 0.5) * 0.3, drop * 1.3 + 0.42 * e - (1 - e) * 0.32, 0.95 + q.s * 0.25), CHALK); this.own(); if (e < 0.6) this.put('pebbles', mat(h * 20, q.x + 0.2, q.y - 0.15, 0, 1.5));
+      // Three high, because nothing sees over it. Pale if it came down by itself, dark with a hot edge if a Hewer pulled it down, and with ore in it if breaking it is worth something to you. They give off a little light of their own, because they stand in the dark they make
+      const tone = q.by ? SLAG : CHALK, rim = up ? (q.by ? EMBER : DAWN) : null, lift = up ? 0.02 : 0, jolt = Math.max(0, 0.16 - (t - (q.hitT ?? -9))) * Math.sin(t * 90) * 0.3, x = q.x + low + jolt, H = e * (1 + h * 0.12), k = (i) => `rock${((q.s * 3 + i) | 0) % 3}`;
+      this.own(q); this.put(k(0), mat(q.s * 40, x, q.y, drop + (e - 1) * 0.36 - 0.04, 1.5 + h * 0.2), tone, WHITE, 1, lift, rim); this.put(k(1), mat(h * 40, x + (h - 0.5) * 0.26, q.y + (q.s - 0.5) * 0.26, drop * 1.3 + 0.48 * H - (1 - e) * 0.32, 1.22 + q.s * 0.25), tone, WHITE, 1, lift, rim); this.put(k(2), mat((h + q.s) * 40, x - (h - 0.5) * 0.3, q.y - (q.s - 0.5) * 0.3, drop * 1.6 + 0.92 * H - (1 - e) * 0.5, 0.86 + h * 0.2), tone, WHITE, 1, lift, rim); this.own();
+      if (up && q.xp && this.digger && !drop) { for (let i = 0; i < 4; i++) { const a = q.s * 20 + i * 1.7, r = 0.42 - i * 0.07; this.put('crystalS', mat(a * 3, x + Math.cos(a) * r, q.y + Math.sin(a) * r, 0.22 + i * 0.27 * H, 0.85 - i * 0.08), ORE, ORE, 2.2); } this.fx.every(q, 0.9, this.dt, () => { const a = Math.random() * 6.28; this.fx.part({ x: q.x + Math.cos(a) * 0.45, y: q.y + Math.sin(a) * 0.45, z: 0.3 + Math.random() * 0.9, vz: 0.12, r0: 0.014, life: 1.1, c: ORE, a: 1.5, fade: 1 }); }); }
+      if (e < 0.6) this.put('pebbles', mat(h * 20, q.x + 0.2, q.y - 0.15, 0, 1.5));
     }
   }
   /** The Mole on its way: a hump of earth with a crack running up to it. It heaves before it breaks. */
@@ -388,6 +398,7 @@ export class GLRenderer extends Renderer {
   ease(o, on, dt) { const v = lerp(this.smooth.get(o) ?? (on ? 1 : 0), on ? 1 : 0, Math.min(1, dt * 11)); this.smooth.set(o, v); return v; }
 
   scene(G, dt, ui, E, seen) {
+    this.digger = isHewer(G);
     this.eased(G); this.balance(); for (let i = 0; i < this.times; i++) this.paint(G, i ? 0 : dt, ui, E, seen); // more than once only in the benchmark
   }
   paint(G, dt, ui, E, seen) {
@@ -578,7 +589,7 @@ const norm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); },
 const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'], RARE = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' };
 /** Which model stands for an item, and in what colours. */
 export function itemModel(it, rank = 0) {
-  if (it.chip) { const c = CHIP_HUE[rank] || '#7fd8ff'; return ['chip', { tint: lin('#7a828a'), glow: lin(c) }]; }
+  if (it.chip) { const c = CHIP_HUE[rank] || '#7fd8ff'; return ['chip', { tint: lin('#7a828a'), glow: lin(c) }]; } if (it.relic) return [it.relic === 'transfer' ? 'order' : 'notes', { tint: lin(RELICS[it.relic].color), glow: lin(RELICS[it.relic].color) }];
   const b = BASES[it.base], hi = b.tier > 1 || (b.tier === undefined && +it.base.slice(-1) > 2), o = gearLook(it); if (b.type === 'implant' || b.type === 'module') { o.glow = lin(RARE[it.rarity] || '#8df0ff'); o.tint = lin('#8a929c'); }
   if (b.type === 'focus' && it.rarity !== 'unique' && it.rarity !== 'set') o.glow = lin(['#8fc0ff', '#5cc8ff', '#ff9a5c', '#b87bff'][+it.base.slice(-1) - 1] || '#b87bff');
   const two = { pistol: 1, rifle: 1, shotgun: 1, blade: 1, hammer: 1, focus: 1, tool: 1, pick: 1, shield: 1 }; const n = b.type === 'tool' ? `tool${+it.base.slice(-1) || 1}` : two[b.type] ? `${b.type}${hi ? 3 : 1}` : b.type === 'helm' || b.type === 'chest' ? `${b.type}${+it.base.slice(-1) > 1 ? 2 : 1}` : b.type; return [n, o];

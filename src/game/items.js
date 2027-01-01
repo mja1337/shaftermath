@@ -2,6 +2,7 @@
 import { BASES, TYPE_WEIGHT, WEAPON_TYPES, PICKS, pairFor, barred } from '../data/bases.js';
 import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
 import { fmtKnack } from '../data/knacks.js';
+import { RELICS } from '../data/relics.js';
 import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
 import { STATS, ELEMENTS, ELEMENT_COLOR, addStats, fmtStat, fmtProc } from '../data/stats.js';
 import { rng, uid } from '../core/util.js';
@@ -32,7 +33,7 @@ const rollRange = ([a, b], r) => r.int(a, b);
 const rollStats = (stats, r) => Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, rollRange(v, r)]));
 
 function pickBase(ilvl, r, type, cls) {
-  const pool = Object.values(BASES).filter((b) => b.type !== 'chip' && b.lvl <= ilvl && (type ? b.type === type : !barred(cls, b.type)));
+  const pool = Object.values(BASES).filter((b) => !['chip', 'relic'].includes(b.type) && b.lvl <= ilvl && (type ? b.type === type : !barred(cls, b.type)));
   // Higher tiers are favoured once unlocked, but old junk still turns up.
   const best = {};
   for (const b of pool) best[b.type] = Math.max(best[b.type] ?? 0, b.tier);
@@ -88,6 +89,8 @@ export function makeSetPiece(id, ilvl = 30, r = rng) {
 export function makeChip(id) {
   return { uid: uid(), base: 'chip', chip: id, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] };
 }
+/** Something to be used once. See data/relics.js. */
+export const makeRelic = (id) => ({ uid: uid(), base: 'relic', relic: id, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] });
 /** The first chips turn up less and less as you go deeper, which leaves more room for the good ones. */
 export const chipOdds = (ilvl) => CHIPS.filter((c) => c.lvl <= ilvl).map((c) => ({ ...c, w: c.w * 2 ** (-Math.max(0, ilvl - c.lvl - 12) / 9) }));
 export const rollChip = (ilvl, r = rng) => makeChip(r.weighted(chipOdds(ilvl)).id);
@@ -212,7 +215,7 @@ export function reqLevel(it) {
 // ---------- names, prices, tooltips ----------
 
 export function itemColor(it) {
-  if (it.chip) return CHIP_COLOR;
+  if (it.chip) return CHIP_COLOR; if (it.relic) return RELICS[it.relic].color;
   if (it.protocol) return PROTOCOL_COLOR;
   if (isCorker(it)) return CORKER_COLOR;
   if (it.rarity === 'normal' && it.sockets) return SOCKETED_COLOR;
@@ -221,7 +224,7 @@ export function itemColor(it) {
 
 export function itemName(it) {
   const b = baseOf(it);
-  if (it.chip) return `${it.chip} Chip`;
+  if (it.chip) return `${it.chip} Chip`; if (it.relic) return RELICS[it.relic].name;
   if (it.protocol) return PROTOCOL[it.protocol].name;
   if (!it.known) return b.name;
   if (it.unique) return UNIQUE[it.unique].name;
@@ -232,7 +235,7 @@ export function itemName(it) {
 
 export function itemPrice(it) {
   const b = baseOf(it);
-  if (it.chip) return 30 * CHIP[it.chip].rank ** 2;
+  if (it.chip) return 30 * CHIP[it.chip].rank ** 2; if (it.relic) return 120 * RELICS[it.relic].floors;
   const base = 12 * (b.tier + 1) ** 2.4 * (b.w * b.h) ** 0.5;
   const mult = { normal: 1, magic: 3.2, rare: 8, set: 14, unique: isCorker(it) ? 60 : 22 }[it.rarity];
   const chips = it.chips.reduce((a, c) => a + 30 * CHIP[c].rank ** 2, 0) * (it.protocol ? 3 : 1);
@@ -253,6 +256,7 @@ export function itemLines(it, ctx = {}) {
     if (reqLevel(it) > 1) add(`Requires Level ${reqLevel(it)}`, ctx.level < reqLevel(it) ? 'bad' : 'dim');
     return L;
   }
+  if (it.relic) { const q = RELICS[it.relic]; add(q.kind, 'dim'); add(q.does, 'stat'); add('Used up when you use it.', 'dim'); add(q.flavour, 'flavour'); return L; }
   if (it.known && (it.name || it.unique || it.set || it.protocol) && it.rarity !== 'magic') add(b.name, itemColor(it));
   if (it.protocol) add(it.chips.join(' · '), CHIP_COLOR);
   if (isCorker(it)) add('One of a Kind', CORKER_COLOR);

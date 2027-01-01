@@ -1,10 +1,11 @@
 // Damage in and out, plus the effects shared by skills, item procs and monsters.
 // In co-op each player's own browser decides what they hit and what hits them. Only the host's (G.auth) changes a monster's life.
 import { ELEMENT_COLOR } from '../data/stats.js';
-import { ELITE_MODS, LURE } from '../data/monsters.js';
+import { ELITE_MODS, LURE, FAN } from '../data/monsters.js';
 import { armourReduction } from './hero.js';
 import { hasLOS, moveBody, isRock } from './path.js';
 import { SCENERY } from '../data/scenery.js';
+import { brittle } from './skully.js';
 import { burst, ring, flash, float, beam, smoke, decal } from './fx.js';
 import { DUEL } from './duel.js';
 import { calm, inDark } from './senses.js';
@@ -66,7 +67,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     total += v;
     if (v > topV) { topV = v; top = e; }
   }
-  total *= seated(G, m, o); if (m.ward > 0) total *= POWERS.shield.guard; if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; { const k = temper(G.level, m); total *= isLoose(G, m) ? Math.max(1, k) : k; } const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
+  total *= seated(G, m, o); if (m.ward > 0) total *= POWERS.shield.guard; if (m.key === 'skully') total *= brittle(m); if (warded(G, m)) total *= 1 - ELITE_MODS.warding.guard; { const k = temper(G.level, m); total *= isLoose(G, m) ? Math.max(1, k) : k; } const shell = shelled(G, m, o); if (shell) { total *= m.def.guard; o = { ...o, knock: undefined }; }
   if (S.night && o.src !== 'env' && inDark(G)) total *= 1 + S.night / 100; total *= edge(G, m, o); if (o.src !== 'env') total *= frailty(G, m);
   if (!o.dot && o.src !== 'env' && calm(m)) { // it had not noticed you. Every pellet of the same shot counts
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
@@ -194,9 +195,13 @@ export function area(G, a) {
 
 // ---------- projectiles ----------
 
+/** What a shot does to you: less if it is from a fan that has hit you already. See FAN. */
+export function stung(G, b) {
+  const p = G.p; if (!b.fan) return b.dmg; if (p.fan?.by === b.src && G.time - p.fan.at < FAN.gap) return Object.fromEntries(Object.entries(b.dmg).map(([k, v]) => [k, v * FAN.rest])); p.fan = { by: b.src, at: G.time }; return b.dmg;
+}
 export function shoot(G, o) {
   const a = o.dir, sp = o.speed || 14;
-  G.wire?.('shoot', { x: o.x, y: o.y, dir: a, speed: sp, range: o.range || 10, r: o.r, z: o.z, pierce: o.pierce, look: o.look, color: o.color, erratic: o.erratic, dmg: o.team === 'm' ? o.dmg : undefined, id: o.src?.id });
+  G.wire?.('shoot', { x: o.x, y: o.y, dir: a, speed: sp, range: o.range || 10, r: o.r, z: o.z, pierce: o.pierce, look: o.look, color: o.color, erratic: o.erratic, fan: o.fan || undefined, dmg: o.team === 'm' ? o.dmg : undefined, id: o.src?.id });
   G.level.projs.push({ x0: o.x, y0: o.y, r: 0.16, life: (o.range || 10) / sp, pierce: 0, hits: new Set(), look: 'bullet', color: '#ffe2a0', z: 17, ...o, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, a });
 }
 export function lob(G, o) {

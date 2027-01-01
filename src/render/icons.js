@@ -3,6 +3,7 @@ import { makeCanvas, shade, rgba } from './iso.js';
 import { BASES } from '../data/bases.js';
 import { CHIP } from '../data/named.js';
 import { SHEET, DOTS, PICTURES } from '../data/pictures.js';
+import { RELICS } from '../data/relics.js';
 
 export const CELL = 40;
 const METAL = ['#8b8d8c', '#6f93b3', '#6a6d7d', '#c3c8da'], TRIM = ['#b06f3a', '#3fc0f0', '#ff8f3c', '#b87bff'];
@@ -19,7 +20,7 @@ export async function printAlbum() {
   for (const it of all) { const key = fileOf(it), c = paint(it), b = await new Promise((ok) => { c.toBlob(ok); }); if (b && !urls.has(key)) urls.set(key, URL.createObjectURL(b)); }
 }
 /** What an item's photograph is filed under. */
-const pictureOf = (it) => (it.chip ? `chip${CHIP[it.chip].rank}` : BASES[it.base].jewel ? `${it.base}.${it.rarity}` : it.rarity === 'unique' || it.protocol ? `${it.base}.u` : it.rarity === 'set' ? `${it.base}.s` : it.base);
+const pictureOf = (it) => (it.relic ? `relic.${it.relic}` : it.chip ? `chip${CHIP[it.chip].rank}` : BASES[it.base].jewel ? `${it.base}.${it.rarity}` : it.rarity === 'unique' || it.protocol ? `${it.base}.u` : it.rarity === 'set' ? `${it.base}.s` : it.base);
 const fileOf = (it) => it.chip || pictureOf(it);
 /** Until then, or if it never comes: set by the 3D renderer to draw an item from its model in the game. Without that, icons are drawn by hand below. */
 let photo = null;
@@ -50,14 +51,15 @@ const DRAW = {
   gloves: (g, W, H, m, t, k) => { for (const s of [0, 1]) { g.save(); if (s) { g.translate(80, 8); g.scale(-1, 1); } const c = k ? m : '#8a6238'; shape(g, [[10, 62], [8, 36], [6, 24], [11, 22], [14, 34], [14, 14], [19, 13], [21, 32], [22, 11], [27, 11], [28, 33], [31, 16], [35, 18], [34, 44], [30, 64]], c); rect(g, 8, 56, 25, 12, shade(c, -0.25)); g.fillStyle = t; g.fillRect(11, 60, 19, 3); g.restore(); } },
   belt: (g, W, H, m, t, k) => { rect(g, 3, 12, 74, 16, k ? shade(m, -0.2) : '#6b4a2c'); for (const x of [8, 20, 54, 66]) rect(g, x, 9, 9, 20, k ? m : '#8a6238'); rect(g, 31, 8, 18, 23, m); rect(g, 36, 13, 8, 13, t); },
   boots: (g, W, H, m, t, k) => { for (const s of [0, 1]) { const x = s ? 36 : 4, y = s ? 6 : 0, c = k ? m : '#7a5636'; shape(g, [[x + 6, 10 + y], [x + 24, 10 + y], [x + 24, 42 + y], [x + 40, 54 + y], [x + 40, 66 + y], [x + 4, 66 + y]], c); rect(g, x + 3, 62 + y, 38, 7, '#23262a'); rect(g, x + 5, 16 + y, 20, 7, shade(c, -0.25)); g.fillStyle = t; g.fillRect(x + 8, 32 + y, 14, 3); if (k === 3) glow(g, x + 8, 66 + y, 8, t); } },
+  relic: (g, W, H, m, t, k, c) => { rect(g, 6, 8, 28, 25, c === RELICS.transfer.color ? '#eee6d2' : '#4a3226'); g.fillStyle = c === RELICS.transfer.color ? '#2a2c30' : '#d8cba6'; for (let i = 0; i < 4; i++) g.fillRect(10, 12 + i * 4, i === 3 ? 9 : 16, 1.5); disc(g, 27, 27, 5, c); },
   implant: (g, W, H, m, t, k, c) => { g.strokeStyle = shade(c, -0.1); g.lineWidth = 1.6; for (const [x, y] of [[4, 8], [36, 8], [4, 32], [36, 32], [20, 2], [20, 38]]) { g.beginPath(); g.moveTo(20, 20); g.lineTo(x, y); g.stroke(); } disc(g, 20, 20, 11, '#5a6470'); disc(g, 20, 20, 6, c); glow(g, 20, 20, 9, c); },
   module: (g, W, H, m, t, k, c) => { disc(g, 20, 20, 15, '#8a8f98'); g.beginPath(); g.arc(20, 20, 8, 0, 7); g.fillStyle = '#101318'; g.fill(); g.stroke(); for (let i = 0; i < 6; i++) { const a = i * 1.047; g.fillStyle = c; g.beginPath(); g.arc(20 + Math.cos(a) * 11.5, 20 + Math.sin(a) * 11.5, 1.8, 0, 7); g.fill(); } glow(g, 20, 20, 8, c); },
 };
-const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'];
+export const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'];
 
 export function itemCanvas(it) { const key = fileOf(it); let c = cache.get(key); if (!c) cache.set(key, c = paint(it)); return c; }
 function paint(it) {
-  const b = BASES[it.base], hue = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' }[it.rarity] || '#8df0ff';
+  const b = BASES[it.base], hue = it.relic ? RELICS[it.relic].color : { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' }[it.rarity] || '#8df0ff';
   const at = album && PICTURES[pictureOf(it)], k = at ? DOTS / CELL : 2, c = makeCanvas(b.w * CELL * k, b.h * CELL * k);
   const g = c.getContext('2d'); g.scale(k, k);
   const W = b.w * CELL, H = b.h * CELL, pic = at ? album : photo?.(it, it.chip ? CHIP[it.chip].rank - 1 : 0, c.width, c.height);

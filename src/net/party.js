@@ -27,6 +27,7 @@ import { SEATS } from './digits.js';
 import { SCENERY } from '../data/scenery.js';
 import { nearestFree } from '../game/path.js';
 import { HEARD } from '../game/world.js';
+import { outdated, training } from '../game/skully.js';
 import { creak, dugOut, land, slump, raise, standing } from '../game/seam.js';
 import { clearFall, letGo, loosen, paid } from '../game/hewer.js';
 import { BRING, HEWER, HOOK } from '../data/hewer.js';
@@ -117,6 +118,8 @@ class Party {
         case 'clock': if (!G.auth && L.clock >= 0) setClock(G, K.num(a[0], 0, CYCLE - 0.001), a[1] === true); break;
         case 'stamp': if (a[0] === this.me) stamped(G); break;
         case 'motion': if (!G.auth && Object.hasOwn(MOTIONS, a[0]) && a[1]) pass(G, a[0], K.num(a[1], 0, VOTE.last)); break;
+        case 'sop': outdated(G, K.int(a[0], 1, 2), this.monster(a[1])); break;
+        case 'train': if (!G.auth) training(G, K.num(a[0], 0, 200), K.num(a[1], 0, 200), K.num(a[2], 0.5, 6, 1.35), K.num(a[3], 0.5, 6), this.monster(a[4])); break;
         case 'banner': G.banner(K.text(a[0], 40) || null, K.text(a[1], 80), K.hue(a[2])); break;
         case 'alert': { const m = this.monster(a[0]); if (m) m.alertT = G.time; break; }
         case 'shake': G.shake = Math.max(G.shake, K.num(a[0], 0, 20)); break;
@@ -126,7 +129,7 @@ class Party {
         case 'dent': { const o = L.objs.find((x) => x.i === a[0] && SCENERY[x.type]); if (o) { o.hp = K.num(a[1], 0.01, 20, 1); o.hitT = G.time; } break; }
         case 'task': if (!G.auth) heedJob(G, a.map((v) => (typeof v === 'boolean' ? v : K.num(v, 0, 1e3)))); break;
         case 'creak': if (!G.auth) creak(G, K.num(a[0], 0, 200), K.num(a[1], 0, 200), K.num(a[2], 0.5, 4, 2), false, K.num(a[3], 0.3, 4, 1.35), K.int(a[4], 0, 3)); break;
-        case 'fall': if (!G.auth && Array.isArray(a[3])) land(G, { x: K.num(a[0], 0, 200), y: K.num(a[1], 0, 200), r: K.num(a[2], 0.5, 4, 2), by: K.int(a[5], 0, 3) }, a[3].slice(0, 40).filter((i) => Number.isInteger(i) && i >= 0 && i < L.w * L.h), K.int(a[4], 0, 1e9)); break;
+        case 'fall': if (!G.auth && Array.isArray(a[3])) land(G, { x: K.num(a[0], 0, 200), y: K.num(a[1], 0, 200), r: K.num(a[2], 0.5, 4, 2), by: K.int(a[5], 0, 3) }, a[3].slice(0, 40).filter((i) => Number.isInteger(i) && i >= 0 && i < L.w * L.h), K.int(a[4], 0, 1e9), a[6] === 1); break;
         case 'slump': { const q = !G.auth && L.piles.find((o) => standing(o) && (o.y | 0) * L.w + (o.x | 0) === a[0]); if (q) slump(G, q); break; }
         case 'raise': { const o = !G.auth && L.objs.find((x) => x.i === a[0]); if (o) raise(G, o); break; }
         case 'loose': loosen(G, this.monster(a[0]), true); break; // a Hewer has opened its armour
@@ -148,7 +151,7 @@ class Party {
   hide(sid) { const L = this.G.level; for (const g of L.items) if (g.sid === sid) g.gone = true; L.items = L.items.filter((g) => g.sid !== sid); }
   gain(it) {
     const { G } = this;
-    if (!G.wear(it)) { if (!autoPlace(G.hero.inv, it)) { this.drop(it, G.p.x, G.p.y); G.bagFull(); return; } G.message(`Picked up ${itemName(it)}`, itemColor(it)); sfx('pickup'); }
+    if (!G.wear(it)) { if (!autoPlace(G.hero.inv, it)) { this.drop(it, G.p.x, G.p.y); G.bagFull(); return; } G.got(it); G.message(`Picked up ${itemName(it)}`, itemColor(it)); sfx('pickup'); }
     G.ui.changed?.(); G.save();
   }
 }

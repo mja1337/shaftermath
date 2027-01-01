@@ -10,6 +10,7 @@ import { makeChip, rollItem, socketChip } from '../src/game/items.js';
 import { goals, goalLine } from '../src/game/goals.js';
 import { GRADES, TOP_GRADE, cleanGrades, gradeAt, gradeName, soldGrade } from '../src/data/supplies.js';
 import { SHRINE, SHRINES, shrineOf } from '../src/data/shrines.js';
+import { SKILLS, recharge } from '../src/data/classes.js';
 import { FLOORS, ZONES, bossOf } from '../src/data/depth.js';
 import { PACE, floorLevel, pace } from '../src/data/monsters.js';
 import { HOURS, MOTIONS } from '../src/data/office.js';
@@ -54,6 +55,15 @@ test('shrines are rare, never with a boss, never in the way, and the same on eve
   assert.ok(found / floors > 0.12 && found / floors < 0.42, `${found} of ${floors}`); assert.equal(kinds.size, SHRINES.length); assert.ok(SHRINE.time >= 45);
   assert.equal(shrineOf({}).id, SHRINES[0].id); assert.equal(shrineOf({ seed: 1 }).id, SHRINES[0].id);
 });
+test('the shrine of the skipped break: no skill waits for anything while it lasts, and they still cost energy', () => {
+  const s = SHRINES.find((q) => q.stats.ready), still = (G) => ({ move: null, held: [], aim: { x: G.p.x + 2, y: G.p.y, target: null } }); assert.ok(s);
+  for (const [cls, id] of [['marine', 'grenade'], ['psion', 'flare'], ['engineer', 'gas'], ['miner', 'bringdown']]) {
+    const G = new Game(Object.assign(createHero('Ash', cls), { level: 20 }), stub()); G.hero.skills[id] = 3; G.hero.slots[1] = id; G.enter(2); G.level.mons = []; G.level.traps = []; G.p.safe = 1e9; G.refresh(); const wait = recharge(SKILLS[id], G.S); assert.ok(wait > 0.5, id);
+    const go = (t) => { let n = 0, was = null; G.p.energy = G.S.maxEnergy; for (let i = 0; i < t * 30; i++) { const e = G.p.energy; G.update(1 / 30, { ...still(G), held: [false, true] }); if (G.p.act && G.p.act !== was) n++; was = G.p.act; assert.ok(G.p.energy <= e + 1); G.p.energy = Math.max(G.p.energy, SKILLS[id].cost(3) + 1); } return n; };
+    const before = go(3); G.p.cds[id] = 9; G.buff(s.id, 60, s.stats); G.update(1 / 30, still(G)); assert.equal(G.p.cds[id], 0, 'and what was still recharging is ready at once'); const during = go(3); assert.ok(during > before, `${id}: ${before}, then ${during}`); assert.equal(recharge(SKILLS[id], G.S), 0);
+    G.p.energy = 0; G.p.act = null; G.update(1 / 30, { ...still(G), held: [false, true] }); assert.ok(!G.p.act, 'nothing without energy'); G.p.buffs[0].t = 0.01; G.update(1 / 30, still(G)); G.update(1 / 30, still(G)); assert.ok(recharge(SKILLS[id], G.S) > 0.5, 'and then it is over');
+  }
+});
 test('a shrine helps everyone near it, once, for a minute, and follows you between floors', () => {
   const H = host(), { f, o } = withShrine(H), A = join(H), B = join(H); H.enter(f); A.enter(f); B.enter(f); run([H, A, B], 0.3); for (const G of [H, A, B]) G.level.mons.length = 0;
   const seen = A.level.objs.find((q) => q.type === 'shrine'), id = shrineOf(o).id; assert.equal(shrineOf(seen).id, id); Object.assign(H.p, { x: o.x + 1, y: o.y }); Object.assign(A.p, { x: o.x, y: o.y + 1 }); Object.assign(B.p, { x: o.x > 30 ? o.x - SHRINE.near - 3 : o.x + SHRINE.near + 3, y: o.y }); run([H, A, B], 0.1); Object.assign(A.p, { x: o.x, y: o.y + 1 });
@@ -67,7 +77,7 @@ test('a shrine helps everyone near it, once, for a minute, and follows you betwe
 test('there is always something to do, in short lines, until everything is done', () => {
   const G = start(); assert.match(goalLine(G), /^Kill the Foreman: Take the Mine Lift\. They are on floor 4$/); G.enter(1); assert.match(goalLine(G), /Find the way down: The Foreman is on floor 4/);
   G.enter(4); assert.match(goalLine(G), /Kill the Foreman/); G.run.cleared.foreman = true; assert.match(goalLine(G), /Go down: The way down is open/); G.enter(0); assert.match(goalLine(G), /Kill the Safety Officer/);
-  for (const z of ZONES) G.run.cleared[z.boss] = true; assert.match(goalLine(G), /Ask Dot for a new shift on Threat Level 2/); G.run.tier = 3; assert.match(goalLine(G), /Overtime/);
+  for (const z of ZONES) G.run.cleared[z.boss] = true; assert.match(goalLine(G), /Threat Level 2 is open: Start it at the Mine Lift/); G.run.tier = 3; assert.match(goalLine(G), /Overtime/);
   for (let i = 0; i < 12; i++) { const Q = start(); Q.newShift(1); for (const f of [0, 1, 2, 5, 9, 13]) { Q.run.cleared = Object.fromEntries(ZONES.filter((z) => z.to < f).map((z) => [z.boss, true])); Q.arrive(f, 'lift'); const l = goals(Q); assert.ok(l.length >= 1 && l.length <= 4, goalLine(Q)); assert.equal(new Set(l.map((e) => e.k)).size, l.length); for (const e of l) { assert.ok(e.name && !/undefined|null|NaN/.test(e.name + e.say), goalLine(Q)); assert.ok(e.say.length < 72, e.say); } } }
 });
 test('somebody behind a wall is on the list until they are out', () => {
@@ -104,7 +114,7 @@ test('every class can finish at least ten Protocols with gear it can wear', () =
 
 // ---------- pictures ----------
 test('there is a picture of everything, and the sheet is the size the list says', () => {
-  const tiers = {}; for (const b of Object.values(BASES)) if (b.type !== 'chip') (tiers[b.type] ||= []).push(b);
+  const tiers = {}; for (const b of Object.values(BASES)) if (!['chip', 'relic'].includes(b.type)) (tiers[b.type] ||= []).push(b);
   for (const [type, l] of Object.entries(tiers)) for (let t = 1; t <= l.length; t++) for (const look of BASES[`${type}${t}`].jewel ? ['.normal', '.magic', '.rare', '.set', '.unique'] : ['', '.s', '.u']) assert.ok(PICTURES[`${type}${t}${look}`], `${type}${t}${look}`);
   for (const k of ['stim', 'cell']) for (let n = 1; n <= TOP_GRADE; n++) assert.ok(PICTURES[k + n]);
   const f = readFileSync(new URL(`../${SHEET.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(SHEET.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one');

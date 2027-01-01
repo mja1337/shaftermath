@@ -24,14 +24,19 @@ const useReach = (G, sk, target) => {
   return sk.aim === 'melee' ? (sk.far || w.range) + (target?.r || 0) : Infinity;
 };
 
+/** The same for a piece of the wall itself, or a stone that fills its tile: up to its near side. */
+const beside = (G, t) => { const { p } = G, k = Math.max(0, 1 - 0.75 / Math.max(0.01, dist(p, t))); return hasLOS(G.level, p.x, p.y, p.x + (t.x - p.x) * k, p.y + (t.y - p.y) * k); };
 /** True if nothing is in the way of hitting the target from here. Scenery stops shots, but not blades and lightning. */
-const open = (G, sk, t) => (G.S.weapon.ranged && sk.id === 'attack' ? clearShot : hasLOS)(G.level, G.p.x, G.p.y, t.x, t.y, t);
+const open = (G, sk, t) => (!t.def && (t.type === 'crack' || t.f) ? beside(G, t) : (G.S.weapon.ranged && sk.id === 'attack' ? clearShot : hasLOS)(G.level, G.p.x, G.p.y, t.x, t.y, t));
+
+/** Whether there is anything left of it to hit. A crate is gone when it breaks, a cracked wall leaves rubble, and fallen stones slump. */
+export const stands = (o) => !o.gone && o.type !== 'rubble' && !(o.f && !standing(o));
 
 /** Starts the skill in a bar slot. Returns 'ok', 'walk' (closing in first) or null. */
 export function tryUse(G, slot, aim) {
   const { p, S, hero } = G, id = hero.slots[slot];
   if (!id || p.act || p.dash || p.dead) return null;
-  const sk = S.sk(id), f = S.form(id), l = id === 'attack' ? 1 : S.skill(id), target = aim.target && (aim.target.def ? alive(aim.target) : !aim.target.gone) ? aim.target : null;
+  const sk = S.sk(id), f = S.form(id), l = id === 'attack' ? 1 : S.skill(id), target = aim.target && (aim.target.def ? alive(aim.target) : stands(aim.target)) ? aim.target : null;
   if (!l || G.level.town) return null;
   if (sk.needs === 'gun' && !S.weapon.gun) return G.warn(`${sk.name} needs a gun`);
   if (sk.needs === 'melee' && !S.weapon.melee) return G.warn(`${sk.name} needs a melee weapon`);
@@ -123,7 +128,7 @@ export function updatePlayer(G, ctl, dt) {
   if (p.stimT > 0) { p.stimT -= dt; p.life = Math.min(S.maxLife, p.life + p.stimRate * dt); }
   if (p.cellT > 0) { p.cellT -= dt; p.energy = Math.min(S.maxEnergy, p.energy + p.cellRate * dt); }
   if (p.barrier > 0 && (p.barrierT -= dt) <= 0) p.barrier = 0;
-  for (const k in p.cds) if (p.cds[k] > 0) p.cds[k] -= dt;
+  for (const k in p.cds) if (p.cds[k] > 0) p.cds[k] = G.S.ready ? 0 : p.cds[k] - dt;
   let expired = false;
   for (const b of p.buffs) if ((b.t -= dt) <= 0) expired = true;
   if (expired) { p.buffs = p.buffs.filter((b) => b.t > 0); G.refresh(); }
@@ -145,9 +150,9 @@ export function updatePlayer(G, ctl, dt) {
     return;
   }
   if (ctl.order !== undefined) { p.intent = ctl.order; if (!ctl.keepPath) p.path = null; }
-  if (p.act?.fix || p.act?.dig) { // bent over a trap, or over fallen stones. Walking off, clicking elsewhere or attacking puts a stop to it
-    const a = p.act, o = a.fix || a.dig; if ((a.fix ? o.off || !G.level.traps.includes(o) : !standing(o)) || dist(p, o) > o.r + REACH + 0.7 || ctl.order || (a.t > 0.35 && (ctl.move || ctl.held.some(Boolean)))) p.act = null;
-    else { p.face = Math.atan2(o.y - p.y, o.x - p.x); if (Math.floor(a.t * 8) !== Math.floor((a.t + dt) * 8) && a.t < FIX && a.dig) { chips(G, o.x, o.y, 'stone', 2); smoke(G, o.x + (p.x - o.x) * 0.4, o.y + (p.y - o.y) * 0.4, 1, '#8a7a66'); if (Math.floor(a.t * 4) !== Math.floor((a.t + dt) * 4)) sfx('rock_dig', 0.8, 1, o); } else if (a.fix && Math.floor(a.t * 8) !== Math.floor((a.t + dt) * 8) && a.t < FIX) burst(G, o.x + (p.x - o.x) * 0.45, o.y + (p.y - o.y) * 0.45, '#ffd27a', 3, { glow: true, speed: 1.4 }); }
+  if (p.act?.fix) { // bent over a trap. Walking off, clicking elsewhere or attacking puts a stop to it
+    const a = p.act, o = a.fix; if (o.off || !G.level.traps.includes(o) || dist(p, o) > o.r + REACH + 0.7 || ctl.order || (a.t > 0.35 && (ctl.move || ctl.held.some(Boolean)))) p.act = null;
+    else { p.face = Math.atan2(o.y - p.y, o.x - p.x); if (Math.floor(a.t * 8) !== Math.floor((a.t + dt) * 8) && a.t < FIX) burst(G, o.x + (p.x - o.x) * 0.45, o.y + (p.y - o.y) * 0.45, '#ffd27a', 3, { glow: true, speed: 1.4 }); }
   }
   if (p.act?.set) { // putting a machine together. Walking off or doing something else puts a stop to it, and costs nothing. Keys that were already down get a moment to come up
     const a = p.act, busy = ctl.move || ctl.held.some((on, i) => on && i !== a.slot); if (!busy) a.still = true; if (ctl.order || (busy && (a.still || a.t > 0.6))) { p.act = null; float(G, p.x, p.y, 'Stopped', '#cfd8df', 12); }
@@ -160,7 +165,7 @@ export function updatePlayer(G, ctl, dt) {
   if (p.act) {
     const a = p.act; a.t += dt;
     if (!a.fired && a.t >= a.fireAt) { a.fired = true; a.fire(); if (p.act !== a) return; } // your own blast can put you down
-    if (a.t >= a.dur) p.act = null; else { if (!a.fix && !a.dig && !a.set) shuffle(G, ctl.move, dt); return; }
+    if (a.t >= a.dur) p.act = null; else { if (!a.fix && !a.set) shuffle(G, ctl.move, dt); return; }
   }
   if (p.swap) G.swapWeapons();
   for (let i = 5; i >= 0; i--) if (ctl.held[i]) { const r = tryUse(G, i, ctl.aim); if (r === 'ok') { shuffle(G, ctl.move, dt); return; } if (r === 'walk') break; }
@@ -176,7 +181,7 @@ export function updatePlayer(G, ctl, dt) {
   if (it.type === 'move') { if (!follow(G, dt, it.x, it.y, false)) p.intent = null; }
   else if (it.type === 'use') {
     const t = it.target;
-    if (t.def ? !alive(t) : t.gone) { p.intent = null; return; }
+    if (t.def ? !alive(t) : !stands(t)) { p.intent = null; return; }
     const sk = S.sk(G.hero.slots[it.slot] || 'attack'), reach = useReach(G, sk, t);
     if (dist(p, t) <= reach && open(G, sk, t)) { p.path = null; p.intent = null; tryUse(G, it.slot, { x: t.x, y: t.y, target: t }); }
     else if (!follow(G, dt, t.x, t.y, true)) p.intent = null;

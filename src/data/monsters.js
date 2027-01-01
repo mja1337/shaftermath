@@ -25,6 +25,8 @@ export const FIT = 33;
 export const CROWD = { life: 0.8, leader: 1.05, dmg: 0.5, leaderDmg: 0.25, extra: 0.3, adds: 2, mf: 20, fewer: { life: 1, dmg: 0.5 } };
 /** How many more players there are than one, when everybody after the third counts for less than the one before: 1 is in full. */
 export const heads = (n, less = 1) => { let s = Math.min(n, 3) - 1; for (let i = 4; i <= n; i++) s += less ** (i - 3); return s; };
+/** Leaders who shoot fire three at once, in a fan. Close to them all three would land, which made them far worse for whoever fights with a pick than for anybody else. So for `gap` seconds after the first one hits you, the others of that leader do only `rest` of their damage. */
+export const FAN = { n: 3, gap: 0.35, rest: 0.25 };
 /**
  * The swarm keeps pace with you, in two ways. What a monster is worth does not change. Check changes with npm run bot and npm run team.
  * Your lead: rest is how many levels you may be ahead of a floor, on each Threat Level, before its monsters start to catch up. More on the upper two, so that whoever goes there early
@@ -57,7 +59,7 @@ export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Lev
  * delegates: hands its hurt to the staff around it. brings: who comes with it. solo: never leads a pack. seat: what it does on the Board.
  * The Deep Seam, whose numbers are in seam.js: shrieks: the first of the flock to see you wakes others. digs: clears fallen roof out of its way. throws: dynamite. charges: runs in a straight line.
  * holds: the roof over it comes down when it dies. burrows: goes under the floor and comes up beside you. drills: the machine that sticks in the rock.
- * The Kettle, whose numbers are in kettle.js: brittle: pressure changes it more than the rest. scalds: leaves a cloud of steam. whistles: each shot adds pressure. lagged: insulated, until steam gets at it.
+ * The Kettle, whose numbers are in kettle.js: brittle: pressure changes it more than the rest. scalds: leaves a cloud of steam. whistles: each shot adds pressure, and is steam, which no armour stops, so it does about half of what a blow here does. lagged: insulated, until steam gets at it.
  * assembles: blows a whistle that everything hurries to. stokes: runs from furnace to furnace. governs: its plates open only at high pressure.
  */
 export const MONSTERS = {
@@ -89,6 +91,7 @@ export const MONSTERS = {
   double: { name: 'The Replacement', look: 'double', life: 235, dmg: [11, 17], speed: 2.9, r: 0.36, xp: 280, range: 1.3, wind: 0.42, cd: 1.1, cap: 0.25, w: 0, floors: [10, 10], res: { phys: 15, heat: 15, cryo: 15, volt: 15 }, size: 1.12, color: '#9aa4b0', glow: '#ff5a5a', blood: '#7c2b2b', unique: true, title: 'Has Your Job, and Your Coat', shout: 'Hello. I am you now.' },
   chair: { name: 'The Chair', look: 'chair', life: 270, dmg: [13, 20], speed: 1.9, r: 0.56, xp: 420, range: 1.9, wind: 0.62, cd: 1.5, seat: 'gavel', w: 0, floors: [12, 12], res: { phys: 25, volt: 20, cryo: 20, heat: 20 }, size: 1.8, color: '#4a2f3a', glow: '#ffcf6a', blood: '#7c2b2b', boss: true, title: 'Has the Gavel', shout: 'This meeting will come to ORDER.' },
   treasurer: { name: 'The Treasurer', look: 'treasurer', life: 220, dmg: [10, 17], speed: 1.8, r: 0.52, xp: 380, range: 7.5, ranged: true, wind: 0.55, cd: 1.9, seat: 'shield', w: 0, floors: [12, 12], res: { phys: 20, volt: -10, cryo: 20, heat: 20 }, size: 1.65, color: '#3f5a3a', glow: '#ffe27a', blood: '#7c2b2b', boss: true, title: 'Holds the Purse', shout: 'That is coming out of your pay.' },
+  skully: { name: 'Skully', look: 'skully', life: 440, dmg: [17, 24], speed: 2.25, r: 0.4, xp: 380, range: 1.3, wind: 0.5, cd: 1.35, cap: 0.22, w: 0, floors: [9, 11], res: { toxin: 75, cryo: 25, phys: 5, heat: -10 }, size: 1.34, color: '#ff7416', glow: '#ffb640', blood: '#e9e2cc', unique: true, title: 'Head of Compliance. No Body of Compliance', shout: 'WHO let you in without a visitor pass?' },
   secretary: { name: 'The Secretary', look: 'secretary', life: 180, dmg: [9, 15], speed: 2.3, r: 0.46, xp: 360, range: 7, ranged: true, wind: 0.45, cd: 1.6, seat: 'temps', w: 0, floors: [12, 12], res: { volt: 20, cryo: 20, heat: -10 }, size: 1.5, color: '#5a4a72', glow: '#d8b0ff', blood: '#7c2b2b', boss: true, title: 'Takes the Minutes', shout: 'Do you have an appointment?' },
   // The Deep Seam
   canary: { name: 'Canary', look: 'canary', life: 9, dmg: [3, 6], speed: 3.5, r: 0.25, xp: 7, range: 0.75, wind: 0.2, cd: 0.9, floats: true, shrieks: true, pack: [5, 7], w: 9, floors: [13, 16], res: { toxin: -40 }, size: 0.72, color: '#d9b52c', glow: '#fff07a', blood: '#e8cf5a' },
@@ -102,7 +105,7 @@ export const MONSTERS = {
   // The Kettle
   clinker: { name: 'Clinker', look: 'clinker', life: 17, dmg: [4, 8], speed: 2.75, r: 0.3, xp: 10, range: 0.8, wind: 0.26, cd: 1, brittle: true, pack: [4, 6], w: 10, floors: [17, 20], res: { heat: 35, cryo: -30 }, size: 0.8, color: '#3c3634', glow: '#ff7a2c', blood: '#ff8a3c' },
   boilerhand: { name: 'Boilerhand', look: 'boilerhand', life: 46, dmg: [8, 13], speed: 1.7, r: 0.38, xp: 23, range: 1.05, wind: 0.5, cd: 1.35, scalds: true, pack: [2, 4], w: 9, floors: [17, 20], res: { heat: 25, cryo: -15 }, size: 1.12, color: '#7a5648', glow: '#ffd0a0', blood: '#7c2b2b' },
-  whistler: { name: 'Whistler', look: 'whistler', life: 29, dmg: [6, 10], el: 'heat', speed: 2.1, r: 0.34, xp: 23, range: 7, ranged: true, whistles: true, wind: 0.55, cd: 2.2, pack: [1, 3], w: 6, floors: [17, 20], res: { heat: 25, volt: -20 }, size: 1.02, color: '#b87a3c', glow: '#e8f4f2', blood: '#33302a', machine: true },
+  whistler: { name: 'Whistler', look: 'whistler', life: 29, dmg: [3, 5.5], el: 'heat', speed: 2.1, r: 0.34, xp: 23, range: 7, ranged: true, whistles: true, wind: 0.55, cd: 2.2, pack: [1, 3], w: 6, floors: [17, 20], res: { heat: 25, volt: -20 }, size: 1.02, color: '#b87a3c', glow: '#e8f4f2', blood: '#33302a', machine: true },
   lagger: { name: 'Lagger', look: 'lagger', life: 86, dmg: [12, 18], speed: 1.25, r: 0.5, xp: 42, range: 1.4, wind: 0.75, cd: 1.9, lagged: true, pack: [1, 1], w: 4, floors: [17, 20], res: { heat: 10, cryo: 30, volt: 20 }, size: 1.45, color: '#cfc4a4', glow: '#ff9a5c', blood: '#7c2b2b' },
   warden: { name: 'Fire Warden', look: 'warden', life: 42, dmg: [7, 12], speed: 2.2, r: 0.36, xp: 30, range: 1.05, wind: 0.4, cd: 1.3, assembles: true, solo: true, brings: ['clinker', 3, 4], pack: [1, 1], w: 3, floors: [17, 20], res: { heat: 35 }, size: 1.06, color: '#d8c02c', glow: '#ffe45c', blood: '#7c2b2b' },
   leak: { name: 'Slow Leak', look: 'leak', life: 54, dmg: [0, 0], speed: 0, r: 0.45, xp: 20, range: 0, wind: 0, cd: 5, spawns: 'clinker', pack: [1, 1], w: 3, floors: [18, 20], res: { heat: 50, phys: 10, cryo: -30 }, size: 1.12, color: '#5f8a6c', glow: '#ff9a4c', blood: '#ff8a3c', machine: true },

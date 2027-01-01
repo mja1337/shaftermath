@@ -64,10 +64,12 @@ test('death leaves the gear on the body, and picking it up returns everything', 
   const { G, ui } = start(), before = worn(G.hero); G.hero.credits = 500; G.enter(2, 'start'); run(G, 0.1); const at = { x: G.p.x, y: G.p.y }; kill(G);
   assert.equal(G.p.dead, true); assert.equal(G.hero.credits, 450); assert.deepEqual(worn(G.hero), []); assert.equal(ui.log.died.killer, 'Test');
   G.respawn(); assert.equal(G.level.floor, 0); assert.equal(G.p.life, G.S.maxLife);
-  // Close the browser and come back
-  const again = new Game(ui.log.hero, stub()); again.enter(2, 'start'); const body = find(again, 'corpse');
-  assert.ok(Math.hypot(body.x - at.x, body.y - at.y) < 0.01); assert.equal(isFree(again.level, body.x, body.y, 0.2), true);
-  again.interact(body); assert.deepEqual(worn(again.hero), before); assert.equal(again.hero.run.corpses.length, 0); assert.equal(find(again, 'corpse'), undefined);
+  // It lies where you fell for as long as you play on
+  const copy = JSON.stringify(ui.log.hero); G.enter(2, 'start'); const there = find(G, 'corpse'); assert.ok(Math.hypot(there.x - at.x, there.y - at.y) < 0.01);
+  // Close the browser and come back: it is in town, next to the lift, and can be walked to
+  const again = new Game(JSON.parse(copy), stub()), body = find(again, 'corpse'), lift = find(again, 'lift'); assert.equal(again.level.floor, 0); assert.ok(Math.hypot(body.x - lift.x, body.y - lift.y) < 2.6);
+  assert.equal(isFree(again.level, body.x, body.y, 0.2), true); assert.ok(findPath(again.level, again.p.x, again.p.y, body.x, body.y)); again.enter(2, 'start'); assert.equal(find(again, 'corpse'), undefined); again.enter(0);
+  again.interact(find(again, 'corpse')); assert.deepEqual(worn(again.hero), before); assert.equal(again.hero.run.corpses.length, 0); assert.equal(find(again, 'corpse'), undefined);
 });
 
 test('a body whose gear does not fit keeps the rest', () => {

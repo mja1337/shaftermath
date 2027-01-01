@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
 import { createHero, modernise } from '../src/game/hero.js';
-import { hurtMonster, hurtPlayer, alive } from '../src/game/combat.js';
+import { hurtMonster, hurtPlayer, alive, shoot, stung } from '../src/game/combat.js';
 import { makeMonster, locals } from '../src/game/monsters.js';
 import { generateFloor, FLOORS } from '../src/game/mapgen.js';
 import { nearestFree, isFree } from '../src/game/path.js';
@@ -12,7 +12,7 @@ import { fitUp } from '../src/game/stokers.js';
 import { file } from '../src/game/memos.js';
 import { GRATE, PRESSURE, VALVE, STOKER, REGULATOR, STAGE, PADS, SHOWS, SCALD, WARDEN, LAGGING } from '../src/data/kettle.js';
 import { CAUSES, MEMOS } from '../src/data/memos.js';
-import { MONSTERS, floorLevel } from '../src/data/monsters.js';
+import { MONSTERS, FAN, floorLevel } from '../src/data/monsters.js';
 import { FIRST, ZONES, zoneOf, likeness } from '../src/data/depth.js';
 import { drawMonster } from '../src/render/actors.js';
 import { hasProp } from '../src/render/tiles.js';
@@ -27,6 +27,8 @@ const idle = (G) => ({ move: null, held: [false, false, false, false, false, fal
 const run = (all, s, each) => { for (let t = 0; t < s - 1e-9; t += D) { for (const G of [all].flat()) G.update(D, idle(G)); each?.(t); } };
 const page = (id, more = {}) => ({ id, rev: 1, cert: false, floor: 3, by: 'a Skitter', seed: 1, at: CAUSES.indexOf(id) + 1, n: 1, w: 0, ...more });
 const DOWN = { foreman: true, officer: true, board: true, contractor: true };
+/* Leaders who shoot fire three at once */
+const fan = (G, m) => [-1, 0, 1].map((i) => { shoot(G, { x: m.x, y: m.y, dir: i * 0.22, speed: 7, team: 'm', dmg: { heat: 10 }, look: 'steam', src: m, fan: true }); return G.level.projs.pop(); });
 const start = (cls = 'marine', more = {}) => { const h = Object.assign(createHero('Rook', cls), { level: 28 }, more); h.attrs.vitality = 100; const G = new Game(h, stub()); G.run.lifts.push(5, 9, 13, 17); Object.assign(G.run.cleared, DOWN); return G; };
 /** Clears a floor down to one empty hall, 20 across, grating on the left of it and enamel on the right, with you in the middle. */
 const clear = (G) => { const L = G.level; Object.assign(L, { mons: [], traps: [], objs: [], born: [], areas: [], vaults: [], shows: [], psi: 50, whistle: 0, steam: 0 }); L.tiles.fill(0); L.block.fill(0); for (let y = 20; y < 40; y++) for (let x = 20; x < 40; x++) { L.tiles[y * L.w + x] = 1; L.kind[y * L.w + x] = x < 30 ? GRATE : 17; } Object.assign(G.p, { x: 35.5, y: 30.5, safe: 0 }); G.flowAt = ''; return L; };
@@ -176,4 +178,10 @@ test('a floor that is sent again keeps the valve you have just turned, and nonse
 test('dying on purpose never pays: a memo takes at least as much as a certificate is worth', () => {
   const G = wing([]), L = G.level, n = L.shows.length; assert.ok(L.shows.every((q) => q.who === '')); for (const m of [...L.mons.filter((q) => q.show !== undefined)]) { m.life = 0.01; hurtMonster(G, m, { phys: 1e8 }, { src: 'player' }); } run(G, 0.3); assert.equal(L.shows.filter((q) => q.done).length, n, 'the case opens for an empty book as well'); assert.equal(G.hero.book.length, 0, 'and nothing is written in it');
   const gold = G.hero.credits = 1000, xp = G.hero.xp; G.p.safe = 0; hurtPlayer(G, { heat: 1e7 }, null); assert.ok(G.p.dead); run(G, 0.2); assert.ok(G.hero.credits <= gold && G.hero.xp <= xp); assert.ok(MEMOS.heat);
+});
+test('close to a leader who shoots, a fan of three hurts once in full, and the others only a little, for friends as well', () => {
+  const G = start('miner'), a = makeMonster('whistler', 24, 5, 5, { elite: 2, mods: [] }), b = makeMonster('whistler', 24, 6, 5, { elite: 2, mods: [] }), sum = (l) => l.map((s) => stung(G, s).heat);
+  assert.deepEqual(sum(fan(G, a)), [10, 10 * FAN.rest, 10 * FAN.rest]); assert.equal(sum(fan(G, b))[0], 10, 'somebody else counts in full'); G.time += FAN.gap + 0.1; assert.equal(sum(fan(G, a))[0], 10, 'and so does the next time');
+  assert.equal(stung(G, { dmg: { heat: 7 }, src: a }).heat, 7, 'a single shot always does'); let sent = null; G.wire = (k, o) => { if (k === 'shoot') sent = o; }; fan(G, a); assert.equal(K.cleanShot(JSON.parse(JSON.stringify(sent))).fan, true); delete G.wire;
+  G.enter(17); const r = G.level.rooms.find((q) => q.w > 7 && q.h > 7), at = nearestFree(G.level, r.cx, r.cy, 0.4); Object.assign(G.p, at, { safe: 0 }); const to = nearestFree(G.level, at.x + 2, at.y, 0.4), m = makeMonster('whistler', 24, to.x, to.y, { elite: 2, mods: [] }); G.level.mons = [m]; G.level.traps = []; Object.assign(m, { state: 'chase', wake: true, cd: 0 }); let n = 0; for (let t = 0; t < 4 && !n; t += D) { G.update(D, idle(G)); n = G.level.projs.filter((q) => q.fan).length; } assert.equal(n, FAN.n);
 });

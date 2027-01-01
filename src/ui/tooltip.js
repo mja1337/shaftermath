@@ -14,6 +14,8 @@ export const VERDICT = { better: ['▲', 'Better for you'], trade: ['◆', 'Trad
 const signed = (v, what) => (v ? `${v > 0 ? '+' : '-'}${Math.abs(v)}% ${what}` : ''), ASIDE = { move: 'movement speed', mf: 'rare finds' };
 /** Which side things you wear two of are drawn on. */
 const LEFT = ['module1', 'weapon'];
+/** What changes, in a few words: '+8% damage, -2% toughness'. */
+export const fitWords = (f) => [signed(f.dmg, 'damage'), signed(f.tough, 'toughness'), ...[...f.more, ...f.less].map(([k, v]) => signed(v, ASIDE[k])), f.loses ? 'loses a special power' : ''].filter(Boolean).join(', ');
 /** What Fit Check has to say about a thing, or nothing. */
 export function fitHtml(G, it) {
   const f = advised() ? fitFor(G.hero, it) : null; if (!f) return ''; const [mark, words] = VERDICT[f.kind], say = f.room && f.kind === 'worse' ? 'Worse as it is' : words, nums = [signed(f.dmg, 'damage'), signed(f.tough, 'toughness'), ...[...f.more, ...f.less].map(([k, v]) => signed(v, ASIDE[k]))].filter(Boolean).join(', ');

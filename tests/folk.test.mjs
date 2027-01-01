@@ -1,4 +1,4 @@
-// The four people walled into the mine: where they wait, how they get home, what they offer and what the town says.
+// The five people walled into the mine: where they wait, how they get home, what they offer and what the town says.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/world.js';
@@ -25,10 +25,10 @@ const lost = (G) => G.level.objs.find((o) => o.lost), wall = (G) => G.level.objs
 const free = (G) => { G.enter(FOLK[sought(G.hero, G.run.seed)[0]].floor); calm(G); const o = lost(G); G.interact(o); return o.npc; };
 
 test('two people can be found each shift, the next two only once a new shift starts, and nobody is offered twice', () => {
-  assert.equal(ids.length, 4); assert.deepEqual(ids.map((k) => FOLK[k].floor).sort(), [1, 2, 3, 4]); assert.deepEqual(due([]), ids.slice(0, SEARCH)); assert.deepEqual(due(ids), []);
+  assert.equal(ids.length, 5); assert.deepEqual(ids.map((k) => FOLK[k].floor).sort(), [1, 2, 3, 4, 6]); assert.deepEqual(due([]), ids.slice(0, SEARCH)); assert.deepEqual(due(ids), []);
   const G = start(); for (let f = 1; f <= FLOORS; f++) { G.enter(f); assert.equal(Boolean(lost(G)), f <= 2, `floor ${f}`); }
   assert.equal(free(G), 'wick'); G.levels = { 0: G.levels[0] }; for (let f = 1; f <= FLOORS; f++) { G.enter(f); assert.equal(lost(G)?.npc, f === 2 ? 'brannigan' : undefined); }
-  assert.equal(free(G), 'brannigan'); assert.deepEqual(sought(G.hero, G.run.seed), []); G.newShift(); assert.deepEqual(sought(G.hero, G.run.seed), ['pom', 'quill']); free(G); free(G); G.newShift(); assert.deepEqual(sought(G.hero, G.run.seed), []); assert.deepEqual(G.hero.folk, ids);
+  assert.equal(free(G), 'brannigan'); assert.deepEqual(sought(G.hero, G.run.seed), []); G.newShift(); assert.deepEqual(sought(G.hero, G.run.seed), ['pom', 'quill']); free(G); free(G); G.newShift(); assert.deepEqual(sought(G.hero, G.run.seed), ['tolliver']); free(G); G.newShift(); assert.deepEqual(sought(G.hero, G.run.seed), []); assert.deepEqual(G.hero.folk, ids);
   for (let f = 1; f <= FLOORS; f++) { G.enter(f); assert.ok(!lost(G) && !wall(G)); }
 });
 
@@ -48,9 +48,9 @@ test('knocking is told on arrival, shows near the wall, and becomes a shout when
 });
 
 test('a rescue moves them and their stall into town, for good', () => {
-  const G = start(); assert.ok(!G.level.objs.some((o) => FOLK[o.npc])); for (let i = 0; i < 2; i++) free(G); G.newShift(); for (let i = 0; i < 2; i++) free(G); assert.ok(G.ui.log.said.some((s) => /Wick Is Safe/.test(s)));
+  const G = start(); assert.ok(!G.level.objs.some((o) => FOLK[o.npc])); for (let i = 0; i < 2; i++) free(G); G.newShift(); for (let i = 0; i < 2; i++) free(G); G.newShift(); free(G); assert.ok(G.ui.log.said.some((s) => /Wick Is Safe/.test(s)));
   G.enter(0); const L = G.level, here = ids.map((k) => L.objs.filter((o) => o.npc === k)); for (const [i, l] of here.entries()) { assert.equal(l.length, 1); const [type, x, y] = FOLK[ids[i]].stall, s = L.objs.find((o) => o.type === type); assert.ok(s); assert.equal(L.block[y * L.w + x], 1); assert.ok(findPath(L, L.start.x, L.start.y, l[0].x + 0.9, l[0].y + 0.9) || findPath(L, L.start.x, L.start.y, l[0].x - 1, l[0].y + 0.5) || findPath(L, L.start.x, L.start.y, l[0].x, l[0].y + 1), `${ids[i]} can be reached`); G.interact(l[0]); assert.equal(G.ui.log.panel, ids[i]); }
-  const n = L.objs.length; G.gates(); G.gates(); assert.equal(L.objs.length, n); const again = new Game(JSON.parse(JSON.stringify(G.ui.log.hero)), stub()); assert.equal(again.level.objs.filter((o) => FOLK[o.npc]).length, 4);
+  const n = L.objs.length; G.gates(); G.gates(); assert.equal(L.objs.length, n); const again = new Game(JSON.parse(JSON.stringify(G.ui.log.hero)), stub()); assert.equal(again.level.objs.filter((o) => FOLK[o.npc]).length, 5);
   const town = buildTown(); for (const k of ids) { const { x, y, stall: [, sx, sy] } = FOLK[k]; for (const [a, b] of [[x, y], [sx, sy]]) { assert.equal(town.tiles[b * town.w + a], 1, `${k} stands on open ground`); assert.equal(town.block[b * town.w + a], 0, `${k} has nothing in the way`); } }
 });
 
@@ -85,7 +85,7 @@ test('the town talks about the latest thing you did, once each, then tells its s
 /** Somebody who has seen the office, but not the Board, and somebody who has seen the seam, but not the Contractor. */
 const visitor = (floor = 9) => { const h = createHero('C', 'engineer'); h.run.lifts.push(floor); return h; };
 test('every line can be filled in, in any state, and stays short enough to read', () => {
-  const kinds = ['died', 'hired', 'fired', 'boss', 'officer', 'board', 'cutter', 'angler', 'double', 'mole', 'contractor', 'stoker', 'regulator', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
+  const kinds = ['died', 'hired', 'fired', 'boss', 'officer', 'board', 'cutter', 'angler', 'double', 'skully', 'mole', 'contractor', 'stoker', 'regulator', 'job', 'saved', 'gem', 'proto', 'over', 'daily'], r = new RNG(1);
   for (const who in TALK) {
     const T = TALK[who], all = [...T.any, ...(T.story || []), ...(T.when || []).map((w) => w[1]), ...Object.values(T.own || {}).flat(), ...kinds.flatMap((k) => T[k] || [])]; for (const k in T) assert.ok(['any', 'story', 'when', 'own', ...kinds].includes(k), `${who}.${k}`); for (const s of all) { assert.ok(s.length < 190, s); assert.ok(s.startsWith('“'), s); }
     for (const [ok, line] of T.when || []) for (const h of [createHero('A', 'psion'), { ...createHero('B', 'marine'), deaths: 30, level: 20, folk: ids, star: { name: 'Bitey' }, credits: 9000, tierUnlocked: 3 }, visitor(), visitor(13), visitor(17)]) { h.folk ||= []; if (!ok(h)) continue; const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(speak(h, who, 1, r)); for (const s of seen) assert.ok(!/[{}]|undefined|false/.test(s), `${who}: ${s}`); assert.ok(line); }

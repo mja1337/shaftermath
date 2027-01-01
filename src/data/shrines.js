@@ -8,6 +8,7 @@ export const SHRINES = [
   { id: 'shrine_haste', name: 'Shrine of the Early Finish', say: 'move, attack and cast 30% faster', color: '#5fc8ff', icon: 'blink', el: 'volt', stats: { move: 30, ias: 30, fcr: 30 } },
   { id: 'shrine_cash', name: 'Shrine of Double Time', say: 'three times the credits', color: '#ffd04a', icon: 'rally', el: '', stats: { cf: 200 } },
   { id: 'shrine_luck', name: 'Shrine of the Lucky Find', say: 'far better loot', color: '#c98bff', icon: 'nova', el: '', stats: { mf: 150 } },
+  { id: 'shrine_ready', name: 'Shrine of the Skipped Break', say: 'no skill has to recharge, and energy comes back faster', color: '#5dffb0', icon: 'overclock', el: '', stats: { ready: 1, energyRegen: 50 } },
 ];
 /** Which one it is. That is all in its seed, so every computer agrees. */
 export const shrineOf = (o) => SHRINES[Math.floor((o.seed || 0) * SHRINES.length)] || SHRINES[0];

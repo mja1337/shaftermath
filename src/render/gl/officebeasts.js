@@ -5,8 +5,8 @@ import { hero } from './body.js';
 
 const { sin, cos, PI, max, min, abs } = Math, TAU = PI * 2;
 /** How far one full cycle of its walk carries each, in body lengths, and how each falls. The Replacement walks exactly like you. */
-export const OFFICE_WALK = { temp: 1, clerk: 0.74, auditor: 0.92, guard: 0.98, copier: 1, manager: 0.9, chair: 1, treasurer: 0.78, secretary: 0.66, double: TAU / (3.4 * 1.2 * 1.06) };
-export const OFFICE_FALL = { copier: 'sink', chair: 'sink' };
+export const OFFICE_WALK = { temp: 1, clerk: 0.74, auditor: 0.92, guard: 0.98, copier: 1, manager: 0.9, chair: 1, treasurer: 0.78, secretary: 0.66, skully: 0.92, double: TAU / (3.4 * 1.2 * 1.06) };
+export const OFFICE_FALL = { copier: 'sink', chair: 'sink', skully: 'sink' };
 const LEGS = { thigh: 'suitThigh', shin: 'suitShin', boot: 'shoe', H: 0.452, hip: 0.062, out: 0.078, ank: 0.044, L1: 0.225, L2: 0.205 }, POLE = (e) => [-0.5, e * 0.75, -0.55];
 
 export const OFFICE_POSE = ({ blow, biped, arm, stretch, mix, sm, m3, WHITE }) => {
@@ -57,6 +57,20 @@ export const OFFICE_POSE = ({ blow, biped, arm, stretch, mix, sm, m3, WHITE }) =
       R.add('manHead', mul(T, place(0.01, 0, 0.355, -0.08 - sip * 0.2 + die * 0.3, s.look * 0.9 * (1 - die) + told * 0.2, 0.14 * sin(q.time * 1.6 + s.seed) * (1 - die))));
       const mug = m3([S[0] + 0.21, 0.12, S[2] - 0.13 + sw * 0.008], [S[0] + 0.12, 0.03, S[2] + 0.1], sip), pad = m3(m3([S[0] + 0.15, -0.15, S[2] - 0.17 + sin(q.time * 2 + s.seed) * 0.01], [S[0] + 0.19, -0.1, S[2] - 0.14], busy), [S[0] + 0.28, -0.24, S[2] + 0.06], told); const [hr, hl] = both(R, T, 0.142, 0.285, [slack(S, 1, die, mug), slack(S, -1, die, pad)]);
       R.add('mug', place(hr[0] + 0.02, hr[1], hr[2] + 0.02, -sip * 0.9 + die * 1.4), own); R.add('clipboard', place(hl[0] + 0.015, hl[1], hl[2] + 0.02, -0.4 - told * 0.5 + die * 0.4, 0.3 - told * 0.5), own);
+    },
+    skully(R, m, q, s) { // rattles, points, and now and then comes apart
+      const st = blow(s), w = s.w, die = q.die, sw = sin(s.ph) * s.mv, call = go(s, 'call', m.state === 'call', 9), aim = go(s, 'aim', m.state === 'aim', 9), sulk = go(s, 'sulk', m.state === 'sulk', 6), busy = go(s, 'busy', m.state === 'sleep', 6), down = die ? sm(die * 1.3) : m.state === 'heap' ? sm((m.t || 0) / 0.28) * (1 - sm(((m.t || 0) - 1.15) / 0.35)) : 0, jit = 1 - die, chat = (m.state === 'call' || m.state === 'aim' ? abs(sin(q.time * 15)) * 0.34 : 0.03 + max(0, sin(q.time * 0.8 + s.seed)) ** 8 * abs(sin(q.time * 17)) * 0.28) * jit;
+      const skull = (M, open) => { M = stretch(M, 1.2, 1.2, 1.2); R.add('skyHead', M, own); R.add('skyJaw', mul(M, place(0.004, 0, 0.05, open)), own); }; R.tone = R.tint;
+      if (down > 0.55) { // a heap, with the hat still on
+        const k = sm((down - 0.55) / 0.45), shiver = m.state === 'heap' ? sin(q.time * 43) * 0.012 * sm(((m.t || 0) - 0.7) / 0.5) : 0; R.add('skyHeap', stretch(place(shiver, 0, mix(0.06, 0, k)), mix(0.75, 1, k), mix(0.75, 1, k), mix(1.6, 1, k)), own);
+        skull(place(0.03, 0.02 + shiver, 0.135 + mix(0.12, 0, k) + abs(shiver), -0.1, jit * sin(q.time * 2.6) * 0.5, 0.18 + die * 0.3), 0.12 + jit * abs(sin(q.time * 13)) * 0.3); R.add('clipboard', place(-0.2, 0.2, 0.03, 0.12, 2.2), own); R.add('rubberStamp', place(0.24, -0.16, 0.035, 0, 0.9), own); return;
+      }
+      const T = biped(R, s, q, { ...LEGS, thigh: 'skyThigh', shin: 'skyShin', torso: 'skyTorso', hip: 0.064, out: 0.086, S: OFFICE_WALK.skully, D: 0.46, lift: 0.11, dip: 0.02, lean: 0.06 + sulk * 0.24, bob: 0.024, rock: 0.08, twist: 0.2, sway: 0.024, crouch: down * 0.5 + sulk * 0.03, yaw: w * 0.45 - st * 0.6 - call * 0.25, pitch: -w * 0.2 + st * 0.34 - aim * 0.1 }), S = apply(T, [0, 0, 0.28]), nod = sin(q.time * 2.3 + s.seed) * 0.05;
+      skull(mul(T, place(0.016, 0, 0.356 - down * 0.12, 0.04 - w * 0.2 + st * 0.1 + sulk * 0.5 + busy * 0.3 + nod * 0.5, s.look * 0.9 * (1 - sulk) + call * 0.25, 0.11 * sin(q.time * 1.7 + s.seed) + sw * 0.07)), chat + sulk * 0.3);
+      const stampHand = m3(m3(m3(m3([S[0] + 0.2, 0.17 + sw * 0.03, S[2] - 0.13], [S[0] - 0.05, 0.22, S[2] + 0.28], w), [S[0] + 0.34, 0.03, S[2] - 0.24], st), [S[0] + 0.06, 0.24, S[2] + 0.2], aim), [S[0] + 0.24, 0.1, S[2] - 0.14 - max(0, sin(q.time * 4.05)) ** 6 * 0.12], busy), pad = m3(m3([S[0] + 0.23, -0.11, S[2] - 0.12 + nod * 0.1], [S[0] + 0.35, -0.16, S[2] + 0.05 + sin(q.time * 9) * 0.02], call), [S[0] + 0.29, -0.05, S[2] - 0.02 + sin(q.time * 21) * 0.025], aim), hang = (e) => [S[0] + 0.07, e * 0.19, S[2] - 0.3];
+      const [hr, hl] = [[1, stampHand], [-1, pad]].map(([e, t]) => arm(R, T, e, [0, e * 0.138, 0.286], m3(m3(t, hang(e), sulk), [S[0] + 0.1, e * 0.3, S[2] - 0.1], down), 'skyUarm', 'skyFarm', 0.17, 0.18, POLE(e))), a = mix(mix(mix(-1.05, 1.0, w), -1.35, st), 0.9, aim) - sulk * 0.4, K = 1.35;
+      R.add('rubberStamp', stretch(handMat(hr, [cos(a), 0, sin(a)], [-sin(a), 0, cos(a)]), K, K, K), { tint: WHITE, gk: R.gk * (0.7 + w * 1.6) }); R.add('clipboard', place(hl[0] + 0.02, hl[1], hl[2] + 0.02, mix(-0.5, -1.15, call), 0.3 - call * 0.3), own);
+      if (aim > 0.1) for (let i = 0; i < 3; i++) R.add('sheet', place(hl[0] + 0.05 + sin(q.time * 5 + i * 2.1) * 0.05, hl[1] + cos(q.time * 6 + i * 2.1) * 0.1, hl[2] + 0.06 + ((q.time * 1.7 + i / 3) % 1) * 0.3 * aim, q.time * 5 + i, q.time * 4 + i, 0, 0.9), own);
     },
     double(R, m, q, s) { // built from your own kit, by the same code that draws you
       const K = m.kit; if (!K) { this.temp(R, m, q, s); return; } const melee = K.weapon === 'blade' || K.weapon === 'hammer' || K.weapon === 'tool' || K.weapon === 'pick' || !K.weapon, set = m.state === 'aim' ? { t: 0.4, dur: 1, look: 'cast' } : m.state === 'wind' ? { t: melee ? s.w * 0.24 : 0, dur: 1, fireAt: 0.36, look: melee ? 'swing' : 'shoot' } : s.since < 0.45 ? { t: 0.36 + (s.since / 0.45) * 0.64, dur: 1, fireAt: 0.36, look: melee ? 'swing' : 'shoot' } : null;

@@ -3,7 +3,7 @@
 // 3 the Deep Seam, 4 the Kettle, 5 below that. To give somebody more to say, add { zone, title, pages } to the end of their list. The rest follows by itself.
 //   own: a last page for one class only, by its name in the code. Nobody else ever knows it is there. The Hewer has a few, because it is the Hewer's mine.
 //   People can be met in any order, so a chapter may lean on that person's earlier ones, but not on anybody else's, and not on whether the zone's boss is
-//   dead yet. The four who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
+//   dead yet. The five who have to be rescued may not be in town, so only the other people talk about each other. {you} is the character's name.
 // The short lines they say after that are in talk.js, and the two have to agree. What is true so far:
 //   The company built its city on the Lid, a steel plate on numbered legs, straight over the top of Cinder Point. The town lives in its shade: daylight comes
 //   through the gaps, for ten minutes a day, and so does the rubbish. The mine is older than both. Its top levels were worked out long ago, and people moved in:
@@ -24,6 +24,8 @@
 //   job is that nothing goes wrong, so it means well. The machine asked it when people are safest, and it worked out the answer: at work, for ever. So it is letting the
 //   machine join the city’s clocks to its own. The phrase will be spoken when the Kettle is full, through every pipe and every clock at once. Steam let out as a whistle is
 //   steam that is not a word. Its hands have been there so long that nobody knows who they were. Under the fire there is another floor, and that is all anyone has seen of it.
+//   Tolliver weighed everything that went down and came up. What the machine remembers weighs nothing. The gear gets better the deeper it lies, because it is bait.
+//   The gold on the Contractor's drill is the four hundred's own, handed in before the shift against a receipt.
 export const STORY = {
   clerk: [{ zone: 0, title: 'The Night Shift', pages: [
     '“Name? {you}. Good, you are on the list. It is a short list. One Tuesday the night shift went down, four hundred strong, and I stamped every card myself.”',
@@ -254,5 +256,26 @@ export const STORY = {
     '“I have been writing to the Kettle! I sent it a few short questions, forty pages or so, and it answered by return. With corrections! In the margin! I have not been so happy since I was dismissed.”',
     '“It is run by something called the Regulator, whose only job is that nothing should go wrong. It keeps the pressure even and the city warm, and it writes down every accident so that nobody has it twice. Then the machine got through to it, and asked it one very good question. ‘When are people safest?’”',
     '“It has worked out the answer, {you}. At work. Sitting down, doing as they are told, for ever. So it has agreed to join up the clocks. It means nothing but well. It has read everything there is about you, it is extremely worried, and it is going to stop you for your own good.”',
+  ] }],
+  tolliver: [{ zone: 0, title: 'One Ounce Out', pages: [
+    '“I weigh what goes down and I weigh what comes up. Eleven years. The two numbers agree, or I want to know why.”',
+    '“That Tuesday I was on floor six with a sack that was an ounce out, so I had not clocked in. At midnight the lift went past me with four hundred people in it, in loads, and it came back up weighing nothing. I do not mean empty. A lift weighs two tons, {you}. It weighed nothing.”',
+    '“So I took the scales into the store room, and piled the sacks against the door, and waited for something to add up. You were a long time. But when you stood on those boards, they creaked. I have never been so pleased to hear a floor complain.”',
+  ] }, { zone: 1, title: 'The Good Worm', pages: [
+    '“Ore gets poorer as you go down. Everybody in this trade knows that. The best of it is near the top, and after that you are paying to move stone.”',
+    '“So look at this. It is every blade, boot and hat you lot have brought up, by floor. It goes the other way. The deeper it lies, the better it is, in four neat grades. I have been an assayer all my life, and nothing in the ground was ever that tidy.”',
+    '“You put the good worm nearest the hook, {you}. I am not telling you to leave it there. I want to see it! I am telling you to notice which way it has you walking.”',
+  ] }, { zone: 2, title: 'The Weight of a Desk', pages: [
+    '“I had a desk brought up from floor nine. Oak. Three drawers, brass handles. I put it on the scales, and the needle did not move. I sat on the chair that came with it. It held me perfectly well, and it weighed nothing at all.”',
+    '“It is all remembered, you see. The machine asked four hundred people what an office is like, and they told it. They remembered the drawers, and the handles, and the squeak. But nobody remembers how heavy a desk was. Why would you?”',
+    '“Then I weighed a pencil that was in the top drawer. It was right to the grain. Somebody down there remembers that pencil exactly, {you}. I have put it somewhere safe. I think they will want it back.”',
+  ] }, { zone: 3, title: 'Against a Receipt', pages: [
+    '“There are gold teeth on that drill. Nine metres of them. I did the sum for how much gold that is, and then I did it again, and then I went and sat in the dark for a bit.”',
+    '“The week before it happened, a memo came down. All valuables to be handed in before the shift, for safety. Rings, mostly. Watches. I weighed every one, and I wrote every one of them a receipt. Four hundred receipts. I have the stubs.”',
+    '“I thought it was a good idea. That is the part I cannot get to balance. So when you have stopped that thing, {you}, bring me whatever comes off it. I know what each of them weighed. I can still give them all back.”',
+  ] }, { zone: 4, title: 'The Other Pan', pages: [
+    '“Every pair of scales has two pans. I have had my nose in one of them for eleven years.”',
+    '“The Lid holds the Kettle down, and the city holds down the Lid. So I worked out what the city weighs. Every street, every clock. Then I worked out what that steam can lift. It is the same number, {you}. Not nearly. The same. Somebody adds a little and takes a little away, every day, to keep it so.”',
+    '“That is what the Regulator is for. It is an assayer. A better one than me. And it has put all of us in the pan, and found that we balance best if nobody ever moves again. I would not argue with its sums. I would go down there and lean on the table.”',
   ] }],
 };

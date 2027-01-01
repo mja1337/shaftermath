@@ -9,7 +9,8 @@ import { SET, UNIQUE, PROTOCOL, CHIPS } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { cleanForms, formOf, skillIn, canPick, FORMS } from '../data/forms.js';
 import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip } from './items.js';
-import { makeGrid, autoPlace, removeItem } from './grid.js';
+import { makeGrid, autoPlace, findSpot, removeItem } from './grid.js';
+import { STACK, countOf, stow, takeOut } from './tray.js';
 import { clamp, uid, newSeed } from '../core/util.js';
 
 export const xpFor = (lvl) => Math.round(60 * lvl ** 1.9);
@@ -31,7 +32,7 @@ export function createHero(name, cls, hardcore = false) {
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
     alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2, grades: { stim: 1, cell: 1 },
-    run: newRun(1), tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
+    run: newRun(1), mines: {}, tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
   };
   hero.equip.weapon = plainItem(c.start[0]);
   if (c.start[1]) (pairFor(BASES[c.start[1]].type)?.cls === cls ? hero.equip : hero.alt)[pairFor(BASES[c.start[1]].type)?.cls === cls ? 'offhand' : 'weapon'] = plainItem(c.start[1]);
@@ -47,6 +48,14 @@ export function createHero(name, cls, hardcore = false) {
 const EXTRA = { over: false, dig: 0, met: 0, daily: null, clock: 0, deaths: 0, finish: 0 };
 /** One shift in the mine: its layout seed, difficulty, special rules (see data/rules.js), contract, lifts found, bodies left behind, and which bosses are dead, { foreman: true }. */
 export const newRun = (tier, rules = [], job = null, more = {}) => ({ seed: newSeed(), tier, rules: knownRules(rules), job: knownJob(job), lifts: [1], corpses: [], cleared: {}, ...EXTRA, ...more });
+/** Which of your mines a shift is. Every Threat Level has its own, and so does Overtime. A daily shift is nobody's. */
+export const mineOf = (run) => (run.daily ? null : run.over ? 'over' : run.tier);
+/** The mine you are leaving waits in hero.mines, as you left it: lifts, dead bosses, contract and all. Bodies are carried up to town, so none wait there. @param to the one you are going to */
+export function leaveMine(hero, to) { const at = mineOf(hero.run), kept = hero.mines[to]; if (at && at !== to) hero.mines[at] = { ...hero.run, corpses: [] }; if (to) delete hero.mines[to]; return kept; }
+/** A Threat Level that has been opened and never been tried, or 0. */
+export const untried = (hero) => { const t = hero.tierUnlocked; return t > 1 && mineOf(hero.run) !== t && !hero.mines[t] && !beaten(hero, 0, t) ? t : 0; };
+/** Where the lift goes in one of your mines, whether you have been there or not. */
+export const minesLifts = (hero, k) => (mineOf(hero.run) === k ? hero.run : hero.mines[k])?.lifts || (k === 'over' ? [] : openLifts(hero, k));
 /** The bosses that are dead on a shift, without anything made up. */
 export const cleanDead = (d) => Object.fromEntries(ZONES.filter((z) => d?.[z.boss] === true).map((z) => [z.boss, true]));
 /** Whether a character has beaten a zone's boss on a Threat Level. */
@@ -58,11 +67,22 @@ export const openLifts = (hero, tier) => ZONES.filter((z, i) => !i || beaten(her
  * Nothing they had won is taken away: Threat Levels stay open, and so does Overtime for those who had reached it, on the shift they are on too.
  */
 export function modernise(hero) {
-  if (hero.zones >= ZONES.length) return; const { run } = hero, end = ZONES[(hero.zones || 1) - 1], over = (f) => (f > end.to ? f + FIRST - end.to - 1 : f), below = !run.over && [run.met || 0, ...(run.lifts || [])].some((f) => f > end.to); hero.zones = ZONES.length;
+  if (hero.zones >= ZONES.length) return; const { run } = hero, end = ZONES[(hero.zones || 1) - 1], over = (f) => (f > end.to ? f + FIRST - end.to - 1 : f); hero.zones = ZONES.length;
   if (hero.quests[`${end.boss}3`] || hero.deep > 0 || run.over) hero.quests.over = true;
-  const up = (run.corpses || []).filter((c) => c.floor > end.to); for (const c of up) Object.assign(c, { floor: 0, x: 13.5 + run.corpses.indexOf(c), y: 19.5 }); // those tunnels have changed, so bodies come up to town
+  for (const r of Object.values(hero.mines || {})) modern(hero, r, end, over);
+  const up = (run.corpses || []).filter((c) => c.floor > end.to); for (const c of up) Object.assign(c, { floor: 0, x: 17, y: 13.2 }); // those tunnels have changed, so bodies come up to town
+  modern(hero, run, end, over);
+}
+function modern(hero, run, end, over) {
+  const below = !run.over && [run.met || 0, ...(run.lifts || [])].some((f) => f > end.to);
   run.lifts = (run.lifts || [1]).map(over); run.met = over(run.met || 0); run.cleared = below || run.over ? Object.fromEntries(ZONES.map((z) => [z.boss, true])) : run.cleared?.boss ? { foreman: true } : cleanDead(run.cleared);
   if (!run.over && !run.daily) run.lifts = [...new Set([...run.lifts, ...openLifts(hero, run.tier)])];
+}
+/** The mines that wait for you, from a save. Anything that is not one is dropped, and so is a second copy of the one you are in. */
+export function cleanMines(hero) {
+  const all = {}, floor = (f) => Number.isInteger(f) && f > 0;
+  for (const k of [1, 2, 3, 'over']) { const r = hero.mines?.[k]; if (!r || !Number.isFinite(r.seed) || k === mineOf(hero.run) || k > hero.tierUnlocked) continue; all[k] = cleanShift({ ...newRun(k === 'over' ? 3 : k), ...r, tier: k === 'over' ? 3 : k, over: k === 'over', daily: null, rules: knownRules(r.rules), corpses: [], lifts: [...new Set([...(Array.isArray(r.lifts) ? r.lifts : []).filter(floor), ...(k === 'over' ? [FIRST] : openLifts(hero, k))])] }); }
+  hero.mines = all;
 }
 /** Brings a shift from a save up to date, without losing the object others hold on to. */
 export function cleanShift(run) {
@@ -119,12 +139,27 @@ export function respec(hero) {
   hero.slots = hero.slots.map((s) => (s === 'attack' ? s : null));
 }
 
+/** What somebody would have to take off to become this class, as [which set, which hand]. Only what they hold: anybody can wear a hat. */
+export function shed(hero, cls) {
+  const out = []; for (const set of [hero.equip, spareSet(hero)]) for (const s of ['weapon', 'offhand']) { const it = set[s]; if (it && (barred(cls, baseOf(it).type) || (s === 'offhand' && pairs(it) && pairFor(baseOf(it).type).cls !== cls))) out.push([set, s]); } return out;
+}
+const spentOn = (hero) => Object.values(hero.skills).reduce((a, b) => a + b, 0);
+/** The points they would have to spend again. A class that starts with one skill more starts with a point more. */
+export const newPoints = (hero, cls) => ({ skills: Math.max(0, hero.skillPoints + spentOn(hero) + CLASSES[cls].startSkills.length - CLASSES[hero.cls].startSkills.length), attrs: hero.attrPoints + ATTRS.reduce((a, k) => a + hero.attrs[k] - CLASSES[hero.cls].base[k], 0) });
+/** Makes somebody another class, or the same one with every point back. What they cannot hold any more goes into their bag, and without room for it nothing happens at all. Returns whether it did. */
+export function changeClass(hero, cls) {
+  if (!Object.hasOwn(CLASSES, cls)) return false; const off = shed(hero, cls), things = off.map(([set, s]) => set[s]), bag = { ...hero.inv, items: [...hero.inv.items] }; if (!things.every((it) => autoPlace(bag, it))) return false;
+  const p = newPoints(hero, cls); hero.inv.items = bag.items; for (const [set, s] of off) set[s] = null;
+  hero.cls = cls; hero.skills = {}; hero.forms = {}; hero.attrs = { ...CLASSES[cls].base }; hero.skillPoints = p.skills; hero.attrPoints = p.attrs; hero.slots = hero.slots.map((s) => (s === 'attack' ? s : null)); hero.reset = true;
+  if (!hero.equip.weapon && hero.alt.weapon) swapSets(hero); if (!hero.equip.weapon) hero.equip.weapon = plainItem(CLASSES[cls].start[0]); settleHands(hero); return true; // nobody is sent down with empty hands
+}
+
 // ---------- gear ----------
 
 export const setPieces = (hero, setId) => [...new Set(SLOTS.map((s) => hero.equip[s]).filter((i) => i?.known && i.set === setId).map((i) => i.piece))];
 
 export function equipProblem(hero, S, it) {
-  if (it.chip) return 'Slot chips into socketed gear';
+  if (it.chip) return 'Slot chips into socketed gear'; if (it.relic) return 'Use it from your bag';
   if (!it.known) return 'Scan it first';
   if (barred(hero.cls, baseOf(it).type)) return baseOf(it).type === PICKS.type ? 'Only a Hewer can use picks' : 'A Hewer does not use guns';
   if (hero.level < reqLevel(it)) return `Requires level ${reqLevel(it)}`;
@@ -166,10 +201,11 @@ export function swapSets(hero) {
 }
 /** Everything worn, both weapon sets included, by the name it has on a body: the spare set is weapon2 and offhand2. */
 export const allWorn = (hero) => Object.fromEntries([...SLOTS.map((s) => [s, hero.equip[s]]), ['weapon2', hero.alt?.weapon], ['offhand2', hero.alt?.offhand]].filter(([, it]) => it));
-/** Three chips of one kind become one of the next kind. They come from the first grids that have them, so give your bag before the stash. The new one goes where the first came from. Null if there are not three, and then nothing moves. */
-export function fuse(grids, id) {
-  const next = CHIPS[CHIPS.findIndex((c) => c.id === id) + 1], found = grids.flatMap((g) => g.items.filter((e) => e.it.chip === id).map((e) => [g, e.it])).slice(0, 3); if (!next || found.length < 3) return null;
-  for (const [g, it] of found) removeItem(g, it); const it = makeChip(next.id), to = found[0][0]; autoPlace(to, it); return { it, to, from: found.map(([g]) => g) };
+/** Three chips of one kind become one of the next kind. They come from the first grid, which is your bag, then from the stacks of the stash (stash, see tray.js), then from the other grids. The new one goes where the first came from. Null if there are not three, or no room, and then nothing moves. */
+export function fuse(grids, id, stash = null) {
+  const next = CHIPS[CHIPS.findIndex((c) => c.id === id) + 1], loose = (l) => l.flatMap((g) => g.items.filter((e) => e.it.chip === id).map((e) => [g, e.it])), found = [...loose(grids.slice(0, 1)), ...Array.from({ length: countOf(stash, id) }, () => [stash, null]), ...loose(grids.slice(1))].slice(0, 3); if (!next || found.length < 3) return null;
+  const onto = found[0][1] === null, spare = onto && countOf(stash, next.id) >= STACK && grids.find((g) => findSpot(g, makeChip(next.id))); if (spare === undefined) return null;
+  for (const [g, it] of found) if (it) removeItem(g, it); else takeOut(g, id); const it = makeChip(next.id), to = onto ? spare || stash : found[0][0]; if (onto && !spare) stow(stash, it); else autoPlace(to, it); return { it, to, stacked: onto && !spare, from: found.map(([g]) => g) };
 }
 export function stripAll(hero) { const items = allWorn(hero); for (const s of SLOTS) hero.equip[s] = null; hero.alt = { weapon: null, offhand: null }; return items; }
 /** Puts something from a body back where it was, or in the bag if that place is taken. False if there is no room. */
@@ -208,7 +244,7 @@ export function placeFor(hero, S, it) {
 }
 /** Plain gear that is no use to you as it is: no sockets, no empty place for it, and no better than what is there. */
 export function dull(hero, S, it) {
-  if (it.chip || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
+  if (it.chip || it.relic || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
   if (barred(hero.cls, baseOf(it).type) || (slot === 'offhand' && pairs(it))) return true; if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
 }
 
@@ -272,7 +308,7 @@ export function computeStats(hero, buffs = []) {
   out.spellMult = 1 + (g('spell') + g('allDmg') + (out.focus - 10) * 0.95) / 100;
   out.minionMult = 1 + (g('minionDmg') + (out.focus - 10) * 0.35) / 100;
   out.minionLifeMult = 1 + g('minionLife') / 100;
-  out.castMult = 1 + Math.min(120, g('fcr')) / 100;
+  out.castMult = 1 + Math.min(120, g('fcr')) / 100; out.ready = g('ready') > 0;
   out.lightRadius = clamp(6.5 + g('light') * 0.7, 3.5, 11);
   out.stimCap = 6 + g('stimCap');
 

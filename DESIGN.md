@@ -28,7 +28,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (3 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, twenty floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling, with a choice: a crate holds three things, and you keep one. What is in it is saved before the reels turn (`hero.crate`, `src/game/gamble.js`), so closing the game neither loses it nor rolls again.
-- **Same mine until you reseed it.** Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
+- **A mine for each Threat Level,** and the same one until you reseed it. Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
 
 ## The first ten minutes
 
@@ -119,7 +119,7 @@ A class for fighting up close. It is called `miner` in the code, because a monst
 - **Bosses.** No extra damage to them, and no stun. Instead there are ways to keep swinging, and each has to be earned. Brace half a second before a close blow and it does nothing. The hook holds on to a boss for three seconds. Breakthrough with all ten beats opens armour for two seconds, for the whole team.
 - **The Board** (`BOARD`), on floor 12, is the exception: three bosses who stay close together suit this class better than any other. On Threat Level 1 they shrug off 40% of what a Hewer does. That leaves 81 wins in a hundred there, alone, for single fights, 98 for Brace and Double Shift, about 52 for Twin Cut and nothing else, and all of them for the crowd skills, whose roof lands on all three. The Marine has about 90. On the other Threat Levels nothing is taken off, because the Hewer is no better off there than anybody else.
 - **Falling roof.** Bring It Down hurts players as much as any other fall. It wedges the Contractor's drill only in the middle of a charge, and not twice in a row. There is no roof to pull down in town or in a duel.
-- **Digging out.** A Hewer clears a fallen roof with the button an Engineer uses for traps. A whole fall counts as one trap. One that the Hewer pulled down is worth nothing, or it would be free experience.
+- **Breaking fallen stones.** Two swings that hit nobody clear a whole fall (`hack()` in `src/game/hewer.js`), with no button to press first. Swings that do hit somebody leave the stones standing, so a wall brought down on purpose holds in a fight. A whole fall counts as one trap an Engineer disarms. One that the Hewer pulled down is worth nothing, or it would be free experience.
 - **The figure.** Short, broad and bare-armed, in moss green, with the lamp on the chest and a coil of chain on the hip. The scarf stays green in every grade of helmet, because the Colliers on floors 13 to 16 wear yellow ones and the two have to be told apart in a crowd. The hook hangs from the coil and is gone while it is thrown. It has its own way of walking, swinging, being hit and falling (`KIT.miner` in `src/render/gl/body.js`), and Classic 2D draws the same figure.
 - **Hot picks** (`HEAT`). The picks go from dull steel through red and orange to white with the beats, and sparks and the arc of the swing go with them. That is the only counter there is: nothing on the HUD shows beats. Friends see it too, and nothing extra is sent for it, because the beats already are.
 - **Gear of its own** (`src/data/named.js`). Four uniques, a One of a Kind, a set and eight Protocols. A Hewer finds them, and nobody else is ever offered one: `only: HEWER` on the pieces of armour, and picks were theirs already. Without a Hewer, the same seeds drop the same things as before.
@@ -242,6 +242,10 @@ Zone 3, floors 9 to 12. Something under the Settling Tank has been taking in clo
 - **The Board** (floor 12) is three bosses. The Chair shakes the floor, the Treasurer shields whoever is weakest and the Secretary calls in Temps. Each one that dies leaves its power to the others. Every 20 seconds they vote, and the motion is read out three seconds before it applies: lights out, no standing still, or a restructure that shares their life out evenly. The clock stands still meanwhile.
 - **Loot.** Nine uniques and a set, The Night Shift. Its `night` stat adds damage After Hours, and anywhere else while your lamp is out and nothing lights you up (`inDark()`), so it works in every zone.
 - **Contracts** are the same three jobs in other words (`jobText()`): a generator, a post trolley and the lost property box.
+- **Skully** is the secret boss, in a walled-up compliance office on one of floors 9 to 11, a different one each shift (`lairOf()` in `src/data/skully.js`, rules in `src/game/skully.js`). The room is dug after everything else with its own dice (`lair()` in `mapgen.js`), so the rest of the floor stays as it was. About one shift in 25 has no space for it. Near the wall you hear him stamp and mutter.
+  - **Out of date:** he withdraws one of your skills for 7 seconds, two near the end, never Attack. **Mandatory training:** be in the green circle when the time is up, or lose a third of your life. If everyone he can see is in it he is at a loss for a moment and takes more damage. **In triplicate:** three sheaves of forms. At two thirds and one third of his life he falls to bits and puts himself together again, and hardly feels anything meanwhile.
+  - **In co-op** everyone's own browser settles their training and procedures, the host decides what he makes of it, and the circle grows with the number of players.
+  - **How hard:** bots alone on floor 10 won 95 to 100 of 100 on Threat Level 1 and 74 to 100 on Threat Level 2, in 24 to 56 seconds. The first kill is worth a skill point, and everyone in town has a word about it. Checked by `tests/skully.test.mjs`.
 - **The Board opens the shaft to the Deep Seam.** It used to open the next Threat Level too. The Contractor does that now.
 - **Checked by** `tests/office.test.mjs`, and by comparing floors 1 to 8 with the version before: rooms, props and monsters are all the same.
 
@@ -305,6 +309,11 @@ Both are in `src/ui/shift.js`. They used to be one panel with up to 20 buttons o
 - **A lift has to be switched on** the first time (`liftOn` in `src/data/depth.js`). Until then it is a dark plate with one red lamp, and it has its own sign on the map. Then its posts, walls and lights go up one after the other, so you can tell from across the room which ones are yours.
 - **Dot, the Shift Clerk,** stands at a desk beside the lift and starts new shifts. Contracts, the daily shift and Overtime each have a tab. Overtime appears once it is earned, and Threat Levels once there are two to choose from. Starting a shift opens the lift, so the next press takes you down.
 - **Nothing jumps.** The details of all three contracts take up the same space, so the buttons under them stay where they are. Anything a new shift would cost you is spelled out above the button.
+- **Moving up a Threat Level** used to be a small button over the contracts, and it threw your old mine away with every lift in it. People took a contract by mistake, and felt they had lost their progress. Now:
+  - **Every Threat Level has its own mine** (`hero.mines`, `leaveMine()` and `changeMine()`), and so does Overtime. The one you leave waits as it was: lifts, dead bosses and contract. Your body comes up to town with you. A daily shift takes the place of none of them.
+  - **The lift changes between them,** with one row of buttons. With friends in the game it asks twice, because it brings everyone up to town.
+  - **When the Regulator dies,** the line under the map says the next level is open and where to start it. Back in town a panel says what is new, what you keep and where the old mine is, once (`hero.raised`). Until you have been there, starting it is the big button at the lift (`untried()`).
+  - **Dot's contracts stay apart from it.** Her desk says you need no contract to move up. Once a mine is worked out, she offers contracts for the next level first. A new shift only replaces the mine on its own level.
 - **Pay waiting** turns the line under Dot's name green, and the lift says so too.
 
 ## Contracts
@@ -345,6 +354,8 @@ Four people are still alive in the mine, one to a floor, each walled into a hidd
 - **The town talks** (`src/data/talk.js`). Whoever you speak to brings up the latest thing you did that they have an opinion on (`news()`), once each. Then they tell the next part of their story, one part a shift, then fall back on lines that suit how things stand.
 - **Their stories** (`src/data/story.js`). The first time you speak to anyone in town they tell you what they saw the night it happened, over three short pages, and then their panel opens. They have a second chapter once the Waterworks is open, a third once Head Office is, a fourth once the Deep Seam is and a fifth once the Kettle is, one a visit, so nobody has to sit through all of them at once. The label over their head says "Has a story" while there is one you have not heard. **Story**, at the top of their panel, lists what they have told you and plays the one you pick, with the short lines they have said since at the end. Characters from before this hear each story once too.
   - **Adding to it.** Each person has a list of chapters. One with `zone: 1` is told once the Waterworks is open, `zone: 2` once Head Office is, `zone: 3` once the Board is dead and the Deep Seam is open, and `zone: 4` once the Contractor is dead. What is true in this world is noted at the top of the file, and `talk.js` has to agree with it.
+- **Tolliver, the Assayer,** keeps a book of every kind of item: how good each base gets, and from which floor of each Threat Level it drops. Three rare notes add the uniques, the sets and the things there is only one of (`src/data/relics.js`, `src/ui/assay.js`). Notes count for everyone who shares the stash.
+- **The Transfer Order** is a form that turns up about once in 130 floors. It is used up, and changes your class: level, gear and credits stay, and every point comes back.
 - **The notice board** lists who is missing, and which floor the knocking is on.
 - **Co-op.** A person is there if anyone in the game still has to find them, and one rescue counts for everyone. The host checks that whoever claims it is standing there.
 - **Checked by** `node tools/bot.mjs 3 1 3 jobs,star,folk`, where the bots break people out.
@@ -444,6 +455,12 @@ The strip on the small map says which floor you are on, and whether the lift and
 
 Settings call it `advice`: `fit` or `classic`, which is the cards as they were before.
 
+## Stash, and putting things on
+- **The Chips tab** (`src/game/tray.js`) is always there and always first. It stacks up to 99 of each chip. Old stashes are stacked as they are read, on a copy that is counted before and after: if the two do not agree, nothing is changed. Nothing is ever fused by itself.
+- **Tabs can have a name** of up to 8 letters, with marks that could be read as part of the page taken out (`cleanName()`).
+- **One press puts an upgrade on.** Pick up something that Fit Check calls better and a small card offers it for 9 seconds: G, up on the D-pad, or a tap. What you wore goes into the bag.
+- **Things dropped on top of each other** spread out, so every one of them can be picked up.
+
 ## Saves
 
 - **Damaged saves** are set aside, never overwritten (`src/core/save.js`). Two tabs of the game add to the same stash instead of undoing each other.
@@ -519,6 +536,8 @@ To add an item, set, Protocol or monster, add an entry in `src/data`. Nothing el
 - **Testing.** `tests/coop.test.mjs`, `tests/together.test.mjs` and `tests/duel.test.mjs` join real games in memory. `tests/lan.test.mjs` checks what the network can reach, and `tests/invite.test.mjs` the links. `node tools/stress.mjs 3 20` plays fifteen sessions of three players, five zones on three Threat Levels, for 20 minutes each on a bad line, with crashes, reloads, lag, trades and duels, and compares what everyone sees. It has no pictures and no real connection, so also try a change in real browsers.
 
 ## Graphics
+- **Strong graphics cards start on Ultra** (`strong()` in `src/render/guess.js`), with room to step down if they cannot keep up. Everyone else starts where they did.
+- **The frame round life and energy** is made of worn iron and brass, like something off a miner's belt: rust, dents and bolts, and no spikes, lantern tops or taps. It is a model (`hudOrb` in `models.js`) that is drawn once, and costs nothing while you play.
 
 Everything is made by code, and there are no libraries. All of it is made when the game starts, except the pictures of items: those take too long, so they are made beforehand and are the one image file, `img/items.webp`.
 

@@ -3,6 +3,7 @@ import { makeGrid } from '../game/grid.js';
 import { BASES } from '../data/bases.js';
 import { matchProtocol } from '../game/items.js';
 import { sound, soundGrid } from '../game/check.js';
+import { allChips, learn, stacked } from '../game/tray.js';
 import { backedUp, device } from './keep.js';
 import { handheld } from './touch.js';
 const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' }, GRAVES = 'shaftermath.graves';
@@ -29,7 +30,14 @@ export function saveHero(hero) { const all = read(K.heroes, {}); hero.savedAt = 
 const bury = (id, dead) => { const l = read(GRAVES, []); if (l.includes(id) !== Boolean(dead)) write(GRAVES, dead ? [...l, id].slice(-60) : l.filter((q) => q !== id)); }; // a teammate may still get them up
 export function deleteHero(id) { const all = read(K.heroes, {}); delete all[id]; write(K.heroes, all); }
 
-let stashes = read(K.stash, null) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
+/** The stash as it was before chips had a tab of their own. */
+export const BEFORE = 'shaftermath.stash.before';
+/** Chips that lie among other things go to the Chips tab, as far as there is room. Before that happens for the first time, the stash is copied as it is. If there is no room for that copy, nothing moves. */
+function tidy(s) {
+  const all = ['soft', 'hard'].filter((k) => s?.[k]); if (all.some((k) => !s[k].chips && Object.keys(allChips({ items: [], ...s[k] })).length)) { try { if (localStorage.getItem(BEFORE) === null) localStorage.setItem(BEFORE, JSON.stringify(s)); } catch { return s; } }
+  for (const k of all) s[k] = stacked(s[k]); return s;
+}
+let stashes = tidy(read(K.stash, null)) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
 /** Hardcore characters share their own stash, so gear cannot be passed to them. */
 export const stashFor = (hero) => (hero.hardcore ? stashes.hard : stashes.soft);
 /** The first tab is the stash everybody has. The ones that were bought hang off it, so a save from before there were tabs needs no change. */
@@ -41,7 +49,7 @@ export const tabPrice = (hero) => TAB_PRICES[tabsOf(hero).length - 1] ?? null;
 export function buyTab(hero) { const price = tabPrice(hero); if (price === null || hero.credits < price) return false; hero.credits -= price; (stashFor(hero).more ||= []).push(makeGrid(10, 10)); saveStash(); return true; }
 export const saveStash = () => write(K.stash, stashes);
 /** Another tab has put something in the stash, or taken it out. Without this, the next thing done here would undo that. */
-export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.soft) && soundGrid(s?.hard)) stashes = s; }
+export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.soft) && soundGrid(s?.hard)) stashes = tidy(s); }
 globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
 
 export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', code: '', ...read(K.settings, {}) };
@@ -64,7 +72,7 @@ export function snapshot() { try { const heroes = unsaved.get(K.heroes) ?? local
 export function goBack(text) {
   const d = parse(text); if (d?.game !== 'shaftermath' || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save'); const all = read(K.heroes, {}), gone = new Set(read(GRAVES, [])); let n = 0;
   for (const h of Object.values(d.heroes)) if (sound(h) && !(h.hardcore && !h.dead && (gone.has(h.id) || all[h.id]?.dead))) { all[h.id] = h; n++; } write(K.heroes, all);
-  for (const k of ['soft', 'hard']) if (soundGrid(d.stash?.[k])) stashes[k] = { ...d.stash[k], more: (Array.isArray(d.stash[k].more) ? d.stash[k].more : []).filter(soundGrid).slice(0, TAB_PRICES.length) }; saveStash(); damaged.length = 0; return n;
+  for (const k of ['soft', 'hard']) if (soundGrid(d.stash?.[k])) stashes[k] = { ...d.stash[k], more: (Array.isArray(d.stash[k].more) ? d.stash[k].more : []).filter(soundGrid).slice(0, TAB_PRICES.length) }; tidy(stashes); saveStash(); damaged.length = 0; return n;
 }
 /** What goes into a link: one character with all they wear and carry. The stash stays where it is. */
 export const forLink = (hero) => ({ game: 'shaftermath', v: 1, hero });
@@ -83,9 +91,10 @@ export function importSave(text) {
   write(K.heroes, all);
   // A stash with anything in it is left alone. Tabs that were paid for, here or there, are kept either way.
   for (const k of ['soft', 'hard']) {
-    const mine = stashes[k], theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;
-    if (![mine, ...had].some((g) => g.items.length)) stashes[k] = { ...theirs, more: got }; const to = (stashes[k].more ||= []); while (to.length < Math.max(had.length, got.length)) to.push(makeGrid(10, 10));
+    const mine = stashes[k], read = [mine, d.stash?.[k]].flatMap((g) => (Array.isArray(g?.notes) ? g.notes : [])), theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;
+    if (![mine, ...had].some((g) => g.items.length) && !Object.keys(mine.chips || {}).length) stashes[k] = { ...theirs, more: got }; const to = (stashes[k].more ||= []); while (to.length < Math.max(had.length, got.length)) to.push(makeGrid(10, 10));
+    for (const id of read) learn(stashes[k], id); // what either of them had read
   }
-  saveStash();
+  tidy(stashes); saveStash();
   return n;
 }

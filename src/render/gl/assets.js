@@ -20,7 +20,7 @@ class Pool {
 /** What the skill pictures are made from, so these are always sculpted in full. */
 const POSED = ['boots', 'chest2', 'gloves', 'grenade', 'marineHelm', 'meteor', 'module', 'psionHood', 'shield3', 'stim', 'blade3', 'hammer3', 'rifle3', 'tool3'];
 /** Models with rails, wires or mesh that go missing when they are made simpler: each loses about a hundredth of its surface or more. */
-const THIN = ['adder', 'assembly', 'bench', 'birdcage', 'blackbox', 'boiler', 'cageSide', 'clawFarm', 'clinkLegL', 'drillCar', 'drownFarm', 'flap', 'generator', 'gulpSeg', 'heater', 'lostbox', 'manger', 'maptable', 'nipL', 'offSign', 'partition', 'pipe', 'plant', 'queueBelt', 'regCore', 'relay', 'relief', 'scytheL', 'shovel', 'skip', 'spikes', 'stalkJaw', 'stall0', 'stall1', 'stall2', 'stepShin', 'treHead', 'trolley', 'up', 'valve', 'vent', 'wagon'];
+const THIN = ['adder', 'assembly', 'bench', 'birdcage', 'blackbox', 'boiler', 'cageSide', 'clawFarm', 'clinkLegL', 'drillCar', 'drownFarm', 'flap', 'generator', 'gulpSeg', 'heater', 'lostbox', 'manger', 'maptable', 'nipL', 'offSign', 'partition', 'pipe', 'plant', 'queueBelt', 'regCore', 'relay', 'relief', 'scales', 'scytheL', 'shovel', 'skip', 'spikes', 'stalkJaw', 'stall0', 'stall1', 'stall2', 'stepShin', 'treHead', 'trolley', 'up', 'valve', 'vent', 'wagon'];
 /** What a phone gets in full. Everything else is simple there: a third of the triangles, and on a screen that small nobody can tell. */
 export const KEPT = new Set([...THIN, ...YOURS]);
 /** How much coarser the models are on a phone. */

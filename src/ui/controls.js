@@ -8,6 +8,8 @@ import { GLOW } from '../data/senses.js';
 import { wanted } from '../game/contract.js';
 import { canDisarm, REACH } from '../game/traps.js';
 import { canDig } from '../game/hewer.js';
+import { stands } from '../game/player.js';
+import { findSpot } from '../game/grid.js';
 import { dull } from '../game/hero.js';
 import { formOf, skillIn } from '../data/forms.js';
 import { RARITY } from '../game/items.js';
@@ -19,7 +21,11 @@ export const KEY_LABEL = ['LMB', 'RMB', '1', '2', '3', '4'], TYPED_LABEL = ['Spa
 export const slotNames = (ui) => (ui.touch ? TOUCH_LABEL : ui.pad ? ['A', 'X', 'Y', 'B', 'RB', 'RT'].map(cap) : ui.typed ? TYPED_LABEL : KEY_LABEL);
 const USABLE = ['npc', 'stash', 'fabricator', 'board', 'lift', 'up', 'down', 'chest', 'shrine', 'corpse', 'portal', 'sealed', 'notice', 'aidbox', 'fusebox', 'maskbox', 'relief', 'placard'];
 const usable = (o) => (USABLE.includes(o.type) && !o.gone && !((o.type === 'chest' || o.type === 'shrine' || o.type === 'fusebox') && o.open) && !o.used) || wanted(o);
-const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], board: [22, 30], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28], pump: [24, 30], box: [14, 20], shrine: [20, 34], notice: [22, 26], aidbox: [28, 20], fusebox: [28, 20], maskbox: [24, 26], extinguisher: [16, 22], relief: [26, 24], placard: [22, 24] };
+const HIT = { npc: [30, 26], lift: [34, 40], stash: [22, 24], fabricator: [26, 24], board: [22, 30], portal: [28, 22], down: [4, 28], up: [12, 24], sealed: [30, 28], pump: [24, 30], box: [14, 20], shrine: [20, 34], notice: [22, 26], aidbox: [28, 20], fusebox: [28, 20], maskbox: [24, 26], extinguisher: [16, 22], relief: [26, 24], placard: [22, 24], crack: [20, 26] };
+/** Things that are there to be hit: crates, barrels, cracked walls, and fallen stones for a Hewer. */
+const hittable = (G, o) => Boolean(o) && (((o.breakable || o.type === 'crack') && stands(o)) || canDig(G, o));
+/** How near a cracked wall has to be before it can be pointed at. From further off it has to be spotted by eye. */
+const WALL = 3.2;
 const TAP = 0.3, NONE = { x: 0, y: 0, m: 0 };
 /** Skills that go off once and then recharge, or have to be set up, and need a place or a direction. On a touch screen these wait to see whether you drag. */
 const placed = (s) => Boolean((s.cd || s.setup) && s.aim !== 'self');
@@ -27,7 +33,7 @@ const placed = (s) => Boolean((s.cd || s.setup) && s.aim !== 'self');
 const turn = (s) => ({ x: (s.x + s.y) * 0.7071, y: (s.y - s.x) * 0.7071 });
 /** What an attack can be pointed at besides monsters: lights to put out, and props to bring down. */
 const AIMED = (o) => GLOW[o.type] || o.type === 'timber';
-const orderFor = (o) => (o.def ? { type: 'use', slot: 0, target: o } : o.breakable ? { type: 'use', slot: 0, target: o } : o.uidG ? { type: 'pick', g: o } : { type: 'talk', o });
+const orderFor = (G, o) => (o.def || hittable(G, o) ? { type: 'use', slot: 0, target: o } : o.uidG ? { type: 'pick', g: o } : { type: 'talk', o });
 
 export class Controls {
   constructor(input, renderer) { this.input = input; this.r = renderer; this.focus = null; this.drag = null; this.swallow = false; this.moveT = 0; this.tap = [0, 0, 0, 0, 0, 0]; }
@@ -49,10 +55,9 @@ export class Controls {
   near(G) {
     const { p, level: L } = G; let near = null, nd = Infinity;
     const consider = (o, reach, bias) => { const d = dist(o, p); if (d < reach && d - bias < nd) { nd = d - bias; near = o; } };
-    for (const g of L.items) if (g.kind === 'item' && g.t > 0.4) consider(g, 1.9, g.beam ? 1 : dull(G.hero, G.S, g.it) ? -1.2 : 0.2 + (g.it.chip ? 1 : RARITY[g.it.rarity].rank) * 0.2);
+    for (const g of L.items) if (g.kind === 'item' && g.t > 0.4 && dist(g, p) < 1.9) consider(g, 1.9, !G.placeFor(g.it) && !findSpot(G.hero.inv, g.it) ? -4 : G.threw?.has(g.it.uid) ? -3 : g.beam ? 1 : dull(G.hero, G.S, g.it) ? -1.2 : 0.2 + (g.it.chip ? 1 : RARITY[g.it.rarity].rank) * 0.2); // what you have no room for, or have just thrown away, must not stand in the way of the rest of a heap
     for (const o of L.objs) if (usable(o)) consider(o, 2.1, 0);
     if (!p.act?.fix) for (const o of L.traps) if (canDisarm(G, o)) consider(o, o.r + REACH, -1); // anything else in reach comes first
-    if (!p.act?.dig) for (const q of L.piles) if (canDig(G, q)) consider(q, q.r + REACH, -1);
     return near;
   }
   /** Picks it up or uses it on the spot. True if you can keep walking. */
@@ -65,17 +70,25 @@ export class Controls {
     if (label) return label.g;
     let best = null, bd = ease;
     for (const m of L.mons) { if (!alive(m) || !seen(m) || m.hidden) continue; const q = this.r.toPage(m.x, m.y, 18 * m.def.size), d = Math.hypot((x - q.x) / 22, (y - q.y) / 30) / (Z * m.def.size); if (d < bd) { bd = d; best = m; } }
-    if (best) return best;
+    if (best) return L.objs.find((o) => o.type === 'crack' && this.under(G, o, x, y) < bd) || best; // close by, the cracked wall you point at comes before the monster beside it
     // Loot itself, and not only its name. With the keys a click is also a shot, so then only what is in reach
     for (const { g } of this.r.labels) { if (this.byKeys && dist(g, G.p) > 2.1) continue; const q = this.r.toPage(g.x, g.y, 3), d = Math.hypot(x - q.x, (y - q.y) * 1.5) / (26 * Z); if (d < bd) { bd = d; best = g; } }
     if (best) return best;
-    for (const o of L.objs) { if ((!usable(o) && !o.breakable) || !seen(o)) continue; const [z, r] = HIT[o.type] || [12, 20], q = this.r.toPage(o.x, o.y, z), d = Math.hypot(x - q.x, (y - q.y) * 0.75) / (r * Z); if (d < bd) { bd = d; best = o; } }
+    for (const o of L.objs) { if ((!usable(o) && !hittable(G, o)) || !seen(o)) continue; const d = this.under(G, o, x, y); if (d < bd) { bd = d; best = o; } }
     // Traps an Engineer can click. With the keys, F does that instead, so you can still shoot across one
     if (!best && !this.byKeys) for (const o of L.traps) if (canDisarm(G, o) && seen(o)) { const q = this.r.toPage(o.x, o.y, 0), d = Math.hypot(x - q.x, (y - q.y) * 2) / (Math.min(o.r, 1.1) * 45 * Z); if (d < bd) { bd = d; best = o; } }
-    if (!best && !this.byKeys) for (const o of L.piles) if (canDig(G, o) && seen(o)) { const q = this.r.toPage(o.x, o.y, 8), d = Math.hypot(x - q.x, (y - q.y) * 1.5) / (26 * Z); if (d < bd) { bd = d; best = o; } } // and the stones a Hewer can
+    if (!best) for (const o of L.piles) if (canDig(G, o) && seen(o)) { const q = this.r.toPage(o.x, o.y, 14), d = Math.hypot(x - q.x, (y - q.y) * 1.5) / (26 * Z); if (d < bd) { bd = d; best = o; } } // and the stones a Hewer can break
     return best;
   }
 
+  /** How far a point on the page is from a thing, as a share of its size: under 1 is on it. */
+  under(G, o, x, y) { if (o.type === 'crack' && dist(o, G.p) > WALL) return Infinity; const [z, r] = HIT[o.type] || [12, 20], q = this.r.toPage(o.x, o.y, z); return Math.hypot(x - q.x, (y - q.y) * 0.75) / (r * this.r.zoom); }
+  /** Stone to swing at, for a pad or a thumb. A cracked wall you face comes before a monster, unless that one is in between. Fallen stones only come up if there is nobody to hit. */
+  stone(G, dir, foe) {
+    const { p, level: L } = G, off = (o) => Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))), wall = L.objs.find((o) => o.type === 'crack' && dist(o, p) < (G.S.weapon.melee ? 2.3 : WALL) && off(o) < 0.5);
+    if (wall && !(foe && off(foe) < 0.5 && dist(foe, p) < dist(wall, p) + 0.2)) return wall; if (foe) return null;
+    return L.piles.filter((q) => canDig(G, q) && dist(q, p) < 1.9 && off(q) < 0.9).sort((a, b) => dist(a, p) - dist(b, p))[0] || null;
+  }
   /** The mine lamp, other light or pit prop under the cursor. It stands well above its foot, which is where a shot has to go. */
   light(G) {
     const { x, y } = this.input.mouse, L = G.level, Z = this.r.zoom; if (L.town || L.arena) return null;
@@ -104,18 +117,18 @@ export class Controls {
     if (walk || firing) {
       // Clicking never walks you off course: it uses what is in reach, and otherwise attacks towards the cursor
       ctl.move = walk ? turn(walk) : null; this.drag = null;
-      const thing = over && !over.def && !over.breakable ? over : null;
+      const thing = over && !over.def && !hittable(G, over) ? over : null;
       if (m.leftHit && thing) { this.busyHand = true; if (dist(thing, G.p) < 2.1 && !this.use(G, thing)) return { ...ctl, move: null }; }
       if (!m.left) this.busyHand = false; else if (!this.busyHand && !thing) ctl.held[0] = true;
-      if (over?.breakable) ctl.aim = { x: over.x, y: over.y, target: over }; else if (over?.def) ctl.aim = { x: over.x, y: over.y, target: G.S.weapon.melee && dist(over, G.p) < 2 ? over : null };
-    } else if (m.leftHit && !m.shift) { this.drag = over ? { on: over } : { ground: true }; ctl.order = over ? orderFor(over) : { type: 'move', ...w }; this.moveT = 0.12; } else if (m.left && !m.shift && this.drag) {
+      if (hittable(G, over)) ctl.aim = { x: over.x, y: over.y, target: over.breakable ? over : null }; else if (over?.def) ctl.aim = { x: over.x, y: over.y, target: G.S.weapon.melee && dist(over, G.p) < 2 ? over : null };
+    } else if (m.leftHit && !m.shift) { this.drag = over ? { on: over } : { ground: true }; ctl.order = over ? orderFor(G, over) : { type: 'move', ...w }; this.moveT = 0.12; } else if (m.left && !m.shift && this.drag) {
       if (this.drag.ground) { if ((this.moveT -= dt) <= 0) { this.moveT = 0.1; ctl.order = { type: 'move', ...w }; ctl.keepPath = true; } } else {
         const t = this.drag.on;
-        if ((t.def && !alive(t)) || (t.breakable && t.gone)) { if (over?.def) this.drag.on = over; } else if ((t.def || t.breakable) && !G.p.intent && !G.p.act) ctl.order = orderFor(t);
+        if (t.def ? !alive(t) : (t.breakable || t.type === 'rubble' || t.f) && !stands(t)) { if (over?.def) this.drag.on = over; } else if ((t.def || hittable(G, t)) && !G.p.intent && !G.p.act) ctl.order = orderFor(G, t);
       }
     }
     if (!m.left) this.drag = null;
-    if (!walk && !firing) ctl.held[0] = m.left && m.shift; if (first) { ctl.held[0] = true; if (over?.breakable) ctl.aim = { x: over.x, y: over.y, target: over }; } ctl.held[1] = m.right || second;
+    if (!walk && !firing) ctl.held[0] = m.left && m.shift; if (first) { ctl.held[0] = true; if (hittable(G, over)) ctl.aim = { x: over.x, y: over.y, target: over.breakable ? over : null }; } ctl.held[1] = m.right || second;
     for (let i = 0; i < 4; i++) { ctl.held[i + 2] = keys.has(String(i + 1)); if (hits.has(String(i + 1))) this.tap[i + 2] = TAP; }
     if (m.rightHit) this.tap[1] = TAP;
     return ctl;
@@ -136,12 +149,12 @@ export class Controls {
       const score = d + off * (free ? 9 : 2.4) + (m.state === 'sleep' ? 2 : 0) - (m === this.last ? 0.8 : 0) + (G.S.weapon.ranged && !clearShot(L, p.x, p.y, m.x, m.y, m) ? 5 : 0); // behind cover comes last
       if (score < best && hasLOS(L, p.x, p.y, m.x, m.y)) { best = score; target = m; }
     }
-    this.last = target; const bulb = this.eyed = !target && free && L.objs.find((o) => AIMED(o) && dist(o, p) < 9 && Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))) < 0.2 && hasLOS(L, p.x, p.y, o.x, o.y));
-    ctl.aim = target || bulb ? { x: (target || bulb).x, y: (target || bulb).y, target } : { x: p.x + Math.cos(dir) * 4.5, y: p.y + Math.sin(dir) * 4.5, target: null };
+    this.last = target; const foe = target, stone = this.stone(G, dir, foe); if (stone) target = null; const bulb = this.eyed = !target && !stone && free && L.objs.find((o) => AIMED(o) && dist(o, p) < 9 && Math.abs(angleDiff(dir, Math.atan2(o.y - p.y, o.x - p.x))) < 0.2 && hasLOS(L, p.x, p.y, o.x, o.y));
+    ctl.aim = target || bulb || stone ? { x: (target || bulb || stone).x, y: (target || bulb || stone).y, target } : { x: p.x + Math.cos(dir) * 4.5, y: p.y + Math.sin(dir) * 4.5, target: null };
 
     const near = this.near(G);
-    const danger = target && target.state !== 'sleep' && dist(target, p) < 3.2;
-    this.focus = near && !danger ? near : target; this.handy = near && !danger ? near : null;
+    const danger = foe && foe.state !== 'sleep' && dist(foe, p) < 3.2;
+    this.focus = near && !danger ? near : stone && (free || stone.f || stone.hp !== undefined || stone.knock) ? stone : target; this.handy = near && !danger ? near : null;
     const held = pad.held;
     // Already in reach on a pad, so it happens at once and never fights the stick
     if (pad.hit[BTN.A] && near && !danger) { this.swallow = true; pad.hit[BTN.A] = false; if (!this.use(G, near)) return { ...ctl, move: null }; }
@@ -172,7 +185,7 @@ export class Controls {
       if (!this.thrown) this.reticle = { x: out.aim.x, y: out.aim.y };
     }
     for (const q of taps) { // a tap on the picture itself: whatever it lands on is picked up, used or attacked, from any distance. A tap on bare ground is a missed button, so it does nothing
-      const o = this.touched(G, q); if (!o) continue; if (!o.def && !o.breakable && dist(o, p) < 2.1) { if (!this.use(G, o)) return { ...out, move: null }; } else if (!out.move) out.order = orderFor(o);
+      const o = this.touched(G, q); if (!o) continue; if (!o.def && !hittable(G, o) && dist(o, p) < 2.1) { if (!this.use(G, o)) return { ...out, move: null }; } else if (!out.move) out.order = orderFor(G, o);
     }
     return out;
   }

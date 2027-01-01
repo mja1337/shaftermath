@@ -36,8 +36,8 @@ export const BRING = { range: 6, r: 2, warn: 1, stun: 1 };
 export const SHIFT = { time: 6, per: 0.25 };
 /** The Board, on floor 12: three bosses who stay close together suit this class better than any other. So they shrug off this share of a Hewer's own blows, on each Threat Level. Only on the first, because on the others the Hewer is no better off there than anybody else. */
 export const BOARD = { proof: [0, 0.4, 0, 0] };
-/** Digging out from under a fall. near: a player has to be this close to the edge of a fall for its stones to be worth anything. */
-export const DIGOUT = { near: 3 };
+/** Digging out from under a fall. near: a player has to be this close to the edge of a fall for its stones to be worth anything. blows: how many swings at them it takes, whatever you swing. The whole fall goes together. */
+export const DIGOUT = { near: 3, blows: 2 };
 /** What colour the points of the picks are, and the sparks off them, from dull steel to white hot. A teammate's game can tell from it how hot they are. */
 export const HEAT = ['#cfd6c0', '#ff8a4c', '#ffb45a', '#fff0d0'];
 /** Which of those it is with so many beats. */

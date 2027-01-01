@@ -23,6 +23,9 @@ void main(){
   // Glass
   col*=.42+.58*smoothstep(1.,.72,r); float fr=pow(1.-z,3.); col+=mix(vec3(.5,.6,.75),uHot,.35)*fr*.32; vec3 L=normalize(vec3(-.48,.62,.62)); float sp=max(0.,dot(N,L)); col+=vec3(1.,.98,.94)*(pow(sp,90.)*1.1+pow(sp,9.)*.13);
   float arch=smoothstep(.05,0.,abs(r-.84))*smoothstep(.25,.95,dot(normalize(p+1e-4),normalize(vec2(-.6,.8)))); col+=arch*.22; float low=smoothstep(.09,0.,abs(r-.88))*smoothstep(.6,1.,dot(normalize(p+1e-4),vec2(.45,-.89))); col+=vec3(1.,.62,.25)*low*.4;
+  // Years of knocks: fine scratches that catch the light, and dirt in the corner where the glass meets the ring
+  float sd=uDeep.b>.05?11.:0.,sc=0.; for(int i=0;i<9;i++){ float f=float(i)+sd,an=h(vec2(f,3.))*3.1416; vec2 dr=vec2(cos(an),sin(an)); float al=dot(p,dr)-(h(vec2(f,8.))-.5)*.9,dd=abs(dot(p,vec2(-dr.y,dr.x))-(h(vec2(f,5.))-.5)*1.5+al*al*.15),ln=.12+.3*h(vec2(f,6.)); sc+=smoothstep(.011,.002,dd)*smoothstep(ln,ln*.4,abs(al))*(.35+.65*h(vec2(f,9.))); }
+  col+=vec3(1.,.93,.82)*sc*(.07+.22*pow(sp,2.)); float dirt=fbm(p*5.+sd); col=mix(col,vec3(.035,.026,.018),smoothstep(.66,1.02,r+(dirt-.5)*.42)*.72); col+=vec3(.5,.42,.3)*.035*smoothstep(.5,.8,fbm(p*3.+sd+4.))*z;
   col=col/(1.+col*.28); o=vec4(pow(col,vec3(.4545*1.35)),1.)*smoothstep(1.,.975,r); }`;
 const RED = { uDeep: [0.09, 0.002, 0.004], uMid: [0.66, 0.028, 0.02], uHot: [1, 0.3, 0.12] }, BLUE = { uDeep: [0.003, 0.012, 0.09], uMid: [0.02, 0.17, 0.72], uHot: [0.3, 0.72, 1] };
 

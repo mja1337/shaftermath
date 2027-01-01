@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, heads, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
+import { MONSTERS, FAN, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, heads, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -13,6 +13,8 @@ import { NOTICE } from '../data/senses.js';
 import { hushed } from './arrive.js';
 import { NIGHT } from '../data/office.js';
 import { staffAI, boardAI, stamp, audited, noted, caught } from './staff.js';
+import { skullyAI, lastWords } from './skully.js';
+import { SKULLY } from '../data/skully.js';
 import { drawn } from './hewer.js';
 import { crewAI, contractorAI, shriek, throwStick, letGo } from './crew.js';
 import { tickRoof } from './seam.js';
@@ -90,7 +92,7 @@ export function spawnFloor(L, mlvl) {
   // Every floor has at least one leader with a pack, and one group of champions
   for (const want of [2, 1]) for (let i = 0; i < 12 && !led[want]; i++) pack(r.pick(rooms), 0.1, want);
   // Whatever was walled in with the treasure has been waiting. It cannot hear the rest of the floor.
-  for (const v of L.vaults) { const from = L.mons.length; pack(v, 0.1, r.chance(0.6) ? 2 : 1); pack(v, 0); for (const m of L.mons.slice(from)) m.vault = v; }
+  for (const v of L.vaults) { const from = L.mons.length; if (v.lair) { const m = put(L, SKULLY.key, mlvl, v.cx + 0.5, v.cy + 0.5); if (m) m.vault = v; continue; } pack(v, 0.1, r.chance(0.6) ? 2 : 1); pack(v, 0); for (const m of L.mons.slice(from)) m.vault = v; }
   // The Training Wing: whatever it was that got you, one exhibit at a time
   L.shows.forEach((q, i) => {
     const id = {}, from = L.mons.length, bed = L.rooms.find((o) => o.x === q.x && o.y === q.y), spare = r.shuffle(['swift', 'brutal', 'vampiric', 'rallying', 'warding']);
@@ -185,7 +187,7 @@ function updateMonsters(G, dt) {
     if (m.state === 'rise') { if ((m.t += dt) > RISE) { m.state = 'chase'; m.cd = 0.5; } continue; }
     if (m.hidden && !under(m)) m.hidden = false; // up and about, so no more pretending
     if (m.def.boss) { BOSS[m.key](G, m, dt * k, dt); continue; }
-    if (staffAI(G, m, dt * k) || crewAI(G, m, dt * k) || handsAI(G, m, dt * k)) continue;
+    if (skullyAI(G, m, dt * k) || staffAI(G, m, dt * k) || crewAI(G, m, dt * k) || handsAI(G, m, dt * k)) continue;
     if (m.def.spawns) { sacAI(G, m, Math.min(...G.crew.map((p) => dist(m, p)))); continue; }
     normalAI(G, m, dt * k);
   }
@@ -273,9 +275,9 @@ function strike(G, m, target, d) {
   m.state = 'chase'; m.t = 0; m.cd = def.cd * m.cdK * rng.range(0.85, 1.15);
   if (def.bursts) { m.life = 0; G.killMonster(m, { self: true }); return; } if (def.throws) { for (let i = m.elite === 2 ? 3 : 1; i > 0; i--) throwStick(G, m, target, i > 1 ? 2.2 : 0.7); return; }
   if (def.ranged) {
-    const n = m.elite === 2 ? 3 : 1;
+    const n = m.elite === 2 ? FAN.n : 1;
     const volt = def.el === 'volt';
-    for (let i = 0; i < n; i++) shoot(G, { x: m.x + Math.cos(a) * 0.4, y: m.y + Math.sin(a) * 0.4, dir: a + (i - (n - 1) / 2) * 0.22, speed: 7, range: def.range + 2, team: 'm', dmg: hitDmg(m), look: volt ? 'spark' : def.fines ? 'memo' : def.whistles ? 'steam' : 'acid', color: def.glow, r: 0.2, src: m });
+    for (let i = 0; i < n; i++) shoot(G, { x: m.x + Math.cos(a) * 0.4, y: m.y + Math.sin(a) * 0.4, dir: a + (i - (n - 1) / 2) * 0.22, speed: 7, range: def.range + 2, team: 'm', dmg: hitDmg(m), look: volt ? 'spark' : def.fines ? 'memo' : def.whistles ? 'steam' : 'acid', color: def.glow, r: 0.2, src: m, fan: n > 1 });
     sfx(volt ? 'zap' : def.fines ? 'paper' : def.whistles ? 'toot' : 'spit'); if (def.fines) audited(G, m); if (def.whistles) press(G, PRESSURE.shot); return;
   }
   const big = def.unique || def.life > 45;
@@ -431,7 +433,7 @@ function applyPush(L) {
   for (const m of L.mons) if (m.px || m.py) { moveBody(L, m, m.px, m.py); m.px = m.py = 0; }
 }
 
-const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise', 'flee', 'print', 'dig', 'burrow', 'heave', 'stuck', 'stoke'];
+const STATES = ['sleep', 'chase', 'wind', 'leap', 'call', 'aim', 'rush', 'slam', 'search', 'surge', 'rise', 'flee', 'print', 'dig', 'burrow', 'heave', 'stuck', 'stoke', 'heap', 'sulk'];
 /** Down under the floor, where nothing but the roof can touch it. */
 export const under = (m) => m.state === 'burrow' || m.state === 'heave';
 /** What teammates need to see of each monster that is up, many times a second. */
@@ -460,7 +462,7 @@ export function glideMonsters(L, dt) {
 export const BUGS = ['bug', 'nipper', 'shellback'];
 /** Everything that happens where a monster dies, apart from rewards. */
 export function deathEffects(G, m) {
-  const def = m.def; noted(G, m); letGo(G, m);
+  const def = m.def; noted(G, m); letGo(G, m); if (m.key === SKULLY.key) lastWords(G, m);
   burst(G, m.x, m.y, def.machine ? '#ffc46b' : def.blood, 14 * def.size, { speed: 3.6, up: 90, z: 14, glow: def.machine });
   decal(G, m.x, m.y, def.machine ? '#14120f' : def.blood, 0.55 * def.size + 0.2);
   if (def.machine) smoke(G, m.x, m.y, 6);

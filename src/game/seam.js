@@ -2,7 +2,7 @@
 // What falls blocks the way like a wall until it slumps, so it can shut a pack out, but never shuts you in for long. The numbers are in data/seam.js.
 // Everyone hears that a prop has gone. The host's browser decides when the roof falls and where the stones land, and tells the others.
 //   L.falls  roof about to come down: { x, y, r, t, worth, by }, t: seconds left. worth: clearing it earns something, if anybody is near. Only the host knows. by: a Hewer pulled it down, 1 plus which version of the skill, see bringDown in hewer.js
-//   L.piles  what came down: { x, y, t, s, f, r, xp }, t: seconds until it slumps, and 0 or less once it has. s: its shape. f: which fall it belongs to. xp: worth something to a Hewer who clears it. by: as for falls, see hewer.js. Only the host knows that too
+//   L.piles  what came down: { x, y, t, s, f, r, xp }, t: seconds until it slumps, and 0 or less once it has. s: its shape. f: which fall it belongs to. xp: worth something to a Hewer who clears it, which shows as ore in the stone. by: as for falls, see hewer.js. What you brought down yourself is darker
 import { ROOF, PILE, span } from '../data/seam.js';
 import { BRING, DIGOUT } from '../data/hewer.js';
 import { V } from '../data/forms.js';
@@ -42,15 +42,15 @@ function comeDown(G, f) {
     if (!alive(m) || !beneath(L, f, m, m.r * 0.5)) continue; const big = Boolean(m.def.boss); if (f.by) { wedged(G, m); continue; } flushed(G, m); // what a Hewer pulled down hurts them when it lands, see below
     hurtMonster(G, m, { phys: ROOF.foe * k.life * rng.range(0.85, 1.15) * (big ? ROOF.boss : 1) }, { src: 'env', stun: ROOF.stun, passed: true });
   }
-  G.noise(ROOF.heard, f); const at = landing(G, f), id = ++G.ids.n, xp = Boolean(f.worth) && G.crew.some((p) => !p.dead && Math.hypot(p.x - f.x, p.y - f.y) < f.r + DIGOUT.near); G.wire?.('fall', f.x, f.y, f.r, at, id, f.by || 0); land(G, f, at, id, xp);
+  G.noise(ROOF.heard, f); const at = landing(G, f), id = ++G.ids.n, xp = Boolean(f.worth) && G.crew.some((p) => !p.dead && Math.hypot(p.x - f.x, p.y - f.y) < f.r + DIGOUT.near); G.wire?.('fall', f.x, f.y, f.r, at, id, f.by || 0, xp ? 1 : 0); land(G, f, at, id, xp);
 }
-/** The tiles the stones land on. Never on anybody, on a way out, or on anything you might want to reach. A Cave-In leaves none. */
+/** The tiles the stones land on. Never on anybody, on a way out, on loot, or on anything else you might want to reach. A Cave-In leaves none. */
 function landing(G, f) {
   if (f.by === 3) return [];
-  const L = G.level, R = Math.ceil(f.r), bodies = [...G.crew, ...G.pets, ...G.allies.flatMap((a) => a.pets), ...L.mons.filter((m) => alive(m) && !m.hidden)], keep = L.objs.filter((o) => KEEP.includes(o.type)), track = L.task?.track || [], out = [];
+  const L = G.level, R = Math.ceil(f.r), bodies = [...G.crew, ...G.pets, ...G.allies.flatMap((a) => a.pets), ...L.mons.filter((m) => alive(m) && !m.hidden)], keep = L.objs.filter((o) => KEEP.includes(o.type)), track = L.task?.track || [], loot = [...L.items.filter((g) => g.kind === 'item'), ...(L.ground?.values() || [])], out = [];
   for (let y = (f.y | 0) - R; y <= (f.y | 0) + R; y++) for (let x = (f.x | 0) - R; x <= (f.x | 0) + R; x++) {
     const i = y * L.w + x, q = { x: x + 0.5, y: y + 0.5 }; if (x < 1 || y < 1 || x >= L.w - 1 || y >= L.h - 1 || !L.tiles[i] || L.block[i] || !beneath(L, f, q)) continue;
-    if (bodies.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < PILE.gap + (b.r > 0.42 ? b.r - 0.42 : 0)) || keep.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 1.6) || track.some(([a, b]) => a === x && b === y)) continue; out.push(i);
+    if (bodies.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < PILE.gap + (b.r > 0.42 ? b.r - 0.42 : 0)) || keep.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 1.6) || loot.some((g) => Math.hypot(g.x - q.x, g.y - q.y) < PILE.loot) || track.some(([a, b]) => a === x && b === y)) continue; out.push(i);
   }
   return rng.shuffle(out).slice(0, PILE.most);
 }

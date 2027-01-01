@@ -18,7 +18,7 @@ export class Studio {
     const { x, r, prog } = this, { gl } = r, t = o.t || this.t, W = t.w, H = t.h, tmp = o.tmp || this.tmp, px = o.px || this.px, E = norm(eye), R0 = norm(cross([0, 0, 1], E)), U0 = cross(E, R0), c = Math.cos(roll), s = Math.sin(roll), R = R0.map((v, i) => v * c - U0[i] * s), U = R0.map((v, i) => v * s + U0[i] * c), hx = half, hy = (half * H) / W;
     const M = new Float32Array([R[0] / hx, U[0] / hy, -E[0] / 5, 0, R[1] / hx, U[1] / hy, -E[1] / 5, 0, R[2] / hx, U[2] / hy, -E[2] / 5, 0, -dot(centre, R) / hx, -dot(centre, U) / hy, dot(centre, E) / 5, 1]);
     x.bind(t); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    x.use(prog, { uStudio: M, uEye: E, uKey: o.key || [-0.55, 0.35, 0.9], uAlb: r.surf.alb, uNrm: r.surf.nrm, uNoise: r.surf.noise, uFine: 1 });
+    x.use(prog, { uStudio: M, uEye: E, uKey: o.key || [-0.55, 0.35, 0.9], uOld: o.old || 0, uAlb: r.surf.alb, uNrm: r.surf.nrm, uNoise: r.surf.noise, uFine: 1 });
     const d = new Float32Array(24 * list.length); list.forEach(([, m, tint, glow, gk = 1], i) => { d.set(m, i * 24); d.set([...(tint || WHITE), 0, 0, 0, 0, 0, ...(glow || WHITE), gk], i * 24 + 12); }); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW);
     list.forEach(([n], i) => { const m = r.assets.m[n]?.hi; if (!m) return; gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); for (let k = 0; k < 9; k++) gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, 96, i * 96 + (k % 6) * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, 1); });
     gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const g = tmp.getContext('2d'), img = g.createImageData(W, H); let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -40,7 +40,7 @@ export class Studio {
   /** A flat piece of the interface, w x h units around (0, z), at the given number of picture pixels per unit. */
   plate(name, w, h, z, ppu, tint) {
     const { x } = this, W = Math.round(w * ppu * 2), H = Math.round(h * ppu * 2), t = x.target(W, H, ['rgba8'], { depth: 'd24' }), tmp = makeCanvas(W, H), out = makeCanvas(W / 2, H / 2);
-    this.shoot(Array.isArray(name) ? name : [[name, mat(0, 0, 0, 0), tint, WHITE, 1]], [1, 0, 0], 0, [0, 0, z], w / 2, { t, tmp, px: new Uint8Array(W * H * 4), key: [0.62, -0.42, 0.78] }); x.free(t); const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(tmp, 0, 0, W / 2, H / 2); return out;
+    this.shoot(Array.isArray(name) ? name : [[name, mat(0, 0, 0, 0), tint, WHITE, 1]], [1, 0, 0], 0, [0, 0, z], w / 2, { t, tmp, px: new Uint8Array(W * H * 4), key: [0.62, -0.42, 0.78], old: 1 }); x.free(t); const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(tmp, 0, 0, W / 2, H / 2); return out;
   }
   /** A posed character, drawn into the given canvas. */
   portrait(canvas, G, face = 0.35) {

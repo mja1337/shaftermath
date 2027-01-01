@@ -60,6 +60,7 @@ family('boots', { slot: 'boots', w: 2, h: 2, sockets: 0, kind: 'Boots' },
 B.implant1 = { id: 'implant1', type: 'implant', tier: 0, name: 'Neural Implant', slot: 'implant', w: 1, h: 1, lvl: 1, reqLvl: 1, req: {}, sockets: 0, kind: 'Implant', jewel: true };
 B.module1 = { id: 'module1', type: 'module', tier: 0, name: 'Module', slot: 'module', w: 1, h: 1, lvl: 1, reqLvl: 1, req: {}, sockets: 0, kind: 'Module', jewel: true };
 B.chip = { id: 'chip', type: 'chip', tier: 0, name: 'Data Chip', slot: null, w: 1, h: 1, lvl: 1, reqLvl: 1, req: {}, sockets: 0, kind: 'Data Chip' };
+B.relic = { id: 'relic', type: 'relic', tier: 0, name: 'Paperwork', slot: null, w: 1, h: 1, lvl: 1, reqLvl: 1, req: {}, sockets: 0, kind: 'Paperwork' };
 
 export const BASES = B;
 /** Two pistols at once, for a Marine. They take turns, and speed is how much quicker the pair fires than one on its own. */

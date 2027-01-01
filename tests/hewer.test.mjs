@@ -1,4 +1,4 @@
-// The Hewer: picks and no guns, beats and the life they bring back, the hook, opening armour, the brace, and digging out from under a fall.
+// The Hewer: picks and no guns, beats and the life they bring back, the hook, opening armour, the brace, and breaking fallen stones.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, HEARD } from '../src/game/world.js';
@@ -17,10 +17,11 @@ import { RNG } from '../src/core/util.js';
 import { rollDrops } from '../src/game/loot.js';
 import { giveWay, pileAt, propGone, raise, standing } from '../src/game/seam.js';
 import { meleeSwing } from '../src/game/skills.js';
-import { armoured, beatsOf, canDig, chains, dig, fury, isLoose, landed, light, perk } from '../src/game/hewer.js';
-import { FIX, FIX_XP } from '../src/game/traps.js';
+import { armoured, beatsOf, canDig, chains, fury, isLoose, landed, light, perk } from '../src/game/hewer.js';
+import { FIX_XP } from '../src/game/traps.js';
 import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEAT, heatOf, HEWER, HOOK, PCT, pctOf, RHYTHM, SCATTER, SHIFT, SHOULDER, WIND, windMost } from '../src/data/hewer.js';
-import { DRILL, ROOF } from '../src/data/seam.js';
+import { DRILL, PILE, ROOF } from '../src/data/seam.js';
+import { autoPlace, findSpot } from '../src/game/grid.js';
 import { pace } from '../src/game/player.js';
 import { recharge } from '../src/data/classes.js';
 import { CLASSES, SKILLS, classSkills, breakPct } from '../src/data/classes.js';
@@ -147,9 +148,9 @@ test('Shoulder Through goes through scenery, a cracked wall and fallen stones, b
   const c = pit(); giveWay(c.G, 33.5, 30.5, 1.4); run(c.G, 2.4, () => { c.p.life = c.G.S.maxLife; }); assert.ok(pileAt(c.L, 33.5, 30.5)); c.p.cds = {}; use(c.G, 2, { x: 40, y: 30.5 }, 0.1); run(c.G, 0.6); assert.ok(!pileAt(c.L, 33.5, 30.5)); assert.ok(c.p.x > 35, `${c.p.x}`); assert.ok(c.L.piles.some(standing), 'the rest of the fall stays');
   for (const type of ['chest', 'sealed']) { const d = pit(), shut = { type, x: 33.5, y: 30.5, r: 0.5, solid: true, seed: 0.5, i: 0 }; d.L.objs.push(shut); for (let y = 20; y < 40; y++) if (y !== 30) d.L.tiles[y * d.L.w + 33] = 0; d.L.block[30 * d.L.w + 33] = 1; use(d.G, 2, { x: 40, y: 30.5 }, 0.1); run(d.G, 0.6); assert.equal(shut.type, type); assert.ok(d.p.x < 33.2, type); }
 });
-test('Bring It Down drops the roof where you point: it hurts them, and you, leaves stones, and is not worth digging out', () => {
+test('Bring It Down drops the roof where you point: it hurts them, and you, leaves stones, and is not worth breaking', () => {
   const { G, L, p } = pit(), under = put(G, 'shellback', 34.5), out = post(G, 'nipper', 38.5); under.face = Math.PI; use(G, 3, { x: 34.5, y: 30.5 }, 0.3, () => still(under, 34.5)); assert.equal(L.falls.length, 1); assert.ok(L.areas.some((a) => a.marker), 'everybody can see where'); assert.equal(under.life, under.maxLife, 'not yet'); const was = p.life; let stun = 0; run(G, BRING.warn + 0.3, () => { still(under, 34.5); stun = Math.max(stun, under.stun); });
-  const got = under.maxLife - under.life, most = G.S.weapon.max * (SKILLS.bringdown.pct(3) / 100) * Math.max(1, G.S.critMult) * 1.5; assert.ok(got > G.S.weapon.min && got <= most, `${got} of ${most}`); assert.equal(out.life, out.maxLife); assert.ok(p.life >= was, 'you stood clear'); const stones = L.piles.filter(standing); assert.ok(stones.length > 1); p.x = stones[0].x - 1; p.y = stones[0].y; assert.ok(canDig(G, stones[0])); assert.equal(xpFrom(G, () => { dig(G, stones[0]); run(G, 1.4); }), 0, 'no experience for your own fall');
+  const got = under.maxLife - under.life, most = G.S.weapon.max * (SKILLS.bringdown.pct(3) / 100) * Math.max(1, G.S.critMult) * 1.5; assert.ok(got > G.S.weapon.min && got <= most, `${got} of ${most}`); assert.equal(out.life, out.maxLife); assert.ok(p.life >= was, 'you stood clear'); const stones = L.piles.filter(standing); assert.ok(stones.length > 1); L.mons = []; assert.ok(canDig(G, stones[0])); assert.ok(stones.every((q) => q.by && !q.xp), 'and they look it'); assert.equal(xpFrom(G, () => chop(G, stones[0])), 0, 'no experience for your own fall');
   const me = pit(); me.p.safe = 0; use(me.G, 3, { x: me.p.x + 1, y: me.p.y }, 0.3); const life = me.p.life; run(me.G, BRING.warn + 0.3); assert.ok(me.p.life < life, 'it does not care who is under it');
   const d = pit(); d.L.arena = true; d.G.p.act = null; use(d.G, 3, { x: 34.5, y: 30.5 }, 0.3); assert.equal(d.L.falls.length, 0); assert.ok(d.G.ui.log.said.some((t) => /no roof/.test(t))); d.L.arena = false;
 });
@@ -166,27 +167,40 @@ test('the Board shrugs off part of what a Hewer does on Threat Level 1, and noth
   for (const key of ['chair', 'treasurer', 'secretary']) { near(took(HEWER, 1, key), 1 - BOARD.proof[1], key); near(took(HEWER, 3, key), 1, `${key} on Midnight`); near(took('marine', 1, key), 1, `${key} against a Marine`); } near(took(HEWER, 1, 'chair', { src: 'env' }), 1, 'the roof'); near(took(HEWER, 1, 'foreman'), 1, 'another boss');
 });
 
-// ---------- digging out ----------
+// ---------- breaking fallen stones ----------
 /** A fall of three stones beside you. worth: a prop broke, rather than somebody pulling it down. */
 const fallen = (G, worth = true, x = G.p.x + 1.7) => { giveWay(G, x, G.p.y, 1.6, worth); run([G], 2.4, () => { G.p.life = G.S.maxLife; }); return G.level.piles.filter(standing); };
 const xpFrom = (G, fn) => { const was = G.hero.xp + G.hero.level * 1e7; fn(); return G.hero.xp + G.hero.level * 1e7 - was; };
-test('a Hewer clears a whole fall in one go, for what a trap is worth, once', () => {
+/** Stands beside a stone and swings at it, n times. others: games that run along. */
+const chop = (G, q, n = DIGOUT.blows, others = []) => { G.p.x = q.x - 1; G.p.y = q.y; for (let i = 0; i < n; i++) for (let t = 0; t < 1.2; t += 1 / 30) { G.p.energy = 1e4; for (const g of [G, ...others]) g.update(1 / 30, look(g, g === G && t < 0.05 ? 0 : -1, q)); } };
+test('two swings clear a whole fall, for what a trap is worth, once', () => {
   const { G, p } = hall(), all = fallen(G); assert.ok(all.length > 1 && all.every((q) => q.f === all[0].f)); const near = all.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; assert.ok(canDig(G, near)); const other = { ...near, x: 25.5, y: 25.5, f: near.f + 1000 }; G.level.piles.push(other); G.level.block[25 * G.level.w + 25] = 2;
-  const sent = []; const learn = G.learn; G.learn = (xp, l) => { sent.push(xp); return learn.call(G, xp, l); }; const got = xpFrom(G, () => { dig(G, near); assert.equal(p.act.id, 'dig'); assert.equal(p.act.dur, FIX); run(G, FIX - 0.2); assert.ok(standing(near), 'only at the end'); run(G, 0.3); }); assert.ok(got > 0); assert.deepEqual(sent, [FIX_XP * scale(G.level.mlvl).xp]);
-  assert.ok(all.every((q) => !standing(q))); for (const q of all) assert.equal(G.level.block[(q.y | 0) * G.level.w + (q.x | 0)], 0, 'the way is open'); assert.ok(standing(other), 'another fall stays'); assert.ok(!canDig(G, near)); assert.equal(xpFrom(G, () => { dig(G, near); run(G, 1.5); }), 0, 'once');
+  const sent = []; const learn = G.learn; G.learn = (xp, l) => { sent.push(xp); return learn.call(G, xp, l); }; assert.equal(DIGOUT.blows, 2); chop(G, near, 1); assert.ok(all.every(standing), 'one is not enough'); assert.ok(near.hitT > 0, 'but it shows'); assert.ok(xpFrom(G, () => chop(G, near, 1)) > 0); assert.deepEqual(sent, [FIX_XP * scale(G.level.mlvl).xp]);
+  assert.ok(all.every((q) => !standing(q))); for (const q of all) assert.equal(G.level.block[(q.y | 0) * G.level.w + (q.x | 0)], 0, 'the way is open'); assert.ok(standing(other), 'another fall stays'); assert.ok(!canDig(G, near)); assert.equal(xpFrom(G, () => chop(G, near)), 0, 'once');
 });
-test('walking off stops it, and so does attacking', () => {
-  const { G, p } = hall(), all = fallen(G); dig(G, all[0]); run(G, 0.5); for (let i = 0; i < 4; i++) G.update(1 / 30, { move: { x: -1, y: 0 }, held: held(-1), aim: { x: p.x, y: p.y, target: null } }); assert.notEqual(p.act?.id, 'dig'); run(G, 1.2); assert.ok(all.every(standing));
-  dig(G, all[0]); run(G, 0.3); const m = put(G, 'nipper', p.x - 1.1); use(G, 0, m, 0.1); assert.notEqual(p.act?.id, 'dig'); run(G, 1.2); assert.ok(all.every(standing));
+test('swings that hit somebody leave the stones standing, so a wall you brought down stays up in a fight', () => {
+  const { G, p } = hall(), all = fallen(G), q = all[0]; p.x = q.x - 1; p.y = q.y; const m = put(G, 'nipper', q.x - 0.6, q.y + 0.3); for (let i = 0; i < 90; i++) { still(m, q.x - 0.6, q.y + 0.3); G.update(1 / 30, look(G, 0, q)); } assert.ok(m.life < m.maxLife, 'it was hit'); assert.ok(all.every(standing));
 });
-test('nobody but a Hewer has the button, and it is offered where the stones are', () => {
-  for (const cls of ['marine', 'psion', 'engineer']) { const { G } = hall(15, cls), all = fallen(G); assert.ok(all.length); assert.ok(!canDig(G, all[0])); dig(G, all[0]); assert.equal(G.p.act ?? null, null); }
-  const { G } = hall(), all = fallen(G); assert.ok(G.warned && all.length); G.level.arena = true; assert.ok(!canDig(G, all[0])); G.level.arena = false;
+test('nobody but a Hewer breaks them, and not in the arena', () => {
+  for (const cls of ['marine', 'psion', 'engineer']) { const { G } = hall(15, cls), all = fallen(G); assert.ok(all.length); assert.ok(!canDig(G, all[0])); chop(G, all[0]); assert.ok(all.every(standing), cls); }
+  const { G } = hall(), all = fallen(G); G.level.arena = true; assert.ok(!canDig(G, all[0])); G.level.arena = false;
 });
-test('no experience for roof that was pulled down on purpose, for one that fell far from everybody, or for a prop somebody put back', () => {
-  const zero = (fn) => { const { G } = hall(), all = fn(G); assert.ok(all.length, 'something fell'); G.p.x = all[0].x - 1; G.p.y = all[0].y; assert.equal(xpFrom(G, () => { dig(G, all[0]); run(G, 1.4); }), 0); assert.ok(all.every((q) => !standing(q)), 'but the way opens'); };
+test('no experience for roof that was pulled down on purpose, for one that fell far from everybody, or for a prop somebody put back, and the stones show which', () => {
+  const zero = (fn) => { const { G } = hall(), all = fn(G); assert.ok(all.length, 'something fell'); assert.ok(all.every((q) => !q.xp)); assert.equal(xpFrom(G, () => chop(G, all[0])), 0); assert.ok(all.every((q) => !standing(q)), 'but the way opens'); };
   zero((G) => fallen(G, false)); zero((G) => { giveWay(G, G.p.x + 1.7, G.p.y, 1.6); run(G, 2.4, () => { G.p.life = G.S.maxLife; }); return G.level.piles.filter(standing); }); zero((G) => { const x = G.p.x; G.p.x = 22; giveWay(G, 36, 30.5, 1.4, true); run(G, 2.4); G.p.x = x; return G.level.piles.filter(standing); });
-  const prop = (G, again) => { const L = G.level, o = { type: 'timber', x: 32.5, y: 30.5, r: 0.3, solid: true, seed: 0.5, i: 0 }; L.objs.push(o); if (again) { Object.assign(o, { type: 'rubble', was: 'timber', solid: false }); assert.ok(raise(G, o)); } propGone(G, o); L.objs.length = 0; run(G, 2.4, () => { G.p.life = G.S.maxLife; }); return L.piles.filter(standing); }; zero((G) => prop(G, true)); const { G } = hall(), all = prop(G, false); assert.ok(all.length); assert.ok(xpFrom(G, () => { G.p.x = all[0].x - 1; G.p.y = all[0].y; dig(G, all[0]); run(G, 1.4); }) > 0, 'a prop that broke by itself is'); assert.ok(DIGOUT.near > 0);
+  const prop = (G, again) => { const L = G.level, o = { type: 'timber', x: 32.5, y: 30.5, r: 0.3, solid: true, seed: 0.5, i: 0 }; L.objs.push(o); if (again) { Object.assign(o, { type: 'rubble', was: 'timber', solid: false }); assert.ok(raise(G, o)); } propGone(G, o); L.objs.length = 0; run(G, 2.4, () => { G.p.life = G.S.maxLife; }); return L.piles.filter(standing); }; zero((G) => prop(G, true)); const { G } = hall(), all = prop(G, false); assert.ok(all.length && all.every((q) => q.xp)); assert.ok(xpFrom(G, () => chop(G, all[0])) > 0, 'a prop that broke by itself is'); assert.ok(DIGOUT.near > 0);
+});
+test('stones never land on gear, and gear never lands on gear', () => {
+  const { G, L, p } = hall(); for (let k = 0; k < 12; k++) { L.items = []; L.piles = []; L.block.fill(0); for (let i = 0; i < 4; i++) G.scatter([{ kind: 'item', it: thing('module') }], p.x + 2, p.y); run(G, 0.8); const at = L.items.map((g) => [g.x, g.y]); for (let a = 0; a < at.length; a++) for (let b = 0; b < a; b++) assert.ok(Math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]) > 0.5); giveWay(G, p.x + 2, p.y, 2, true); run(G, 2.4, () => { p.life = G.S.maxLife; }); for (const q of L.piles.filter(standing)) for (const g of L.items) assert.ok(Math.hypot(q.x - g.x, q.y - g.y) >= PILE.loot - 1e-6); }
+});
+const page = { zoom: 1, labels: [], toPage: (x, y, z = 0) => ({ x: (x - y) * 32, y: (x + y) * 16 - z }), toWorld: (x, y) => ({ x: x / 64 + y / 32, y: y / 32 - x / 64 }) }, stick = () => ({ l: { x: 0, y: 0, m: 0 }, r: { x: 0, y: 0, m: 0 }, hit: new Array(20).fill(false), held: new Array(20).fill(false) });
+test('a heap can be picked up one after another: what does not fit, or what you threw down, comes last', () => {
+  const { G, L, p } = hall(); while (findSpot(G.hero.inv, makeChip('VEX'))) autoPlace(G.hero.inv, makeChip('VEX')); const big = thing('pick'), chip = G.hero.inv.items[0].it, c = new Controls({}, page), lay = (it, dx) => { const g = { kind: 'item', it, x: p.x + dx, y: p.y, t: 1, uidG: ++G.ids.n, color: '#fff' }; L.items.push(g); return g; };
+  const heavy = lay(big, 0.2), again = lay(makeChip('ORN'), 0.5); G.hero.inv.items.splice(0, 1); assert.ok(chip); assert.equal(c.near(G), again, 'the one that fits, although it is further off'); again.gone = true; L.items = [heavy]; assert.equal(c.near(G), heavy, 'and only then the one that does not'); L.items = []; const mine = lay(makeChip('KAI'), 0.1), other = lay(makeChip('RHO'), 0.7); (G.threw ||= new Set()).add(mine.it.uid); assert.equal(c.near(G), other);
+});
+test('a cracked wall you face, or point at, is attacked even with a monster beside you', () => {
+  for (const way of ['pad', 'click', 'keys']) { const { G, L, p } = hall(5), o = { type: 'crack', x: 31.5, y: 30.5, r: 0.5, solid: true, breakable: true, seed: 0.5, i: 0, hp: 40 }; L.objs.push(o); L.block[30 * L.w + 31] = 1; p.x = 30.2; p.face = 0; p.safe = 1e9; const m = put(G, 'nipper', 29.4, 31.2); run(G, 0.1, () => still(m, 29.4, 31.2)); L.seen.fill(1); const at = page.toPage(o.x, o.y, 20), input = { device: way === 'pad' ? 'pad' : 'mouse', keys: new Set(way === 'keys' ? [' '] : []), hits: new Set(way === 'keys' ? [' '] : []), pad: stick(), mouse: { ...at, left: way === 'click', leftHit: way === 'click', right: false, shift: false }, walk: () => null, use() {} }; if (way === 'pad') input.pad.held[0] = input.pad.hit[0] = true;
+    const ctl = new Controls(input, page).read(G, 1 / 30, false); if (way === 'click') { assert.equal(ctl.order.type, 'use'); assert.equal(ctl.order.target, o); } else { assert.ok(ctl.held[0], way); assert.ok(Math.hypot(ctl.aim.x - o.x, ctl.aim.y - o.y) < 0.6, `${way} ${ctl.aim.x} ${ctl.aim.y}`); } }
 });
 test('the fall itself hurts as much as it ever did', () => {
   const hurt = (cls) => { const { G, p } = hall(15, cls); p.safe = 0; G.S.armor = 0; const was = p.life; giveWay(G, p.x, p.y, 1.6, true); run(G, 2.2); return was - p.life; }; assert.ok(hurt(HEWER) > 0); assert.ok(hurt('marine') > 0);
@@ -196,13 +210,13 @@ test('the fall itself hurts as much as it ever did', () => {
 const hosting = (cls = 'marine') => { const G = start(cls); G.party = new Host(G); return G; };
 const join = (H, cls) => { const [a, b] = pair(), hero = start(cls).hero; H.party.knock(a); b.send([['hi', K.VERSION, K.packLook(hero)]]); H.update(1 / 30, look(H, -1)); const reply = b.drain().find((m) => m[0] === 'welcome'); assert.ok(reply); const G = new Game(hero, stub(), (g) => new Guest(g, b, reply[1])); G.run.lifts.push(5, 9, 13); run([H, G], 0.2); return G; };
 const both = (host, guest) => { const H = hosting(host), G = join(H, guest); H.enter(15); G.enter(15); run([H, G], 0.4); for (const q of [H, G]) { q.p.safe = 1e9; q.p.energy = 1e4; } clear(H); clear(G); G.p.y = 31.5; run([H, G], 0.2); return { H, G }; };
-test('version 18: a Hewer looks the same to a friend, with both picks, the beats and the chain', () => {
-  assert.equal(K.VERSION, 18); const { H, G } = both(HEWER, HEWER), seen = G.allies[0]; assert.equal(seen.hero.cls, HEWER); assert.equal(seen.hero.equip.weapon.base, 'pick1'); assert.equal(seen.hero.equip.offhand.base, 'pick1'); const m = put(H, 'contractor', 35, 30.5); run([H, G], 0.3, () => still(m, 35)); H.p.beats = 7; H.p.beatT = H.p.hotT = 9; H.p.hook = { m, t: 3, x: m.x, y: m.y }; run([H, G], 0.2, () => still(m, 35)); assert.equal(Math.floor(seen.p.beats), 7); assert.equal(seen.p.line, m.id); assert.ok(chains(G).some(([a, b]) => a === seen.p && b.id === m.id));
+test('version 19: a Hewer looks the same to a friend, with both picks, the beats and the chain', () => {
+  assert.equal(K.VERSION, 19); const { H, G } = both(HEWER, HEWER), seen = G.allies[0]; assert.equal(seen.hero.cls, HEWER); assert.equal(seen.hero.equip.weapon.base, 'pick1'); assert.equal(seen.hero.equip.offhand.base, 'pick1'); const m = put(H, 'contractor', 35, 30.5); run([H, G], 0.3, () => still(m, 35)); H.p.beats = 7; H.p.beatT = H.p.hotT = 9; H.p.hook = { m, t: 3, x: m.x, y: m.y }; run([H, G], 0.2, () => still(m, 35)); assert.equal(Math.floor(seen.p.beats), 7); assert.equal(seen.p.line, m.id); assert.ok(chains(G).some(([a, b]) => a === seen.p && b.id === m.id));
 });
-test('digging out together: whoever does it gets the experience, once, and the way opens for both', () => {
+test('breaking stones together: whoever does it gets the experience, once, and the way opens for both', () => {
   for (const [host, guest, who] of [['marine', HEWER, 1], [HEWER, 'marine', 0], [HEWER, HEWER, 1]]) {
     const { H, G } = both(host, guest), all = [H, G]; giveWay(H, 33, 31, 1.6, true); run(all, 2.8); const mine = all[who], stones = mine.level.piles.filter(standing); assert.ok(stones.length, 'both see it'); assert.equal(stones.length, all[1 - who].level.piles.filter(standing).length); const q = stones[0]; mine.p.x = q.x - 1; mine.p.y = q.y; run(all, 0.3); assert.ok(canDig(mine, q));
-    const other = all[1 - who], a = mine.hero.xp + mine.hero.level * 1e7, b = other.hero.xp + other.hero.level * 1e7; dig(mine, q); if (canDig(other, other.level.piles.find((z) => z.f === q.f))) { other.p.x = q.x - 1; other.p.y = q.y; run(all, 0.1); dig(other, other.level.piles.find((z) => z.f === q.f)); } run(all, 2); const da = mine.hero.xp + mine.hero.level * 1e7 - a, db = other.hero.xp + other.hero.level * 1e7 - b;
+    const other = all[1 - who], a = mine.hero.xp + mine.hero.level * 1e7, b = other.hero.xp + other.hero.level * 1e7; assert.ok(other.level.piles.filter(standing).every((z) => z.xp && z.by === q.by), 'and it looks the same to both'); chop(mine, q, DIGOUT.blows, [other]); const left = other.level.piles.find((z) => z.f === q.f); if (left) chop(other, left, DIGOUT.blows, [mine]); run(all, 1); const da = mine.hero.xp + mine.hero.level * 1e7 - a, db = other.hero.xp + other.hero.level * 1e7 - b;
     assert.ok(da > 0, 'paid'); assert.equal(db, 0, 'and nobody twice'); for (const g of all) assert.equal(g.level.piles.filter(standing).length, 0);
   }
 });

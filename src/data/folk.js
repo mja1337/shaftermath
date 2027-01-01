@@ -1,4 +1,4 @@
-// The four people still alive in the mine. Each is walled into a hidden room on their own floor, knocking.
+// The five people still alive in the mine. Each is walled into a hidden room on their own floor, knocking.
 // Once rescued they live in town, at x, y with their stall beside them, and offer something nobody else does.
 // What they say is in data/talk.js. How they are found is in game/folk.js.
 
@@ -10,6 +10,7 @@ export const FOLK = {
   brannigan: { floor: 2, name: 'Brannigan', title: 'Driller', look: 'driller', x: 24, y: 18, face: 1.2, stall: ['drillrig', 25, 17], opens: 'Drills sockets into your gear', hail: '“Took your time! I have been knocking since Tuesday. Is it Tuesday?”' },
   pom: { floor: 3, name: 'Auntie Pom', title: 'Canteen Cook', look: 'cook', x: 16, y: 22, face: 0.7, stall: ['stove', 17, 21], opens: 'Cooks a hot meal that lasts all shift', hail: '“Look at you. Skin and bone. Up those stairs, I am making soup.”' },
   quill: { floor: 4, name: 'Quill', title: 'Tinkerer', look: 'tinker', x: 21, y: 22, face: 0.9, stall: ['bench', 22, 21], opens: 'Rolls new stats on your magic and rare gear', hail: '“Careful with that wall! Oh. Well. It was load-bearing, but never mind.”' },
+  tolliver: { floor: 6, name: 'Tolliver', title: 'Assayer', look: 'assayer', x: 12, y: 18, face: 0.9, stall: ['scales', 13, 17], opens: 'Knows every kind of gear there is, and how deep to look for it', hail: '“Put that down. No. Gently. Eleven pounds four. Thank you. Now, which way is out?”' },
 };
 export const knownFolk = (list) => (Array.isArray(list) ? Object.keys(FOLK).filter((k) => list.includes(k)) : []);
 /** Who can be found next, given who is home. */

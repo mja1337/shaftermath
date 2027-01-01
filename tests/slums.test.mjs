@@ -67,7 +67,7 @@ test('a friend who joins later sees which traps are off, and cannot claim that a
 });
 test('a body left on the old floors 1 to 4 can still be reached now that they have a new shape', () => {
   for (let seed = 1; seed <= 25; seed++) for (const floor of [1, 4]) {
-    const h = createHero('Test', 'marine'); h.run.seed = seed * 7919; h.run.corpses = [[3.5, 3.5], [30.2, 28.9], [50.5, 12.5]].map(([x, y]) => ({ floor, x, y, items: [], credits: 5 })); const G = new Game(h, ui()); G.enter(floor);
+    const h = createHero('Test', 'marine'); h.run.seed = seed * 7919; const G = new Game(h, ui()); G.run.corpses = [[3.5, 3.5], [30.2, 28.9], [50.5, 12.5]].map(([x, y]) => ({ floor, x, y, items: [], credits: 5 })); G.enter(floor);
     const seen = reach(G.level), all = G.level.objs.filter((o) => o.type === 'corpse'); assert.equal(all.length, 3); for (const o of all) assert.ok(seen[(o.y | 0) * G.level.w + (o.x | 0)], `seed ${seed} floor ${floor}: body at ${o.x}, ${o.y}`);
   }
 });

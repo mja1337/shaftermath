@@ -1,8 +1,10 @@
 // The interface on a phone: what is under each finger, the stick and buttons, and panels that fill the screen one at a time. Everything here waits for a first touch, and css/touch.css does the layout.
 import { sfx } from '../core/audio.js';
 import { TOUCH } from '../core/touch.js';
-import { settings, saveSettings } from '../core/save.js';
-import { baseOf, itemPrice, sellPrice } from '../game/items.js';
+import { settings, saveSettings, stashFor } from '../core/save.js';
+import { countOf } from '../game/tray.js';
+import { CHIPS } from '../data/named.js';
+import { baseOf, itemPrice, makeChip, sellPrice } from '../game/items.js';
 import { findSpot, removeItem } from '../game/grid.js';
 import { equipProblem, filledBy, skillLock, spareEmpty } from '../game/hero.js';
 import { SKILLS } from '../data/classes.js';
@@ -24,7 +26,7 @@ export const gridScale = (wide, side = 182) => Math.min(1.2, Math.max(0.9, (wide
 /** Below this height it is a phone on its side, and panels are laid out in columns so that nothing is off the screen. The same number is in css/touch.css. */
 export const SHORT = 560;
 /** Lists that can be longer than any screen. They come a page at a time. */
-const LISTS = '.heroes, .olds, .wares, .protos, .picks, .book';
+const LISTS = '.heroes, .olds, .wares, .protos, .picks, .book, .ledger';
 /** Which page each thing in a list goes on. rows: [top, bottom, is it a heading] of each, in order. Things side by side stay together, and a heading stays with what is under it. */
 export function paginate(rows, room) {
   const lines = [], of = rows.map(([top, low, head]) => { let l = lines.at(-1); if (l && (l.last === top || l.head)) l.low = Math.max(l.low, low); else lines.push(l = { top, low }); l.last = top; l.head = head; return l; });
@@ -71,9 +73,9 @@ export class Thumbs {
     this.fill(); const { ui } = this, at = document.elementFromPoint(x, y), el = at?.closest('[data-act]'), box = !el && at?.closest('label')?.querySelector('input'); if (box) { box.focus(); return; } // the word next to a box is as good as the box
     this.typed(); if (!el || (ui.upright && !el.closest('#turn'))) return; const d = el.dataset, held = ui.G?.hero.held;
     if (d.act.startsWith('t-')) { if (el.getAttribute('aria-disabled') === 'true') sfx('error'); else this.run(d.act.slice(2), d); return; }
-    if (!['cell', 'slot', 'learn', 'keep'].includes(d.act)) { ui.act(el, false); return; }
+    if (!['cell', 'slot', 'learn', 'keep', 'chip'].includes(d.act)) { ui.act(el, false); return; }
     if (held) { const it = this.itemAt(el); if (it?.sockets) ui.act(el, false); else { sfx('error'); ui.G.warn('Tap an item with an empty socket'); } return; }
-    const it = this.itemAt(el); this.sel = d.act === 'learn' ? { id: d.id } : it ? { it } : null; this.got = null; sfx('ui'); this.restore(); this.lies = ui.hover ? ui.key(ui.hover) : ''; ui.showTip();
+    const it = this.itemAt(el); this.sel = d.act === 'learn' ? { id: d.id } : d.act === 'chip' ? { chip: d.id } : it ? { it } : null; this.got = null; sfx('ui'); this.restore(); this.lies = ui.hover ? ui.key(ui.hover) : ''; ui.showTip();
   }
   /** A finger that slid over a list turns the page. */
   flick(x, y, dx, dy) {
@@ -118,7 +120,7 @@ export class Thumbs {
   /** Shows one page of every list that is too long, and puts the buttons for the others at the top of the panel, or next to the list's heading in a menu. */
   pages() {
     const { ui } = this; if (ui.screen !== this.on) { this.on = ui.screen; this.page = {}; } for (const list of document.querySelectorAll(`#panels :is(${LISTS}), #modal :is(${LISTS})`)) {
-      const rows = [...list.children]; if (!rows.length || !list.clientHeight || list.scrollHeight <= list.clientHeight + 2) continue; const key = list.className.split(' ').find((c) => LISTS.includes(`.${c}`)) + (ui.codex || ''), panel = list.closest('.panel'), bar = document.createElement('span'); bar.className = 'pager';
+      const rows = [...list.children]; if (!rows.length || !list.clientHeight || list.scrollHeight <= list.clientHeight + 2) continue; const key = list.className.split(' ').find((c) => LISTS.includes(`.${c}`)) + (list.dataset.page || ui.codex || ''), panel = list.closest('.panel'), bar = document.createElement('span'); bar.className = 'pager';
       let head = list.previousElementSibling; if (head && !head.matches('h3')) head = head.previousElementSibling?.matches('h3') ? head.previousElementSibling : null;
       if (panel) panel.querySelector('header').insertBefore(bar, panel.querySelector('header :is(.purse, .x)')); else if (head) head.append(bar); else { list.after(bar); list.style.maxHeight = `${list.clientHeight - 44}px`; }
       const on = paginate(rows.map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight, e.matches('h3')]), list.clientHeight), last = on.at(-1), sel = rows.findIndex((e) => e.matches('.picked')), moved = sel >= 0 && this.sel?.it !== this.seen; if (moved) { this.seen = this.sel.it; this.page[key] = on[sel]; }
@@ -129,7 +131,7 @@ export class Thumbs {
   }
   /** Finds what was picked. Nothing if it was sold, dropped or put where it cannot be seen. */
   restore() {
-    const { ui, sel } = this, { panels } = ui.els; let el = null; if (sel?.id) el = panels.querySelector(`[data-act="learn"][data-id="${sel.id}"]`); else if (sel?.it) el = [...panels.querySelectorAll('[data-act="cell"], [data-act="slot"], [data-act="keep"]')].find((e) => this.itemAt(e) === sel.it) || null;
+    const { ui, sel } = this, { panels } = ui.els; let el = null; if (sel?.id) el = panels.querySelector(`[data-act="learn"][data-id="${sel.id}"]`); else if (sel?.chip) el = panels.querySelector(`[data-act="chip"][data-id="${sel.chip}"]`); else if (sel?.it) el = [...panels.querySelectorAll('[data-act="cell"], [data-act="slot"], [data-act="keep"]')].find((e) => this.itemAt(e) === sel.it) || null;
     if (!el) this.sel = null; panels.querySelector('.picked')?.classList.remove('picked'); el?.classList.add('picked'); ui.setHover(el);
   }
   /** The second column: what it is, and what you can do with it. */
@@ -139,11 +141,11 @@ export class Thumbs {
     if (h.held) { html = `<p class="note">Tap an item with an empty socket. ${h.held.chip} stays in it for good.</p>`; put('unhold', 'Not now'); } else if (it && d.act === 'slot') put('off', 'Take off'); else if (it && d.act === 'keep') { const full = !findSpot(h.inv, it); put('keep', full ? 'No room in your bag' : 'Keep this one', { cls: 'primary', off: full }); } else if (it && d.c === 'shop') { const p = it.back ?? itemPrice(it); const short = p - h.credits, full = !findSpot(h.inv, it); put('buy', short > 0 ? `${short.toLocaleString()} credits short` : full ? 'No room in your bag' : `Buy for ${p.toLocaleString()}`, { cls: 'primary', off: short > 0 || full }); } else if (it && d.c === 'stash') put('take', 'Put in bag', { cls: 'primary' });
     else if (it) {
       if (ui.left === 'quartermaster') put('sell', `Sell for ${sellPrice(it).toLocaleString()}`, { cls: 'primary' }); if (ui.left === 'stash') put('stash', 'Stash', { cls: 'primary' });
-      if (!it.known) put('scan', `Scan (${h.scans} left)`, { cls: acts.length ? '' : 'primary', off: h.scans < 1 }); else if (it.chip) { if (!this.list) put('fit', 'Put in a socket', { cls: acts.length ? '' : 'primary' }); } else put('wear', 'Equip', { cls: acts.length ? '' : 'primary', off: Boolean(equipProblem(h, G.S, it)) }); if (!this.list) put('drop', 'Drop');
-    } else if (d?.act === 'learn') { const s = SKILLS[d.id], wait = canPick(h, d.id); if (wait) put('form', 'Choose a version', { cls: 'primary' }); put('learn', 'Learn', { cls: wait ? '' : 'primary', off: wait || Boolean(skillLock(h, d.id)) }); if (formOf(h, d.id)) put('form', G.level.town ? 'Change version' : 'Versions'); if (s.type !== 'passive') put('bind', 'Choose a button', { off: !h.skills[d.id] }); }
+      if (!it.known) put('scan', `Scan (${h.scans} left)`, { cls: acts.length ? '' : 'primary', off: h.scans < 1 }); else if (it.relic) put('use', 'Use it', { cls: acts.length ? '' : 'primary' }); else if (it.chip) { if (!this.list) put('fit', 'Put in a socket', { cls: acts.length ? '' : 'primary' }); } else put('wear', 'Equip', { cls: acts.length ? '' : 'primary', off: Boolean(equipProblem(h, G.S, it)) }); if (!this.list) put('drop', 'Drop');
+    } else if (d?.act === 'chip') { const n = countOf(stashFor(h), d.id), to = CHIPS[CHIPS.findIndex((c) => c.id === d.id) + 1]; put('chipout', n && !findSpot(h.inv, makeChip(d.id)) ? 'No room in your bag' : 'Put one in bag', { cls: 'primary', off: !n || !findSpot(h.inv, makeChip(d.id)) }); if (to) put('chipfuse', `Fuse 3 into ${to.id}`, { off: n < 3 }); } else if (d?.act === 'learn') { const s = SKILLS[d.id], wait = canPick(h, d.id); if (wait) put('form', 'Choose a version', { cls: 'primary' }); put('learn', 'Learn', { cls: wait ? '' : 'primary', off: wait || Boolean(skillLock(h, d.id)) }); if (formOf(h, d.id)) put('form', G.level.town ? 'Change version' : 'Versions'); if (s.type !== 'passive') put('bind', 'Choose a button', { off: !h.skills[d.id] }); }
     if (this.list && !it && this.got) { const it = this.got, on = !h.inv.items.some((e) => e.it === it); html = `<p class="note got">${on ? 'You are wearing it now.' : 'It is in your bag.'}</p>${itemTip(G, it, { worn: on })}`; if (!on && it.known && !it.chip && !equipProblem(h, G.S, it)) put('don', 'Equip it now', { cls: 'primary' }); } // straight from the counter
     if (this.list && this.side === 'bag' && ui.shop.items.some((e) => e.it === this.sold)) put('undo', 'Undo last sale');
-    if (worn && it) put('unpick', 'What you wear'); const was = tip.querySelector('.cards'), top = was && this.last === this.sel ? was.scrollTop : 0; this.last = this.sel; tip.innerHTML = `<div class="cards">${html || `<p class="note">${ui.left === 'skills' ? 'Tap a skill to read about it, learn it, or choose its button.' : 'Tap an item to see what it is and what you can do with it.'}</p>`}</div><div class="acts">${acts.join('')}</div>`; tip.firstChild.scrollTop = top;
+    if (worn && it) put('unpick', 'What you wear'); const was = tip.querySelector('.cards'), top = was && this.last === this.sel ? was.scrollTop : 0; this.last = this.sel; tip.innerHTML = `<div class="cards">${html || `<p class="note">${ui.left === 'skills' ? 'Tap a skill to read about it, learn it, or choose its button.' : ui.left === 'stash' && ui.tab < 0 && this.side === 'left' ? 'Tap a chip to see what it does, take one out, or fuse three.' : 'Tap an item to see what it is and what you can do with it.'}</p>`}</div><div class="acts">${acts.join('')}</div>`; tip.firstChild.scrollTop = top;
     tip.classList.remove('snug', 'tight', 'split', 'versus'); if (this.short) for (const c of ['snug', 'tight']) if (tip.firstChild.scrollHeight > tip.firstChild.clientHeight + 2) tip.classList.add(c); // smaller print, rather than something out of sight
     if (it !== this.weighed) { this.weighed = it; this.versus = false; } tip.classList.toggle('versus', Boolean(this.versus)); const split = this.short && tip.querySelector('.worns') && (this.versus || tip.firstChild.scrollHeight > tip.firstChild.clientHeight + 2); tip.classList.toggle('split', Boolean(split)); // both do not fit, so it is one or the other
     if (split) tip.lastChild.insertAdjacentHTML('beforeend', btn('t-versus', this.versus ? 'Back to this one' : 'Compare'));
@@ -165,12 +167,15 @@ export class Thumbs {
       case 'off': ui.clickSlot(ui.hover.dataset.s, true); break;
       case 'buy': ui.buy(it); if (h.inv.items.some((e) => e.it === it)) { this.sel = null; this.got = it; } break;
       case 'don': ui.wear(h.inv, this.got); break;
+      case 'use': ui.use(it); break;
       case 'sell': { // the next one is picked for you, so a whole bag goes with one button. A finger that bounces does not sell two
         const now = performance.now(); if (now - (this.soldAt ?? -1e9) < 250) return; this.soldAt = now; const next = this.after(it); ui.sell(it); this.sold = it; this.sel = next; break;
       }
       case 'undo': ui.buy(this.sold); this.sel = { it: this.sold }; this.sold = null; break;
       case 'stash': { const next = this.after(it); ui.quick('inv', h.inv, it); if (!h.inv.items.some((e) => e.it === it)) this.sel = next; break; }
       case 'take': { const next = this.after(it), from = ui.stash; ui.quick('stash', from, it); if (!from.items.some((e) => e.it === it)) this.sel = next; break; }
+      case 'chipout': ui.clickChip(this.sel.chip, true); break;
+      case 'chipfuse': ui.run('trayfuse', { id: this.sel.chip }); break;
       case 'wear': ui.wear(h.inv, it); if (this.short && !h.inv.items.some((e) => e.it === it)) this.sel = null; break; // on a phone, back to everything you wear
       case 'scan': ui.scan(it); break;
       case 'fit': removeItem(h.inv, it); h.held = it; this.sel = null; sfx('pickup'); break;

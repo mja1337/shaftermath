@@ -1,7 +1,7 @@
 // The interface: HUD, panels, held item, tooltips, and moving around menus with a pad.
 import { BTN } from '../core/input.js';
 import { sfx, setVolume, setScore, initAudio, freshen } from '../core/audio.js';
-import { settings, saveSettings, saveHero, deleteHero, tabsOf, tabPrice, buyTab, TAB_PRICES, saveStash, exportSave, importSave, loadHeroes, forLink, fromLink, against, takeIn, goBack } from '../core/save.js';
+import { settings, saveSettings, saveHero, deleteHero, tabsOf, stashFor, tabPrice, buyTab, TAB_PRICES, saveStash, exportSave, importSave, loadHeroes, forLink, fromLink, against, takeIn, goBack } from '../core/save.js';
 import { pack, unpack, page, copy, kindOf } from '../core/code.js';
 import { hold, since } from '../core/keep.js';
 import { setAside, points } from '../core/restore.js';
@@ -15,7 +15,7 @@ import { mealPrice, surveyPrice } from '../data/folk.js';
 import { openCrate } from '../game/gamble.js';
 import { makeGrid, entryAt, overlapping, inBounds, autoPlace, removeItem, sortGrid } from '../game/grid.js';
 import { pairFor, barred } from '../data/bases.js';
-import { createHero, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, learnSkill, pickForm, resetCost, respec, xpFor } from '../game/hero.js';
+import { createHero, untried, equipItem, equipFromGrid, equipProblem, slotAccepts, filledBy, pairs, spareEmpty, fuse, unspent, changeClass, learnSkill, pickForm, resetCost, respec, xpFor } from '../game/hero.js';
 import { SKILLS, recharge } from '../data/classes.js';
 import { FORMS, canPick, picksOf } from '../data/forms.js';
 import { reshape } from '../game/forms.js';
@@ -28,9 +28,12 @@ import { Orbs } from './orbs.js';
 import { slotNames } from './controls.js';
 import { Talk } from './talk.js';
 import { BUTTONS, cap, signs, usePad } from './buttons.js';
-import { itemTip, esc, advised } from './tooltip.js';
+import { itemTip, esc, advised, better, fitWords } from './tooltip.js';
 import { fitFor } from '../game/fit.js';
-import { liftPanel, deskPanel, deskTabs } from './shift.js';
+import { STACK, countOf, knows, learn, stow, stowAll, takeOut, cleanName, tabCalled } from '../game/tray.js';
+import { RELICS, NOTES } from '../data/relics.js';
+import { bookPanel, transferScreen } from './assay.js';
+import { liftPanel, deskPanel, deskTabs, deskTier, raisePanel, leaving } from './shift.js';
 import { noticePanel } from './book.js';
 import { MEMOS } from '../data/memos.js';
 import { peril } from './ears.js';
@@ -60,13 +63,16 @@ import { rng, clamp } from '../core/util.js';
 const $ = (id) => document.getElementById(id), CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const KIT = { lamp: svg('<path d="M9 18h6M10 21h4M8.2 14.2a5.6 5.6 0 1 1 7.6 0c-.8.7-1 1.3-1 1.8H9.2c0-.5-.2-1.1-1-1.8z"/>'), noise: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>'), beacon: svg('<path d="M12 11v10M8 21h8M8.5 14.5a5 5 0 1 1 7 0M5.6 17.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>'), scan: svg('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/><path d="M8 9h8v6H8z" stroke-width="1.6"/>') };
-const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, lift: liftPanel, clerk: deskPanel, notice: noticePanel, char: P.charPanel, skills: P.skillsPanel };
+const PANEL = { quartermaster: P.shopPanel, medic: P.medicPanel, archivist: P.codexPanel, broker: P.brokerPanel, promoter: P.duelPanel, stash: P.stashPanel, fabricator: P.fabPanel, board: P.boardPanel, wick: P.surveyPanel, brannigan: P.drillPanel, pom: P.mealPanel, quill: P.rerollPanel, tolliver: bookPanel, lift: liftPanel, raise: raisePanel, clerk: deskPanel, notice: noticePanel, char: P.charPanel, skills: P.skillsPanel };
 /** How good a thing looks at a glance: by rarity, and one of a kind above all. */
 const worth = (it) => RARITY[it.rarity].rank + (isCorker(it) ? 1 : 0);
+/** How many seconds an upgrade is offered for. */
+const SWAP = 9;
+const alt2 = (pad) => (pad ? cap('X') : 'Right click');
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 /** What somebody can type in, on a menu. */
-const BOXES = ['hero-name', 'digits', 'paste', 'address'];
+const BOXES = ['hero-name', 'digits', 'paste', 'address', 'tab-name'];
 /** Seconds left on a boost. One that comes from where you stand is renewed all the time, so a number would only flicker. */
 const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
 /** Whether a code made from this says where this device is. Once the camera has been allowed it does, with the camera off as well. */
@@ -75,7 +81,7 @@ const shows = (sdp) => { const ways = String(sdp || '').match(/^a=candidate:.*$/
 export class UI {
   constructor(input, hooks) {
     Object.assign(this, { input, hooks, G: null, left: null, bag: false, screen: 'title', create: null, confirm: null, bind: null, dirty: true, hover: null, navKey: null, shop: null, line: '', reel: null, death: null, deaths: [], arrived: null, links: {}, asked: null, invite: null, reply: null, passed: null, repeat: 0, toasts: [], hud: {}, found: null, joining: null, hosting: null, problem: '', lookT: 0, sitOut: new Set(), tale: null });
-    this.els = { dare: $('dare'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this); this.talk = new Talk(this); this.lesson = new Lesson(this);
+    this.els = { dare: $('dare'), swap: $('swap'), panels: $('panels'), modal: $('modal'), tip: $('tooltip'), cursor: $('cursor'), banner: $('banner'), toasts: $('toasts'), hud: $('hud'), mapframe: $('mapframe'), party: $('party'), edges: $('edges'), task: $('task') }; this.thumbs = new Thumbs(this); this.talk = new Talk(this); this.lesson = new Lesson(this);
     const root = $('ui');
     root.addEventListener('mousemove', (e) => { if (this.input.touch.echo()) return; if (this.input.device !== 'pad') this.setHover(e.target.closest('[data-act]')); });
     root.addEventListener('mouseleave', () => { if (this.input.device !== 'pad') this.setHover(null); }); // a mouse lying still counts as leaving when a window closes under it
@@ -89,8 +95,8 @@ export class UI {
     // A name somebody else made up is out of the way as soon as you go to type your own, and comes back if you do not
     const named = (e, on) => { const c = this.create; if (e.target.id !== 'hero-name' || !c) return; c.typing = on; if (!c.own.trim()) { c.own = ''; e.target.value = on ? '' : c.name; } };
     root.addEventListener('focusin', (e) => named(e, true)); root.addEventListener('focusout', (e) => named(e, false));
-    root.addEventListener('keydown', (e) => { if (e.target.id === 'hero-name' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } if (e.target.id === 'digits' && e.key === 'Enter' && !this.knocking) { e.preventDefault(); this.run('knock'); } });
-    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.own = e.target.value; if (e.target.id === 'digits') this.digits = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) { const v = e.target.value; e.target.value = ''; this.arrive(v); } if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; for (const s of this.invite.slots) if (s.i) { s.sent = false; this.seal(s); } } });
+    root.addEventListener('keydown', (e) => { if (e.target.id === 'hero-name' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } if (e.target.id === 'tab-name' && e.key === 'Enter') { e.preventDefault(); this.run('tabsave'); } if (e.target.id === 'digits' && e.key === 'Enter' && !this.knocking) { e.preventDefault(); this.run('knock'); } });
+    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.own = e.target.value; if (e.target.id === 'digits') this.digits = e.target.value; if (e.target.id === 'tab-name' && this.naming) this.naming.text = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) { const v = e.target.value; e.target.value = ''; this.arrive(v); } if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; for (const s of this.invite.slots) if (s.i) { s.sent = false; this.seal(s); } } });
     $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); if (n && this.screen === 'saves') this.run('savesback'); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
     input.onDevice = (d) => { const was = document.body.dataset.device; document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; if (d === 'touch') { this.navKey = null; this.thumbs.build(); } if (d === 'touch' || was === 'touch') { this.hud = {}; this.hooks.layout(); } };
     input.onPad = (on, g) => { this.toast(on ? 'Controller connected' : 'Controller disconnected', '#9fe8ff'); if (on && g.mapping !== 'standard') this.toast('This browser does not know this controller’s layout. Try Chrome, Edge or Safari.', '#ffcf8a'); };
@@ -107,9 +113,10 @@ export class UI {
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
   /** The stash tab that is open. */
-  get stash() { const all = tabsOf(this.G.hero); return all[Math.min(this.tab, all.length - 1)]; }
+  /** The ordinary tab that is open. With the Chips tab open, which is number -1, things go to the first. */
+  get stash() { const all = tabsOf(this.G.hero); return all[Math.max(0, Math.min(this.tab, all.length - 1))]; }
 
-  attach(G) { this.G = G; this.talk.clear(); this.tab = 0; this.left = null; this.bag = false; this.screen = null; this.reel = null; this.shop = null; this.bind = null; if (G.hero.held) { const it = G.hero.held; G.hero.held = null; if (!autoPlace(G.hero.inv, it)) G.dropItem(it); } this.hud = {}; this.death = null; this.joining = null; this.problem = ''; this.dirty = true; }
+  attach(G) { this.G = G; this.reading(); this.assay = this.move = null; this.offers = []; this.talk.clear(); this.tab = 0; this.left = null; this.bag = false; this.screen = null; this.reel = null; this.shop = null; this.bind = null; if (G.hero.held) { const it = G.hero.held; G.hero.held = null; if (!autoPlace(G.hero.inv, it)) G.dropItem(it); } this.hud = {}; this.death = null; this.joining = null; this.problem = ''; this.dirty = true; }
 
   /** Puts an older copy of everything back. What there is now is set aside first, so this can be undone the same way. */
   async turnBack(q) {
@@ -125,6 +132,8 @@ export class UI {
   coach(dt) {
     const { G } = this, { p } = G, at = this.stood; if (at?.L !== G.level && G.level.town) this.visits = (this.visits || 0) + 1; this.here = at?.L === G.level ? this.here + dt : 0; this.still = at?.L === G.level && Math.hypot(p.x - at.x, p.y - at.y) < 0.05 ? this.still + dt : 0; this.stood = { L: G.level, x: p.x, y: p.y };
     this.hintT = (this.hintT ?? 2) - dt; if (this.busy || this.screen) return;
+    // The next Threat Level has just been opened, by you and in your own mine: said once, in town
+    if (this.here > 2.8 && G.level.town && !G.guest && !G.duel && !p.dead && !G.hero.lesson && untried(G.hero) > (G.hero.raised || 1)) { G.hero.raised = untried(G.hero); this.openPanel('raise'); sfx('level'); G.save(); return; }
     const told = (settings.told ||= settings.toldSets ? { sets: true } : {}), h = nextHint(G, this, told, this.hintT <= 0 && !this.els.toasts.childElementCount); if (!h) return;
     if (h.id === 'saved') this.nagged = { level: G.hero.level, visit: G.level.town ? this.visits : this.nagged?.visit }; else if (h.keep === 'hero') (G.hero.told ||= {})[h.id] = true; else { told[h.id] = true; saveSettings(); }
     this.hint(h.say(G, this.pad, this.touch)); this.hintT = HINT.gap;
@@ -152,6 +161,20 @@ export class UI {
       el.hidden = !v; if (!v) return; const others = D.seats.filter((s) => s !== G.me), k = this.touch ? ['', ''] : !this.pad ? ['Y', 'N'] : this.busy ? [cap('RT'), cap('LT')] : ['D-pad up', 'D-pad down'];
       el.innerHTML = `<b>${esc(nameOf(G, D.by))} challenges you to a duel</b><small>${others.length ? `${esc(names(G, others))} ${others.length > 1 ? 'are' : 'is'} invited too. ` : ''}Nothing is at stake.${G.level.town ? '' : ' A beacon will mark your place in the mine.'}</small><div class="row"><button class="btn" data-act="dareyes">Accept <em>${k[0]}</em></button><button class="btn" data-act="dareno">Decline <em>${k[1]}</em></button></div><i></i>`;
     }); if (D) this.set('daret', Math.round((D.t / DUEL.ask) * 100), (v) => { const bar = el.querySelector(':scope > i'); if (bar) bar.style.width = `${v}%`; });
+  }
+  /** What you have just picked up or scanned, if it beats what you wear. One press puts it on, and what it replaces goes into your bag. It waits while a window is open. */
+  upgrades(dt) {
+    const { G, els: { swap: el } } = this, h = G?.hero; if (G?.fresh?.length) { const has = new Set(h.inv.items.map((e) => e.it)); for (const it of G.fresh.splice(0)) if (advised() && has.has(it) && better(h, it)) this.offers = [...this.offers.filter((o) => o.it !== it), { it, t: SWAP }].slice(-5); }
+    const quiet = !G || this.busy || G.p.dead || G.duel || G.dare || G.level.arena; if (!quiet && this.offers.length) { this.offers = this.offers.filter((o) => h.inv.items.some((e) => e.it === o.it) && better(h, o.it)); const o = this.offers.at(-1); if (o && (o.t -= dt) <= 0) this.offers.pop(); }
+    const now = this.swap = quiet ? null : this.offers.at(-1) || null; this.late = now ? 0.7 : Math.max(0, (this.late || 0) - dt);
+    this.set('swap', now ? `${now.it.uid}|${this.input.device}` : '', (v) => {
+      el.hidden = !v; if (!v) return; const f = fitFor(h, now.it), old = h.equip[filledBy(h, f.slot)], key = this.touch ? '' : this.pad ? 'D-pad up' : 'G';
+      el.innerHTML = `<img src="${itemUrl(now.it)}" alt=""><span><b style="color:${itemColor(now.it)}">${esc(itemName(now.it))}</b><small>${old ? `Better than your ${esc(itemName(old))}` : 'Better than what you have'}</small><small class="nums">${esc(fitWords(f))}</small></span><button class="btn" data-act="puton">Put it on${key ? ` <em>${key}</em>` : ''}</button><i></i>`;
+    }); if (now) this.set('swapt', Math.round((now.t / SWAP) * 100), (v) => { const bar = el.querySelector(':scope > i'); if (bar) bar.style.width = `${v}%`; });
+  }
+  putOn() {
+    const { G, swap: o } = this; if (!o) return; const h = G.hero, f = fitFor(h, o.it), old = f && h.equip[filledBy(h, f.slot)]; this.offers = this.offers.filter((q) => q !== o);
+    if (this.wear(h.inv, o.it)) { this.toast(`Now ${['weapon', 'offhand'].includes(f.slot) ? 'using' : 'wearing'}: ${itemName(o.it)}${old ? `. Your ${itemName(old)} is in your bag` : ''}`, itemColor(o.it)); G.save(); } this.dirty = true;
   }
   answerDuel(yes) { const { G } = this, D = G?.dare; if (!D) return; if (yes && G.p.dead) { G.warn('You are down'); return; } G.dare = null; G.party.duel('answer', D.id, yes); if (yes && !G.duel) this.toast('You accepted. Waiting for the others', '#9fe8ff'); sfx(yes ? 'equip' : 'close'); this.dirty = true; }
   /** told: they have just told you a story, so the next one waits for another visit. */
@@ -196,7 +219,7 @@ export class UI {
   closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
-    if (this.talk.ring) this.talk.close(); else if (this.talk.typing) this.talk.stop(); else if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join' || this.screen === 'joinin' || this.screen === 'passed') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back');
+    if (this.talk.ring) this.talk.close(); else if (this.talk.typing) this.talk.stop(); else if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join' || this.screen === 'joinin' || this.screen === 'passed') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back'); else if (this.screen === 'tabname') this.run('tabcancel'); else if (this.screen === 'transfer') this.run('movecancel');
     else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); freshen(); }
   }
 
@@ -212,7 +235,7 @@ export class UI {
       if (k.has('c')) this.toggle('char');
       if (k.has('k')) this.toggle('skills'); if (k.has('x')) { G.swapWeapons(this.bag); this.dirty = true; }
       if (k.has('tab') || k.has('m')) this.cycleMap();
-      if (k.has('q')) G.useStim('stim'); if (k.has('e')) G.useStim('cell'); if (k.has('t')) G.openBeacon(); if (k.has('l')) G.toggleLamp();
+      if (k.has('g')) this.putOn(); if (k.has('q')) G.useStim('stim'); if (k.has('e')) G.useStim('cell'); if (k.has('t')) G.openBeacon(); if (k.has('l')) G.toggleLamp();
       const hs = this.hover?.dataset;
       if (this.left === 'skills' && hs?.act === 'learn') for (let i = 1; i <= 4; i++) if (k.has(String(i))) this.bindSkill(hs.id, i + 1);
     }
@@ -220,7 +243,7 @@ export class UI {
     if (G && this.shop && this.shopLvl !== G.hero.level && this.left !== 'quartermaster') this.shop = null;
     this.lookForGames(dt);
     if (this.dirty) this.render();
-    if (G) { this.updateHud(dt); this.dareCard(); } this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden || this.noTeam; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town) || this.noMap;
+    if (G) { this.updateHud(dt); this.dareCard(); } this.upgrades(dt); this.els.party.hidden = !G?.party?.team.size || this.els.hud.hidden || this.noTeam; this.els.mapframe.hidden = !(G && settings.map === 1 && !G.level.town) || this.noMap;
     this.els.task.hidden = !G || this.els.hud.hidden || this.noMap || !this.els.task.textContent; this.els.task.classList.toggle('up', this.els.mapframe.hidden);
     this.placeCursor();
   }
@@ -245,7 +268,8 @@ export class UI {
     if (!this.busy) {
       if (h[BTN.MENU]) this.escape();
       if (h[BTN.VIEW]) this.toggle('bag'); if (h[BTN.LEFT]) this.toggle('char'); if (h[BTN.RIGHT]) this.toggle('skills');
-      if (h[BTN.RS]) this.G?.swapWeapons(); if (h[BTN.LS]) this.G?.toggleLamp(); if (h[BTN.DOWN]) { if (this.talk.can) this.talk.down = 0.001; else this.cycleMap(); } if (h[BTN.UP]) this.G?.openBeacon(); if (h[BTN.LB]) this.G?.useStim('stim'); if (h[BTN.LT]) this.G?.useStim('cell');
+      if (h[BTN.RS]) this.G?.swapWeapons(); if (h[BTN.LS]) this.G?.toggleLamp(); if (h[BTN.DOWN]) { if (this.talk.can) this.talk.down = 0.001; else this.cycleMap(); } if (h[BTN.UP]) { if (this.swap) this.putOn(); else if (!(this.late > 0)) this.G?.openBeacon(); } // just too late for the offer is not asking for a beacon
+       if (h[BTN.LB]) this.G?.useStim('stim'); if (h[BTN.LT]) this.G?.useStim('cell');
       return;
     }
     // Direction, with a delay before it repeats
@@ -261,7 +285,7 @@ export class UI {
     else if (this.tale && (h[BTN.LB] || h[BTN.RB])) this.turnPage(h[BTN.RB] ? 1 : -1);
     else if (this.left === 'clerk' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { // step through the tabs on Dot's desk
       const all = deskTabs(this.G), n = all.length; if (!this.G.guest && n) { this.desk = all[(all.indexOf(this.desk) + (h[BTN.RB] ? 1 : n - 1)) % n]; this.navKey = null; this.dirty = true; sfx('ui'); }
-    } else if (this.left === 'stash' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { const n = Math.min(tabsOf(this.G.hero).length, TAB_PRICES.length) + 1; this.openTab((this.tab + (h[BTN.RB] ? 1 : n - 1)) % n);
+    } else if (this.left === 'stash' && !this.screen && (h[BTN.LB] || h[BTN.RB])) { const n = Math.min(tabsOf(this.G.hero).length, TAB_PRICES.length) + 2; this.openTab((this.tab + 1 + (h[BTN.RB] ? 1 : n - 1)) % n - 1);
     } else if (!this.screen && !this.bind && (h[BTN.LB] || h[BTN.RB])) { // step through the main panels
       const order = ['char', 'skills', 'bag'], at = this.left === 'char' ? 0 : this.left === 'skills' ? 1 : 2, to = order[(at + (h[BTN.RB] ? 1 : 2)) % 3];
       this.dropHeldBack(); this.left = to === 'bag' ? null : to; this.bag = to === 'bag'; this.navKey = null; this.dirty = true; sfx('ui');
@@ -314,6 +338,7 @@ export class UI {
     if (c === 'shop') { if (h.held) this.sell(h.held, true); else if (e) this.buy(e.it); return; }
     if (h.held) {
       if (h.held.chip && e && !e.it.chip && e.it.sockets) { this.socket(e.it); return; }
+      if (c === 'stash' && stow(stashFor(h), h.held)) { G.message(`${h.held.chip} is in your Chips tab`); h.held = null; sfx('drop_chip'); this.stored(c); return; }
       const { x, y } = this.spotFor(el), hit = overlapping(g, h.held, x, y);
       if (!inBounds(g, h.held, x, y) || hit.length > 1) { sfx('error'); return; }
       const it = h.held; h.held = null;
@@ -329,17 +354,35 @@ export class UI {
     const { G } = this, h = G.hero;
     if (c === 'stash') { if (autoPlace(h.inv, it)) { removeItem(g, it); sfx('equip'); this.stored(c); } else G.warn('No room in your bag'); return; }
     if (this.left === 'quartermaster') { this.sell(it); return; }
-    if (this.left === 'stash') { // the open tab first, then any other with room
+    if (this.left === 'stash') { // chips on their stacks, and the rest in the open tab first, then any other with room
+      if (stow(stashFor(h), it)) { removeItem(g, it); sfx('drop_chip'); if (this.tab >= 0) G.message(`${it.chip} is in your Chips tab`); this.stored('stash'); return; }
       const all = tabsOf(h), to = [this.stash, ...all].find((q) => autoPlace(q, it)); if (!to) { G.warn(tabPrice(h) ? 'The stash is full. You can buy another tab' : 'The stash is full'); return; }
-      removeItem(g, it); sfx('equip'); if (to !== this.stash) G.message(`Put in stash tab ${all.indexOf(to) + 1}`); this.stored('stash'); return;
+      removeItem(g, it); sfx('equip'); if (to !== this.stash || this.tab < 0) G.message(`Put in ${tabCalled(to, all.indexOf(to))}`); this.stored('stash'); return;
     }
     if (!it.known) { this.scan(it); return; }
     if (it.chip) { G.warn(this.pad ? `Pick it up with ${cap('A')}, then place it on a socketed item` : 'Pick it up, then click a socketed item'); return; }
+    if (it.relic) { this.use(it); return; }
     this.wear(g, it);
   }
-  wear(g, it) { const { G } = this, fit = advised() ? fitFor(G.hero, it) : null, r = equipFromGrid(G.hero, G.S, g, it, fit?.two ? fit.slot : undefined); if (r.ok) { sfx('equip'); G.refresh(); } else if (r.why) G.warn(r.why); }
+  /** Paperwork from the bag: pages for Tolliver's book are read at once, and a Transfer Order asks first. */
+  use(it) {
+    const { G } = this, h = G.hero, q = RELICS[it.relic]; if (!h.inv.items.some((e) => e.it === it)) return;
+    if (!q.book) { if (!G.level.town || G.duel || G.p.dead) { G.warn('Hand this in at Cinder Point, not down here'); return; } this.move = { it, cls: null }; this.confirm = null; this.screen = 'transfer'; this.navKey = null; this.dirty = true; sfx('ui'); return; }
+    if (!h.folk.includes('tolliver')) { G.warn('This is for an assayer. There may still be one alive, walled in below floor 5'); return; }
+    if (!learn(stashFor(h), it.relic)) { G.warn('Tolliver has those pages already. Voss would buy them'); return; }
+    removeItem(h.inv, it); this.stored('stash'); this.reading(); sfx('job_done'); G.banner(q.name, q.does, q.color);
+  }
+  /** Nobody finds pages they have read already. */
+  reading() { const { G } = this; if (G) G.skip = NOTES.filter((id) => knows(stashFor(G.hero), id)); }
+  wear(g, it) { const { G } = this, fit = advised() ? fitFor(G.hero, it) : null, r = equipFromGrid(G.hero, G.S, g, it, fit?.two ? fit.slot : undefined); if (r.ok) { sfx('equip'); G.refresh(); } else if (r.why) G.warn(r.why); return r.ok; }
+  /** One kind in the Chips tab: takes one, puts the one you hold on its stack, or sends one to your bag. */
+  clickChip(id, second) {
+    const { G } = this, h = G.hero, g = stashFor(h);
+    if (h.held) { if (!h.held.chip) { G.warn('Only chips go in this tab'); return; } if (!stow(g, h.held)) { G.warn(`There are ${STACK} ${h.held.chip} already`); return; } h.held = null; sfx('drop_chip'); this.stored('stash'); return; }
+    const it = takeOut(g, id); if (!it) { sfx('error'); return; } if (!second) { h.held = it; sfx('pickup'); } else if (autoPlace(h.inv, it)) sfx('equip'); else { stow(g, it); G.warn('No room in your bag'); return; } this.stored('stash');
+  }
   /** Another tab of the stash. The first one not bought yet can be looked at, the ones after it cannot. */
-  openTab(i) { if (i > Math.min(tabsOf(this.G.hero).length, TAB_PRICES.length)) { sfx('error'); return; } this.tab = i; this.dirty = true; sfx('ui'); }
+  openTab(i) { if (i === this.tab && i >= 0 && i < tabsOf(this.G.hero).length && !this.pad && !this.G.hero.held) { this.run('renametab'); return; } if (i > Math.min(tabsOf(this.G.hero).length, TAB_PRICES.length)) { sfx('error'); return; } this.tab = i; this.dirty = true; sfx('ui'); }
   stored(c) { if (c === 'stash') { saveStash(); this.G.save(); } this.dirty = true; } // both, so an item is never in two places or none
   scan(it) {
     const { G } = this;
@@ -347,7 +390,7 @@ export class UI {
     G.hero.scans--; this.reveal(it); G.refresh();
   }
   /** It is yours now, and it counts. */
-  claim(it) { it.known = true; const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); }
+  claim(it) { it.known = true; this.G.got(it); const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); }
   /** The sound of a good one, and a banner for the best there are. */
   cheer(it) { sfx(isCorker(it) ? 'drop_corker' : it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (isCorker(it)) { this.banner(itemName(it), 'One of a Kind', CORKER_COLOR); this.G.rumble(1, 1, 700); } }
   reveal(it) { this.claim(it); this.cheer(it); if (!isCorker(it) && RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
@@ -423,7 +466,7 @@ export class UI {
   act(el, second) {
     const d = el.dataset, { G } = this, h = G?.hero;
     if (el.getAttribute('aria-disabled') === 'true') { sfx('error'); return; }
-    if (!['delete', 'respec', 'giveup', 'goback'].includes(d.act)) this.confirm = null; // these ask twice
+    if (!['delete', 'respec', 'giveup', 'goback', 'movesign', 'mine'].includes(d.act)) this.confirm = null; // these ask twice
     const click = () => sfx('ui');
     switch (d.act) {
       case 'cell': this.clickCell(el, second); break;
@@ -435,7 +478,19 @@ export class UI {
       case 'sort': sortGrid(h.inv); sfx('equip'); break;
       case 'sortstash': sortGrid(this.stash); saveStash(); sfx('equip'); break;
       case 'stab': this.openTab(+d.i); break;
+      case 'chip': this.clickChip(d.id, second); break;
+      case 'trayfuse': { const g = stashFor(h), r = fuse([{ w: 0, h: 0, items: [] }, ...tabsOf(h)], d.id, g); /* what is in your bag stays there */ if (!r) { G.warn(countOf(g, d.id) < 3 ? 'It takes three of a kind' : 'There is no room for the new one'); break; } sfx('drop_chip'); G.message(`Three ${d.id} are now one ${r.it.chip}`, '#9fdcff'); this.stored('stash'); break; }
+      case 'stowall': { const n = stowAll(stashFor(h), h.inv); if (!n) { sfx('error'); break; } sfx('drop_chip'); G.message(`${n} chip${n > 1 ? 's' : ''} put in your Chips tab`); this.stored('stash'); break; }
+      case 'renametab': if (this.tab < 0 || this.tab >= tabsOf(h).length) break; this.naming = { g: this.stash, i: this.tab, text: cleanName(this.stash.name) }; this.screen = 'tabname'; sfx('ui'); break;
       case 'codex': this.codex = d.k; click(); break;
+      case 'assay': this.assay[d.k] = d.v; click(); break;
+      case 'moveto': this.move.cls = d.k; this.confirm = null; click(); break;
+      case 'movecancel': this.move = this.screen = this.confirm = null; click(); break;
+      case 'movesign': {
+        const { it, cls } = this.move || {}; if (!cls) break; if (this.confirm !== 'move') { this.confirm = 'move'; click(); break; } this.confirm = null; const at = h.inv.items.find((e) => e.it === it); if (!at || !G.level.town) { this.move = this.screen = null; break; }
+        removeItem(h.inv, it); if (!changeClass(h, cls)) { h.inv.items.push(at); sfx('error'); this.toast('Make some room in your bag first', '#ffcf8a'); break; }
+        this.move = this.screen = null; G.retrained(); sfx('level'); G.banner(CLASSES[cls].name, 'Every point is yours to spend again', CLASSES[cls].trim); this.left = 'skills'; this.hud = {}; break;
+      }
       case 'buytab': if (buyTab(h)) { G.save(); sfx('credits'); G.message(`Stash tab ${this.tab + 1} is yours`, '#ffd76a'); } else sfx('error'); break;
       case 'attr': { const n = Math.min(second ? 5 : 1, h.attrPoints); h.attrPoints -= n; h.attrs[d.k] += n; click(); G.refresh(); break; }
       case 'learn': if (!second && canPick(h, d.id)) { this.choose(d.id); break; } if (second) { if (h.skills[d.id] && SKILLS[d.id].type !== 'passive') { this.bind = d.id; this.forms = false; this.navKey = null; click(); } else G.warn(SKILLS[d.id].type === 'passive' ? 'Passives are always on' : 'Learn it first'); } else if (learnSkill(h, d.id)) { sfx('drop_magic'); G.refresh(); if (canPick(h, d.id)) this.choose(d.id); } else sfx('error'); break;
@@ -466,15 +521,20 @@ export class UI {
       case 'pick': { const s = +d.i; if (!this.sitOut.delete(s)) this.sitOut.add(s); click(); break; }
       case 'dare': G.party?.duel('ask', [...G.party.team.keys()].filter((s) => !this.sitOut.has(s))); sfx('bell'); break;
       case 'daroff': if (G.wait) G.party?.duel('cancel', G.wait.id); click(); break;
+      case 'puton': this.putOn(); break;
       case 'dareyes': case 'dareno': this.answerDuel(d.act === 'dareyes'); break;
-      case 'fuse': { const tabs = tabsOf(h), r = fuse([h.inv, ...tabs], d.id), n = r && tabs.indexOf(r.to) + 1; if (!r) break; sfx('drop_chip'); if (n) G.message(`${r.it.chip} is in ${tabs.length > 1 ? `stash tab ${n}` : 'your stash'}`); if (r.from.some((g) => g !== h.inv)) this.stored('stash'); break; }
+      case 'fuse': { const tabs = tabsOf(h), r = fuse([h.inv, ...tabs], d.id, stashFor(h)), n = r && !r.stacked ? tabs.indexOf(r.to) + 1 : 0; if (!r) break; sfx('drop_chip'); if (r.stacked) G.message(`${r.it.chip} is in your Chips tab`); else if (n) G.message(`${r.it.chip} is in ${tabs.length > 1 ? tabCalled(r.to, n - 1) : 'your stash'}`); if (r.from.some((g) => g !== h.inv)) this.stored('stash'); break; }
       case 'ride': { const f = +d.f; this.closeAll(); sfx('lift'); if (G.level.floor === 0 && f) this.shop = null; G.enter(f, 'lift'); break; }
+      case 'mine': { // to another Threat Level. Twice, if somebody else would notice
+        const k = d.k === 'over' ? 'over' : +d.k, was = h.run; if (leaving(G).length && this.confirm !== `mine${k}`) { this.confirm = `mine${k}`; click(); break; }
+        this.closeAll(); this.shop = null; sfx('lift'); G.changeMine(k); if (h.run !== was) this.openPanel('lift'); break;
+      }
       case 'desk': this.openPanel('clerk'); break;
       case 'tab': this.desk = d.k; click(); break;
       case 'tier': this.tier = +d.t; click(); break;
       case 'offer': this.offer = +d.i; click(); break;
       case 'newshift': case 'plainshift': {
-        const t = this.tier ?? h.run.tier, was = h.run, kind = this.desk, o = d.act === 'newshift' ? G.offers(t)[this.offer ?? 0] : null; this.closeAll(); this.shop = null; sfx('lift');
+        const t = deskTier(this, G), was = h.run, kind = this.desk, o = d.act === 'newshift' ? G.offers(t)[this.offer ?? 0] : null; this.closeAll(); this.shop = null; sfx('lift');
         if (kind === 'daily') G.dailyShift(t); else if (kind === 'over') G.overShift(); else G.newShift(t, o?.rules, o);
         if (h.run !== was) this.openPanel('lift'); break; // you are standing at it, so it is ready to go
       }
@@ -546,6 +606,9 @@ export class UI {
       case 'respawn': this.screen = null; G.respawn(); break;
       case 'play': click(); this.hooks.play(d.id); break;
       case 'delete': if (this.confirm === d.id) { deleteHero(d.id); this.confirm = null; } else this.confirm = d.id; click(); break;
+      case 'tabcall': this.naming.text = d.k; $('tab-name')?.blur(); this.run('tabsave'); break;
+      case 'tabsave': { const { g, text } = this.naming || {}, name = cleanName(text); if (g) { if (name) g.name = name; else delete g.name; saveStash(); sfx('equip'); } this.naming = this.screen = null; break; }
+      case 'tabcancel': this.naming = this.screen = null; click(); break;
       case 'create': this.create = { cls: 'marine', name: T.randomName(), own: '', typing: false, hardcore: Boolean(this.joining?.hardcore), lesson: firstTime() }; this.screen = 'create'; click(); break;
       case 'lesson': this.create.lesson = !this.create.lesson; click(); break;
       case 'skiplesson': { const l = h?.lesson; if (!l) break; l.off = !l.off; if (l.off) { taught(); this.toast('No more tutorial. The menu brings it back', '#9fe8ff'); } G.save(); click(); if (this.screen) this.screen = null; break; }
@@ -610,7 +673,7 @@ export class UI {
     const a = this.arrived; if (!a) return; a.how = against(a.hero); a.mine = loadHeroes().find((h) => h.id === a.hero.id); this.screen = 'arrive'; }
   /** The benchmark is over. R: what it found, or nothing if it was stopped. */
   benched(R) { if (R) this.bench = R; this.screen = 'perf'; this.navKey = null; this.dirty = true; }
-  leaveGame() { const { G } = this; this.closeAll(); if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = this.invite = null; this.death = null; this.screen = 'title'; this.welcome(); this.lookT = 0; }
+  leaveGame() { const { G } = this; this.closeAll(); this.offers = []; if (G) { G.dare = null; this.dareCard(); if (G.duel) giveBack(G); } if (G && !G.hero.dead) { if (G.p.dead) G.respawn(); G.save(); } this.hooks.quit(); this.G = null; this.hosting = this.invite = null; this.death = null; this.screen = 'title'; this.welcome(); this.lookT = 0; }
   /** Six digits from the host's screen. The window that finds the host has to open right here, while the browser still counts it as part of the click. */
   knock() {
     const code = String(this.digits || '').replace(/\D/g, ''); this.problem = ''; if (!addressOf(code)) { this.problem = code.length === 6 ? 'That is not a code from the game. Check the digits' : 'The code has six digits'; return; }
@@ -635,11 +698,11 @@ export class UI {
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
     panels.innerHTML = signs(G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open && !bag && !this.tale && P.PAID.includes(this.left) ? P.withPurse(open, G.hero) : open}${bag}`) : ''); panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll, .crates')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'joinin' ? T.joinInScreen(this) : this.screen === 'iphone' ? homeScreen(loadHeroes().length > 0) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
+    if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'tabname' ? T.tabScreen(this) : this.screen === 'transfer' ? transferScreen(this) : this.screen === 'joinin' ? T.joinInScreen(this) : this.screen === 'iphone' ? homeScreen(loadHeroes().length > 0) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
     const kept = box && html && modal.contains(box) && redraw(modal, signs(html), box); if (!kept) modal.innerHTML = signs(html); /* the box somebody is typing in stays: a new one would close a phone's keyboard, and turning the phone or the keyboard itself is enough to draw all this again */ modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply', 'passed'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing && !kept) { const i = $(typing); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'saves', 'death'].includes(this.screen));
+    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'saves', 'death', 'tabname', 'transfer'].includes(this.screen));
     this.hudDirty = true;
     // Put the highlight back where it was
     if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (this.touch) this.thumbs.settle(sheet); else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
@@ -676,8 +739,8 @@ export class UI {
       const d = el.dataset, pad = this.pad;
       if (G && (d.act === 'cell' || d.act === 'slot') && !G.hero.held) {
         const it = d.act === 'slot' ? G.hero.equip[filledBy(G.hero, d.s)] : entryAt(this.gridOf(d.c), +d.x, +d.y)?.it, alt = pad ? cap('X') : 'Right click';
-        if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? cap('A') : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
-      } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: this.touch ? null : it.chips.length < it.sockets ? `${pad ? cap('A') : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
+        if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? cap('A') : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : it.relic ? `${alt}: use` : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
+      } else if (G && d.act === 'chip' && !G.hero.held) { const n = countOf(stashFor(G.hero), d.id); html = P.chipTip(G, d.id, this.touch || !n ? null : `${pad ? cap('A') : 'Click'}: take one · ${alt2(pad)}: one to your bag`); } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: this.touch ? null : it.chips.length < it.sockets ? `${pad ? cap('A') : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
       else if (G && d.act === 'keep' && G.hero.crate?.items[+d.i]) html = itemTip(G, G.hero.crate.items[+d.i], { hint: this.touch ? null : `${pad ? cap('A') : 'Click'}: keep this one`, chips: P.chipsOf(G.hero) });
       else if (G && d.act === 'bar' && G.hero.slots[+d.i]) { const s = SKILLS[G.hero.slots[+d.i]]; html = s.cls ? P.skillTip(this, G, s.id) : `<div class="card"><div style="color:#ffe0a0">Attack</div><div class="t-dim">${G.S.weapon.name}, ${G.S.dps} DPS</div></div>`; }
     }

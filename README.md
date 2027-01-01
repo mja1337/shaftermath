@@ -40,6 +40,8 @@ Under that is the **Deep Seam**, the real mine, where the night shift is still d
 
 At the bottom is the **Kettle**, which every green pipe in the town leads to. The pressure climbs all the time. The higher it is, the faster the monsters and the better the loot. When the whistle goes you have four seconds to get off the grating before the steam comes up. A relief valve lets some out, along the wall and over anyone standing there.
 
+Beat the Regulator and the next **Threat Level** opens: the same floors, tougher, with better loot. Start it at the Mine Lift. Each Threat Level has a mine of its own that stays as you left it, so you can go to and fro.
+
 Beat the Regulator on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 
 If you see a **shrine**, a standing stone with candles round it, touch it. You and everyone near you get a boost for a minute. They are rare, so save it for something worth killing.

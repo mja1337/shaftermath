@@ -14,7 +14,7 @@ const hero = (more = {}) => Object.assign(createHero('Ilse', 'marine'), more), p
 const extra = (t, who, ...more) => { const was = STORY[who]; STORY[who] = [was[0], ...more]; t.after(() => { STORY[who] = was; }); };
 
 test('everyone in town has a story for each zone that is built, short enough for its panel', () => {
-  assert.equal(people.length, 10); assert.deepEqual(Object.keys(STORY).sort(), [...people].sort());
+  assert.equal(people.length, 11); assert.deepEqual(Object.keys(STORY).sort(), [...people].sort());
   for (const who of people) {
     let z = 0; assert.deepEqual(STORY[who].slice(0, ZONES.length).map((c) => c.zone), ZONES.map((_, i) => i), who); assert.equal(new Set(STORY[who].map((c) => c.title)).size, STORY[who].length, 'the list to replay from needs different titles'); for (const c of STORY[who]) { assert.ok(c.zone >= z && c.zone <= ZONES.length, `${who}: chapters go from the top down`); z = c.zone; assert.ok(c.title && c.pages.length >= 2 && c.pages.length <= 4);
       for (const p of c.pages) { assert.ok(p.length < 330, `${who}: ${p.length} letters`); assert.ok(/^“.*”$/.test(p), p); assert.ok(!/['"]/.test(p), `straight quotes: ${p}`); assert.deepEqual((p.match(/\{\w+\}/g) || []).filter((v) => v !== '{you}'), []); } }

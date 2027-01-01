@@ -22,7 +22,7 @@ import { canHold } from '../src/data/star.js';
 import { FIRST, FLOORS, nth } from '../src/data/depth.js';
 import { wetAt } from '../src/game/water.js';
 import { beneath, standing } from '../src/game/seam.js';
-import { armoured, beatsOf, canDig, dig, isLoose, light } from '../src/game/hewer.js';
+import { armoured, beatsOf, canDig, isLoose, light } from '../src/game/hewer.js';
 import { grated } from '../src/game/kettle.js';
 import { makeMonster, under } from '../src/game/monsters.js';
 
@@ -108,7 +108,7 @@ function decide(G, st, dt, follow) {
   }
   if (h.cls === 'engineer' && !live.some((m) => m.state !== 'sleep' && dist(m, p) < 8)) { const k = missing(G); if (k > 0) { st.path = null; ctl.held[k] = true; return ctl; } } // puts back what it lost, while it is quiet
   if (call && (call.lost ? dist(call, p) < 1.6 : dist(call.front, p) < 0.8)) { st.path = null; if (call.lost) G.interact(call); else { ctl.aim = { x: call.x, y: call.y, target: null }; ctl.held[0] = true; } return ctl; } // breaking somebody out
-  if (p.act?.id === 'dig') return ctl; if (h.cls === 'miner' && !p.act && !follow?.dead) { const q = L.piles.find((o) => standing(o) && dist(o, p) < 1.5 && !o.by && canDig(G, o)); if (q) { dig(G, q); if (p.act?.id === 'dig') { st.path = null; return ctl; } } } // clears the stones beside it, once it is quiet
+  if (h.cls === 'miner' && !p.act && !follow?.dead) { const q = L.piles.find((o) => standing(o) && dist(o, p) < 1.5 && !o.by && canDig(G, o)); if (q) { ctl.held[0] = true; ctl.aim = { x: q.x, y: q.y, target: null }; st.path = null; return ctl; } } // breaks the stones beside it, once it is quiet
   if (follow?.dead && dist(follow, p) < 1.1) return ctl; // helping them up
   if (st.gate && (st.gate.o.type !== 'shutter' || st.gate.o.open)) { st.gate = null; st.path = null; }
   if (st.gate && dist(st.gate.front, p) < 0.6) { st.path = null; ctl.aim = { x: st.gate.o.x, y: st.gate.o.y, target: null }; ctl.held[0] = true; return ctl; }

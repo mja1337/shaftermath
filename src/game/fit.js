@@ -92,7 +92,7 @@ export const RANK = { better: 4, trade: 3, same: 2, worse: 1, not: 0 }, best = (
  * slot: where it does the most good. spare: what it would do for your other weapons, if that is where it belongs. later: what you still need before you can wear it, or null. room: empty sockets
  */
 export function fitOf(hero, it) {
-  if (!it || it.chip || !it.known || Object.values(hero.equip).includes(it)) return null;
+  if (!it || it.chip || it.relic || !it.known || Object.values(hero.equip).includes(it)) return null;
   if (barred(hero.cls, baseOf(it).type)) return { kind: 'not', dmg: 0, tough: 0, more: [], less: [], gains: false, loses: false, why: equipProblem(hero, {}, it), slot: 'weapon', score: -99, two: false, later: null, room: 0 };
   const s = baseOf(it).slot, was = rate(hero), alt = hero.alt, two = s === 'module' ? hero.equip.module1 && hero.equip.module2 : pairs(it) && holdsTwo(hero); let fit = against(hero, was, it, slotFor(hero, it));
   if (two) fit = best(fit, against(hero, was, it, s === 'module' ? 'module2' : 'offhand'));

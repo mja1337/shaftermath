@@ -1,5 +1,6 @@
 // What falls out of things. Returns plain descriptions; world.js puts them on the floor.
-import { rollItem, rollChip } from './items.js';
+import { rollItem, rollChip, makeRelic } from './items.js';
+import { RELICS, relicChance } from '../data/relics.js';
 import { TOP_ITEM } from '../data/overtime.js';
 import { rng } from '../core/util.js';
 
@@ -17,8 +18,8 @@ export const DROP_TABLES = {
 
 export const tableFor = (m) => (m.def.boss ? 'boss' : m.def.unique ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
 
-/** @param o what luck they have, and cls: whose loot it is, see rollItem. In co-op everybody rolls their own. */
-export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = rng, cls } = {}) {
+/** @param o what luck they have, cls: whose loot it is, see rollItem, and skip: paperwork they have no more use for. In co-op everybody rolls their own. */
+export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = rng, cls, skip = [] } = {}) {
   const t = DROP_TABLES[table], out = [], ilvl = Math.min(TOP_ITEM, lvl + t.ilvl);
   let n = t.items ? r.int(...t.items) : 0;
   if (t.chance && r.chance(t.chance)) n++;
@@ -33,5 +34,6 @@ export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = 
   if (r.chance(t.stim)) out.push({ kind: 'stim', n: 1 });
   if (r.chance(t.cell)) out.push({ kind: 'cell', n: 1 });
   if (r.chance(t.misc)) out.push({ kind: r.chance(0.6) ? 'scan' : 'beacon', n: 1 });
+  for (const id in RELICS) { const p = skip.includes(id) ? 0 : relicChance(id, table, lvl); if (p && rng.chance(p)) out.push({ kind: 'item', it: makeRelic(id) }); } // dice of their own, so the same seed still drops the same things
   return out;
 }

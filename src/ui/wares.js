@@ -2,6 +2,7 @@
 // A row stands for a square of the grid it comes from, so everything that works on squares works on rows.
 import { baseOf, itemArmour, itemColor, itemName, itemPrice, sellPrice, weaponDamage } from '../game/items.js';
 import { equipProblem, rivalsOf } from '../game/hero.js';
+import { RELICS } from '../data/relics.js';
 import { itemUrl } from '../render/icons.js';
 import { fitFor, RANK } from '../game/fit.js';
 import { esc, advised, VERDICT } from './tooltip.js';
@@ -25,7 +26,7 @@ function verdict(hero, it) {
   return ` <i class="${{ better: 'up', trade: 'mid', same: '' }[f.kind] ?? 'down'}">${mark} ${f.kind === 'better' && v > 0 ? `${v}% ${what}` : words.replace(/ for you$/, '')}</i>`;
 }
 function row(G, c, { it, x, y }, price, short) {
-  const why = it.known && !it.chip ? equipProblem(G.hero, G.S, it) : null, f = figure(it), what = it.chip ? 'Data Chip' : !it.known ? 'Unscanned' : baseOf(it).kind;
+  const why = it.known && !it.chip && !it.relic ? equipProblem(G.hero, G.S, it) : null, f = figure(it), what = it.chip ? 'Data Chip' : it.relic ? RELICS[it.relic].kind : !it.known ? 'Unscanned' : baseOf(it).kind;
   return `<button class="ware ${why ? 'cant' : ''}" data-act="cell" data-c="${c}" data-x="${x}" data-y="${y}"><img src="${itemUrl(it)}" alt=""><span><b style="color:${itemColor(it)}">${esc(itemName(it))}</b><small>${esc(what)}${f ? ` · ${f[0]} ${f[1]}${advised() ? '' : versus(gain(G.hero, it))}` : ''}${advised() ? verdict(G.hero, it) : ''}</small>${why && c === 'shop' ? `<small class="why">${esc(why)}</small>` : ''}</span><em class="${short ? 'short' : ''}">${price.toLocaleString()}</em></button>`;
 }
 /** What Voss has, sorted by whether it is of use to you: what beats yours the most comes first. Then chips, what you sold them, and what you cannot use yet. */

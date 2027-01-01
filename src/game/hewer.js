@@ -4,7 +4,7 @@
 //   p.hook   the boss your chain is in: { m, t, x, y }   p.reel  you are being pulled: { m, x, y, t, gap }   m.reel  a monster is: { x, y, t }
 //   p.pulled roof you have pulled down that has not landed yet: { x, y, k, until }. Your own browser works out what it does to the monsters, and the host's lets it fall
 //   p.spent  what a Breakthrough used up, which protects you a little longer: { n, until }   m.loose  until when its armour stands open
-import { BOARD, BRACE, BREAK, BRING, HEAT, HEWER, HOOK, RHYTHM, SCATTER, SHOULDER, WIND, windMost } from '../data/hewer.js';
+import { BOARD, BRACE, BREAK, BRING, DIGOUT, HEAT, HEWER, HOOK, RHYTHM, SCATTER, SHOULDER, WIND, windMost } from '../data/hewer.js';
 import { K } from '../data/knacks.js';
 import { SCENERY } from '../data/scenery.js';
 import { V } from '../data/forms.js';
@@ -13,7 +13,7 @@ import { MAX_LEVEL, SKILLS } from '../data/classes.js';
 import { scale } from '../data/monsters.js';
 import { alive, canSee, foesIn, hitProps, hurtMonster, weaponHit } from './combat.js';
 import { clearShot, hasLOS, moveBody } from './path.js';
-import { FIX, FIX_XP } from './traps.js';
+import { FIX_XP } from './traps.js';
 import { dugOut, giveWay, pileAt, slump, standing } from './seam.js';
 import { beam, burst, chips, flash, float, ring, smoke } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -175,18 +175,19 @@ export function bringDown(G, c) {
 /** The host lets it go. f: which version. */
 export const letGo = (G, x, y, f) => giveWay(G, x, y, f === 2 ? V.cave.r : BRING.r, false, BRING.warn, 1 + f);
 
-// ---------- digging out ----------
+// ---------- breaking fallen stones ----------
 
-/** Whether these stones are something you can clear. */
+/** Whether these stones are something you can break. */
 export const canDig = (G, q) => isHewer(G) && !G.level.arena && !G.level.town && q.f > 0 && standing(q);
-/** Gets to work on them. The rest happens in updatePlayer, which stops it if you walk off or attack. All the stones of the same fall go together. */
-export function dig(G, q) {
-  const { p } = G; if (!canDig(G, q) || p.act?.dig || (p.act && !p.act.fired)) return; sfx('rock_dig', 1, 1, q);
-  p.act = { id: 'dig', t: 0, dur: FIX, fireAt: FIX - 0.02, look: 'swing', dig: q, fire: () => { if (!standing(q)) return; if (G.party && !G.auth) G.party.tell('dig', q.f); else paid(G, q, clearFall(G, q.f)); } };
-}
 /** Every stone of one fall. Only where the monsters are decided. Returns what it is worth to whoever did it. */
 export function clearFall(G, f) {
   const all = G.level.piles.filter((q) => q.f === f && standing(q)); if (!all.length) return 0; const worth = all.some((q) => q.xp); for (const q of all) dugOut(G, q); return worth ? FIX_XP * scale(G.level.mlvl).xp : 0;
+}
+/** A swing that hit nobody, but reaches fallen stones. Two of them clear the whole fall. Swings that hit somebody leave the stones alone, so a wall you brought down on purpose stays up in a fight. */
+export function hack(G, x, y, r) {
+  const { p, level: L } = G, far = (o) => Math.hypot(o.x - x, o.y - y), q = L.piles.filter((o) => canDig(G, o) && far(o) < r + 0.5).sort((a, b) => far(a) - far(b))[0]; if (!q) return;
+  const n = (p.hacked?.f === q.f ? p.hacked.n : 0) + 1; p.hacked = { f: q.f, n }; q.hitT = G.time; chips(G, q.x, q.y, 'stone', 5); smoke(G, q.x, q.y, 1, '#8a7a66'); sfx('rock_dig', 0.9, 1, q); G.shake = Math.max(G.shake, 2);
+  if (n < DIGOUT.blows) return; p.hacked = null; if (G.party && !G.auth) G.party.tell('dig', q.f); else paid(G, q, clearFall(G, q.f));
 }
 /** The experience for it, for the one who did it. */
 export function paid(G, at, xp) {

@@ -53,7 +53,7 @@ export function gearLook(it, base = it?.base) {
   const k = +base.slice(-1) - 1, s = it?.rarity === 'unique' || it?.protocol, set = it?.rarity === 'set';
   return { tint: lin(s ? '#d6a94e' : set ? '#6fb87e' : TIER[k] || TIER[0]), glow: lin(s ? '#ffcf5a' : set ? '#7dffa0' : TIER_GLOW[k] || TIER_GLOW[0]) };
 }
-const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1], brawler: ['#a8372a', 1.22], surveyor: ['#6a5a48', 0.92], driller: ['#8a5a40', 1.24], cook: ['#7a3340', 1.12], tinker: ['#d9d3c4', 0.9], clerk: ['#3f6350', 0.94] };
+const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1], brawler: ['#a8372a', 1.22], surveyor: ['#6a5a48', 0.92], driller: ['#8a5a40', 1.24], cook: ['#7a3340', 1.12], tinker: ['#d9d3c4', 0.9], assayer: ['#cfc6b0', 0.97], clerk: ['#3f6350', 0.94] };
 export function npc(R, o, time) {
   const [c, bulk] = FOLK[o.look], suit = o.look === 'brawler' ? 'soldier' : o.look; R.start(o.x, o.y, 0, o.face, 1.06, { tint: lin(c).map((v) => v * 1.25), glow: lin('#ffd9a0') });
   person(R, { torso: `${suit}Torso`, head: `${suit}Head`, uarm: 'folkUarm', farm: 'folkFarm', thigh: 'engThigh', shin: 'engShin', boot: 'engBoot', flap: o.look === 'robed' ? 'flap' : null }, { time, id: o.x, walk: 0, move: 0, act: null, weapon: o.look === 'soldier' ? 'rifle' : null, item: o.look === 'soldier' ? 'rifle1' : null, itemO: gearLook(null, 'rifle1'), fold: o.look !== 'soldier', bulk, look: sin(time * 0.35 + o.x) * 0.35 });

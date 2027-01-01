@@ -11,6 +11,7 @@ import { MEMOS, cleanBook, cleanForce } from '../data/memos.js';
 import { PRESSURE, SHOWS, VALVE } from '../data/kettle.js';
 import { hurry } from '../game/memos.js';
 import { FOLK, knownFolk } from '../data/folk.js';
+import { RELICS } from '../data/relics.js';
 import { person } from '../game/folk.js';
 import { bestTricks } from '../game/staff.js';
 import { TRICKS } from '../data/office.js';
@@ -30,7 +31,7 @@ import { TALK } from '../data/motes.js';
 import { RHYTHM } from '../data/hewer.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 18;
+export const VERSION = 19;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -66,7 +67,7 @@ export const EFFECTS = {
   decal: (x, y, c, s) => [num(x), num(y), hue(c, '#5e1414'), num(s, 0, 4)],
 };
 const LOOKS = ['bullet', 'bolt', 'fire', 'ice', 'spark', 'acid', 'anchor', 'memo', 'steam', 'ball'];
-export const cleanShot = (o) => ({ x: num(o?.x), y: num(o?.y), dir: num(o?.dir), speed: num(o?.speed, 0.5, 40, 14), range: num(o?.range, 0.1, 40, 10), r: num(o?.r, 0.05, 1, 0.16), z: num(o?.z, 0, 80, 17), pierce: int(o?.pierce, 0, 50), look: LOOKS.includes(o?.look) ? o.look : 'bullet', color: hue(o?.color, '#ffe2a0'), erratic: Boolean(o?.erratic) });
+export const cleanShot = (o) => ({ x: num(o?.x), y: num(o?.y), dir: num(o?.dir), speed: num(o?.speed, 0.5, 40, 14), range: num(o?.range, 0.1, 40, 10), r: num(o?.r, 0.05, 1, 0.16), z: num(o?.z, 0, 80, 17), pierce: int(o?.pierce, 0, 50), look: LOOKS.includes(o?.look) ? o.look : 'bullet', color: hue(o?.color, '#ffe2a0'), erratic: Boolean(o?.erratic), fan: Boolean(o?.fan) });
 export const cleanLob = (o) => ({ x: num(o?.x), y: num(o?.y), x1: num(o?.x1), y1: num(o?.y1), z: num(o?.z, 0, 80, 16), color: hue(o?.color, '#6d7a5a') });
 export const cleanArea = (o) => { const t = num(o?.t, 0.01, 30); return { x: num(o?.x), y: num(o?.y), r: num(o?.r, 0.1, 10, 1), t, life: t, el: ['toxin', 'cryo', 'haven'].includes(o?.el) ? o.el : 'heat', marker: Boolean(o?.marker), meteor: Boolean(o?.meteor), color: hue(o?.color, '#ff8a3c'), team: 'x', dps: 0, harm: num(o?.harm, 0, 1e4), foe: num(o?.foe, 0, 1e6), tick: 0 }; };
 
@@ -82,6 +83,7 @@ export function cleanItem(d) {
   if (d.name) it.name = text(d.name, 48);
   if (['Mil-Spec', 'Salvaged'].includes(d.quality)) it.quality = d.quality;
   if (d.base === 'chip') { if (!has(CHIP, d.chip)) return null; it.chip = d.chip; }
+  if (d.base === 'relic') { if (!has(RELICS, d.relic)) return null; it.relic = d.relic; }
   if (d.rarity === 'unique') { if (!has(UNIQUE, d.unique)) return null; it.unique = d.unique; }
   if (d.rarity === 'set') { if (!has(SET, d.set) || !has(SET_PIECE, d.piece)) return null; it.set = d.set; it.piece = d.piece; }
   if (has(PROTOCOL, d.protocol)) it.protocol = d.protocol;
@@ -102,7 +104,7 @@ export function cleanLook(d) {
   const equip = cleanWorn(d.equip);
   return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, back: cleanWorn({ weapon: d.back }).weapon, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, tricks: knownTricks(d.tricks), star: cleanStar(d.star), book: cleanBook(d.book), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
 }
-const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'], DEEDS = ['attack', 'fix', 'dig', ...Object.keys(SKILLS)]; // what somebody is doing, so that friends see the right movement
+const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'], DEEDS = ['attack', 'fix', ...Object.keys(SKILLS)]; // what somebody is doing, so that friends see the right movement
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
@@ -144,7 +146,7 @@ function cleanTask(d, L) {
 
 /** A floor as it stands now. have: the other side already knows its shape. */
 export function packFloor(L, have) {
-  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock, w: o.w, h: o.h, cool: o.cool > 0 ? o.cool : undefined })), memos: L.memos, fuse: neat(L.fuse), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), psi: neat([L.psi, L.whistle, L.steam]), shows: L.shows.map((q) => [q.id, q.who, q.x, q.y, q.w, q.h, q.done]), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off || o.read ? [(o.off ? 1 : 0) + (o.read ? 2 : 0)] : [])])), falls: neat(L.falls.map((f) => [f.x, f.y, f.r, f.t])), piles: neat(L.piles.map((q) => [q.x | 0, q.y | 0, q.t, q.s, q.f || 0])), mons: L.mons.filter((m) => m.life > 0).map(packMonster), decals: L.decals.slice(-60).map(({ x, y, c, s, a }) => neat({ x, y, c, s, a })) }; // only what is listed: the picture code keeps its own things on these
+  const d = { floor: L.floor, objs: L.objs.filter((o) => PROPS.includes(o.type)).map((o) => neat({ i: o.i, type: o.type, x: o.x, y: o.y, r: o.r, solid: o.solid, breakable: o.breakable, seed: o.seed, hue: o.hue, floor: o.floor, open: o.open, hp: o.hp, was: o.was, rich: o.rich, dir: o.dir, on: o.on, face: o.face, npc: o.npc, knock: o.knock, w: o.w, h: o.h, cool: o.cool > 0 ? o.cool : undefined })), memos: L.memos, fuse: neat(L.fuse), task: packTask(L.task), quota: L.quota || null, tide: L.tide, clock: neat(L.clock), psi: neat([L.psi, L.whistle, L.steam]), shows: L.shows.map((q) => [q.id, q.who, q.x, q.y, q.w, q.h, q.done]), held: Boolean(L.held), traps: neat(L.traps.map((o) => [KINDS.indexOf(o.kind), o.x, o.y, o.r, o.beat, ...(o.off || o.read ? [(o.off ? 1 : 0) + (o.read ? 2 : 0)] : [])])), falls: neat(L.falls.map((f) => [f.x, f.y, f.r, f.t])), piles: neat(L.piles.map((q) => [q.x | 0, q.y | 0, q.t, q.s, q.f || 0, q.by || 0, q.xp ? 1 : 0])), mons: L.mons.filter((m) => m.life > 0).map(packMonster), decals: L.decals.slice(-60).map(({ x, y, c, s, a }) => neat({ x, y, c, s, a })) }; // only what is listed: the picture code keeps its own things on these
   if (!have) Object.assign(d, { w: L.w, h: L.h, tiles: code(L.tiles), kind: code(L.kind), water: code(L.water), start: neat(L.start), exit: L.exit ? neat(L.exit) : null, mlvl: L.mlvl });
   return d;
 }
@@ -163,7 +165,7 @@ export function unpackFloor(d, old) {
   L.shows = list(d.shows, SHOWS).filter((q) => Array.isArray(q) && has(MEMOS, q[0])).map(([id, who, x, y, w, h, done]) => ({ id, who: text(who, 60), x: int(x, 0, L.w - 1), y: int(y, 0, L.h - 1), w: int(w, 1, 30), h: int(h, 1, 30), done: done === true }));
   L.block.fill(0); for (const o of L.objs) if (o.solid) L.block[(o.y | 0) * L.w + (o.x | 0)] = o.type === 'shutter' ? 2 : 1;
   L.falls = list(d.falls, 20).map((f) => ({ x: num(f?.[0], 0, L.w), y: num(f?.[1], 0, L.h), r: num(f?.[2], 0.5, 4, 2), t: num(f?.[3], 0, 5) })); L.piles = [];
-  for (const q of list(d.piles, 200)) { const x = int(q?.[0], 0, L.w - 1), y = int(q?.[1], 0, L.h - 1), i = y * L.w + x, t = num(q?.[2], 0, 30); if (!L.tiles[i] || L.block[i]) continue; if (t > 0) L.block[i] = 2; L.piles.push({ x: x + 0.5, y: y + 0.5, t, s: num(q?.[3], 0, 1), f: int(q?.[4], 0, 1e9), r: 0.5 }); }
+  for (const q of list(d.piles, 200)) { const x = int(q?.[0], 0, L.w - 1), y = int(q?.[1], 0, L.h - 1), i = y * L.w + x, t = num(q?.[2], 0, 30); if (!L.tiles[i] || L.block[i]) continue; if (t > 0) L.block[i] = 2; L.piles.push({ x: x + 0.5, y: y + 0.5, t, s: num(q?.[3], 0, 1), f: int(q?.[4], 0, 1e9), r: 0.5, by: int(q?.[5], 0, 3), xp: q?.[6] === 1 }); }
   L.quota = d.quota && typeof d.quota === 'object' ? { n: int(d.quota.n, 0, 1e4), need: int(d.quota.need, 0, 1e4), boss: d.quota.boss === true } : null; const down = L.objs.find((o) => o.type === 'down'); if (down && !L.exit) L.exit = { x: down.x, y: down.y + 1 };
   L.task = cleanTask(d.task, L); L.mons = cleanMonsters(d.mons); L.born = []; L.items = L.items.filter((g) => !g.sid); L.mapDirty = true;
   L.decals = list(d.decals, 60).map((q) => ({ x: num(q?.x), y: num(q?.y), c: hue(q?.c, '#5e1414'), s: num(q?.s, 0, 4), a: num(q?.a) }));

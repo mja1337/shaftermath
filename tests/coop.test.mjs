@@ -147,6 +147,14 @@ test('beacons carry teammates, lifts are shared, and a new shift moves everyone'
   const own = G.hero.run.seed; G.newShift(1); assert.equal(G.hero.run.seed, own, 'only the host can'); H.enter(0); H.newShift(1); run([H, G], 0.4); assert.equal(G.level.floor, 0); assert.equal(G.run.seed, H.run.seed); assert.equal(G.hero.run.seed, own); assert.deepEqual(Object.keys(G.portals), []);
 });
 
+test('a beacon that was open when you died is still open, alone and with a friend, and takes you back to your gear', () => {
+  const A = new Game(createHero('Solo', 'marine'), stub()), die = (G) => { G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, null); G.respawn(); }, door = (G) => G.level.objs.find((o) => o.type === 'portal' && o.seat === G.me);
+  A.enter(2); die(A); assert.ok(!door(A), 'none was open'); A.recover(A.enter(2) || A.level.objs.find((o) => o.type === 'corpse')); A.hero.beacons = 2; A.openBeacon(); const at = { ...A.portals[0] }; die(A); assert.equal(A.level.floor, 0); assert.ok(A.ui.log.said.some((s) => /beacon to floor 2 is still open/.test(s)));
+  A.interact(door(A)); assert.equal(A.level.floor, 2); assert.ok(Math.hypot(A.p.x - at.x, A.p.y - at.y) < 1.5); assert.ok(A.level.objs.some((o) => o.type === 'corpse')); assert.equal(A.hero.beacons, 1, 'and it costs nothing more'); assert.ok(!A.portals[0], 'it is used up by going back through');
+  const H = hosting(), G = join(H), both = [H, G]; G.enter(2); run(both, 0.4); G.hero.beacons = 2; G.openBeacon(); run(both, 0.3); safe(H); G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, null); run(both, 0.2); G.respawn(); run(both, 0.4); assert.equal(G.level.floor, 0); assert.ok(door(G)); assert.ok(H.level.objs.some((o) => o.type === 'portal' && o.seat === G.me), 'the host sees it as well'); G.interact(door(G)); run(both, 0.4); assert.equal(G.level.floor, 2); run(both, 0.3); assert.ok(!H.portals[G.me]);
+  G.hero.beacons = 2; G.openBeacon(); run(both, 0.3); G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, null); run(both, 0.2); G.respawn(); run(both, 0.3); H.newShift(1); run(both, 0.4); assert.ok(!door(G), 'a new shift closes them all');
+});
+
 test('chests and crates open for everyone, and each player gets their own drops', () => {
   const H = hosting(), G = join(H); while (!H.floorAt(1).objs.some((o) => o.type === 'chest')) { H.newShift(1); run([H, G], 0.2); } H.enter(1); G.enter(1); run([H, G], 0.3); safe(H, G); wild(H, false); const c = G.level.objs.find((o) => o.type === 'chest'); G.interact(c); run([H, G], 0.2);
   assert.ok(H.level.objs.find((o) => o.i === c.i).open); assert.ok(G.level.items.length > 0 && H.level.items.length > 0); const uids = (X) => X.level.items.filter((g) => g.it).map((g) => g.it.uid); assert.ok(!uids(H).some((u) => uids(G).includes(u)));

@@ -1,25 +1,31 @@
 // What there is to do now, in a few words, for the list under the map.
 import { jobText, finished, jobFloors } from '../data/contracts.js';
-import { FLOORS, ZONES, nth, zoneOf, liftOn } from '../data/depth.js';
+import { FLOORS, ZONES, nth, zoneOf, liftOn, floorLabel } from '../data/depth.js';
 import { TIER_NAMES } from '../data/monsters.js';
 import { clockText } from '../data/daily.js';
 import { HOLD_TEXT, progress } from './contract.js';
 import { overLine } from './overtime.js';
 import { clockLine } from './office.js';
 import { motionLine } from './staff.js';
+import { trainLine } from './skully.js';
 import { gaugeLine } from './kettle.js';
 
 const lower = (who) => who.replace(/^The /, 'the '), have = (z) => (z.boss === 'board' ? 'have' : 'has');
+/** The last boss is dead. What is next: the Threat Level after this one, or Overtime. */
+function onward(G) {
+  const t = G.run.tier + 1, up = G.level.town ? '' : 'Go up to town. '; if (t > 3) return { name: 'Shift done', say: G.level.town ? 'Take the lift down to Overtime' : 'Climb down to Overtime' };
+  return { name: `${TIER_NAMES[t]} is open`, say: `${up}${G.guest ? 'The host can start it' : G.hero.mines[t] ? 'Go back to it' : 'Start it'} at the Mine Lift` };
+}
 /** The reason you are here: find the next boss, and kill them. */
 function story(G) {
   const { run, level: L } = G, f = L.floor, next = ZONES.find((z) => !run.cleared[z.boss]);
   if (L.town) {
-    if (!next || (run.daily && run.cleared[ZONES[0].boss])) return run.daily ? null : { name: 'Shift done', say: run.tier < 3 ? `Ask Dot for a new shift on ${TIER_NAMES[run.tier + 1]}` : 'Take the lift down to Overtime' };
+    if (!next || (run.daily && run.cleared[ZONES[0].boss])) return run.daily ? null : onward(G);
     return { name: `Kill ${lower(next.who)}`, say: `Take the Mine Lift. They are on floor ${next.to}` };
   }
   const z = ZONES[zoneOf(f)]; if (f !== z.to) return { name: `Find the way down`, say: `${z.who} ${z.boss === 'board' ? 'are' : 'is'} on floor ${z.to}` };
   if (!run.cleared[z.boss]) return { name: `Kill ${lower(z.who)}`, say: `${z.who} ${have(z)} the key to the way down` };
-  if (run.daily) return null; if (f === FLOORS) return { name: 'Shift done', say: run.tier < 3 ? `Go up, and ask Dot for a new shift on ${TIER_NAMES[run.tier + 1]}` : 'Climb down to Overtime' };
+  if (run.daily) return null; if (f === FLOORS) return onward(G);
   return { name: 'Go down', say: 'The way down is open' };
 }
 function contract(G) {
@@ -41,12 +47,17 @@ function rescue(L) {
   const o = L.objs.find((q) => q.lost); if (!o) return null;
   return L.objs.some((q) => q.knock && q.type === 'crack') ? { name: 'Rescue', say: 'Somebody is knocking. Find the cracked wall, and break it' } : { name: 'Rescue', say: `Go to ${o.name}` };
 }
+/** Your gear, if it lies on your body somewhere. It says so until you have it back. */
+function body(G) {
+  const l = G.bodies.map((c) => c.floor), here = l.includes(G.level.floor); if (!l.length) return null;
+  return { name: 'Fetch your gear', say: here && !G.level.town ? 'Your body is on this floor. The cross on the map shows where' : l.includes(0) ? `Your body is ${G.level.town ? '' : 'in town, '}next to the Mine Lift` : `Your body is on ${floorLabel(Math.max(...l)).replace(/^Floor/, 'floor')}` };
+}
 /** @returns [{ k, name, say, bad }], the most pressing first. k tells them apart. bad: a danger, shown in red. */
 export function goals(G) {
-  const { run, level: L } = G, out = [], put = (k, e) => { if (e) out.push({ k, ...e }); }; if (L.arena) return out;
+  const { run, level: L } = G, out = [], put = (k, e) => { if (e) out.push({ k, ...e }); }; if (L.arena) return out; put('body', body(G));
   if (nth(L.floor)) { const [name, say] = overLine(L).split(' · '); put('over', { name, say }); } else { put('job', contract(G)); put('pay', pay(G)); if (!L.town) put('lost', rescue(L)); if (!run.over) put('story', story(G)); else if (L.town) put('story', { name: 'Overtime', say: 'Take the Mine Lift down' }); }
   if (run.daily) put('daily', { name: 'Daily shift', say: run.finish ? `Done in ${clockText(run.finish)}` : clockText(run.clock) });
-  put('clock', motionLine(L) || clockLine(L) || gaugeLine(L));
+  put('clock', trainLine(G) || motionLine(L) || clockLine(L) || gaugeLine(L));
   return out;
 }
 /** The same in one line. */

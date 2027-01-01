@@ -6,18 +6,19 @@ import { CHIPS, CHIP, PROTOCOLS } from '../data/named.js';
 import { MONSTERS, ELITE_MODS } from '../data/monsters.js';
 import { STAR, TITLE, WHY } from '../data/star.js';
 import { fmtStat, fmtProc } from '../data/stats.js';
-import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker, openTo } from '../game/items.js';
+import { baseOf, itemColor, itemName, itemLines, canReroll, rerollPrice, canDrill, drillPrice, isCorker, openTo, enough } from '../game/items.js';
 import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
 import { resetCost, xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
 import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
-import { itemUrl, glyph, sign, CELL } from '../render/icons.js';
+import { itemUrl, glyph, sign, CELL, CHIP_HUE } from '../render/icons.js';
 import { FORMS, FORM_AT, canPick, formOf, picksOf, skillIn } from '../data/forms.js';
-import { tabsOf, tabPrice, TAB_PRICES } from '../core/save.js';
+import { tabsOf, stashFor, tabPrice, TAB_PRICES } from '../core/save.js';
+import { STACK, countOf, tabName } from '../game/tray.js';
 import { slotNames } from './controls.js';
 import { GRADES, gradeName, gradeText, soldGrade } from '../data/supplies.js';
-import { esc, linesHtml, better } from './tooltip.js';
+import { esc, linesHtml, better, itemTip } from './tooltip.js';
 import { cap } from './buttons.js';
 
 export const btn = (act, label, o = {}) => `<button class="btn ${o.cls || ''}" data-nav data-act="${act}" ${Object.entries(o.d || {}).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${o.off ? 'aria-disabled="true"' : ''}>${label}</button>`;
@@ -26,12 +27,12 @@ export const panel = (side, title, body, sub = '') => `<section class="panel ${s
 const itemDiv = (it, x, y, bad, w = 0, h = 0, up = false) => {
   const b = baseOf(it), bw = b.w * CELL, bh = b.h * CELL;
   const ox = w ? (w - bw) / 2 : 0, oy = h ? (h - bh) / 2 : 0;
-  return `<div class="it r-${it.chip ? 'chip' : it.protocol ? 'protocol' : isCorker(it) ? 'corker' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}${up ? '<i class="up"></i>' : ''}</div>`;
+  return `<div class="it r-${it.chip ? 'chip' : it.relic ? 'relic' : it.protocol ? 'protocol' : isCorker(it) ? 'corker' : it.rarity} ${it.known ? '' : 'unknown'} ${bad ? 'cant' : ''}" style="left:${x + ox}px;top:${y + oy}px;width:${bw}px;height:${bh}px;background-image:url(${itemUrl(it)})">${it.sockets ? `<i class="sock">${Array.from({ length: it.sockets }, (_, i) => `<b class="${it.chips[i] ? 'on' : ''}"></b>`).join('')}</i>` : ''}${up ? '<i class="up"></i>' : ''}</div>`;
 };
 export function gridHtml(G, name, grid) {
   let cells = '';
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) cells += `<div class="cell" data-nav data-act="cell" data-c="${name}" data-x="${x}" data-y="${y}" style="left:${x * CELL}px;top:${y * CELL}px"></div>`;
-  const items = grid.items.map((e) => itemDiv(e.it, e.x * CELL, e.y * CELL, !e.it.chip && e.it.known && equipProblem(G.hero, G.S, e.it), 0, 0, better(G.hero, e.it))).join('');
+  const items = grid.items.map((e) => itemDiv(e.it, e.x * CELL, e.y * CELL, !e.it.chip && !e.it.relic && e.it.known && equipProblem(G.hero, G.S, e.it), 0, 0, better(G.hero, e.it))).join('');
   return `<div class="grid" data-grid="${name}" style="width:${grid.w * CELL}px;height:${grid.h * CELL}px">${items}${cells}<div class="ghost"></div><div class="mark"></div></div>`;
 }
 
@@ -42,12 +43,27 @@ export function invPanel(ui, G) {
   return panel('right', 'Inventory', `<div class="doll">${doll}${sets}</div>${gridHtml(G, 'inv', h.inv)}
     <div class="row money"><span class="cr">${h.credits.toLocaleString()} cr</span><span title="Scan charges">Scans <b>${h.scans}</b></span><span title="Recall beacons">Beacons <b>${h.beacons}</b></span>${spare}${btn('sort', ui.pad ? `Sort (${cap('Y')})` : 'Sort')}</div>${ui.touch ? '<p class="note wearing">What you wear. Tap anything to read about it.</p>' : ''}`);
 }
-/** Up to five tabs. The one after the last you own shows what it costs instead of what is in it. */
+/** Protocols your chips would be enough for, on a plain item your class can use. */
+export const ready = (h) => { const have = chipsOf(h); return PROTOCOLS.filter((p) => enough(p, have, 0) && !p.types.every((t) => barred(h.cls, t))); };
+/** What a chip does, in few words: [in a weapon, in armour]. */
+const does = (c) => [c.weapon, c.armour].map((o) => Object.entries(o).map(([k, v]) => fmtStat(k, v)).join(', '));
+/** What a chip does, how many there are, and the Protocols it would complete right now. */
+export function chipTip(G, id, hint) {
+  const n = countOf(stashFor(G.hero), id), can = ready(G.hero).filter((p) => p.chips.includes(id)), to = CHIPS[CHIPS.findIndex((c) => c.id === id) + 1];
+  return itemTip(G, { uid: `tray-${id}`, base: 'chip', chip: id, ilvl: 1, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [] }, { hint }).replace(/<\/div>\s*$/, `<div class="tcount">${n} of ${STACK} here${to ? `. Three make one ${to.id}` : ''}</div>${can.length ? `<div class="tcan">You have the chips for ${can.slice(0, 3).map((p) => `${p.name} (${p.chips.join(' · ')})`).join(', ')}${can.length > 3 ? ` and ${can.length - 3} more` : ''}</div>` : ''}</div>`);
+}
+/** The Chips tab: every kind always in the same place, with how many there are. */
+function trayHtml(ui, G) {
+  const g = stashFor(G.hero), cards = CHIPS.map((c, i) => { const n = countOf(g, c.id), to = CHIPS[i + 1], [w, a] = does(c); return `<div class="tc ${n ? '' : 'none'} ${n >= STACK ? 'full' : ''}" style="--h:${CHIP_HUE[i]}"><button class="tcard" data-nav data-act="chip" data-id="${c.id}" aria-label="${c.id}, ${n} of ${STACK}"><img src="${itemUrl({ base: 'chip', chip: c.id, rarity: 'normal' })}" alt=""><b>${c.id}</b><em>${n}</em><small>${w}</small><small class="arm">${a}</small></button>${to && n > 2 ? `<button class="tfuse" data-nav data-act="trayfuse" data-id="${c.id}" aria-label="Fuse three ${c.id} into one ${to.id}">Fuse</button>` : ''}</div>`; }).join('');
+  return `<div class="grid tray" data-grid="stash">${cards}</div>`;
+}
+/** The Chips tab, then up to five ordinary ones. The one after the last you own shows what it costs instead of what is in it. */
 export function stashPanel(ui, G) {
-  const own = tabsOf(G.hero).length, price = tabPrice(G.hero), at = ui.tab, short = price - G.hero.credits, n = TAB_PRICES.length + 1;
-  const tabs = `<div class="stabs">${Array.from({ length: n }, (_, i) => `<button data-nav data-act="stab" data-i="${i}" class="${i === at ? 'on' : ''} ${i >= own ? 'shut' : ''}" ${i > own ? 'aria-disabled="true"' : ''} aria-label="${i < own ? `Tab ${i + 1}` : `Tab ${i + 1}, not bought yet`}">${i < own ? i + 1 : i === own ? `${i + 1} · ${TAB_PRICES[i - 1] / 1000}k` : i + 1}</button>`).join('')}</div>`;
+  const all = tabsOf(G.hero), own = all.length, price = tabPrice(G.hero), at = ui.tab, short = price - G.hero.credits, n = TAB_PRICES.length + 1;
+  const tabs = `<div class="stabs named"><button data-nav data-act="stab" data-i="-1" class="chips ${at < 0 ? 'on' : ''}">Chips</button>${Array.from({ length: n }, (_, i) => `<button data-nav data-act="stab" data-i="${i}" class="${i === at ? 'on' : ''} ${i >= own ? 'shut' : ''}" ${i > own ? 'aria-disabled="true"' : ''} aria-label="${i < own ? `Tab ${i + 1}${all[i].name ? `, ${esc(all[i].name)}` : ''}${i === at ? '. Press again to name it' : ''}` : `Tab ${i + 1}, not bought yet`}">${i < own ? esc(tabName(all[i], i)) : i === own ? `${i + 1} · ${TAB_PRICES[i - 1] / 1000}k` : i + 1}</button>`).join('')}</div>`;
+  if (at < 0) { const bag = G.hero.inv.items.filter((e) => e.it.chip && countOf(stashFor(G.hero), e.it.chip) < STACK).length, can = ready(G.hero), names = can.slice(0, 3).map((p) => p.name).join(', '); return panel('left locker trays', 'Stash Locker', `${tabs}${trayHtml(ui, G)}<div class="row"><span class="note">${can.length ? `You have the chips for ${names}${can.length > 3 ? ` and ${can.length - 3} more Protocols` : ''}. Sable knows how` : `Up to ${STACK} of each, and they take no space`}</span>${btn('stowall', ui.touch ? `Put in ${bag || ''}` : bag > 1 ? `Put in all ${bag}` : bag ? 'Put in 1' : 'None in your bag', { off: !bag })}</div>`); }
   if (at >= own) return panel('left locker', 'Stash Locker', `${tabs}<div class="newtab"><h3 class="sec">Tab ${at + 1}</h3><p>Another 100 squares, for all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters, for good.</p><p class="cost">${price.toLocaleString()} credits</p>${btn('buytab', 'Buy it', { cls: 'primary', off: short > 0 })}<p class="note">${short > 0 ? `You are ${short.toLocaleString()} credits short` : `You have ${G.hero.credits.toLocaleString()}`}</p></div>`);
-  return panel('left locker', 'Stash Locker', `${tabs}${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters${ui.pad ? ` · ${cap('LB')} and ${cap('RB')} change tab` : ''}</span>${btn('sortstash', 'Sort')}</div>`);
+  return panel('left locker', 'Stash Locker', `${tabs}${gridHtml(G, 'stash', ui.stash)}<div class="row"><span class="note">Shared by all your ${G.hero.hardcore ? 'Hardcore' : 'normal'} characters${ui.pad ? ` · ${cap('LB')} and ${cap('RB')} change tab` : ''}</span>${ui.touch ? '' : btn('renametab', 'Rename')}${btn('sortstash', 'Sort')}</div>`);
 }
 
 export function charPanel(ui, G) {
@@ -80,7 +96,7 @@ function version(ui, h, id) {
 /** The two versions side by side, with what each does in a sentence and its numbers below. */
 export function formPicker(ui, G) {
   const id = ui.bind, h = G.hero, now = formOf(h, id), free = G.level.town && !G.duel, l = G.S.skill(id), s = SKILLS[id];
-  const cards = FORMS[id].map((q, i) => { const k = skillIn(id, i + 1), on = now === i + 1, off = !on && now && !free; return `<button class="form ${on ? 'on' : ''}" data-nav data-act="formset" data-id="${id}" data-i="${i + 1}" ${on || off ? 'aria-disabled="true"' : ''}><span class="top"><i>${sign(q.sign)}</i><b>${q.name}</b></span><span class="what">${esc(q.desc)}</span><span class="nums">${k.info(l, G.S).map((t) => `<small>${esc(t)}</small>`).join('')}${s.cost(l) ? `<small>Energy: ${Math.round(k.cost(l))}${k.cd ? `. Recharges in ${Math.round(recharge(k, G.S) * 10) / 10} seconds` : ''}</small>` : ''}</span><em>${on ? 'You use this one' : off ? 'Change it in town' : now ? 'Change to this' : 'Choose'}</em></button>`; }).join('');
+  const cards = FORMS[id].map((q, i) => { const k = skillIn(id, i + 1), on = now === i + 1, off = !on && now && !free; return `<button class="form ${on ? 'on' : ''}" data-nav data-act="formset" data-id="${id}" data-i="${i + 1}" ${on || off ? 'aria-disabled="true"' : ''}><span class="top"><i>${sign(q.sign)}</i><b>${q.name}</b></span><span class="what">${esc(q.desc)}</span><span class="nums">${k.info(l, G.S).map((t) => `<small>${esc(t)}</small>`).join('')}${s.cost(l) ? `<small>Energy: ${Math.round(k.cost(l))}${recharge(k, G.S) ? `. Recharges in ${Math.round(recharge(k, G.S) * 10) / 10} seconds` : ''}</small>` : ''}</span><em>${on ? 'You use this one' : off ? 'Change it in town' : now ? 'Change to this' : 'Choose'}</em></button>`; }).join('');
   return `<div class="modal forms"><div class="fh">${glyph(s.icon, s.el)}<div><h2>${s.name}</h2><p>${now ? 'It works in one of two ways.' : 'You know it well enough to make it your own. Pick one of two ways it can work.'}</p></div></div><div class="pair ${ui.settling ? 'fresh' : ''}">${cards}</div><div class="row"><span class="note">${now && !free ? 'You can change it in town. It costs nothing.' : 'You can change your mind in town at any time. It costs nothing.'}</span>${btn('bindcancel', now ? 'Close' : 'Not now')}</div></div>`;
 }
 export function skillTip(ui, G, id) {
@@ -120,7 +136,7 @@ const CODEX = [['you', 'For You', (p, h) => p.types.some((t) => [...SUITS[h.cls]
 /** Everything you own: worn, carried or put away. */
 const owned = (h) => [...h.inv.items.map((e) => e.it), ...tabsOf(h).flatMap((g) => g.items.map((e) => e.it)), ...Object.values(h.equip), ...Object.values(h.alt || {}), h.held].filter(Boolean);
 /** The chips you own, { id: how many }. */
-export const chipsOf = (h) => { const n = {}; for (const it of owned(h)) if (it.chip) n[it.chip] = (n[it.chip] || 0) + 1; return n; };
+export const chipsOf = (h) => { const n = {}; for (const it of owned(h)) if (it.chip) n[it.chip] = (n[it.chip] || 0) + 1; for (const [id, k] of Object.entries(stashFor(h).chips || {})) n[id] = (n[id] || 0) + k; return n; };
 export function codexPanel(ui, G) {
   const h = G.hero, lvl = h.level, un = h.inv.items.filter((e) => !e.it.known).length + [...Object.values(h.equip), ...Object.values(h.alt || {})].filter((i) => i && !i.known).length;
   const have = chipsOf(h), plain = owned(h).map((it) => [it, openTo(it)]).filter(([, l]) => l.length), tab = CODEX.find((c) => c[0] === ui.codex) || CODEX[0], topOf = (p) => Math.max(...p.chips.map((c) => CHIP[c].lvl));
@@ -148,7 +164,7 @@ export function duelPanel(ui, G) {
   return panel('left', 'Mags Haymaker', `<p class="say">${ui.line}</p>${team.length ? `<div class="scroll">${team.map(row).join('')}</div>` : '<p class="note">There is nobody here to fight. Teammates can join from the menu.</p>'}<div class="row">${W ? btn('daroff', 'Call it off', { cls: 'wide', off: W.yes[0] !== G.me }) : btn('dare', on > 1 ? `Challenge ${on} players` : 'Challenge', { cls: 'wide', off: !on })}</div><div class="note">The last one standing wins. Nobody loses gear or credits, the supplies you use come back, and Hardcore characters live to fight again.${mine ? ` You have ${mine} win${mine > 1 ? 's' : ''} so far.` : ''}</div>`, 'Fight Promoter');
 }
 export function fabPanel(ui, G) {
-  const n = {}, far = {}, count = (g, to) => { for (const { it } of g.items) if (it.chip) to[it.chip] = (to[it.chip] || 0) + 1; }; for (const g of [G.hero.inv, ...tabsOf(G.hero)]) { count(g, n); if (g !== G.hero.inv) count(g, far); }
+  const n = {}, far = {}, count = (g, to) => { for (const { it } of g.items) if (it.chip) to[it.chip] = (to[it.chip] || 0) + 1; }; for (const g of [G.hero.inv, ...tabsOf(G.hero)]) { count(g, n); if (g !== G.hero.inv) count(g, far); } for (const [id, k] of Object.entries(stashFor(G.hero).chips || {})) { n[id] = (n[id] || 0) + k; far[id] = (far[id] || 0) + k; }
   const ready = (ui.fusable ||= CHIPS.filter((c) => n[c.id] >= 3).map((c) => c.id)); // these come first on a phone, and stay there while it is open, so that a second tap never lands on another kind
   const where = (id) => (!far[id] ? '' : far[id] === n[id] ? `, ${n[id] > 1 ? 'all ' : ''}in your stash` : `, ${far[id]} in your stash`);
   const rows = CHIPS.slice(0, -1).map((c, i) => [c, i]).sort(([a], [b]) => (ui.touch ? ready.includes(b.id) - ready.includes(a.id) : 0)).map(([c, i]) => `<div class="offer ${n[c.id] ? '' : 'faint'}"><div><b class="chipname">3 × ${c.id}</b><small>You have ${n[c.id] || 0}${where(c.id)}</small></div><span class="have">makes ${CHIPS[i + 1].id}</span>${btn('fuse', 'Fuse', { d: { id: c.id }, off: (n[c.id] || 0) < 3 })}</div>`).join('');

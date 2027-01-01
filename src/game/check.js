@@ -3,6 +3,7 @@
 import { CLASSES, SKILLS, MAX_LEVEL } from '../data/classes.js';
 import { BASES, SLOTS } from '../data/bases.js';
 import { CHIP } from '../data/named.js';
+import { RELICS } from '../data/relics.js';
 import { FORMS } from '../data/forms.js';
 import { computeStats } from './hero.js';
 import { RARITY, itemName, itemStats } from './items.js';
@@ -14,7 +15,7 @@ export function plain(v, deep = 0) {
   return Array.isArray(v) ? v.length < 5000 && v.every((x) => plain(x, deep + 1)) : Object.keys(v).every((k) => k !== '__proto__' && !ODD.test(k) && plain(v[k], deep + 1));
 }
 /** An empty place, or a thing the game knows: it can be named, coloured and added up. */
-const item = (it) => { if (it === null || it === undefined) return true; try { return has(BASES, it.base) && has(RARITY, it.rarity) && (it.base !== 'chip' || has(CHIP, it.chip)) && (it.chips || []).every((c) => has(CHIP, c)) && Boolean(itemName({ ...it, known: true })) && Boolean(itemStats({ ...it, known: true })); } catch { return false; } };
+const item = (it) => { if (it === null || it === undefined) return true; try { return has(BASES, it.base) && has(RARITY, it.rarity) && (it.base !== 'chip' || has(CHIP, it.chip)) && (it.base !== 'relic' || has(RELICS, it.relic)) && (it.chips || []).every((c) => has(CHIP, c)) && Boolean(itemName({ ...it, known: true })) && Boolean(itemStats({ ...it, known: true })); } catch { return false; } };
 const grid = (g) => Boolean(g) && Array.isArray(g.items) && g.items.length <= 400 && g.items.every((e) => e && item(e.it ?? e));
 export const soundGrid = (g) => plain(g) && grid(g) && (g.more === undefined || (Array.isArray(g.more) && g.more.every(grid)));
 /** The name is the one thing a player types, and it is made safe wherever it is shown, so it only has to be short. */
