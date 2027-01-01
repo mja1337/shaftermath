@@ -299,7 +299,8 @@ export class Host extends Party {
   slain(L, m, by) { m.told = L.floor; this.on(L.floor, ['dead', m.id, by, ...K.neat([m.x, m.y]), Boolean(m.noLoot)]); }
   gone(L, m) { m.told = L.floor; this.on(L.floor, ['gone', m.id]); }
   born(L, mons) { this.on(L.floor, ['born', mons.map(K.packMonster)]); }
-  newRun() { const { run } = this.G; this.note(`New shift: Threat Level ${run.tier}, seed ${run.seed}${run.rules.length ? `, rules ${run.rules.join(', ')}` : ''}${run.job ? `, contract ${run.job.id}` : ''}${run.daily ? `, daily ${run.daily}` : ''}${run.over ? ', Overtime' : ''}`); this.views.clear(); for (const a of this.team.values()) { a.sub = 0; a.floor = -1; this.say(a, 'run', K.packRun(this.G.run)); } }
+  /** @param again the floors that are dug again, if the mine is the same one */
+  newRun(again = null) { const { run } = this.G; this.note(`New ${again ? 'contract in the same mine' : 'shift'}: Threat Level ${run.tier}, seed ${run.seed}${run.rules.length ? `, rules ${run.rules.join(', ')}` : ''}${run.job ? `, contract ${run.job.id}` : ''}${run.daily ? `, daily ${run.daily}` : ''}${run.over ? ', Overtime' : ''}`); this.views.clear(); for (const a of this.team.values()) { a.sub = 0; a.floor = -1; this.say(a, 'run', K.packRun(this.G.run), again); } }
   /** Where the players already on a floor are, when somebody else arrives. @param a who that is, or nobody if it is the host */
   who(f, a = null) { const { G } = this, l = [...this.team.values()].filter((o) => o !== a && o.sub === f).map((o) => (o.floor === f ? o.p : { x: -99, y: -99 })); return a && G.level.floor === f ? [G.p, ...l] : l; }
   leaving() { if (this.stream.length) { this.on(this.G.level.floor, ['fx', this.stream]); this.stream = []; } }
@@ -428,7 +429,7 @@ export class Guest extends Party {
       case 'gone': { const m = this.monster(d[0]); if (!m) break; m.life = 0; L.mons = L.mons.filter((o) => o !== m); G.went(m); break; }
       case 'born': { const l = K.cleanMonsters(d[0]), ids = new Set(l.map((m) => m.id)), twice = L.mons.filter((m) => ids.has(m.id)); if (twice.length) { this.oops(`born twice: ${twice.map((m) => `${m.key} ${m.id}`).join(', ')}`); L.mons = L.mons.filter((m) => !ids.has(m.id)); } L.mons.push(...l); break; }
       case 'floor': {
-        const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } next.rules = sumOn(this.run, f); G.levels[f] = next; this.stream = []; this.did = []; G.arrive(f, go.via); } else if (go || L.floor) break;
+        const f = d[0]?.floor, go = this.going; if (f) { if (!go || go.floor !== f) break; const next = K.unpackFloor(d[0], G.levels[f]); this.going = null; if (!next) { G.warn('That floor did not arrive. Try again.'); this.travel(0, 'start'); break; } next.rules = sumOn(this.run, f); G.levels[f] = G.chart(next); this.stream = []; this.did = []; G.arrive(f, go.via); } else if (go || L.floor) break;
         this.lay(d[1]); break;
       }
       case 'ground': { const it = K.cleanItem(d[1]); if (it) this.show(K.int(d[0], 0, 1e9), it, K.num(d[2], 0, 200), K.num(d[3], 0, 200)); break; }
@@ -454,7 +455,7 @@ export class Guest extends Party {
       case 'daily': { const [secs, deaths, crew] = Array.isArray(d[0]) ? d[0] : []; if (this.run.daily && !this.run.finish) G.dailyDone(K.int(secs, 1, 360000), K.int(deaths, 0, 999), K.int(crew, 1, SEATS)); break; }
       case 'lift': { const f = K.int(d[0], 1, DEEPEST); if (!this.run.lifts.includes(f)) this.run.lifts.push(f); G.message(`The lift on ${lower(f)} is unlocked`, '#9fe8ff'); G.ui.changed?.(); break; }
       case 'beacon': { const seat = K.int(d[0], 0, SEATS - 1); if (seat !== this.me) G.setPortal(seat, d[1] ? { ...K.cleanPoint(d[1]), name: K.text(d[1].name, 14) } : null); break; }
-      case 'run': { const { corpses } = this.run; this.run = Object.assign(K.cleanRun(d[0]), { corpses }); this.going = null; G.shifted(); break; }
+      case 'run': { const { corpses, seed } = this.run; this.run = Object.assign(K.cleanRun(d[0]), { corpses }); this.going = null; G.shifted(Array.isArray(d[1]) && this.run.seed === seed ? d[1].slice(0, 200) : null); break; }
       case 'wipe': if (G.hero.hardcore) G.wipe(); break;
       case 'bye': this.end(d[0] === 'removed' ? 'removed' : 'ended'); break;
       case 'mote': this.moted(d[0], d[1], d[2]); break;

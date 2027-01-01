@@ -6,6 +6,7 @@ import { MEMOS, TALLY, MOST, MOST_TOGETHER, REVS, HARD } from '../data/memos.js'
 import { SCENERY } from '../data/scenery.js';
 import { MAINS } from '../data/office.js';
 import { floorLabel } from '../data/depth.js';
+import { shiftOf } from '../data/overtime.js';
 import { scale } from '../data/monsters.js';
 import { flowField, hasLOS, isFree } from './path.js';
 import { add } from './contract.js';
@@ -57,9 +58,9 @@ export function mainCause(G) {
  */
 export function file(G, cause) {
   const { hero, run, level: L } = G; if (!cause || run.daily || L.arena || L.town) return null;
-  const { book } = hero, old = book.find((m) => m.id === cause.id), now = { floor: L.floor, by: cause.by, seed: run.seed, at: 1 + Math.max(0, ...book.map((m) => m.at)), w: rng.int(0, MEMOS[cause.id].say.length - 1) };
+  const { book } = hero, old = book.find((m) => m.id === cause.id), now = { floor: L.floor, by: cause.by, seed: shiftOf(run), at: 1 + Math.max(0, ...book.map((m) => m.at)), w: rng.int(0, MEMOS[cause.id].say.length - 1) };
   if (!old) { const memo = { id: cause.id, rev: 1, cert: false, n: 1, ...now }; book.push(memo); return { memo, kind: 'new' }; }
-  old.n++; if (old.seed === run.seed && !old.cert) return { memo: old, kind: 'again' };
+  old.n++; if (old.seed === shiftOf(run) && !old.cert) return { memo: old, kind: 'again' };
   const kind = old.cert ? 'withdrawn' : old.rev < REVS ? 'revised' : 'again'; if (kind === 'revised') old.rev++; Object.assign(old, now, { cert: false }); return { memo: old, kind };
 }
 /** You have shown that you can. The help stays and the catch goes. */
@@ -269,7 +270,7 @@ export function tickFit(G, dt) {
   const L = G.level; if (!L.memos.length) return; if (L.surge > 0 && (L.surge += dt) > 3) L.surge = 0; const was = L.fuse; if (L.fuse > 0 && (L.fuse -= dt) <= 0) { L.fuse = 0; L.surge = 0.001; L.bright = null; if (G.here) { G.sightT = 0; sfx('fuse_in'); G.message('The power is back on', MEMOS.volt.color); } } else if (L.fuse > 0 && G.here && TRIES.some((q) => was > q.from && L.fuse <= q.from)) sfx('fuse_try'); hush(L, G.here ? G : null);
 }
 /** What you have had from a floor's fittings on this shift: { hats, healed }. It is yours alone, and stays known when the floor is sent to you again. */
-function mine(G) { const { run, level: L } = G, k = `${run.seed}.${run.dig}`; if (G.had?.k !== k) G.had = { k, on: {} }; return (G.had.on[L.floor] ||= {}); }
+function mine(G) { const { run, level: L } = G, k = `${shiftOf(run)}.${run.dig}`; if (G.had?.k !== k) G.had = { k, on: {} }; return (G.had.on[L.floor] ||= {}); }
 /** What the fittings do for you: hats from the stand as you pass it, and no chill by a heater. */
 export function tickSelf(G, dt) {
   const { level: L, p } = G; if (!L.memos.length || p.dead) return; p.hatT = Math.max(0, (p.hatT || 0) - dt);

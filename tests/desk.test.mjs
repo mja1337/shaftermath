@@ -61,7 +61,7 @@ test('the details are those of the contract that is picked', () => {
 });
 
 test('Dot says what a new shift would cost, and guests cannot start one', () => {
-  const G = start(); G.run.lifts = [1, 2]; G.run.corpses = [{ floor: 2, x: 1, y: 1 }]; G.run.job = { id: 'pumps', zone: 0, pay: 'cash', big: false, done: [1] }; const html = deskPanel(ui(), G); for (const s of ['closes the lifts you have found', 'drops the contract you are on', ' and brings your body up to town.']) assert.ok(html.includes(s), s);
+  const G = start(); G.run.lifts = [1, 2]; G.run.corpses = [{ floor: 2, x: 1, y: 1 }]; G.run.job = { id: 'pumps', zone: 0, pay: 'cash', big: false, done: [1] }; const html = deskPanel(ui(), G); assert.ok(html.includes('Your mine stays, but this drops the contract you are on. A new one also closes the lifts you found.')); G.hero.quests.over = true; const over = deskPanel(ui({ desk: 'over' }), G); assert.ok(over.includes('Starting brings your body up to town.'));
   Object.defineProperty(G, 'guest', { value: true }); assert.deepEqual(acts(clean(deskPanel(ui(), G))), []); assert.match(liftPanel(ui(), G), /Talk to Dot/);
 });
 

@@ -9,11 +9,11 @@ import { generateFloor, lair, stairsUp, buildTown, buildArena, ARENA, FLOORS } f
 import { updateSight, isRock, isFree, nearestFree, coverAt } from './path.js';
 import { computeStats, gainXp, newRun, cleanShift, modernise, beaten, openLifts, leaveMine, mineOf, cleanMines, spareEmpty, swapSets, stripAll, wearAgain, placeFor, settleHands, unspent } from './hero.js';
 import { floorLevel, pitOf, TIER_NAMES, CROWD } from '../data/monsters.js';
-import { ruleNames, PLAIN } from '../data/rules.js';
+import { ruleNames, knownRules, PLAIN } from '../data/rules.js';
 import { FIRST, ZONES, nth, floorLabel, liftOn, zoneOf, bossOf, MIDNIGHT } from '../data/depth.js';
-import { rulesOn, sumOn, digSeed, STAND_IN } from '../data/overtime.js';
+import { rulesOn, sumOn, digSeed, shiftOf, STAND_IN } from '../data/overtime.js';
 import { dayKey, dayName, dailyShift, cleanDaily, beats, clockText } from '../data/daily.js';
-import { jobText, jobFloors, finished, offers, remember } from '../data/contracts.js';
+import { jobText, jobFloors, knownJob, finished, offers, remember } from '../data/contracts.js';
 import { setQuota, owing, openShaft, overPay } from './overtime.js';
 import { placeJob, tickJob, glideJob, payDrops } from './contract.js';
 import { cleanStar, GOLD } from '../data/star.js';
@@ -72,7 +72,7 @@ export class Game {
   /** @param ui callbacks: banner, message, openPanel, died, save, changed. @param join (game) => party, when joining someone else's game */
   constructor(hero, ui, join = null) {
     Object.assign(this, { hero, ui, p: makePlayer(), pets: [], skip: [], fx: [], floats: [], timers: [], levels: {}, time: 0, shake: 0, flow: null, flowAt: '', lastHit: null, portals: {}, warned: {}, sinceSave: 0, loud: 0 });
-    Object.assign(this, { party: null, me: 0, auth: true, here: true, allies: [], crew: [], ids: { n: 0 }, wire: null, spot: this.p, down: null, duel: null, dare: null, wait: null, wins: {}, pit: 1, fines: {}, harm: [], cause: null, memo: null });
+    Object.assign(this, { party: null, charts: {}, me: 0, auth: true, here: true, allies: [], crew: [], ids: { n: 0 }, wire: null, spot: this.p, down: null, duel: null, dare: null, wait: null, wins: {}, pit: 1, fines: {}, harm: [], cause: null, memo: null });
     const lost = broughtUp(hero.away || []); modernise(hero); cleanShift(hero.run); cleanMines(hero); hero.daily = cleanDaily(hero.daily); hero.deep = Math.max(0, Math.round(hero.deep) || 0); hero.star = cleanStar(hero.star); hero.crate = cleanCrate(hero.crate); hero.fired = Math.max(0, Math.round(hero.fired) || 0); hero.book = cleanBook(hero.book); cleanFolk(hero); cleanGrades(hero); // lost: left behind in someone else's mine
     if (join) { this.party = join(this); this.bodies = lost; } else { hero.run.corpses = broughtUp([...hero.run.corpses, ...lost]); hero.away = []; } // whoever has been away finds their body in town, next to the lift: down in the mine it only looked as if it had gone
     this.refresh();
@@ -94,7 +94,7 @@ export class Game {
 
   // ---------- small services used by the rules ----------
   refresh() {
-    settleHands(this.hero); const meal = mealStats(this.hero, this.run.seed); this.S = computeStats(this.hero, [...this.p.buffs.map((b) => b.stats), ...(meal ? [meal] : [])]);
+    settleHands(this.hero); const meal = mealStats(this.hero, shiftOf(this.run)); this.S = computeStats(this.hero, [...this.p.buffs.map((b) => b.stats), ...(meal ? [meal] : [])]);
     this.p.life = Math.min(this.p.life, this.S.maxLife); this.p.energy = Math.min(this.p.energy, this.S.maxEnergy);
     this.ui.changed?.();
   }
@@ -123,8 +123,20 @@ export class Game {
       const copied = [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)]; // the Replacement copies one of whoever is in the game
       for (const m of L.mons) { m.id = ++this.ids.n; m.home = { x: m.x, y: m.y }; bend(m, rules); if (m.key === 'double') m.kit = kitOf(copied[(dug + floor) % copied.length]); }
       if (nth(floor)) setQuota(L, run.met); else if (bossOf(floor) && this.opened(floor)) openShaft(L);
+      this.chart(L);
     }
     return L;
+  }
+  /** What you have uncovered of a floor outlasts the floor itself: when it is dug again from the same seed, the map is still there. Not on a daily shift, which is a race. */
+  chart(L) {
+    const { run } = this, k = `${digSeed(run, L.floor)}.${L.floor}`, c = this.charts[k]; if (run.daily || !L.floor || L.arena) return L;
+    if (c?.map.length === L.explored.length) L.explored = c.map; this.charts[k] = { map: L.explored }; if (!c?.items) return L;
+    L.items = c.items; L.ground = c.ground; for (const g of L.items) if (!isFree(L, g.x, g.y, 0.1)) { const q = nearestFree(L, g.x, g.y, 0.3); if (q) Object.assign(g, { x: q.x, y: q.y }); }
+    return L;
+  }
+  /** These floors are dug again, from the same seed, the next time somebody goes there. Whatever was left on the ground stays. */
+  redig(floors) {
+    for (const f of floors) { const L = this.levels[f], c = L && this.charts[`${digSeed(this.run, L.floor)}.${f}`]; if (c) Object.assign(c, { items: L.items.filter((g) => !g.gone), ground: L.ground }); if (L?.floor && !L.arena) delete this.levels[f]; }
   }
   /** True once the shaft at the bottom of a pit is open: its boss is dead. The daily shift ends with the Foreman, and the last shaft of all only opens on Threat Level Midnight. */
   opened(floor) { const { run } = this; return Boolean(run.cleared[bossOf(floor)]) && !run.daily && (floor < FLOORS || run.tier === MIDNIGHT); }
@@ -138,13 +150,13 @@ export class Game {
   /** A daily shift is the same for everyone, so nobody in it is there because of you. A shift that starts in Overtime has nowhere for them. */
   get bare() { return Boolean(this.run.daily || this.run.over); }
   /** Every player's Employee of the Month who is due on this floor. The job starts in the mine after the one where it was won. */
-  stars(floor) { return this.bare ? [] : [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)].map((h) => h.star).filter((s) => s?.floor === floor && s.seed !== this.run.seed); }
+  stars(floor) { return this.bare ? [] : [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)].map((h) => h.star).filter((s) => s?.floor === floor && s.seed !== shiftOf(this.run)); }
   /** Everyone's Accident Book. */
   get books() { return [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)]; }
   /** The people waiting to be found on this floor: anyone that somebody in the game still has to rescue. */
-  missing(floor) { sought(this.hero, this.run.seed, this.bare); return this.bare ? [] : Object.keys(FOLK).filter((k) => FOLK[k].floor === floor && [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)].some((h) => h.search?.who.includes(k) && !h.folk?.includes(k))); }
+  missing(floor) { sought(this.hero, shiftOf(this.run), this.bare); return this.bare ? [] : Object.keys(FOLK).filter((k) => FOLK[k].floor === floor && [this.hero, ...[...(this.party?.team?.values() || [])].map((a) => a.hero)].some((h) => h.search?.who.includes(k) && !h.folk?.includes(k))); }
   arrive(floor, via = 'start') {
-    sought(this.hero, this.run.seed, this.bare);
+    sought(this.hero, shiftOf(this.run), this.bare);
     this.party?.leaving();
     const L = this.level = this.floorAt(floor); this.timers = []; L.projs = []; L.areas = [];
     this.layBodies(); this.gates();
@@ -208,6 +220,21 @@ export class Game {
     this.hero.run = newRun(tier, rules, job, { ...(more.daily ? {} : { lifts: openLifts(this.hero, tier) }), ...more }); this.hero.board = newSeed(); if (this.run.job && !more.daily) this.hero.past = remember(this.hero.past, job.id, rules);
     this.moveIn(old); this.message(`New shift. ${this.terms}, all new floors.`, '#9fe8ff');
     return null;
+  }
+  /**
+   * A contract, in the mine you have on that Threat Level: its rooms, the map you have uncovered, lifts, dead bosses, bodies and beacons all stay. Without a mine there yet, it starts one.
+   * The floors it sends you to fill up again, and so do those of the job before it and any with somebody new waiting on them. Everything else is as you left it.
+   */
+  takeJob(tier, o) {
+    if (this.guest) return this.warn('Only the host can take a contract'); if (this.party?.ref.bout) return this.warn('Wait until the duel is over');
+    const { hero } = this, old = hero.run, here = mineOf(old) === tier, job = knownJob(o); if (!job) return null; if (!here && !hero.mines[tier]) return this.newShift(tier, o.rules, o);
+    const run = hero.run = here ? old : leaveMine(hero, tier), again = [run.job, job].filter(Boolean).flatMap(jobFloors);
+    Object.assign(run, { rules: knownRules(o.rules), job, shift: newSeed(), lifts: [...new Set([...run.lifts, ...openLifts(hero, tier)])] }); hero.board = newSeed(); hero.past = remember(hero.past, job.id, o.rules);
+    if (!here) this.moveIn(old); else {
+      const friends = [...(this.party?.team?.values() || [])].map((a) => a.hero), waits = (f) => Object.keys(FOLK).some((k) => FOLK[k].floor === f && friends.some((h) => !h.folk.includes(k))); // who a friend could find is only settled once they hear of it
+      const list = Object.keys(this.levels).map(Number).filter((f) => f && f !== ARENA && (again.includes(f) || this.stars(f).length || this.missing(f).length || waits(f))); this.redig(list); this.party?.newRun(list); this.arrive(0, 'lift');
+    }
+    const f = jobFloors(job); this.message(`${this.terms}. Your mine is as you left it, and floors ${f[0]} ${f.length > 2 ? 'to' : 'and'} ${f.at(-1)} have filled up again`, '#9fe8ff'); return null;
   }
   /** Over to another of your mines, which is as you left it. The first time, it is a new one. @param k a Threat Level, or 'over' */
   changeMine(k) {
@@ -282,11 +309,11 @@ export class Game {
     const at = this.level.objs.find((o) => o.npc === 'clerk'), e = at && this.hero.owed?.shift(); if (!e) return;
     sfx('chest'); burst(this, at.x, at.y + 1, '#ffd27a', 20, { glow: true, up: 130 }); this.scatter(payDrops(e, undefined, this.hero.cls, this.run.tier), at.x, at.y + 1.6); this.save();
   }
-  /** The host dug a fresh mine while you were in theirs. */
-  shifted() {
-    this.levels = { 0: this.levels[0] }; this.portals = {}; if (this.p.dead) this.revive();
-    this.bodies = broughtUp(this.bodies); this.party.travel(0, 'lift');
-    this.message(`The host chose another mine: ${this.terms}`, '#9fe8ff');
+  /** The host chose another mine while you were in theirs, or took a contract in the same one. @param again then, the floors that are dug again */
+  shifted(again = null) {
+    if (again) this.redig(again); else { this.levels = { 0: this.levels[0] }; this.portals = {}; } if (this.p.dead) this.revive();
+    if (!again) this.bodies = broughtUp(this.bodies); this.party.travel(0, 'lift');
+    this.message(again ? `The host took a contract: ${this.terms}. The mine is the same one` : `The host chose another mine: ${this.terms}`, '#9fe8ff');
   }
   openBeacon() {
     if (this.p.dead) return null;
@@ -498,7 +525,7 @@ export class Game {
     hero.credits -= lost; hero.meal = null; this.memo = file(this, this.cause);
     const items = stripAll(hero);
     if (Object.keys(items).length) this.bodies = [...this.bodies, { floor: this.level.floor, x: p.x, y: p.y, items }];
-    const got = hire(by, { floor: this.level.floor, seed: this.run.seed, lost }, hero.star); if (got) hero.star = got.star;
+    const got = hire(by, { floor: this.level.floor, seed: shiftOf(this.run), lost }, hero.star); if (got) hero.star = got.star;
     news(hero, got ? 'hired' : 'died', got ? got.star.name : by?.name || by?.def?.name || '', this.level.floor); if (nth(this.level.floor)) this.fallen(this.me); return got?.say || '';
   }
   respawn() {

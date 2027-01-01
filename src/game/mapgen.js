@@ -21,7 +21,7 @@ const addObj = (L, type, x, y, o = {}) => {
   return ob;
 };
 
-/** @param rules the shift's rules added up. Without any, a seed always gives the mine it gave before there were rules. */
+/** @param rules the shift's rules added up. They only ever add to a floor: a seed gives the same rooms, hidden rooms, props and hazards with or without them, so a mine holds its shape when the twist changes. */
 export function generateFloor(floor, seed, rules = PLAIN) {
   for (let attempt = 0; ; attempt++) {
     const L = tryFloor(floor, new RNG((seed ^ Math.imul(floor, 0x9e3779b1)) + attempt * 7919), rules);
@@ -148,7 +148,7 @@ function tryFloor(depth, r, rules) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = at(x + i, y + j); if (!L.tiles[k] || L.block[k]) return false; }
     return !reserved.has(at(x, y));
   };
-  const spot = (o, tries = 40) => { for (let i = 0; i < tries; i++) { const x = r.int(o.x + 1, o.x + o.w - 2), y = r.int(o.y + 1, o.y + o.h - 2); if (open(x, y)) return [x, y]; } return null; };
+  const spot = (o, tries = 40, q = r) => { for (let i = 0; i < tries; i++) { const x = q.int(o.x + 1, o.x + o.w - 2), y = q.int(o.y + 1, o.y + o.h - 2); if (open(x, y)) return [x, y]; } return null; };
 
   const top = depth === FIRST || ZONES.some((z) => z.from === depth); if (top) addObj(L, 'lift', start.cx, start.cy, { floor: depth, solid: true, r: 0.8 });
   else addObj(L, 'up', start.cx, start.cy, { solid: true, r: 0.8 });
@@ -173,7 +173,7 @@ function tryFloor(depth, r, rules) {
   }
 
   if (kettle && n === 3) for (const o of r.shuffle(middle.filter((m) => !m.role && m.w * m.h >= 42)).slice(0, SHOWS)) { relay(o, 'exhibit', ENAMEL); o.role = 'show'; o.quiet = true; } // what goes in them depends on whose floor it is, see stage() in kettle.js
-  if (office) { hazards(L, r, rooms, n, reserved, at, rules.hazards, deep, office); for (const t of L.traps) reserve(t.x | 0, t.y | 0, 2); }
+  if (office) { hazards(L, r, rooms, n, reserved, at, 1, deep, office); for (const t of L.traps) reserve(t.x | 0, t.y | 0, 2); }
   if (seam) shore(L, r, rooms, n, reserved, reserve, at);
   if (office) for (const o of rooms) furnish(L, r, o, { at, reserved, reserve, spot }); else if (slum) for (const o of rooms) clutter(L, r, o, { at, reserved, spot }); else if (seam) for (const o of rooms) kitOut(L, r, o, n, { at, reserved, spot }); else if (kettle) { valves(L, r, rooms, n, at); for (const o of rooms) plumb(L, r, o, { at, reserved, spot }); stoke(L, r, rooms, n === 2 ? 6 : 1, spot); } else for (const o of rooms) {
     const area = o.w * o.h, many = Math.round(area / 16), pit = o.style === 'arena' || o.style === 'tank';
@@ -186,12 +186,20 @@ function tryFloor(depth, r, rules) {
       addObj(L, type, ...s, { solid: true, breakable: type === 'crate' || type === 'barrel', seed: r.next() });
     }
   }
-  const chestRooms = r.shuffle(rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'show')).slice(0, r.int(2, 4) + rules.chests);
+  const chestRooms = r.shuffle(rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'show')).slice(0, r.int(2, 4));
   for (const o of chestRooms) { const s = spot(o, slum ? 160 : 40); if (s) addObj(L, 'chest', ...s, { solid: true, seed: r.next() }); }
-  if (!office) hazards(L, r, rooms, n, reserved, at, rules.hazards, deep, office, slum, kettle);
+  if (!office) hazards(L, r, rooms, n, reserved, at, 1, deep, office, slum, kettle);
   vaults(L, r, rooms, reserved, at, deep, office, slum, kettle); if (kettle) { refuges(L); L.psi = PRESSURE.start; }
   if (office) { shutters(L, r, rooms, reserved, at); strips(L, r, at); L.clock = HOURS.first; L.glow = 1; }
+  twist(L, new RNG((r.next() * 2 ** 32) >>> 0), rules, rooms, chestRooms, spot, (q) => hazards(L, q, rooms, n, reserved, at, 1, deep, office, slum, kettle, 200));
   return L;
+}
+/** What a shift's rules add to a floor once everything else is in its place. It has its own dice, so nothing that was there before moves. */
+function twist(L, r, rules, rooms, had, spot, hazards) {
+  const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), lift = L.objs.find((o) => o.type === 'lift'), clear = (q) => !lift || gap(lift, L.start) > 6 || gap(q, lift) > 11; // the stairs back up still have to go in beside it, see stairsUp
+  const ways = L.objs.filter((o) => ['crack', 'shutter', 'chest', 'relief', 'lift', 'up', 'down', 'sealed'].includes(o.type)), was = L.traps.length, most = Math.round(was * rules.hazards), safe = (t) => { for (let y = Math.floor(t.y - t.r); y <= t.y + t.r; y++) for (let x = Math.floor(t.x - t.r); x <= t.x + t.r; x++) if (L.kind[y * L.w + x] === REFUGE) return true; return false; };
+  for (let i = 0; i < 8 && L.traps.length < most; i++) { hazards(r); L.traps = L.traps.filter((t, k) => k < was || (clear(t) && !safe(t) && ways.every((o) => gap(o, t) > t.r + 1.3))).slice(0, most); }
+  let n = rules.chests; for (const o of r.shuffle(rooms.filter((q) => !['start', 'boss', 'show'].includes(q.role) && !had.includes(q)))) { if (n <= 0) break; const s = spot(o, 160, r); if (!s || !clear({ x: s[0], y: s[1] }) || L.kind[s[1] * L.w + s[0]] === REFUGE || ways.some((o) => gap(o, { x: s[0] + 0.5, y: s[1] + 0.5 }) < 2.3) || L.traps.some((t) => gap(t, { x: s[0] + 0.5, y: s[1] + 0.5 }) < t.r + 0.9)) continue; addObj(L, 'chest', ...s, { solid: true, seed: r.next() }); n--; }
 }
 
 // ---------- the office ----------
@@ -468,7 +476,7 @@ const HAZARD_MIX = {
 /** How wide each hazard is. Live cables only do harm in water, so they are never put anywhere else. */
 const SIZE = { shredder: () => 1, spikes: () => 0.95, steam: () => 1.05, live: (r) => r.range(1.4, 1.8) };
 /** Ground that hurts. It is placed last, so a mine dug before hazards existed keeps its exact shape. */
-function hazards(L, r, rooms, low, reserved, at, more, deep, office, slum, kettle) {
+function hazards(L, r, rooms, low, reserved, at, more, deep, office, slum, kettle, tries = 24) {
   const fits = (x, y, rad) => {
     if (Math.hypot(x - L.start.x, y - L.start.y) < 7 || L.traps.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + rad + 0.5)) return false;
     for (let j = Math.floor(y - rad); j <= Math.floor(y + rad); j++) for (let i = Math.floor(x - rad); i <= Math.floor(x + rad); i++) { const k = at(i, j); if (!L.tiles[k] || L.block[k] || reserved.has(k)) return false; }
@@ -481,12 +489,12 @@ function hazards(L, r, rooms, low, reserved, at, more, deep, office, slum, kettl
   for (const o of rooms) {
     if (o.role || !r.chance((0.42 + low * 0.06) * more) || !HAZARD_MIX[o.style]) continue;
     const kind = r.weighted(HAZARD_MIX[o.style]).k, most = Math.round(r.int(1, o.w * o.h > 90 ? 3 : 2) * more);
-    for (let i = 0, n = 0; i < 24 && n < most; i++) if (put(kind, r.int(o.x + 1, o.x + o.w - 2) + 0.5, r.int(o.y + 1, o.y + o.h - 2) + 0.5, SIZE[kind] ? SIZE[kind](r) : r.range(1, 1.45))) n++;
+    for (let i = 0, n = 0; i < tries && n < most; i++) if (put(kind, r.int(o.x + 1, o.x + o.w - 2) + 0.5, r.int(o.y + 1, o.y + o.h - 2) + 0.5, SIZE[kind] ? SIZE[kind](r) : r.range(1, 1.45))) n++;
   }
-  if (office) return;
+  if (office && tries < 25) return; // a twist comes after the furniture, which leaves no room for another shredder, so there it is the pipes over the corridors that failed
   // Spikes in the tunnels, or steam in the streets and the waterworks, where the way past is to time it
   const inRoom = (x, y) => rooms.some((o) => x >= o.x - 1 && y >= o.y - 1 && x <= o.x + o.w && y <= o.y + o.h);
-  for (let i = 0, n = 0, most = Math.round(r.int(1, 1 + Math.min(2, low)) * more); i < 400 && n < most; i++) { const x = r.int(2, L.w - 3), y = r.int(2, L.h - 3); if (L.tiles[at(x, y)] && !inRoom(x, y) && put(deep || kettle || (slum && r.chance(0.65)) ? 'steam' : 'spikes', x, y, 0.95)) n++; }
+  for (let i = 0, n = 0, most = Math.round(r.int(1, 1 + Math.min(2, low)) * more); i < 400 && n < most; i++) { const x = r.int(2, L.w - 3), y = r.int(2, L.h - 3); if (L.tiles[at(x, y)] && !inRoom(x, y) && put(deep || kettle || office || (slum && r.chance(0.65)) ? 'steam' : 'spikes', x, y, 0.95)) n++; }
 }
 
 // ---------- the arena ----------
@@ -533,7 +541,8 @@ export function buildTown() {
   addObj(L, 'fabricator', 11, 22, { name: 'Fabricator', solid: true, r: 0.6 });
   addObj(L, 'stash', 18, 17, { name: 'Stash Locker', solid: true, r: 0.6 });
   for (const [x, y] of [[12, 9], [19, 9], [10, 17], [21, 18], [15, 21], [6, 17], [25, 16], [13, 25]]) addObj(L, 'lamp', x, y, { solid: true, seed: 0.5 });
-  for (const [x, y, t, dir] of [[8, 9, 'crate'], [9, 9, 'crate'], [22, 20, 'crate'], [23, 21, 'barrel'], [20, 23, 'crate'], [25, 19, 'heap'], [7, 24, 'heap'], [14, 27, 'heap'], [17, 25, 'firedrum'], [17, 27, 'sofa', 1], [19, 25, 'tyres'], [26, 14, 'vending', 1], [4, 14, 'tyres'], [9, 25, 'stall'], [10, 25, 'stall'], [23, 23, 'stall', 1], [23, 24, 'stall', 1], [4, 17, 'skip', 1], [21, 26, 'neon'], [17, 7, 'neon']]) if (L.tiles[at(x, y)]) addObj(L, t, x, y, { solid: true, seed: r.next(), dir: dir || 0, hue: t === 'neon' ? (x > 18 ? '#3fe0ff' : '#ff4f9a') : undefined });
+  // The market is one row between two buildings, with its counters to the square. The vending machine has its back to a wall, next to the fuse boxes
+  for (const [x, y, t, dir] of [[7, 8, 'crate'], [7, 7, 'crate'], [22, 20, 'crate'], [23, 21, 'barrel'], [20, 23, 'crate'], [25, 19, 'heap'], [7, 24, 'heap'], [14, 27, 'heap'], [17, 25, 'firedrum'], [17, 27, 'sofa', 1], [19, 25, 'tyres'], [8, 21, 'vending', 1], [4, 14, 'tyres'], [8, 8, 'stall'], [9, 8, 'stall'], [10, 8, 'stall'], [11, 8, 'stall'], [4, 17, 'skip', 1], [21, 26, 'neon'], [17, 7, 'neon']]) if (L.tiles[at(x, y)]) addObj(L, t, x, y, { solid: true, seed: r.next(), dir: dir || 0, hue: t === 'neon' ? (x > 18 ? '#3fe0ff' : '#ff4f9a') : undefined });
   L.start = { x: 15.5, y: 15.5 }; L.town = L.slum = true; L.floor = L.like = 0; L.name = FLOOR_NAMES[0];
   L.explored.fill(1);
   return L;

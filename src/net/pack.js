@@ -31,7 +31,7 @@ import { TALK } from '../data/motes.js';
 import { RHYTHM } from '../data/hewer.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 20;
+export const VERSION = 21;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -94,7 +94,7 @@ export function cleanItem(d) {
 
 const WORN = ['weapon', 'offhand', 'chest', 'helm', 'gloves', 'belt', 'boots'];
 /** How a character looks to others: enough to draw them, nothing else. */
-export const packLook = (h) => ({ tricks: h.skills ? bestTricks(h) : h.tricks || [], star: h.star || null, book: h.book || [], lost: (h.search?.who || []).filter((k) => !h.folk?.includes(k)), name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])), back: h.alt?.weapon ? { base: h.alt.weapon.base, rarity: h.alt.weapon.rarity } : null });
+export const packLook = (h) => ({ tricks: h.skills ? bestTricks(h) : h.tricks || [], star: h.star || null, book: h.book || [], folk: h.folk || [], lost: (h.search?.who || []).filter((k) => !h.folk?.includes(k)), name: h.name, cls: h.cls, level: h.level, hardcore: Boolean(h.hardcore), equip: Object.fromEntries(WORN.map((s) => [s, h.equip[s] && { base: h.equip[s].base, rarity: h.equip[s].rarity, protocol: Boolean(h.equip[s].protocol) }])), back: h.alt?.weapon ? { base: h.alt.weapon.base, rarity: h.alt.weapon.rarity } : null });
 const cleanWorn = (d) => { const equip = {}; for (const s of WORN) { const i = d?.[s]; equip[s] = i && has(BASES, i.base) && has(RARITY, i.rarity) ? { base: i.base, rarity: i.rarity, protocol: Boolean(i.protocol) } : null; } return equip; };
 const knownTricks = (d) => list(d, 2).filter((k) => has(TRICKS, k));
 /** What the Replacement has copied. */
@@ -102,7 +102,7 @@ const cleanKit = (d) => { if (!has(CLASSES, d?.cls)) return undefined; const equ
 export function cleanLook(d) {
   if (!has(CLASSES, d?.cls)) return null;
   const equip = cleanWorn(d.equip);
-  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, back: cleanWorn({ weapon: d.back }).weapon, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, tricks: knownTricks(d.tricks), star: cleanStar(d.star), book: cleanBook(d.book), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
+  return { hero: { name: text(d.name, 14) || 'Someone', cls: d.cls, back: cleanWorn({ weapon: d.back }).weapon, level: int(d.level, 1, 99), hardcore: Boolean(d.hardcore), equip, tricks: knownTricks(d.tricks), star: cleanStar(d.star), book: cleanBook(d.book), folk: knownFolk(d.folk), search: { who: knownFolk(d.lost) } }, S: { weapon: { type: equip.weapon ? BASES[equip.weapon.base].type : 'fist' }, lightRadius: 7 } };
 }
 const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['swing', 'shoot', 'cast'], DEEDS = ['attack', 'fix', ...Object.keys(SKILLS)]; // what somebody is doing, so that friends see the right movement
 export function packBody(G) {
@@ -171,8 +171,8 @@ export function unpackFloor(d, old) {
   L.decals = list(d.decals, 60).map((q) => ({ x: num(q?.x), y: num(q?.y), c: hue(q?.c, '#5e1414'), s: num(q?.s, 0, 4), a: num(q?.a) }));
   return L;
 }
-export const packRun = (r) => ({ seed: r.seed, tier: r.tier, rules: knownRules(r.rules), job: knownJob(r.job), lifts: r.lifts.slice(-60), cleared: cleanDead(r.cleared), over: r.over, dig: r.dig, met: r.met, daily: r.daily, clock: neat(r.clock), deaths: r.deaths, finish: r.finish });
-export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, MIDNIGHT), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: cleanDead(d?.cleared), corpses: [],
+export const packRun = (r) => ({ seed: r.seed, shift: r.shift || 0, tier: r.tier, rules: knownRules(r.rules), job: knownJob(r.job), lifts: r.lifts.slice(-60), cleared: cleanDead(r.cleared), over: r.over, dig: r.dig, met: r.met, daily: r.daily, clock: neat(r.clock), deaths: r.deaths, finish: r.finish });
+export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), shift: int(d?.shift, 0, 2 ** 32), tier: int(d?.tier, 1, MIDNIGHT), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: cleanDead(d?.cleared), corpses: [],
   over: d?.over === true, dig: int(d?.dig, 0, 1e6), met: int(d?.met, 0, DEEPEST), daily: knownDay(d?.daily), clock: num(d?.clock, 0, 1e6), deaths: int(d?.deaths, 0, 999), finish: int(d?.finish, 0, 1e6) });
 
 // ---------- comparing notes ----------

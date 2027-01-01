@@ -11,6 +11,7 @@ import { FOLK, MEALS, mealPrice, surveyPrice } from '../data/folk.js';
 import { sought } from '../game/folk.js';
 import { resetCost, xpFor, skillLock, equipProblem, setPieces, filledBy, ATTRS } from '../game/hero.js';
 import { FLOOR_NAMES, ARENA, nth, floorLabel } from '../data/depth.js';
+import { shiftOf } from '../data/overtime.js';
 import { dayKey, dayName, clockText, howDone } from '../data/daily.js';
 import { itemUrl, glyph, sign, CELL, CHIP_HUE } from '../render/icons.js';
 import { FORMS, FORM_AT, canPick, formOf, picksOf, skillIn } from '../data/forms.js';
@@ -175,10 +176,10 @@ export function fabPanel(ui, G) {
 // The people you rescue. Each has one thing to offer
 export function surveyPanel(ui, G) {
   const h = G.hero, p = surveyPrice(h), on = h.survey === G.run.seed;
-  return panel('left', 'Wick', `<p class="say">${ui.line}</p><div class="offer"><div><b>Survey This Shift</b><small>Marks every hidden room on your map, on every floor</small></div>${btn('survey', on ? 'Marked' : `${p} cr`, { off: on || h.credits < p })}</div><div class="note"><b style="color:#c98bff">Violet</b> is a hidden room. Shoot or hit the cracked wall to get in.</div>`, 'Surveyor');
+  return panel('left', 'Wick', `<p class="say">${ui.line}</p><div class="offer"><div><b>Survey This Mine</b><small>Marks every hidden room on your map, on every floor</small></div>${btn('survey', on ? 'Marked' : `${p} cr`, { off: on || h.credits < p })}</div><div class="note"><b style="color:#c98bff">Violet</b> is a hidden room. Shoot or hit the cracked wall to get in.</div>`, 'Surveyor');
 }
 export function mealPanel(ui, G) {
-  const h = G.hero, p = mealPrice(h), had = h.meal?.seed === G.run.seed ? h.meal.id : null;
+  const h = G.hero, p = mealPrice(h), had = h.meal?.seed === shiftOf(G.run) ? h.meal.id : null;
   const rows = Object.entries(MEALS).map(([k, m]) => `<div class="offer"><div><b>${m.name}</b><small>${m.desc}</small><small class="stats">${Object.entries(m.stats).map(([s, v]) => fmtStat(s, v)).join(' · ')}</small></div>${btn('meal', had === k ? 'Eaten' : `${p} cr`, { d: { k }, off: had === k || h.credits < p })}</div>`).join('');
   return panel('left', 'Auntie Pom', `<p class="say">${ui.line}</p>${rows}<div class="note">One meal at a time. It lasts until you die or the shift ends.</div>`, 'Canteen Cook');
 }
@@ -202,14 +203,14 @@ function records(G) {
 }
 /** Who is still down there, for the notice board. */
 function missing(G) {
-  const h = G.hero, near = sought(h, G.run.seed), gone = Object.keys(FOLK).filter((k) => !h.folk.includes(k)), quiet = gone.filter((k) => !near.includes(k)); if (!gone.length) return '';
+  const h = G.hero, near = sought(h, shiftOf(G.run)), gone = Object.keys(FOLK).filter((k) => !h.folk.includes(k)), quiet = gone.filter((k) => !near.includes(k)); if (!gone.length) return '';
   return `<h3 class="sec">Missing</h3>${near.map((k) => `<div class="note"><b>${FOLK[k].name}</b>, ${FOLK[k].title}. <span class="heard">Knocking heard on floor ${FOLK[k].floor}</span></div>`).join('')}${quiet.length ? `<div class="note"><b>${quiet.map((k) => FOLK[k].name).join(', ').replace(/, (?=[^,]*$)/, ' and ')}</b>. No word yet</div>` : ''}`;
 }
 /** The notice board in town: who has the award, where it is, and what beating it is worth. */
 export function boardPanel(ui, G) {
   const h = G.hero, s = h.star, past = h.fired ? `<div class="note center">Let go so far: ${h.fired}</div>` : '', top = (pic) => `<div class="award ${pic ? '' : 'empty'}"><b>${TITLE}</b><div>${pic || '<span>Vacant</span>'}</div></div>`;
   if (!s) return panel('left board', 'Staff Notices', `<div>${top('')}<p class="note center">${h.hardcore ? 'Hardcore characters only die once, so nobody ever gets to claim this.' : 'Whatever kills you next gets the job. It will have a new power, and it will be waiting in your next mine.'}</p>${past}</div><div class="scroll">${records(G)}${missing(G)}</div>`);
-  const next = s.seed === G.run.seed, off = !next && G.bare, odds = STAR.named[s.floor], place = `floor ${s.floor}, ${FLOOR_NAMES[s.floor]}`;
+  const next = s.seed === shiftOf(G.run), off = !next && G.bare, odds = STAR.named[s.floor], place = `floor ${s.floor}, ${FLOOR_NAMES[s.floor]}`;
   return panel('left board', 'Staff Notices', `<div>${top('<canvas data-portrait="star" width="300" height="300"></canvas>')}<div class="holder"><b>${esc(s.name)}</b><small>${MONSTERS[s.key].name}</small><p class="say">“${WHY[s.key]}”</p></div></div><div class="scroll">
     <div class="note"><b>${next ? 'Starts next shift' : off ? 'Has the day off' : 'On duty'}</b> ${off ? `and is back on ${place}, on your next ordinary shift` : next ? `on ${place}. Killing it before then will not stop the paperwork.` : `on ${place}`}</div>
     ${s.mods.map((k) => `<div class="note"><b style="color:${ELITE_MODS[k].color}">${ELITE_MODS[k].name}</b> ${ELITE_MODS[k].desc}${k === s.gain ? ' <i class="fresh">New</i>' : ''}</div>`).join('')}

@@ -43,9 +43,9 @@ export function createHero(name, cls, hardcore = false) {
 
 /**
  * What a shift keeps apart from the basics. over: it started in Overtime, so it has nothing above that. dig: how often Overtime has been dug again.
- * met: the deepest floor of Overtime whose quota is met. daily: the day, if it is a daily shift. clock, deaths, finish: how that is going, in seconds.
+ * shift: which contract this is in the same mine, 0 for the first, see shiftOf. met: the deepest floor of Overtime whose quota is met. daily: the day, if it is a daily shift. clock, deaths, finish: how that is going, in seconds.
  */
-const EXTRA = { over: false, dig: 0, met: 0, daily: null, clock: 0, deaths: 0, finish: 0 };
+const EXTRA = { over: false, shift: 0, dig: 0, met: 0, daily: null, clock: 0, deaths: 0, finish: 0 };
 /** One shift in the mine: its layout seed, difficulty, special rules (see data/rules.js), contract, lifts found, bodies left behind, and which bosses are dead, { foreman: true }. */
 export const newRun = (tier, rules = [], job = null, more = {}) => ({ seed: newSeed(), tier, rules: knownRules(rules), job: knownJob(job), lifts: [1], corpses: [], cleared: {}, ...EXTRA, ...more });
 /** Which of your mines a shift is. Every Threat Level has its own, and so does Overtime. A daily shift is nobody's. */
@@ -101,7 +101,7 @@ export function cleanMines(hero) {
 /** Brings a shift from a save up to date, without losing the object others hold on to. */
 export function cleanShift(run) {
   const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
-  return Object.assign(run, { cleared: cleanDead(run.cleared), job: knownJob(run.job), over: run.over === true, dig: Math.round(n(run.dig)), met: Math.round(n(run.met)), daily: knownDay(run.daily), clock: n(run.clock), deaths: Math.round(n(run.deaths)), finish: Math.round(n(run.finish)) });
+  return Object.assign(run, { cleared: cleanDead(run.cleared), job: knownJob(run.job), over: run.over === true, shift: Math.round(n(run.shift)), dig: Math.round(n(run.dig)), met: Math.round(n(run.met)), daily: knownDay(run.daily), clock: n(run.clock), deaths: Math.round(n(run.deaths)), finish: Math.round(n(run.finish)) });
 }
 
 // ---------- levelling ----------

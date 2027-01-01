@@ -97,10 +97,16 @@ function overTab(ui, G) {
 }
 /** The Threat Level that Dot offers first: the next one, once this mine is worked out. */
 export const deskTier = (ui, G) => ui.tier ?? (worked(G.run) && G.hero.tierUnlocked > G.run.tier ? G.hero.tierUnlocked : G.run.tier);
-/** What starting a new shift would cost you, if anything. It only ever takes the place of the mine on the same Threat Level. */
+/** What a contract or a new shift would cost you, if anything. A contract keeps your mine. A new one only ever takes the place of the mine on the same Threat Level. */
 function warning(G, at, tier) {
   const { run, hero: h } = G, own = mineOf(run), to = at === 'daily' ? null : at === 'over' ? 'over' : tier, old = to && (own === to ? run : h.mines[to]), job = old?.job, other = own !== to;
-  const bits = [old?.lifts.some((f) => f !== FIRST && !ZONES.some((z) => z.from === f)) && `closes the lifts you have found${other ? ` on ${mineName(to)}` : ''}`, job && !finished(job) && job.done.length && `drops the contract you ${other ? 'had there' : 'are on'}`, run.corpses.length && 'brings your body up to town', run.daily && !run.finish && 'ends the daily shift you are on', G.party?.size > 1 && 'takes everyone back to town'].filter(Boolean);
+  const found = old?.lifts.some((f) => f !== FIRST && !ZONES.some((z) => z.from === f)), lifts = found && `closes the lifts you have found${other ? ` on ${mineName(to)}` : ''}`, body = run.corpses.some((c) => c.floor) && 'brings your body up to town';
+  const drops = job && !finished(job) && job.done.length && `drops the contract you ${other ? 'had there' : 'are on'}`, all = [run.daily && !run.finish && 'ends the daily shift you are on', G.party?.size > 1 && 'takes everyone back to town'];
+  if (at === 'job' && old) { // you keep the mine you have, unless you ask for another
+    const either = [drops, other && body, ...all].filter(Boolean), two = other && own, fresh = [found && `closes the lifts you found${other && !either.length ? ' there' : ''}`, Object.keys(old.cleared || {}).length && 'brings the bosses back'].filter(Boolean); // contracts leave the dead bosses dead
+    return `<div class="note ${either.length ? 'warn' : ''}">${two ? 'Both mines stay' : 'Your mine stays'}${either.length ? `, but this ${and(either)}` : ` as ${two ? 'they are' : 'it is'}, map and all`}.${fresh.length ? ` A new one ${either.length && found ? 'also ' : ''}${and(fresh)}.` : ''}</div>`;
+  }
+  const bits = [lifts, drops, body, ...all].filter(Boolean);
   if (other && own && !bits.length) return `<div class="note">${mineName(own)} stays as you leave it.</div>`;
   return bits.length ? `<div class="note warn">Starting ${and(bits)}.</div>` : '';
 }

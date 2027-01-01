@@ -54,6 +54,7 @@ import { report as trails } from '../net/trace.js';
 import { addressOf, SEATS } from '../net/digits.js';
 import { Eye } from './eye.js';
 import { ARENA, floorLabel } from '../data/depth.js';
+import { shiftOf } from '../data/overtime.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
@@ -189,8 +190,8 @@ export class UI {
     this.confirm = null; this.fusable = null; this.reel = id === 'broker' && this.G.hero.crate ? { ...this.G.hero.crate, t: 1 } : null; this.pick = null; this.tier = undefined; this.desk = 'job'; this.offer = 0; this.left = id; this.bag = WITH_BAG.includes(id); this.tale = null;
     if (id === 'medic') { this.G.p.life = this.G.S.maxLife; this.G.p.energy = this.G.S.maxEnergy; sfx('stim'); }
     // The first thing anyone does is tell you their story. Their panel opens after it
-    const pages = !told && this.standing(id) && hear(this.G.hero, id, this.G.run.seed); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
-    const said = speak(this.G.hero, id, this.G.run.seed); if (said) this.line = esc(said);
+    const pages = !told && this.standing(id) && hear(this.G.hero, id, shiftOf(this.G.run)); if (pages) { this.tellTale(pages); this.bag = false; this.G.save(); return; }
+    const said = speak(this.G.hero, id, shiftOf(this.G.run)); if (said) this.line = esc(said);
     if (id === 'quartermaster' && !this.shop) this.stockShop(); if (id === 'clerk') { const m = [...this.G.hero.book].sort((a, b) => b.at - a.at)[0]; this.dot = m ? MEMOS[m.id].dot : ''; }
     this.navKey = null; sfx('open'); this.dirty = true;
   }
@@ -525,8 +526,8 @@ export class UI {
       case 'scanall': { for (const it of [...h.inv.items.map((e) => e.it), ...Object.values(h.equip), ...Object.values(h.alt || {})]) if (it && !it.known) { this.reveal(it); } G.refresh(); break; }
       case 'gamble': this.gamble(d.t); break;
       case 'keep': this.keep(+d.i); break;
-      case 'survey': { const p = surveyPrice(h); if (h.credits >= p && h.survey !== G.run.seed) { h.credits -= p; h.survey = G.run.seed; sfx('credits'); this.toast('Hidden rooms are on your map for this shift', '#c98bff'); G.save(); } break; }
-      case 'meal': { const p = mealPrice(h); if (h.credits >= p && !(h.meal?.seed === G.run.seed && h.meal.id === d.k)) { h.credits -= p; h.meal = { id: d.k, seed: G.run.seed }; sfx('stim'); G.refresh(); G.save(); } break; }
+      case 'survey': { const p = surveyPrice(h); if (h.credits >= p && h.survey !== G.run.seed) { h.credits -= p; h.survey = G.run.seed; sfx('credits'); this.toast('Hidden rooms are on your map of this mine', '#c98bff'); G.save(); } break; }
+      case 'meal': { const p = mealPrice(h); if (h.credits >= p && !(h.meal?.seed === shiftOf(G.run) && h.meal.id === d.k)) { h.credits -= p; h.meal = { id: d.k, seed: shiftOf(G.run) }; sfx('stim'); G.refresh(); G.save(); } break; }
       case 'choose': this.pick = P.workable(G, this.left)[+d.i] || null; click(); break;
       case 'work': { // Brannigan's drill or Quill's bench, on the item picked from the list
         const it = this.pick, dig = this.left === 'brannigan', p = it && (dig ? drillPrice(it) : rerollPrice(it)); if (!it || !(dig ? canDrill(it) : canReroll(it)) || !P.workable(G, this.left).includes(it) || h.credits < p) break;
@@ -548,9 +549,9 @@ export class UI {
       case 'tier': this.tier = +d.t; click(); break;
       case 'offer': this.offer = +d.i; click(); break;
       case 'newshift': case 'plainshift': {
-        const t = deskTier(this, G), was = h.run, kind = this.desk, o = d.act === 'newshift' ? G.offers(t)[this.offer ?? 0] : null; this.closeAll(); this.shop = null; sfx('lift');
-        if (kind === 'daily') G.dailyShift(t); else if (kind === 'over') G.overShift(); else G.newShift(t, o?.rules, o);
-        if (h.run !== was) this.openPanel('lift'); break; // you are standing at it, so it is ready to go
+        const t = deskTier(this, G), was = shiftOf(h.run), kind = this.desk, o = d.act === 'newshift' ? G.offers(t)[this.offer ?? 0] : null; this.closeAll(); this.shop = null; sfx('lift');
+        if (kind === 'daily') G.dailyShift(t); else if (kind === 'over') G.overShift(); else if (o) G.takeJob(t, o); else G.newShift(t);
+        if (shiftOf(h.run) !== was) this.openPanel('lift'); break; // you are standing at it, so it is ready to go
       }
       case 'boast': { const said = () => this.toast('Copied. Paste it to a friend', '#9fe8ff'), not = () => this.toast(boast(h.daily), '#ffe45c'); click(); if (h.daily?.best) navigator.clipboard?.writeText(boast(h.daily)).then(said, not) ?? not(); break; }
       case 'collect': G.collect(); break;

@@ -28,7 +28,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **Threat Levels.** Killing the last boss unlocks a harder run of the same floors (4 levels, the last one called Threat Level Midnight), like D2's difficulties. Without it, twenty floors would never reach the item levels where the best loot drops.
 - **Scanning** is D2's identify. Magic and better items drop unscanned.
 - **Black market** is D2's gambling, with a choice: a crate holds three things, and you keep one. What is in it is saved before the reels turn (`hero.crate`, `src/game/gamble.js`), so closing the game neither loses it nor rolls again.
-- **A mine for each Threat Level,** and the same one until you reseed it. Start a new shift with Dot, by the lift, for a fresh layout and fresh monsters. A body left behind is brought up to town.
+- **A mine for each Threat Level,** and the same one until you ask for another. Contracts do not change it (see "Contracts"). "New mine, no contract", at Dot's desk, digs a fresh layout with fresh monsters and bosses, and a body left behind is brought up to town.
 
 ## The first ten minutes
 
@@ -63,7 +63,7 @@ A browser action RPG. Diablo 1's shape (one town, one descent) with Diablo 2's l
 - **An Engineer's wrench is a wrench.** Tools are swung, and a hit sends a spark on to one more target.
 - **Canisters come from the drones** if any are out. They share the damage, so more drones cover more ground rather than hit harder.
 - **Nothing stands inside a wall.** Monsters are placed by their real size (`girth` in `src/game/monsters.js`), and one that still lands inside something picks a way out and keeps to it (`m.exit`). Before this, a crate on the Cutter's spot held it there for good in about one mine in seven.
-- **Special rules** (`src/data/rules.js`). A shift can carry up to three, saved with its seed and sent to everyone in co-op. They change light, monsters, hazards or rewards. `G.newShift(tier, rules, job)` starts one, and contracts are how a player gets them.
+- **Special rules** (`src/data/rules.js`). A shift can carry up to three, saved with its seed and sent to everyone in co-op. They change light, monsters, hazards or rewards. `G.takeJob(tier, offer)` starts one, and contracts are how a player gets them. They only ever add to a floor (`twist()` in `src/game/mapgen.js`, with its own dice), so the rooms, props and hazards that were there before stay put.
 
 ## On a phone
 
@@ -196,7 +196,7 @@ A class for fighting up close. It is called `miner` in the code, because a monst
 
 Zone 1, floors 1 to 4: Lantern Row, the Scrapyard, the Old Railyard and the Foreman's Pit. The company built its city on a steel plate called the Lid, on numbered legs over Cinder Point, and the town lives in its shade. The mine is older than both. Its worked-out top levels became streets, and everything from there down is still called the mine. All names and designs are our own.
 
-- **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are camps, yards, lockups, railyards and nests, joined by streets. Market stalls, sofas and vending machines stand in town only: the floors are underground, so they hold pipes, ore carts, skips, tyres and junk instead. Same number of monsters and about as many chests as the old mine floors they replace.
+- **Layout** (`SLUMS` in `src/game/mapgen.js`): rooms are camps, yards, lockups, railyards and nests, joined by streets. Market stalls, sofas and vending machines stand in town only, and where somebody would have put them: the stalls are one row between two buildings with their counters to the square, and the vending machine has its back to a wall. Down the mine there are none: the floors are underground, so they hold pipes, ore carts, skips, tyres and junk instead. Same number of monsters and about as many chests as the old mine floors they replace.
 - **Look** (`src/render/gl/level.js`, `src/render/gl/slums.js`): tin shacks, concrete and piled junk, neon, lanterns, fires in oil drums, and daylight through gaps in the Lid. Classic 2D has its own versions.
 - **Lights cost the most.** `fewer()` in `level.js` turns neighbouring lights of about the same colour into one. Wagons and stalls are drawn many times over, so keep their models light too.
 - **The Kettle.** Green pipes run down from the streets to a reactor nobody in town has seen. It is only hinted at. A later zone can go there: the Contractor's drill has made the hole.
@@ -313,12 +313,20 @@ Both are in `src/ui/shift.js`. They used to be one panel with up to 20 buttons o
   - **Every Threat Level has its own mine** (`hero.mines`, `leaveMine()` and `changeMine()`), and so does Overtime. The one you leave waits as it was: lifts, dead bosses and contract. Your body comes up to town with you. A daily shift takes the place of none of them.
   - **The lift changes between them,** with one row of buttons. With friends in the game it asks twice, because it brings everyone up to town.
   - **When the Regulator dies,** the line under the map says the next level is open and where to start it. Back in town a panel says what is new, what you keep and where the old mine is, once (`hero.raised`). Until you have been there, starting it is the big button at the lift (`untried()`).
-  - **Dot's contracts stay apart from it.** Her desk says you need no contract to move up. Once a mine is worked out, she offers contracts for the next level first. A new shift only replaces the mine on its own level.
+  - **Dot's contracts stay apart from it.** Her desk says you need no contract to move up. Once a mine is worked out, she offers contracts for the next level first. A new mine only replaces the one on its own level.
 - **Pay waiting** turns the line under Dot's name green, and the lift says so too.
 
 ## Contracts
 
 The jobs and their pay are in `src/data/contracts.js`, the rules in `src/game/contract.js`.
+
+- **A contract keeps your mine** (`takeJob()` in `src/game/world.js`). It used to dig a new one every time. Somebody took a second contract, went down to floor 1, and found that the map they had uncovered was gone. Now:
+  - **What stays:** the rooms, the map you have uncovered, lifts, dead bosses, your body, open beacons and anything left on the ground.
+  - **What fills up again:** the floors the contract sends you to, those of the job before it, and any floor with somebody new waiting on it (the Employee of the Month, or a person to rescue). They are dug again from the same seed (`redig()`), so they have the same shape. Every other floor is left alone.
+  - **Dead bosses stay dead** until the game is loaded again or a new mine is dug. Dot's desk says so once there is one.
+  - **Twists are only on the contract's own floors** (`rulesOn()`), because a floor that is left alone cannot change. On a daily shift they are everywhere.
+  - **The seed is the mine, and `shiftOf(run)` is the shift.** A contract changes only the second. What lasts for a shift (a meal, a chapter of a story, one memo for each cause) goes by that. Wick's survey goes by the mine, because its hidden rooms stay where they are.
+  - **The uncovered map** is kept in `G.charts` for as long as the game is open, for your other mines too. Saving and closing forgets it, as it always has. A daily shift never keeps it.
 
 - **The choice.** Dot offers one of each job, each with its own twist (a special rule) and its own pay. A job does not come back with a twist it had in its last four shifts. The three stay the same until a shift starts. Threat Level 2 adds one contract with two twists and better pay, Threat Level 3 and Midnight have two. Once the Waterworks is open on a Threat Level, some of the three are down there, but never all of them. Once Head Office is, there is one for each zone.
 - **Floors** are counted from the top of the zone, and Head Office has its own words and props for each job (`office` in `JOBS`).

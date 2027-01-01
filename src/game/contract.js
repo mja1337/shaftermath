@@ -3,6 +3,7 @@
 //   id  the job    at  the thing itself, one of L.objs    k  how far along: 0 to 1 for a pump, tiles rolled for a cart    on  it has been started
 //   hold  why it is waiting ('far': nobody close enough, 'foe': something is attacking)    done    quiet  no guard has woken yet
 // In co-op the host's browser decides all of this, and the others are told.
+import { shiftOf } from '../data/overtime.js';
 import { jobText, PUMP, CART, BOX, finished, jobFloors } from '../data/contracts.js';
 import { GLOW, NOTICE } from '../data/senses.js';
 import { CROWD, MONSTERS } from '../data/monsters.js';
@@ -20,10 +21,10 @@ export const HOLDS = ['', 'far', 'foe'];
 
 // ---------- placing ----------
 
-/** Puts the job's things on a freshly dug floor. It has its own dice, so a mine has the same shape with or without a contract. */
+/** Puts the job's things on a freshly dug floor. It has its own dice, so a mine has the same shape with or without a contract, and the same job is somewhere else the next time. */
 export function placeJob(L, run) {
   const job = run.job; if (!job || !jobFloors(job).includes(L.floor)) return;
-  const r = new RNG((run.seed ^ Math.imul(L.floor + 7, 0x85ebca6b)) >>> 0), T = L.task = { id: job.id, at: null, k: 0, on: false, hold: '', done: job.done.includes(L.floor), quiet: true, wave: 0, beat: 0 };
+  const r = new RNG((shiftOf(run) ^ Math.imul(L.floor + 7, 0x85ebca6b)) >>> 0), T = L.task = { id: job.id, at: null, k: 0, on: false, hold: '', done: job.done.includes(L.floor), quiet: true, wave: 0, beat: 0 };
   PLACE[job.id](L, r, T);
 }
 export const add = (L, type, x, y, o) => { const ob = { type, x: x + 0.5, y: y + 0.5, r: 0.45, ...o }; if (ob.solid) L.block[y * L.w + x] = 1; L.objs.push(ob); return ob; };

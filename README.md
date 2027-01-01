@@ -28,7 +28,7 @@ The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters 
 
 Everyone in town has a story about the night the mine went quiet, and tells you the first time you speak to them. They have more to say each time you reach somewhere new. The **Story** button in their panel plays any of it again.
 
-Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes every shift.
+Dot, the shift clerk by the mine lift, has three contracts to choose from. Each is a job to do on the way down, with a twist and its own pay, and the choice changes with every one you take. You keep your mine: the same floors, lifts and map. Only the floors the contract sends you to fill up again. For a completely new mine, ask her for one without a contract.
 
 Whatever kills you becomes Employee of the Month. It gets a name and a new power, and waits for you in your next mine. Beat it to get your credits back and a bonus. The notice board by the lift says who it is and what it can do.
 
