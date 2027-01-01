@@ -9,10 +9,11 @@ export const K = {
   flare: { wait: 30, reach: 6, stun: 2.5 }, tank: { wait: 45, life: 0.35 }, low: 0.34, brace: { t: 1 }, untouched: { t: 5 }, kneel: { reach: 4.5 }, bolt: { t: 2 }, prey: { most: 50 }, seam: { most: 60 }, stimrage: { t: 8 },
   aim: { t: 1 }, crowd: { reach: 3.2, most: 8 }, windup: { t: 2, burst: 0.15 }, plating: { wait: 8 }, riposte: { gap: 0.8, reach: 2.4, stun: 0.8, dmg: 1 }, overflow: { jumps: 5, dmg: 1.1 }, oil: { t: 8 }, escort: { reach: 5 }, pull: { reach: 3.4 }, shatter: { wait: 0.12, reach: 2.4, freeze: 0.8 },
   boil: { reach: 2.6, dmg: 1.6 }, momentum: { up: 3, down: 2 }, pressure: { hit: 4, machine: 2, gap: 0.1, wait: 4, cool: 12, reach: 4, dmg: 4.5, stun: 1.5 }, button: { wait: 12, reach: 6, freeze: 3, t: 8, speed: 50, r: 3.4, dmg: 3 }, ppe: { most: 4 },
-  crack: { far: 5, wide: 0.55 }, ownrisk: { t: 3 }, answer: { t: 3 }, roofer: { most: 4 }, crescendo: { from: 5 }, boss: 3,
+  crack: { far: 5, wide: 0.55 }, ownrisk: { t: 3 }, answer: { t: 3 }, roofer: { most: 4 }, crescendo: { from: 5 }, boss: 3, midnight: { every: 12 }, spill: { reach: 5, wait: 0.06 }, orbit: { near: 0.8, gap: 0.3, dmg: 0.9 },
+  grenadier: { out: 1.9, share: 0.6 }, longshot: { most: 5 }, live: { share: 0.5 }, minefield: { out: 1.1 }, spread: { r: 1.6, t: 3, share: 0.7, gens: 3, most: 14 }, salvo: { out: 1.3, share: 0.6 }, backhand: { reach: 2.8 },
 };
 /** Those that do nothing without one of these skills, or, if there are none, for anybody but a Hewer. */
-export const NEEDS = { plusone: ['hookline'], ownrisk: ['bringdown'], tinopener: ['bringdown'], encore: ['scatter', 'shoulder', 'bringdown'], answer: ['brace'], grist: ['scatter'], refrain: ['breakthrough'], roofer: ['bringdown'], carry: [], crack: [], warmup: [], crescendo: [] };
+export const NEEDS = { plusone: ['hookline'], ownrisk: ['bringdown'], tinopener: ['bringdown'], encore: ['scatter', 'shoulder', 'bringdown'], answer: ['brace'], grist: ['scatter'], refrain: ['breakthrough'], roofer: ['bringdown'], stampede: ['shoulder'], backhand: ['brace'], grenadier: ['grenade'], longshot: ['rail'], landslide: ['slam'], kindling: ['ember'], icicles: ['nova'], live: ['spark'], minefield: ['mine'], spread: ['gas'], salvo: ['walker'], carry: [], crack: [], warmup: [], crescendo: [] };
 
 const nth = (n) => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n] || `${n}th`;
 export const KNACKS = {
@@ -88,6 +89,23 @@ export const KNACKS = {
   refrain: (v) => `Breakthrough leaves you ${v} more of your beats`,
   roofer: (v) => `Bring It Down recharges ${v} ${v === 1 ? 'second' : 'seconds'} sooner for everything it lands on, up to ${v * K.roofer.most}. A boss counts as three`,
   crescendo: (v) => `${v}% more damage for every beat over ${K.crescendo.from}, up to ${v * (RHYTHM.most - K.crescendo.from)}%`,
+  stampede: (v) => `Shoulder Through is ready again at once if it throws ${v} or more aside`,
+  backhand: (v) => `When Brace answers a blow, everything close to you gets ${v}% of it as well`,
+  // For one skill of another class
+  grenadier: (v) => `Frag Grenade throws ${v} more with it, at ${K.grenadier.share * 100}% damage`,
+  longshot: (v) => `Railshot does ${v}% more damage for everything it has already gone through, up to ${v * K.longshot.most}%`,
+  landslide: (v) => `Everything that Seismic Slam hits takes ${v} seconds off its recharging, and off Thruster Charge`,
+  kindling: (v) => `Every Ember Lance that hits takes ${v} seconds off the recharging of Skyfall`,
+  icicles: (v) => `Frost Nova throws out ${v} Cryo Shards as well`,
+  live: (v) => `Arc Bolts that hit have a ${v}% chance to set off Chain Lightning, at half its damage`,
+  minefield: (v) => `Proximity Mine lays ${v} more at a time, and ${v * 6} more can be out`,
+  spread: () => 'Whatever dies in your toxic gas leaves some of it behind',
+  salvo: (v) => `Your Siege Walker fires ${v === 1 ? 'one more shell' : `${v} more shells`} each time, or stamps that much more, at ${K.salvo.share * 100}% damage`,
+  // For the last two tiers
+  midnight: (v) => `Every twelfth hit strikes midnight, for ${v} times the damage`,
+  clock: (v) => `Every kill takes ${v} seconds off everything that is recharging`,
+  spill: (v) => `${v}% of the damage that a kill did not need goes on to the next monster`,
+  orbit: (v) => `${['', 'One shard', 'Two shards', 'Three shards', 'Four shards', 'Five shards'][v] || `${v} shards`} of midnight circle you, and cut whatever they touch`,
   // Full sets
   ppe: (v) => `${v}% more damage and ${v / 2}% less harm to you for every safety memo in force on the floor`,
   luck: (v) => `Every chest holds ${v === 1 ? 'one more item' : `${v} more items`}`,

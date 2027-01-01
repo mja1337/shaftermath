@@ -22,7 +22,7 @@ const whole = (v, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.rou
 /** Reads a character's record of the latest daily shift they played. paid: they have had that day's pay. */
 export function cleanDaily(d) {
   const day = knownDay(d?.day); if (!day) return null; const b = d.best;
-  return { day, paid: d.paid === true, best: b && b.secs > 0 ? { secs: whole(b.secs, 360000), deaths: whole(b.deaths, 999), crew: Math.max(1, whole(b.crew, 4)), tier: Math.max(1, whole(b.tier, 3)) } : null };
+  return { day, paid: d.paid === true, best: b && b.secs > 0 ? { secs: whole(b.secs, 360000), deaths: whole(b.deaths, 999), crew: Math.max(1, whole(b.crew, 6)), tier: Math.max(1, whole(b.tier, TIER_NAMES.length - 1)) } : null };
 }
 /** A higher Threat Level beats any time on a lower one. */
 export const beats = (a, b) => !b || a.tier > b.tier || (a.tier === b.tier && a.secs < b.secs);

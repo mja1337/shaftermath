@@ -16,7 +16,7 @@ import { GLX, mat, mat as mat0, mul, place, bone, lin, pause } from './core.js';
 import { bakeSurfaces, paintSurfaces, painters, TRI } from './bake.js';
 import { Assets, KEPT, uploadLevel } from './assets.js';
 import { Rig, npc, pet, gearLook } from './rig.js';
-import { hero } from './body.js';
+import { hero, needs } from './body.js';
 import { wetAt } from '../../game/water.js';
 import { monster, fallen, known } from './beasts.js';
 import { Effects } from './effects.js';
@@ -94,9 +94,9 @@ export class GLRenderer extends Renderer {
     const P = (v, f, d) => x.program(v, f, d);
     this.p = { floor: P(S.FLOOR_VS, S.FLOOR_FS), wall: P(S.WALL_VS, S.WALL_FS), model: P(S.MODEL_VS, S.MODEL_FS), shLevel: P(S.SHADOW_LEVEL_VS, S.SHADOW_FS), shModel: P(S.SHADOW_MODEL_VS, S.SHADOW_FS), ao: P(TRI, S.AO_FS), base: P(TRI, S.BASE_FS), light: P(S.LIGHT_VS, S.LIGHT_FS), splat: P(S.SPLAT_VS, S.SPLAT_FS), ground: P(S.GROUND_VS, S.GROUND_FS), shell: P(S.MODEL_VS, S.SHELL_FS), down: P(TRI, S.DOWN_FS), up: P(TRI, S.UP_FS), final: P(TRI, S.FINAL_FS), fit: P(TRI, S.FIT_FS), join: P(TRI, S.JOIN_FS), stamp: P(S.STAMP_VS, S.STAMP_FS) };
     this.past = new WeakMap(); this.depths = new WeakMap(); this.sea = false; this.tick = 0; this.shadowP = new Map(); this.assets = new Assets(x, this.phone, made); this.fx = new Effects(); this.inst = new Map(); this.count = 0;
-    this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr));
+    this.have = (names) => this.assets.have(names); this.rig = new Rig((n, M, t, g, gk, fl, rim, fr) => this.put(n, M, t, g, gk, fl, rim, fr), this.have);
     this.dyn = this.gl.createBuffer(); this.sdyn = this.gl.createBuffer(); this.levels = new Map(); this.smooth = new WeakMap(); this.fxVao = this.quadVao([4, 4, 4, 4]); this.grVao = this.quadVao([4, 4, 4]); this.ltVao = this.quadVao([4, 4]); this.stVao = this.quadVao([4, 4]);
-    this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; const [n, look] = itemModel(it, rank); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
+    this.setQuality(quality); this.loading = this.wake().then((studio) => { this.ready = true; this.studio = studio; setPainter((icon, el, extra) => (this.lost ? null : paintSkill(this.studio, icon, el, extra))); setPhotographer((it, rank, w, h) => { if (this.lost) return null; if (+it.base?.slice(-1) > 4 && !this.assets.m[it.base]) return null; /* drawn by hand instead: a picture in the bag is no reason to make the best gear */ const [n, look] = itemModel(it, rank, this.have); return this.studio.icon(n, look, it.chip ? 'chip' : BASES[it.base].type, w, h); }); });
     this.auto = false; this.behind = 0; this.steps = ['low', 'medium', 'high', 'ultra']; this.cap = 2;
   }
   /** Gets everything ready a small piece at a time, so that neither the page nor its loading bar ever freezes. The models are made in the background meanwhile. */
@@ -110,6 +110,8 @@ export class GLRenderer extends Renderer {
     };
     await Promise.all([paint(), this.assets.load((k) => tell('models', k), Boolean(this.Q.lo || this.Q.plain), this.Q.lo ? null : KEPT)]); return studio;
   }
+  /** Makes the best gear of whoever is likely to play next, once everything else is there, so that they come in wearing it. */
+  soon(h) { return this.loading.then(() => { if (!this.lost) this.have(needs(h)); }, () => {}); }
   /** Behind the title screen: the town at night, drifting slowly past. */
   idle(dt) {
     if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
@@ -132,7 +134,7 @@ export class GLRenderer extends Renderer {
   quads(q, data, n) { const { gl } = this; if (!n) return; gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW, 0, (n * q.st) / 4); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
 
   setQuality(q) {
-    this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256, plain: q === 'medium' } : QUALITY[q], { x, gl } = this; if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
+    this.quality = q; const Q = this.Q = this.phone ? { ...QUALITY[q], tex: 256, plain: q === 'medium' } : QUALITY[q], { x, gl } = this; this.assets.bare = Boolean(Q.lo); if (this.surf && this.tex !== Q.tex) { gl.deleteTexture(this.surf.alb.tex); gl.deleteTexture(this.surf.nrm.tex); gl.deleteTexture(this.surf.noise.tex); this.surf = bakeSurfaces(x, Q.tex); this.tex = Q.tex; x.cur = null; }
     if (this.atlas) x.free(this.atlas); this.atlas = x.target(Q.atlas, Q.atlas, [], { depth: 'd24', compare: true }); this.fx.amount = Q.splats; if (Q.plain) this.assets.finish([...KEPT]); else if (!Q.lo) this.assets.finish(); if (!Q.bounce) { this.bounce?.free(); this.air?.free(); this.shape?.free(); this.fights?.free(); this.figures?.free(); this.coat?.free(); this.bounce = this.air = this.shape = this.fights = this.figures = this.coat = null; } else if (x.thin === 'r11') { this.bounce ||= new Bounce(x); this.air ||= new Air(x); this.shape ||= new Shape(x); this.fights ||= new Fights(x, this.grVao); this.figures ||= new Figures(x); this.coat ||= new Coat(x); this.assets.tiny(STONES); } this.sized = ''; this.resize();
   }
   resize() { super.resize(); this.wide *= 1.3; this.zoom *= 1.3; if (!this.Q) return; this.sizeUp(); this.targets(); }
@@ -310,7 +312,7 @@ export class GLRenderer extends Renderer {
 
   drop(g, t) {
     const k = clamp(g.t / 0.4, 0, 1), x = lerp(g.x0, g.x, k), y = lerp(g.y0, g.y, k), z = Math.sin(k * Math.PI) * 0.95 + 0.02, spin = k < 1 ? k * 9 : 0, a = hash(g.x * 7 + g.y) * 6.28;
-    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
+    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it, 0, this.have), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
     const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
     if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3); this.beam(g, c, q, t); if (g.corker) this.pillar(g, c, q, t); }
   }
@@ -587,10 +589,13 @@ const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const norm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', '#ffd76a', '#ff6a7a', '#6affd8', '#ffffff', '#ff5ca8', '#ffb000', '#ff3b30'], RARE = { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' };
+/** What has models of its own in tiers 5 to 7. */
+const BEST = /^(pistol|rifle|shotgun|blade|hammer|pick|focus|tool|shield|relay|helm|chest|gloves|belt|boots)$/;
 /** Which model stands for an item, and in what colours. */
-export function itemModel(it, rank = 0) {
+export function itemModel(it, rank = 0, have = null) {
   if (it.chip) { const c = CHIP_HUE[rank] || '#7fd8ff'; return ['chip', { tint: lin('#7a828a'), glow: lin(c) }]; } if (it.relic) return [it.relic === 'transfer' ? 'order' : 'notes', { tint: lin(RELICS[it.relic].color), glow: lin(RELICS[it.relic].color) }];
   const b = BASES[it.base], hi = b.tier > 1 || (b.tier === undefined && +it.base.slice(-1) > 2), o = gearLook(it); if (b.type === 'implant' || b.type === 'module') { o.glow = lin(RARE[it.rarity] || '#8df0ff'); o.tint = lin('#8a929c'); }
-  if (b.type === 'focus' && it.rarity !== 'unique' && it.rarity !== 'set') o.glow = lin(['#8fc0ff', '#5cc8ff', '#ff9a5c', '#b87bff'][+it.base.slice(-1) - 1] || '#b87bff');
-  const two = { pistol: 1, rifle: 1, shotgun: 1, blade: 1, hammer: 1, focus: 1, tool: 1, pick: 1, shield: 1 }; const n = b.type === 'tool' ? `tool${+it.base.slice(-1) || 1}` : two[b.type] ? `${b.type}${hi ? 3 : 1}` : b.type === 'helm' || b.type === 'chest' ? `${b.type}${+it.base.slice(-1) > 1 ? 2 : 1}` : b.type; return [n, o];
+  if (b.type === 'focus' && it.rarity !== 'unique' && it.rarity !== 'set' && !(+it.base.slice(-1) > 4)) o.glow = lin(['#8fc0ff', '#5cc8ff', '#ff9a5c', '#b87bff'][+it.base.slice(-1) - 1] || '#b87bff');
+  if (+it.base.slice(-1) > 4 && BEST.test(b.type)) return !have || have([it.base]) ? [it.base, o] : itemModel({ ...it, base: `${b.type}4` }, rank);
+  const two = { pistol: 1, rifle: 1, shotgun: 1, blade: 1, hammer: 1, focus: 1, tool: 1, pick: 1, shield: 1 }; const n = b.type === 'tool' ? `tool${Math.min(4, +it.base.slice(-1) || 1)}` : two[b.type] ? `${b.type}${hi ? 3 : 1}` : b.type === 'helm' || b.type === 'chest' ? `${b.type}${+it.base.slice(-1) > 1 ? 2 : 1}` : b.type; return [n, o];
 }

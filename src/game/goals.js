@@ -1,6 +1,6 @@
 // What there is to do now, in a few words, for the list under the map.
 import { jobText, finished, jobFloors } from '../data/contracts.js';
-import { FLOORS, ZONES, nth, zoneOf, liftOn, floorLabel } from '../data/depth.js';
+import { FLOORS, ZONES, MIDNIGHT, nth, zoneOf, liftOn, floorLabel } from '../data/depth.js';
 import { TIER_NAMES } from '../data/monsters.js';
 import { clockText } from '../data/daily.js';
 import { HOLD_TEXT, progress } from './contract.js';
@@ -13,7 +13,7 @@ import { gaugeLine } from './kettle.js';
 const lower = (who) => who.replace(/^The /, 'the '), have = (z) => (z.boss === 'board' ? 'have' : 'has');
 /** The last boss is dead. What is next: the Threat Level after this one, or Overtime. */
 function onward(G) {
-  const t = G.run.tier + 1, up = G.level.town ? '' : 'Go up to town. '; if (t > 3) return { name: 'Shift done', say: G.level.town ? 'Take the lift down to Overtime' : 'Climb down to Overtime' };
+  const t = G.run.tier + 1, up = G.level.town ? '' : 'Go up to town. '; if (t > MIDNIGHT) return { name: 'Shift done', say: G.level.town ? 'Take the lift down to Overtime' : 'Climb down to Overtime' };
   return { name: `${TIER_NAMES[t]} is open`, say: `${up}${G.guest ? 'The host can start it' : G.hero.mines[t] ? 'Go back to it' : 'Start it'} at the Mine Lift` };
 }
 /** The reason you are here: find the next boss, and kill them. */

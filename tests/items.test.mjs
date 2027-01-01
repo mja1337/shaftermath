@@ -25,6 +25,7 @@ test('every named item points at a real base, and every stat has a label', () =>
 
 test('names and ids are unique', () => {
   for (const list of [UNIQUES, SETS, CHIPS, PROTOCOLS, SETS.flatMap((s) => s.pieces)]) assert.equal(new Set(list.map((x) => x.id)).size, list.length);
+  const names = [...UNIQUES, ...SETS.flatMap((s) => s.pieces), ...PROTOCOLS].map((x) => x.name), twice = names.filter((x, i) => names.indexOf(x) !== i); assert.deepEqual(twice, [], 'nothing in the register has the same name as something else');
 });
 
 test('every Protocol can be built, in order only, and only on a plain item', () => {
@@ -79,7 +80,7 @@ test('items never drop above their level', () => {
 test('uniques and sets can be made at every level, and each one can drop', () => {
   for (const u of UNIQUES) assert.equal(makeUnique(u.id).unique, u.id);
   for (const s of SETS) for (const p of s.pieces) assert.equal(makeSetPiece(p.id).set, s.id);
-  const r = new RNG(3), got = new Set(); for (const cls of [undefined, 'miner']) for (let i = 0; i < 40000; i++) { const it = rollItem({ ilvl: 34, boost: 80, r, cls }); got.add(it.unique || it.piece); }
+  const r = new RNG(3), got = new Set(); for (const cls of ['marine', 'psion', 'engineer', 'miner']) for (let i = 0; i < 20000; i++) { const it = rollItem({ ilvl: i % 4 > 1 ? 76 : 40, threat: 4, rarity: i % 2 ? 'unique' : 'set', r, cls }); got.add(it.unique || it.piece); }
   for (const u of UNIQUES) assert.ok(got.has(u.id), `${u.name} never dropped`);
   for (const p of SETS.flatMap((s) => s.pieces)) assert.ok(got.has(p.id), `${p.name} never dropped`);
 });
@@ -112,8 +113,8 @@ test('there are Protocols for every class from the first floors to the last, for
   const { PROTOCOLS: all } = await import('../src/data/named.js'), { CHIPS: chips } = await import('../src/data/named.js'), at = Object.fromEntries((chips || CHIPS).map((c) => [c.id, c.lvl])), top = (p) => Math.max(...p.chips.map((c) => at[c])), SUIT = { marine: ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'shield', 'helm', 'chest'], psion: ['focus', 'helm', 'chest'], engineer: ['tool', 'relay', 'helm', 'chest'] };
   assert.ok(all.length >= 60, `${all.length}`); assert.equal(new Set(all.map((p) => p.id)).size, all.length); assert.equal(new Set(all.map((p) => p.name)).size, all.length); for (const p of all) assert.ok(p.chips.every((c) => at[c]) && p.chips.length >= 2 && p.chips.length <= 4, p.id);
   for (const a of all) for (const b of all) if (a !== b && a.chips.join() === b.chips.join()) assert.ok(!a.types.some((t) => b.types.includes(t)), `${a.id} and ${b.id} want the same chips in the same thing`);
-  for (const [cls, types] of Object.entries(SUIT)) for (const [lo, hi, least] of [[1, 6, 8], [7, 17, 8], [18, 99, 8]]) { const n = all.filter((p) => top(p) >= lo && top(p) <= hi && p.types.some((t) => types.includes(t))).length; assert.ok(n >= least, `${cls}, chips ${lo} to ${hi}: ${n}`); }
+  for (const [cls, types] of Object.entries(SUIT)) for (const [lo, hi, least] of [[1, 9, 8], [10, 27, 8], [28, 99, 8]]) { const n = all.filter((p) => top(p) >= lo && top(p) <= hi && p.types.some((t) => types.includes(t))).length; assert.ok(n >= least, `${cls}, chips ${lo} to ${hi}: ${n}`); }
 });
 test('low chips make room for high ones the deeper you are', async () => {
-  const { chipOdds } = await import('../src/game/items.js'), share = (l, id) => { const all = chipOdds(l), w = all.reduce((a, c) => a + c.w, 0); return (all.find((c) => c.id === id)?.w || 0) / w; }; const flat = (id) => CHIPS.find((c) => c.id === id).w / CHIPS.reduce((a, c) => a + c.w, 0); assert.ok(share(40, 'VEX') < share(6, 'VEX') * 0.75); assert.equal(share(6, 'OMN'), 0); assert.ok(share(40, 'OMN') > flat('OMN') * 4); assert.ok(share(40, 'IRO') > share(20, 'IRO') * 1.5); for (const c of CHIPS) assert.ok(share(60, c.id) > 0, `${c.id} never stops turning up`);
+  const { chipOdds } = await import('../src/game/items.js'), share = (l, id) => { const all = chipOdds(l), w = all.reduce((a, c) => a + c.w, 0); return (all.find((c) => c.id === id)?.w || 0) / w; }; const flat = (id) => CHIPS.find((c) => c.id === id).w / CHIPS.reduce((a, c) => a + c.w, 0); assert.ok(share(40, 'VEX') < share(6, 'VEX') * 0.75); assert.equal(share(43, 'OMN'), 0, 'the best of them waits for the deepest floors'); assert.ok(share(57, 'OMN') > flat('OMN') * 4); assert.ok(share(57, 'OMN') < 0.035); assert.ok(share(50, 'IRO') > share(30, 'IRO') * 1.5); for (const c of CHIPS) assert.ok(share(60, c.id) > 0, `${c.id} never stops turning up`);
 });

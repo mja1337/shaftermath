@@ -9,7 +9,7 @@ import { K } from '../data/knacks.js';
 import { SCENERY } from '../data/scenery.js';
 import { V } from '../data/forms.js';
 import { arrive, besides, blinded, walled, windy } from './forms.js';
-import { MAX_LEVEL, SKILLS } from '../data/classes.js';
+import { hard, MAX_LEVEL, SKILLS } from '../data/classes.js';
 import { scale } from '../data/monsters.js';
 import { alive, canSee, foesIn, hitProps, hurtMonster, weaponHit } from './combat.js';
 import { clearShot, hasLOS, moveBody } from './path.js';
@@ -85,7 +85,7 @@ export function hookLine(G, c) {
   const { p, level: L } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir); sfx('chain');
   const m = L.mons.filter((q) => alive(q) && !q.hidden).map((q) => ({ m: q, along: (q.x - p.x) * cos + (q.y - p.y) * sin, off: Math.abs((q.y - p.y) * cos - (q.x - p.x) * sin) })).filter((q) => q.along > -0.2 && q.along < HOOK.range + q.m.r && q.off < q.m.r + HOOK.wide && clearShot(L, p.x, p.y, q.m.x, q.m.y, q.m)).sort((a, b) => a.along - b.along)[0]?.m;
   if (!m) { let d = HOOK.range; while (d > 0.5 && !hasLOS(L, p.x, p.y, p.x + cos * d, p.y + sin * d)) d -= 0.25; beam(G, p.x, p.y, p.x + cos * d, p.y + sin * d, STEEL, 0.22, { w: 2, jag: 0, as: 'links' }); return; }
-  const d = dist(m, p), near = m.r + p.r + HOOK.gap, small = light(m) && c.f !== 2, also = besides(G, m, light, (c.f === 1 ? V.three.n - 1 : 0) + perk(G, 'plusone')); beam(G, p.x, p.y, m.x, m.y, STEEL, small ? 0.45 : 0.28, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = m; } /* only here: a monster must never go into a message */ burst(G, m.x, m.y, STEEL, 6, { glow: true, z: 16, speed: 3 }); const k = (c.sk.pct(c.l) / 100) * fury(p); landed(G, true);
+  const d = dist(m, p), near = m.r + p.r + HOOK.gap, small = light(m) && c.f !== 2, also = besides(G, m, light, (c.f === 1 ? V.three.n - 1 : 0) + perk(G, 'plusone')); beam(G, p.x, p.y, m.x, m.y, STEEL, small ? 0.45 : 0.28, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = m; } /* only here: a monster must never go into a message */ burst(G, m.x, m.y, STEEL, 6, { glow: true, z: 16, speed: 3 }); const k = hard(c.S, 'hookline', c.l) * fury(p); landed(G, true);
   hurtMonster(G, m, weaponHit(c.S, k), { src: 'player', weapon: true, stun: small ? HOOK.stun : 0, pull: small && d > near ? { x: p.x + ((m.x - p.x) / d) * near, y: p.y + ((m.y - p.y) / d) * near } : undefined });
   for (const q of also) { const to = c.f === 2 ? m : p, e = dist(q, to), by = q.r + to.r + HOOK.gap; /* with a Zip Line it waits where you are going */ beam(G, p.x, p.y, q.x, q.y, STEEL, 0.45, { w: 2, jag: 0, as: 'links' }); { const f = G.fx.at(-1); if (f?.as === 'links') f.to = q; } hurtMonster(G, q, weaponHit(c.S, k * V.three.share), { src: 'player', weapon: true, stun: HOOK.stun, pull: e > by ? { x: to.x + ((q.x - to.x) / e) * by, y: to.y + ((q.y - to.y) / e) * by } : undefined }); }
   if (small) return; if (c.f === 2 && d <= near + 0.2) arrive(G); if (!alive(m)) return; if (d > near + 0.2) p.reel = { m, x: m.x, y: m.y, t: 0.7, gap: near, zip: c.f === 2 };
@@ -119,7 +119,8 @@ export function parried(G, m, o) {
   if (a?.id !== 'brace' || o.dot || o.area || o.shot || o.rush || !m?.def || !Number.isFinite(m.x) || dist(m, p) > m.r + p.r + (m.def.range || 1) + BRACE.reach) return false;
   const hot = fury(p); p.act = null; p.face = Math.atan2(m.y - p.y, m.x - p.x); gain(p, BRACE.gain); p.answer = G.time; const l = S.skill('brace'), cos = Math.cos(p.face), sin = Math.sin(p.face), x = p.x + cos * 0.5, y = p.y + sin * 0.5;
   flash(G, x, y, 1.7, '#fff0b8', 0.16); ring(G, x, y, 0.9, '#ffe9a0', 0.25, { thick: true }); burst(G, x, y, '#fff0b8', 14, { glow: true, z: 20, speed: 5 }); float(G, p.x, p.y, 'Answered', '#ffe9a0', 13); sfx('parry'); G.shake = Math.max(G.shake, 4); G.rumble?.(0.5, 0.6, 120);
-  if (alive(m)) hurtMonster(G, m, weaponHit(S, (SKILLS.brace.pct(l) / 100) * hot * (f === 1 ? V.riposte.k : 1)), { src: 'player', weapon: true, stun: BRACE.stun, knock: { x: cos, y: sin, d: 0.4 } }); return true;
+  if (alive(m)) hurtMonster(G, m, weaponHit(S, hard(S, 'brace', l) * hot * (f === 1 ? V.riposte.k : 1)), { src: 'player', weapon: true, stun: BRACE.stun, knock: { x: cos, y: sin, d: 0.4 } });
+  const all = perk(G, 'backhand'); if (all) { ring(G, p.x, p.y, K.backhand.reach, '#fff0b8', 0.3, { thick: true }); hitProps(G, p.x, p.y, K.backhand.reach * 0.7); for (const q of foesIn(G, p.x, p.y, K.backhand.reach)) if (q !== m && canSee(G, p, q)) { const e = dist(q, p) || 1; hurtMonster(G, q, weaponHit(S, (hard(S, 'brace', l) * hot * all) / 100), { src: 'player', weapon: true, stun: BRACE.stun, knock: { x: (q.x - p.x) / e, y: (q.y - p.y) / e, d: 0.4 } }); } } return true;
 }
 
 // ---------- Breakthrough ----------
@@ -140,13 +141,13 @@ export function gape(G, m, dt) { if (isLoose(G, m) && rng.chance(dt * 14)) burst
 const GRIT = '#b8a888';
 /** Scatter. Everything in front of you gets it in the face, unless it stands behind something. */
 export function scatter(G, c) {
-  const { p } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir), k = (SKILLS.scatter.pct(c.l) / 100) * (c.f === 2 ? V.heavy.share : 1) * fury(p) * (1 + (perk(G, 'grist') * beatsOf(p)) / 100), hit = [];
+  const { p } = G, cos = Math.cos(c.dir), sin = Math.sin(c.dir), k = hard(c.S, 'scatter', c.l) * (c.f === 2 ? V.heavy.share : 1) * fury(p) * (1 + (perk(G, 'grist') * beatsOf(p)) / 100), hit = [];
   for (const m of foesIn(G, p.x, p.y, SCATTER.reach)) if ((dist(m, p) < m.r + p.r + 0.2 || Math.abs(angleDiff(c.dir, Math.atan2(m.y - p.y, m.x - p.x))) < SCATTER.wide) && canSee(G, p, m)) { hit.push(m); hurtMonster(G, m, weaponHit(c.S, k), { src: 'player', weapon: true, stun: SCATTER.stun, knock: { x: cos, y: sin, d: c.f === 2 ? V.heavy.back : SCATTER.back } }); }
-  if (hit.length) landed(G, true); if (c.f === 1) blinded(G, hit); chips(G, p.x + cos * 0.7, p.y + sin * 0.7, 'stone', 6); burst(G, p.x + cos * 0.4, p.y + sin * 0.4, GRIT, 26, { dir: c.dir, spread: SCATTER.wide, speed: 8, up: 46, z: 5, life: 0.4 }); smoke(G, p.x + cos * 1.6, p.y + sin * 1.6, 5, '#8a7a66'); hitProps(G, p.x + cos * 1.1, p.y + sin * 1.1, 0.7, 1); sfx('rock_kick'); G.shake = Math.max(G.shake, 2);
+  if (hit.length) landed(G, true); if (c.f === 1) blinded(G, hit); chips(G, p.x + cos * 0.7, p.y + sin * 0.7, 'stone', 6); burst(G, p.x + cos * 0.4, p.y + sin * 0.4, GRIT, 26, { dir: c.dir, spread: SCATTER.wide, speed: 8, up: 46, z: 5, life: 0.4 }); smoke(G, p.x + cos * 1.6, p.y + sin * 1.6, 5, '#8a7a66'); for (let d = 1.1; d < SCATTER.reach; d += 1) { const at = { x: p.x + cos * d, y: p.y + sin * d }; if (d > 2 && !canSee(G, p, at)) break; hitProps(G, at.x, at.y, 0.35 + d * 0.3, 2); } sfx('rock_kick'); G.shake = Math.max(G.shake, 2);
 }
 /** Shoulder Through: off you go. The rest is in through. */
 export function shoulder(G, c) {
-  const { p } = G, d = Math.min(SHOULDER.range, Math.max(2, Math.hypot(c.x - p.x, c.y - p.y))), v = SHOULDER.speed; p.dash = { ram: true, f: c.f, x0: p.x, y0: p.y, vx: Math.cos(c.dir) * v, vy: Math.sin(c.dir) * v, t: d / v, hit: new Set(), k: (c.sk.pct(c.l) / 100) * fury(p) }; sfx('charge_ram');
+  const { p } = G, d = Math.min(SHOULDER.range, Math.max(2, Math.hypot(c.x - p.x, c.y - p.y))), v = SHOULDER.speed; p.dash = { ram: true, f: c.f, x0: p.x, y0: p.y, vx: Math.cos(c.dir) * v, vy: Math.sin(c.dir) * v, t: d / v, hit: new Set(), k: hard(c.S, 'shoulder', c.l) * fury(p) }; sfx('charge_ram');
 }
 /** One step of that run. Anything that can break does, fallen stones included, and only rock or a locked door stops it. */
 export function through(G, dt) {
@@ -157,7 +158,7 @@ export function through(G, dt) {
     if (d.f === 2) { const wall = walled(G, m, cos, sin); hurtMonster(G, m, weaponHit(S, d.k), { src: 'player', weapon: true, stun: SHOULDER.stun + (wall ? V.ram.stun : 0), knock: { x: cos, y: sin, d: V.ram.back } }); if (wall && alive(m)) { hurtMonster(G, m, weaponHit(S, d.k * V.ram.share), { src: 'player', weapon: true, proc: true }); chips(G, m.x + cos * m.r, m.y + sin * m.r, 'stone', 6); sfx('rock_break', 0.6, 0.9, m); } }
     else hurtMonster(G, m, weaponHit(S, d.k), { src: 'player', weapon: true, stun: SHOULDER.stun, knock: { x: -sin * side * 0.8 + cos * 0.6, y: cos * side * 0.8 + sin * 0.6, d: SHOULDER.aside } }); G.shake = Math.max(G.shake, 4);
   }
-  hitProps(G, p.x, p.y, 0.5, 0); if (d.t > 0 && moved >= step * 0.3) return; p.dash = null;
+  hitProps(G, p.x, p.y, 0.5, 0); if (d.t > 0 && moved >= step * 0.3) return; p.dash = null; const again = perk(G, 'stampede'); if (again && d.hit.size >= again && p.cds.shoulder > 0) { p.cds.shoulder = 0; float(G, p.x, p.y, 'Again', '#ffe9a0', 13); }
   if (d.f === 1) { const len = Math.hypot(p.x - d.x0, p.y - d.y0); if (len > 1) p.tunnel = { x: (p.x + d.x0) / 2, y: (p.y + d.y0) / 2, cos, sin, len, t: V.tunnel.t, level: L }; } // the way you came
 }
 /** Breaks what is right in front of you: scenery, a cracked wall, and stones that came down. Whose stones may go is for the host to say. */
@@ -169,7 +170,7 @@ function clearWay(G, cos, sin) {
 }
 /** Bring It Down. The host's browser lets the roof go. What it does to monsters is worked out by whoever pulled it, when it lands: see land in seam.js. */
 export function bringDown(G, c) {
-  const { p } = G; p.pulled = [...(p.pulled || []).filter((q) => q.until > G.time), { x: c.x, y: c.y, k: (SKILLS.bringdown.pct(c.l) / 100) * fury(p) * (c.f === 2 ? V.cave.share : 1), until: G.time + BRING.warn + 3 }];
+  const { p } = G; p.pulled = [...(p.pulled || []).filter((q) => q.until > G.time), { x: c.x, y: c.y, k: hard(c.S, 'bringdown', c.l) * fury(p) * (c.f === 2 ? V.cave.share : 1), until: G.time + BRING.warn + 3 }];
   smoke(G, c.x, c.y, 3, '#8a7a66'); sfx('chain_roof'); if (G.party && !G.auth) G.party.tell('bring', [c.x, c.y, c.f]); else letGo(G, c.x, c.y, c.f);
 }
 /** The host lets it go. f: which version. */

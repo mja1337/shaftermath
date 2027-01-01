@@ -228,7 +228,7 @@ function oneRun(cls, from, tiers, opts = '') {
     // A real player goes down with full pockets
     const home = JSON.stringify(hero); G.enter(0); log.over = [];
     for (let i = 0; i < 3; i++) {
-      for (const k of Object.keys(hero)) delete hero[k]; Object.assign(hero, JSON.parse(home), { stims: 99, cells: 99 }); hero.tierUnlocked = 3; G.p.dead = false; G.refresh(); hero.stims = hero.cells = G.S.stimCap; G.overShift(); G.p.life = G.S.maxLife; const t = G.time, from = log.floors.length;
+      for (const k of Object.keys(hero)) delete hero[k]; Object.assign(hero, JSON.parse(home), { stims: 99, cells: 99 }); hero.tierUnlocked = TIER_NAMES.length - 1; G.p.dead = false; G.refresh(); hero.stims = hero.cells = G.S.stimCap; G.overShift(); G.p.life = G.S.maxLife; const t = G.time, from = log.floors.length;
       let f = FIRST; for (; f < FIRST + 40; f++) { playFloor(G, f, log); if (G.p.dead || (G.level.quota && G.level.floor === f)) break; }
       log.over.push({ deep: hero.deep, lvl: hero.level, mins: +((G.time - t) / 60).toFixed(1), end: G.p.dead ? G.lastKiller : 'gave up', dps: Math.round(G.S.dps), life: G.S.maxLife }); log.floors.length = from;
     }

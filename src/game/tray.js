@@ -1,7 +1,8 @@
 // The Chips tab of the stash. Chips lie here in stacks instead of taking up squares: { VEX: 12 } under `chips` of the stash they belong to.
 import { CHIP } from '../data/named.js';
 import { NOTES } from '../data/relics.js';
-import { makeChip } from './items.js';
+import { makeChip, keepOld } from './items.js';
+import { cleanSeen } from './register.js';
 
 /** The most of one kind that fit. */
 export const STACK = 99;
@@ -31,7 +32,7 @@ export const tabCalled = (g, i) => (cleanName(g?.name) ? `the ${cleanName(g.name
 
 /** Stacks and names that come from a file or from storage: nothing but chips we know, in numbers that can be. */
 function mend(g) {
-  const chips = {}; if (g.chips && typeof g.chips === 'object') for (const [id, n] of Object.entries(g.chips)) if (has(CHIP, id) && n >= 1) chips[id] = Math.min(STACK, Math.floor(n)); g.chips = chips; if (g.notes !== undefined) { const known = NOTES.filter((id) => knows(g, id)); if (known.length) g.notes = known; else delete g.notes; }
+  const chips = {}; if (g.chips && typeof g.chips === 'object') for (const [id, n] of Object.entries(g.chips)) if (has(CHIP, id) && n >= 1) chips[id] = Math.min(STACK, Math.floor(n)); g.chips = chips; if (g.notes !== undefined) { const known = NOTES.filter((id) => knows(g, id)); if (known.length) g.notes = known; else delete g.notes; } cleanSeen(g); if (!g.spread) { for (const t of [g, ...(Array.isArray(g.more) ? g.more : [])]) for (const e of t.items) keepOld(e.it); g.spread = 1; }
   for (const t of [g, ...(Array.isArray(g.more) ? g.more : [])]) if (t.name !== undefined) { const n = cleanName(t.name); if (n) t.name = n; else delete t.name; } return g;
 }
 /** The same stash with its chips stacked. It is worked out on a copy and counted before and after: if the two do not agree, the stash stays as it was. */

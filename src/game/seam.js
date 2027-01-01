@@ -9,7 +9,7 @@ import { V } from '../data/forms.js';
 import { dusted, landsOn } from './hewer.js';
 import { scale } from '../data/monsters.js';
 import { hasLOS, nearestFree } from './path.js';
-import { hurtPlayer, hurtPet, hurtMonster, weaponHit, alive } from './combat.js';
+import { hurtPlayer, hurtPet, hurtMonster, hitProps, weaponHit, alive } from './combat.js';
 import { burst, ring, smoke, chips, decal } from './fx.js';
 import { flushed, wedged } from './crew.js';
 import { sfx } from '../core/audio.js';
@@ -65,6 +65,7 @@ export function land(G, f, at, id = 0, xp = false) {
     smoke(quiet(G), f.x, f.y, 12, DUST); chips(quiet(G), f.x, f.y, 'stone', 16); burst(quiet(G), f.x, f.y, DUST, 26, { speed: 5, up: 90 }); ring(quiet(G), f.x, f.y, f.r, '#cdb99a', 0.35, { thick: true }); decal(quiet(G), f.x, f.y, '#15110d', 1.6);
     const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < 16) { G.shake = Math.max(G.shake, 10 - d * 0.5); sfx('cave_in', Math.max(0.3, 1 - d / 18), 1, f); if (d < 7) G.rumble?.(0.9, 0.7, 320); }
   }
+  if (mine || (G.auth && !f.by)) { G.spot = { x: f.x, y: f.y }; hitProps(G, f.x, f.y, f.r - 0.2, 9, false); } // whatever stood under it, apart from what holds up the rest of the roof
   if (mine) { p.pulled = p.pulled.filter((q) => q !== mine); landsOn(G, foes); for (const m of foes) hurtMonster(G, m, weaponHit(G.S, mine.k), { src: 'player', weapon: true, over: true, stun: BRING.stun }); }
   if (got && !(mine && dusted(G))) hurtPlayer(G, dmg, { name: 'the Roof', lvl: L.mlvl, def: {}, slow: 0, hazard: true }, { area: true });
   for (const t of pets) hurtPet(G, t, dmg);

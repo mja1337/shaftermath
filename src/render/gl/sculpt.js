@@ -4,8 +4,8 @@ import { rgb } from './core.js';
 
 /** Texture layers baked in bake.js, by name. */
 export const TEX = { rock: 0, gravel: 1, plate: 2, grate: 3, hive: 4, dust: 5, cliff: 6, panel: 7, rib: 8, corrugated: 9, paint: 10, cloth: 11, skin: 12, rust: 13, steel: 14, wood: 15, shell: 16, flesh: 17, bone: 18, hide: 19, tile: 20, paver: 21, weed: 22, glaze: 23, brick: 24, carpet: 25, lino: 26, plaster: 27, panelling: 28, parquet: 29, street: 30, mud: 31, tin: 32, scrap: 33, concrete: 34 };
-/** A material. tint: takes the wearer's colour. glow: gives off light. keep: well looked after, so its paint hardly wears off the edges. */
-export const M = (c, rough = 0.6, metal = 0, o = {}) => ({ c: rgb(c), rough, metal, glow: o.glow || 0, tint: o.tint || 0, tex: TEX[o.tex || (metal > 0.5 ? 'steel' : 'paint')] + (o.keep ? 64 : 0) });
+/** A material. tint: takes the wearer's colour. glow: gives off light. keep: well looked after, so its paint hardly wears off the edges; 2: one of the three best tiers, which do not wear at all and have a shading of their own (see fine in shaders.js); 3: the ice of tier 6, or if it is metal, steel with frost on its edges. */
+export const M = (c, rough = 0.6, metal = 0, o = {}) => ({ c: rgb(c), rough, metal, glow: o.glow || 0, tint: o.tint || 0, tex: TEX[o.tex || (metal > 0.5 ? 'steel' : 'paint')] + (o.keep > 2 ? 192 : o.keep > 1 ? 128 : o.keep ? 64 : 0) });
 
 // Small lattice noise for organic shapes
 const P = new Float32Array(4096); { let s = 12345; for (let i = 0; i < 4096; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; P[i] = (s >>> 8) / 8388608 - 1; } }
@@ -90,7 +90,7 @@ class Clay {
 
 /** Builds mesh arrays from a sculpting function. cell is the size of the smallest detail, in tiles. */
 export function carve(fn, cell) {
-  const C = new Clay(); fn(C);
+  const C = new Clay(); C.cell = cell; fn(C); if (!C.s.length) { C.lo = [0, 0, 0]; C.hi = [0, 0, 0]; }
   const lo = C.lo.map((v) => v - cell * 2.5), n = C.hi.map((v, i) => Math.ceil((v + cell * 2.5 - lo[i]) / cell) + 1), [nx, ny, nz] = n, field = new Float32Array(nx * ny * nz).fill(9), B = 6, reach = B * cell * 1.05;
   // Only look closely near the surface
   for (let bz = 0; bz < nz; bz += B) for (let by = 0; by < ny; by += B) for (let bx = 0; bx < nx; bx += B) {
@@ -113,7 +113,7 @@ export function carve(fn, cell) {
     if (s !== field[i + sz] < 0) quad(id[i - 1 - sy], id[i - sy], id[i - 1], id[i], !s);
   }
   // position 3f | normal folded into 2i16 | colour rgb + tint | rough metal glow tex | ao edge cavity 0
-  const count = pos.length / 3, data = new ArrayBuffer(count * 28), f = new Float32Array(data), i16 = new Int16Array(data), u8 = new Uint8Array(data), m = new Array(8), e = cell * 0.6, w = max(cell * 1.6, 0.02), G = 0.06, cells = new Map(); let last = -1;
+  const extra = C.mesh || [], count = pos.length / 3, all = extra.reduce((n, q) => n + q.e.length, count), data = new ArrayBuffer(all * 28), f = new Float32Array(data), i16 = new Int16Array(data), u8 = new Uint8Array(data), m = new Array(8), e = cell * 0.6, w = max(cell * 1.6, 0.02), G = 0.06, cells = new Map(); let last = -1;
   for (let i = 0; i < count; i++) {
     let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; const gx = Math.floor((x - lo[0]) / G), gy = Math.floor((y - lo[1]) / G), gz = Math.floor((z - lo[2]) / G), key = gx + gy * 512 + gz * 262144;
     if (key !== last) { last = key; const c = cells.get(key); if (c) C.s = c; else { C.focus(lo[0] + (gx + 0.5) * G, lo[1] + (gy + 0.5) * G, lo[2] + (gz + 0.5) * G, G * 0.87 + w * 6 + cell); cells.set(key, C.s); } }
@@ -130,5 +130,10 @@ export function carve(fn, cell) {
     for (let c = 0; c < 3; c++) u8[b + 16 + c] = m[c] * 255; u8[b + 19] = m[6] * 255; u8[b + 20] = m[3] * 255; u8[b + 21] = m[4] * 255; u8[b + 22] = min(1, m[5]) * 255; u8[b + 23] = m[7];
     u8[b + 24] = ao * 255; u8[b + 25] = edge * 255; u8[b + 26] = cav * 255;
   }
-  return { data: u8, index: count < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), tris: idx.length / 3, verts: count, lo: C.lo, hi: C.hi };
+  let v0 = count; // the sharp pieces of the best gear (forge.js), which are not clay
+  for (const s of extra) {
+    const { m: a, p, n, e: rim, g } = s; for (let i = 0; i < rim.length; i++) { const k = v0 + i, q = k * 7, b = k * 28, x = n[i * 3], y = n[i * 3 + 1], z = n[i * 3 + 2], l = abs(x) + abs(y) + abs(z) || 1; let u = x / l, t = y / l; if (z < 0) { const w = u; u = (1 - abs(t)) * (w < 0 ? -1 : 1); t = (1 - abs(w)) * (t < 0 ? -1 : 1); } for (let c = 0; c < 3; c++) { f[q + c] = p[i * 3 + c]; C.lo[c] = min(C.lo[c], p[i * 3 + c]); C.hi[c] = max(C.hi[c], p[i * 3 + c]); u8[b + 16 + c] = a.c[c] * 255; } i16[k * 14 + 6] = Math.round(u * 32767); i16[k * 14 + 7] = Math.round(t * 32767); u8[b + 19] = a.tint * 255; u8[b + 20] = a.rough * 255; u8[b + 21] = a.metal * 255; u8[b + 22] = min(1, a.glow * g[i]) * 255; u8[b + 23] = a.tex; u8[b + 24] = 255; u8[b + 25] = rim[i] * 255; u8[b + 27] = rim[i] > 0.9 ? (s.lit ?? 1) * 255 : 0; }
+    for (const i of s.i) idx.push(v0 + i); v0 += rim.length;
+  }
+  return { data: u8, index: all < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), tris: idx.length / 3, verts: all, lo: C.lo, hi: C.hi };
 }

@@ -33,6 +33,10 @@ import { fitFor } from '../game/fit.js';
 import { STACK, countOf, knows, learn, stow, stowAll, takeOut, cleanName, tabCalled } from '../game/tray.js';
 import { RELICS, NOTES } from '../data/relics.js';
 import { bookPanel, transferScreen } from './assay.js';
+import { registerScreen } from './register.js';
+import { joins } from './pieces.js';
+import { PARTS, counts, enter, enterAll, partOf, titleAt } from '../game/register.js';
+import { PACES, SPREE, paceOf } from '../game/spree.js';
 import { liftPanel, deskPanel, deskTabs, deskTier, raisePanel, leaving } from './shift.js';
 import { noticePanel } from './book.js';
 import { MEMOS } from '../data/memos.js';
@@ -53,6 +57,7 @@ import { ARENA, floorLabel } from '../data/depth.js';
 import { boast } from '../data/daily.js';
 import { DUEL, nameOf, names, giveBack } from '../game/duel.js';
 import { NOTICE, LOUDEST } from '../data/senses.js';
+import { TIER_NAMES } from '../data/monsters.js';
 import { HINT, nextHint } from './hints.js';
 import { Lesson, begin, firstTime, taught } from './lessons.js';
 import { goals } from '../game/goals.js';
@@ -109,14 +114,14 @@ export class UI {
   /** Held upright, where the game does not fit. A code to show somebody does. */
   get upright() { return Boolean(this.tall) && this.screen !== 'reply'; }
   get paused() { return !this.G?.party && (this.screenStops || (this.touch && (this.busy || this.upright))); }
-  get screenStops() { return this.screen === 'pause' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'joinin' || this.screen === 'iphone' || this.screen === 'passed' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
+  get screenStops() { return this.screen === 'pause' || this.screen === 'register' || this.screen === 'friends' || this.screen === 'title' || this.screen === 'create' || this.screen === 'perf' || this.screen === 'saves' || this.screen === 'arrive' || this.screen === 'joinin' || this.screen === 'iphone' || this.screen === 'passed' || this.screen === 'bench' || (this.screen === 'controls' && this.back !== null); }
   /** A panel or menu is open, so the pad drives that instead of the player. */
   get busy() { return Boolean(this.screen || this.left || this.bag || this.bind); }
   /** The stash tab that is open. */
   /** The ordinary tab that is open. With the Chips tab open, which is number -1, things go to the first. */
   get stash() { const all = tabsOf(this.G.hero); return all[Math.max(0, Math.min(this.tab, all.length - 1))]; }
 
-  attach(G) { this.G = G; this.reading(); this.assay = this.move = null; this.offers = []; this.talk.clear(); this.tab = 0; this.left = null; this.bag = false; this.screen = null; this.reel = null; this.shop = null; this.bind = null; if (G.hero.held) { const it = G.hero.held; G.hero.held = null; if (!autoPlace(G.hero.inv, it)) G.dropItem(it); } this.hud = {}; this.death = null; this.joining = null; this.problem = ''; this.dirty = true; }
+  attach(G) { this.G = G; this.reading(); this.assay = this.move = null; this.offers = []; this.talk.clear(); this.tab = 0; this.left = null; this.bag = false; this.screen = null; this.reel = null; this.shop = null; this.bind = null; if (G.hero.held) { const it = G.hero.held; G.hero.held = null; if (!autoPlace(G.hero.inv, it)) G.dropItem(it); } this.hud = {}; this.death = null; this.joining = null; this.problem = ''; this.reg = null; this.stocktake(); this.dirty = true; }
 
   /** Puts an older copy of everything back. What there is now is set aside first, so this can be undone the same way. */
   async turnBack(q) {
@@ -133,7 +138,9 @@ export class UI {
     const { G } = this, { p } = G, at = this.stood; if (at?.L !== G.level && G.level.town) this.visits = (this.visits || 0) + 1; this.here = at?.L === G.level ? this.here + dt : 0; this.still = at?.L === G.level && Math.hypot(p.x - at.x, p.y - at.y) < 0.05 ? this.still + dt : 0; this.stood = { L: G.level, x: p.x, y: p.y };
     this.hintT = (this.hintT ?? 2) - dt; if (this.busy || this.screen) return;
     // The next Threat Level has just been opened, by you and in your own mine: said once, in town
-    if (this.here > 2.8 && G.level.town && !G.guest && !G.duel && !p.dead && !G.hero.lesson && untried(G.hero) > (G.hero.raised || 1)) { G.hero.raised = untried(G.hero); this.openPanel('raise'); sfx('level'); G.save(); return; }
+    if (this.here > 2.8 && G.level.town && !G.guest && !G.duel && !p.dead && !G.hero.lesson && untried(G.hero) > (G.hero.raised || 1)) { G.hero.raised = untried(G.hero); if (G.hero.renamed) G.hero.renamed = 1; this.openPanel('raise'); sfx('level'); G.save(); return; }
+    // Somebody from when there were three Threat Levels: what they knew as Midnight has another name. If a new one is open to them as well, that panel says so
+    if (G.hero.renamed && this.here > 2.8 && G.level.town && this.left !== 'raise') { if (G.hero.renamed === true) this.toast(`What was Threat Level Midnight until now is ${TIER_NAMES[3]}. A new Midnight waits above it`, '#ffd27a'); delete G.hero.renamed; G.save(); }
     const told = (settings.told ||= settings.toldSets ? { sets: true } : {}), h = nextHint(G, this, told, this.hintT <= 0 && !this.els.toasts.childElementCount); if (!h) return;
     if (h.id === 'saved') this.nagged = { level: G.hero.level, visit: G.level.town ? this.visits : this.nagged?.visit }; else if (h.keep === 'hero') (G.hero.told ||= {})[h.id] = true; else { told[h.id] = true; saveSettings(); }
     this.hint(h.say(G, this.pad, this.touch)); this.hintT = HINT.gap;
@@ -154,7 +161,7 @@ export class UI {
   wiped() { const { G } = this, all = [{ hero: G.hero, floor: G.level.floor }, ...G.party.team.values()]; this.death = { ...this.death, down: false, wait: false, team: all.map((a) => ({ name: a.hero.name, level: a.hero.level, cls: a.hero.cls, floor: a.floor })) }; this.confirm = this.navKey = null; this.closeAll(); this.screen = 'death'; this.dirty = true; }
   hostGone(why) { if (this.G?.wiped) return; this.hooks.alone(why); }
   /** News about a duel. When one starts, whatever you had open closes. */
-  duel(what) { if (what === 'start' && this.G.duel) { this.closeAll(); if (this.screen === 'pause' || this.screen === 'controls' || this.screen === 'friends') this.screen = null; } this.dirty = true; }
+  duel(what) { if (what === 'start' && this.G.duel) { this.closeAll(); if (this.screen === 'pause' || this.screen === 'register' || this.screen === 'controls' || this.screen === 'friends') this.screen = null; } this.dirty = true; }
   /** The card that asks you to a duel. It stays out of the way, so you can finish a fight before answering. */
   dareCard() {
     const { G, els: { dare: el } } = this, D = G?.dare; this.set('dare', D ? `${D.id}|${this.input.device}|${this.busy}` : '', (v) => {
@@ -204,7 +211,7 @@ export class UI {
 
   stockShop() {
     const lvl = this.G.hero.level; this.shop = makeGrid(10, 10); this.shopLvl = lvl;
-    for (let i = 0; i < 18; i++) { const it = rollItem({ ilvl: lvl + 1, cls: this.G.hero.cls, rarity: rng.chance(0.42) ? 'magic' : 'normal' }); it.known = true; autoPlace(this.shop, it); }
+    for (let i = 0; i < 18; i++) { const it = rollItem({ ilvl: lvl + 1, cls: this.G.hero.cls, threat: this.G.run.tier, rarity: rng.chance(0.42) ? 'magic' : 'normal' }); it.known = true; autoPlace(this.shop, it); }
     for (let i = 0; i < 2; i++) { const c = makeChip(CHIPS[rng.int(0, Math.min(3, 1 + Math.floor(lvl / 4)))].id); autoPlace(this.shop, c); }
   }
 
@@ -219,7 +226,7 @@ export class UI {
   closeAll() { this.left = null; this.tale = null; this.bag = false; this.bind = null; this.confirm = null; this.reel = null; this.dropHeldBack(); this.setHover(null); this.dirty = true; }
   dropHeldBack() { const h = this.G?.hero; if (!h?.held) return; const it = h.held; h.held = null; if (!autoPlace(h.inv, it)) this.G.dropItem(it); }
   escape() {
-    if (this.talk.ring) this.talk.close(); else if (this.talk.typing) this.talk.stop(); else if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join' || this.screen === 'joinin' || this.screen === 'passed') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back'); else if (this.screen === 'tabname') this.run('tabcancel'); else if (this.screen === 'transfer') this.run('movecancel');
+    if (this.talk.ring) this.talk.close(); else if (this.talk.typing) this.talk.stop(); else if (this.bind) { this.bind = null; this.dirty = true; } else if (this.screen === 'controls') this.run('controlsback'); else if (this.screen === 'friends') this.run('friendsback'); else if (this.screen === 'perf') this.run('perfback'); else if (this.screen === 'saves') this.run('savesback'); else if (this.screen === 'arrive') this.run('notnow'); else if (this.screen === 'bench') this.run('benchstop'); else if (this.screen === 'join' || this.screen === 'joinin' || this.screen === 'passed') this.run('title'); else if (this.screen === 'connecting' || this.screen === 'reply') this.run('joincancel'); else if (this.screen === 'pause') this.run('resume'); else if (this.screen === 'create') this.run('back'); else if (this.screen === 'tabname') this.run('tabcancel'); else if (this.screen === 'transfer') this.run('movecancel'); else if (this.screen === 'register') this.run('registerback');
     else if (this.screen) return; else if (this.left || this.bag) { this.closeAll(); sfx('close'); } else { this.screen = 'pause'; this.navKey = null; this.dirty = true; sfx('ui'); freshen(); }
   }
 
@@ -295,7 +302,7 @@ export class UI {
   scope() { return this.els.modal.childElementCount ? this.els.modal : this.els.panels; }
   /** Where the highlight starts in the shop and the stash: the first square of your own bag. */
   homeOf(all) { return ['quartermaster', 'stash'].includes(this.left) && !this.tale ? all.find((e) => e.dataset.c === 'inv' && e.dataset.x === '0' && e.dataset.y === '0') : null; }
-  key(el) { const d = el.dataset; return [d.act, d.c, d.x, d.y, d.s, d.id, d.k, d.t, d.f, d.i, d.d].join('|'); }
+  key(el) { const d = el.dataset; return [d.act, d.c, d.x, d.y, d.s, d.id, d.k, d.t, d.f, d.i, d.d, d.v].join('|'); }
   /** The box a cell stands for: the whole item if one covers it. */
   rectOf(el) {
     if (el.dataset.act === 'cell') { const g = this.gridOf(el.dataset.c), e = g && entryAt(g, +el.dataset.x, +el.dataset.y); if (e) { const box = el.parentElement.getBoundingClientRect(), k = box.width / (g.w * CELL), b = baseOf(e.it); return { left: box.left + e.x * CELL * k, top: box.top + e.y * CELL * k, width: b.w * CELL * k, height: b.h * CELL * k, item: e.it }; } }
@@ -391,14 +398,22 @@ export class UI {
   }
   /** It is yours now, and it counts. */
   claim(it) { it.known = true; this.G.got(it); const f = this.G.hero.found; if (it.unique) f.unique++; if (it.set) f.set++; if (it.unique || it.set) news(this.G.hero, 'gem', itemName(it)); }
+  /** Something of yours that may be new to the Asset Register. */
+  tally(it) { const q = partOf(it); if (q) this.record(...q); }
+  record(part, id) {
+    const g = stashFor(this.G.hero), was = counts(g); if (!enter(g, part, id)) return; const now = counts(g), { total } = now; saveStash(); this.toast(`Asset Register: ${total.n} of ${total.all}, ${total.pct}%`, '#e6c98a');
+    if (now[part].pct === 100) this.banner(`${PARTS[part].name}: all found`, `Asset Register, ${total.pct}% complete`, '#ffd76a'); else if (titleAt(total.pct) !== titleAt(was.total.pct)) this.banner(titleAt(total.pct), `Asset Register, ${total.pct}% complete`, '#ffd76a'); else return; sfx('job_done');
+  }
+  /** What you already own goes into the register by itself. */
+  stocktake() { const { hero } = this.G, g = stashFor(hero), first = !g.seen, n = enterAll(g, [...P.owned(hero), ...this.G.bodies.flatMap((c) => Object.values(c.items || {})).filter(Boolean)]); if (!n) return; saveStash(); if (first && hero.level > 3) this.toast(`The Asset Register is in the menu. ${n} thing${n === 1 ? '' : 's'} you own ${n === 1 ? 'is' : 'are'} in it already`, '#e6c98a'); }
   /** The sound of a good one, and a banner for the best there are. */
   cheer(it) { sfx(isCorker(it) ? 'drop_corker' : it.unique ? 'drop_unique' : it.set ? 'drop_set' : it.rarity === 'rare' ? 'drop_rare' : 'drop_magic'); if (isCorker(it)) { this.banner(itemName(it), 'One of a Kind', CORKER_COLOR); this.G.rumble(1, 1, 700); } }
-  reveal(it) { this.claim(it); this.cheer(it); if (!isCorker(it) && RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); }
+  reveal(it) { this.claim(it); this.cheer(it); if (!isCorker(it) && RARITY[it.rarity].rank > 1) this.toast(`${RARITY[it.rarity].name}: ${itemName(it)}`, itemColor(it)); const more = joins(this.G.hero, it); if (more) this.toast(more, RARITY.set.color); }
   socket(it) {
     const { G } = this, h = G.hero;
     if (!canSocket(it, h.held)) { G.warn(it.known ? 'No empty sockets' : 'Scan it first'); return; }
     const p = socketChip(it, h.held); h.held = null; sfx('equip');
-    if (p) { h.found.protocol++; news(h, 'proto', p.name); sfx('protocol'); this.banner(p.name, 'Protocol running', '#ff9d5c'); G.rumble(0.5, 1, 400); }
+    if (p) { this.record('proto', p.id); h.found.protocol++; news(h, 'proto', p.name); sfx('protocol'); this.banner(p.name, 'Protocol running', '#ff9d5c'); G.rumble(0.5, 1, 400); }
     G.refresh(); G.save();
   }
   buy(it) {
@@ -435,7 +450,7 @@ export class UI {
     const { G } = this, h = G.hero, price = P.gamblePrice(h, type); if (this.reel?.spin) return;
     if (h.crate) { G.warn('Choose one of these three first'); return; } if (h.credits < price) { G.warn('Not enough credits'); return; }
     // The roll is already decided and saved. The reels only reveal it.
-    h.credits -= price; h.crate = openCrate(h.level, type, h.cls); G.save();
+    h.credits -= price; h.crate = openCrate(h.level, type, h.cls, G.run.tier); G.save();
     this.reel = { ...h.crate, spin: true, t: 0, stop: [0.7, 1.15, 1.75], shown: [0, 0, 0], tick: 0 }; this.dirty = true;
   }
   spinReels(dt) {
@@ -479,7 +494,6 @@ export class UI {
       case 'sortstash': sortGrid(this.stash); saveStash(); sfx('equip'); break;
       case 'stab': this.openTab(+d.i); break;
       case 'chip': this.clickChip(d.id, second); break;
-      case 'trayfuse': { const g = stashFor(h), r = fuse([{ w: 0, h: 0, items: [] }, ...tabsOf(h)], d.id, g); /* what is in your bag stays there */ if (!r) { G.warn(countOf(g, d.id) < 3 ? 'It takes three of a kind' : 'There is no room for the new one'); break; } sfx('drop_chip'); G.message(`Three ${d.id} are now one ${r.it.chip}`, '#9fdcff'); this.stored('stash'); break; }
       case 'stowall': { const n = stowAll(stashFor(h), h.inv); if (!n) { sfx('error'); break; } sfx('drop_chip'); G.message(`${n} chip${n > 1 ? 's' : ''} put in your Chips tab`); this.stored('stash'); break; }
       case 'renametab': if (this.tab < 0 || this.tab >= tabsOf(h).length) break; this.naming = { g: this.stash, i: this.tab, text: cleanName(this.stash.name) }; this.screen = 'tabname'; sfx('ui'); break;
       case 'codex': this.codex = d.k; click(); break;
@@ -543,6 +557,11 @@ export class UI {
       case 'resume': this.screen = null; click(); break;
       case 'controls': this.back = this.screen; this.screen = 'controls'; click(); break;
       case 'controlsback': this.screen = this.back; click(); break;
+      case 'register': this.screen = 'register'; click(); break;
+      case 'registerback': this.screen = 'pause'; click(); break;
+      case 'regtab': this.reg = { tab: d.v, page: 0, pick: null }; click(); break;
+      case 'regpage': this.reg.page = Math.max(0, this.reg.page + +d.d); this.reg.pick = null; click(); break;
+      case 'regpick': this.reg.pick = d.v; click(); break;
       case 'vol': if (settings.muted) settings.muted = false; settings.volume = clamp(Math.round(settings.volume * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.volume === 0); saveSettings(); click(); break;
       case 'music': settings.music = clamp(Math.round(settings.music * 10 + +d.d) / 10, 0, 1); setVolume(settings.volume, settings.muted, settings.music); saveSettings(); click(); break;
       case 'score': settings.score = settings.score === 'heavy' ? 'baroque' : 'heavy'; setScore(settings.score); saveSettings(); click(); break;
@@ -619,7 +638,7 @@ export class UI {
       case 'start': { const c = this.create, hero = createHero(c.own.trim() || c.name, c.cls, c.hardcore); if (c.lesson) begin(hero); else taught(); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
       default: return;
     }
-    if (['create', 'back', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'joinin', 'iphone', 'lighter', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
+    if (['create', 'back', 'register', 'registerback', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'joinin', 'iphone', 'lighter', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
     this.dirty = true;
   }
 
@@ -693,16 +712,16 @@ export class UI {
   render() {
     this.dirty = false; document.body.classList.toggle('upright', this.upright);
     const { panels, modal } = this.els, G = this.G, scroll = [...panels.querySelectorAll('.scroll, .crates')].map((s) => s.scrollTop), sheet = panels.firstElementChild?.scrollTop || 0, typing = BOXES.find((i) => document.activeElement?.id === i), box = typing ? document.activeElement : this.pressed && performance.now() - this.pressed.at < 1000 ? this.pressed.el : null;
-    this.hover = null; if (this.bind) this.was = this.bind; else if (this.was) { if (this.pad && this.left === 'skills') this.navKey = `learn|||||${this.was}|||||`; this.was = null; } // back to the skill it was about
+    this.hover = null; if (this.bind) this.was = this.bind; else if (this.was) { if (this.pad && this.left === 'skills') this.navKey = this.key({ dataset: { act: 'learn', id: this.was } }); this.was = null; } // back to the skill it was about
     if (this.tale?.who !== this.left) this.tale = null; const mine = this.left && (this.tale ? P.talePanel(this) : PANEL[this.left](this, G));
     const open = mine ? (!this.tale && this.standing(this.left) && retell(G.hero, this.left).length ? P.withStory(mine) : mine) : '', bag = this.bag ? P.invPanel(this, G) : '';
     panels.innerHTML = signs(G && !this.screen ? (this.touch && (open || bag) ? this.thumbs.sheet(open, bag) : `${open && !bag && !this.tale && P.PAID.includes(this.left) ? P.withPurse(open, G.hero) : open}${bag}`) : ''); panels.classList.toggle('two', panels.childElementCount > 1); this.crowded();
     [...panels.querySelectorAll('.scroll, .crates')].forEach((s, i) => { s.scrollTop = scroll[i] || 0; }); if (this.reveals) { panels.querySelector(this.reveals)?.scrollIntoView({ block: 'nearest' }); this.reveals = null; }
-    if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'tabname' ? T.tabScreen(this) : this.screen === 'transfer' ? transferScreen(this) : this.screen === 'joinin' ? T.joinInScreen(this) : this.screen === 'iphone' ? homeScreen(loadHeroes().length > 0) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
+    if (this.screen === 'friends') this.fill(); const html = this.screen === 'title' ? T.titleScreen(this) : this.screen === 'create' ? T.createScreen(this) : this.screen === 'controls' ? T.controlsScreen(this.touch) : this.screen === 'pause' ? T.pauseScreen(this) : this.screen === 'friends' ? T.friendsScreen(this) : this.screen === 'perf' ? T.perfScreen(this) : this.screen === 'saves' ? savesScreen(this) : this.screen === 'arrive' ? arriveScreen(this) : this.screen === 'bench' ? T.benchScreen(this) : this.screen === 'tabname' ? T.tabScreen(this) : this.screen === 'transfer' ? transferScreen(this) : this.screen === 'register' ? registerScreen(this) : this.screen === 'joinin' ? T.joinInScreen(this) : this.screen === 'iphone' ? homeScreen(loadHeroes().length > 0) : this.screen === 'join' ? T.joinScreen(this) : this.screen === 'connecting' ? T.connectingScreen(this) : this.screen === 'reply' ? T.replyScreen(this) : this.screen === 'passed' ? T.passedScreen(this) : this.screen === 'death' ? T.deathScreen(this) : this.bind ? (this.forms ? P.formPicker(this, G) : P.bindPicker(this, G)) : '';
     const kept = box && html && modal.contains(box) && redraw(modal, signs(html), box); if (!kept) modal.innerHTML = signs(html); /* the box somebody is typing in stays: a new one would close a phone's keyboard, and turning the phone or the keyboard itself is enough to draw all this again */ modal.className = html ? (['title', 'create', 'join', 'connecting', 'reply', 'passed'].includes(this.screen) ? 'full' : this.screen === 'bench' || (this.screen === 'death' && this.death.down) ? 'dimmed low' : 'dimmed') : '';
     if (this.screen === 'create' || this.left === 'board' || this.tale) this.portraits();
     if (typing && !kept) { const i = $(typing); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'friends', 'perf', 'saves', 'death', 'tabname', 'transfer'].includes(this.screen));
+    this.els.hud.hidden = !G || Boolean(this.screen && !['pause', 'register', 'friends', 'perf', 'saves', 'death', 'tabname', 'transfer'].includes(this.screen));
     this.hudDirty = true;
     // Put the highlight back where it was
     if (this.pad && this.busy) { const all = [...this.scope().querySelectorAll('[data-nav]')]; const el = all.find((e) => this.key(e) === this.navKey) || this.homeOf(all) || all.find((e) => e.dataset.first) || all.find((e) => !['slot', 'retell'].includes(e.dataset.act) && e.getAttribute('aria-disabled') !== 'true') || all[0]; if (el) this.focusEl(el); } else if (this.touch) this.thumbs.settle(sheet); else if (!this.pad) { const el = document.elementFromPoint(this.input.mouse.x, this.input.mouse.y)?.closest?.('[data-act]'); this.setHover(el || null); }
@@ -733,18 +752,20 @@ export class UI {
     const g = this.gridOf(el.dataset.c), held = this.G?.hero.held, e = g && entryAt(g, +el.dataset.x, +el.dataset.y); if (held && !held.chip) { el.classList.add('whole'); return; } if (!e) return;
     const b = baseOf(e.it), m = el.parentElement.querySelector('.mark'); if (!m) return; el.classList.add('whole'); m.classList.add('on'); m.style.cssText = `left:${e.x * CELL}px;top:${e.y * CELL}px;width:${b.w * CELL}px;height:${b.h * CELL}px`;
   }
+  /** While you look at a piece of a set, the others light up, in your bag, in the stash and on you. */
+  kinOf(it) { const set = it?.known ? it.set : null; for (const e of this.els.panels.querySelectorAll('[data-kit]')) e.classList.toggle('kin', e.dataset.kit === set); }
   showTip() {
-    const { tip } = this.els, el = this.hover, G = this.G; let html = ''; this.mark(el);
+    const { tip } = this.els, el = this.hover, G = this.G; let html = '', seen = null; this.mark(el);
     if (el && el.isConnected) {
       const d = el.dataset, pad = this.pad;
       if (G && (d.act === 'cell' || d.act === 'slot') && !G.hero.held) {
         const it = d.act === 'slot' ? G.hero.equip[filledBy(G.hero, d.s)] : entryAt(this.gridOf(d.c), +d.x, +d.y)?.it, alt = pad ? cap('X') : 'Right click';
-        if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? cap('A') : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : it.relic ? `${alt}: use` : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
+        seen = it; if (it) { const why = !it.chip && equipProblem(G.hero, G.S, it); const hint = this.touch ? null : d.act === 'slot' ? `${alt}: take off` : d.c === 'shop' ? `${pad ? cap('A') : 'Click'}: buy` : d.c === 'stash' ? `${alt}: move to bag` : this.left === 'quartermaster' ? `${alt}: sell` : this.left === 'stash' ? `${alt}: stash` : !it.known ? `${alt}: scan (${G.hero.scans} left)` : it.chip ? null : it.relic ? `${alt}: use` : why ? null : `${alt}: equip`; html = itemTip(G, it, { worn: d.act === 'slot', price: d.c === 'shop' ? it.back ?? itemPrice(it) : 0, sell: this.left === 'quartermaster' && d.c === 'inv', hint, chips: P.chipsOf(G.hero) }); }
       } else if (G && d.act === 'chip' && !G.hero.held) { const n = countOf(stashFor(G.hero), d.id); html = P.chipTip(G, d.id, this.touch || !n ? null : `${pad ? cap('A') : 'Click'}: take one · ${alt2(pad)}: one to your bag`); } else if (G && d.act === 'cell' && G.hero.held?.chip) { const it = entryAt(this.gridOf(d.c), +d.x, +d.y)?.it; if (it?.sockets) html = itemTip(G, it, { worn: true, hint: this.touch ? null : it.chips.length < it.sockets ? `${pad ? cap('A') : 'Click'}: slot ${G.hero.held.chip} for good` : 'No empty sockets' }); } else if (G && d.act === 'learn') html = P.skillTip(this, G, d.id);
       else if (G && d.act === 'keep' && G.hero.crate?.items[+d.i]) html = itemTip(G, G.hero.crate.items[+d.i], { hint: this.touch ? null : `${pad ? cap('A') : 'Click'}: keep this one`, chips: P.chipsOf(G.hero) });
       else if (G && d.act === 'bar' && G.hero.slots[+d.i]) { const s = SKILLS[G.hero.slots[+d.i]]; html = s.cls ? P.skillTip(this, G, s.id) : `<div class="card"><div style="color:#ffe0a0">Attack</div><div class="t-dim">${G.S.weapon.name}, ${G.S.dps} DPS</div></div>`; }
     }
-    if (this.touch) { tip.style.cssText = ''; this.thumbs.detail(html); return; } if (tip.className) tip.className = '';
+    this.kinOf(seen); if (this.touch) { tip.style.cssText = ''; this.thumbs.detail(html); return; } if (tip.className) tip.className = '';
     tip.innerHTML = signs(html); tip.hidden = !html;
     if (html) this.moveTip();
   }
@@ -778,9 +799,9 @@ export class UI {
   /** Called when the 3D pictures are ready, so everything on screen uses them. */
   reskin() { this.look = (this.look || 0) + 1; this.dirty = true; }
   buildHud() {
-    this.els.hud.innerHTML = `<canvas id="orbs"></canvas><div class="orb life"><i></i><u></u><span></span></div><div class="deck"><div class="kit"><div class="noise">${KIT.noise}<i></i><i></i><i></i><i></i></div><button data-act="lamp" class="lamp">${KIT.lamp}<b></b></button><button data-act="beacon" class="beacons">${KIT.beacon}<b></b></button><div class="scans">${KIT.scan}<b></b></div></div><div class="xp"><i></i></div><div class="bar">${[0, 1, 2, 3, 4, 5].map((i) => `<button class="hs" data-act="bar" data-i="${i}"><em></em><div class="g"></div><u></u><b></b></button>`).join('')}<div class="sup stim"><em></em><b></b></div><div class="sup power"><em></em><b></b></div></div><div class="tabs"><button data-act="open" data-p="bag">Bag<em></em></button><button data-act="open" data-p="char">Character<em></em></button><button data-act="open" data-p="skills">Skills<em></em></button><button data-act="menu">Menu<em></em></button></div></div><div class="orb energy"><i></i><span></span></div><div id="target"><b></b><small></small><div><u></u><i></i></div></div><div id="buffs"></div>`;
+    this.els.hud.innerHTML = `<canvas id="orbs"></canvas><div class="orb life"><i></i><u></u><span></span></div><div class="deck"><div class="kit"><div class="noise">${KIT.noise}<i></i><i></i><i></i><i></i></div><button data-act="lamp" class="lamp">${KIT.lamp}<b></b></button><button data-act="beacon" class="beacons">${KIT.beacon}<b></b></button><div class="scans">${KIT.scan}<b></b></div></div><div class="xp"><i></i></div><div class="bar">${[0, 1, 2, 3, 4, 5].map((i) => `<button class="hs" data-act="bar" data-i="${i}"><em></em><div class="g"></div><u></u><b></b></button>`).join('')}<div class="sup stim"><em></em><b></b></div><div class="sup power"><em></em><b></b></div></div><div class="tabs"><button data-act="open" data-p="bag">Bag<em></em></button><button data-act="open" data-p="char">Character<em></em></button><button data-act="open" data-p="skills">Skills<em></em></button><button data-act="menu">Menu<em></em></button></div></div><div class="orb energy"><i></i><span></span></div><div id="target"><b></b><small></small><div><u></u><i></i></div></div><div id="spree" hidden><b></b><span></span><i><u></u></i></div><div id="buffs"></div>`;
     const q = (s) => this.els.hud.querySelector(s);
-    this.h = { life: q('.life i'), shield: q('.life u'), lifeT: q('.life span'), en: q('.energy i'), enT: q('.energy span'), xp: q('.xp i'), noise: q('.noise'), lamp: q('.lamp'), beacons: q('.beacons'), scans: q('.scans'), slots: [...this.els.hud.querySelectorAll('.hs')], stim: q('.stim'), cell: q(".power"), tabs: [...this.els.hud.querySelectorAll('.tabs button')], target: q('#target'), buffs: q('#buffs') };
+    this.h = { life: q('.life i'), shield: q('.life u'), lifeT: q('.life span'), en: q('.energy i'), enT: q('.energy span'), xp: q('.xp i'), noise: q('.noise'), lamp: q('.lamp'), beacons: q('.beacons'), scans: q('.scans'), slots: [...this.els.hud.querySelectorAll('.hs')], stim: q('.stim'), cell: q(".power"), tabs: [...this.els.hud.querySelectorAll('.tabs button')], target: q('#target'), buffs: q('#buffs'), spree: q('#spree') };
     this.orbs = handheld() ? null : new Orbs(q('#orbs')); this.els.hud.classList.add('liquid'); this.hud = {}; // a phone or tablet shows two bars, and does without another drawing surface
     for (const el of this.h.slots) el.addEventListener('animationend', () => el.classList.remove('ready'));
   }
@@ -833,6 +854,9 @@ export class UI {
     const f = this.focus, m = f?.def && f.life > 0 ? f : G.level.mons.find((o) => o.def.boss && o.state !== 'sleep' && o.life > 0) || G.lastHit?.m;
     this.set('tn', m ? `${m.name}|${m.mods}|${m.lvl}` : '', (v) => { E.target.hidden = !v; if (!m) return; E.target.className = m.def.boss || m.def.unique ? 'boss' : m.star ? 'leader star' : m.elite === 2 ? 'leader' : m.elite ? 'champ' : ''; E.target.querySelector('b').textContent = m.name; E.target.querySelector('small').textContent = [m.star ? TITLE : m.def.title, ...m.mods.map((x) => x[0].toUpperCase() + x.slice(1)), m.elite === 2 ? m.def.name : '', `Level ${m.lvl}`].filter(Boolean).join(' · '); });
     if (m) this.set('tl', Math.round((m.life / m.maxLife) * 200) / 2, (v) => { for (const e of E.target.querySelectorAll('i, u')) e.style.width = `${clamp(v, 0, 100)}%`; });
+    // How many have died in a row, and how long is left to add to it
+    const run = G.spree, kills = run && run.n >= SPREE.show && !G.level.town && !G.level.arena ? run.n : 0, step = paceOf(kills); this.set('kn', kills, (v) => { E.spree.hidden = !v; E.spree.firstChild.textContent = v; E.spree.classList.toggle('big', v >= 100); });
+    if (kills) { this.set('kp', step, (i) => { const q = PACES[i]; E.spree.style.setProperty('--c', q?.color || '#b9c6ce'); E.spree.children[1].textContent = q ? `${q.name}${i && q.move === PACES[i - 1].move ? '' : ` +${q.move}% speed`}` : 'in a row'; E.spree.classList.remove('up'); void E.spree.offsetWidth; if (q) E.spree.classList.add('up'); }); this.set('kt', Math.round(clamp(run.t / SPREE.wait, 0, 1) * 60), (v) => { E.spree.lastChild.firstChild.style.transform = `scaleX(${v / 60})`; }); } else this.hud.kp = undefined;
     this.set('bf', p.buffs.map((b) => `${b.id}${left(b)}`).join(), () => { E.buffs.innerHTML = p.buffs.map((b) => { const s = SHRINES.find((q) => q.id === b.id) || SKILLS[{ streak: 'overclock', bolt: 'charge', mask: 'gas' }[b.id] || b.id]; return `<div>${glyph(s?.icon || 'stims', s?.el)}<b>${left(b)}</b></div>`; }).join(''); });
   }
 }

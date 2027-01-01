@@ -1,5 +1,5 @@
 // Stims and energy cells come in five grades, one for each zone. All of yours are always the same grade: the best you have found or bought.
-import { FLOORS, ZONES, zoneOf } from './depth.js';
+import { FLOORS, ZONES, zoneOf, THREATS } from './depth.js';
 
 /** The colour of each player's recall beacon: its light, and a deeper one. The host is first, and so are you when you play alone. Everybody sees the same colours. */
 export const BEACON_HUES = [['#7fd8ff', '#4f9dff'], ['#ffb45e', '#ff8420'], ['#a6ff7a', '#36d44e'], ['#ff9cec', '#ee4fd0'], ['#fff2a0', '#ffd83c'], ['#cbb0ff', '#8d52ff']], beaconHue = (seat) => BEACON_HUES[seat] || BEACON_HUES[0];
@@ -24,6 +24,6 @@ export const soldGrade = (hero, run) => Math.max(hero.grades.stim, hero.grades.c
 /** Reads the grades from a save. Characters from before there were any get what the floors they had reached would have given them. */
 export function cleanGrades(hero) {
   const g = hero.grades, ok = (v) => (Number.isInteger(v) ? Math.min(TOP_GRADE, Math.max(1, v)) : 1);
-  const earned = () => Math.max(1, ...(hero.run?.lifts || []).map(gradeAt), ...ZONES.map((z, i) => (hero.quests && [1, 2, 3].some((t) => hero.quests[z.boss + t]) ? Math.min(TOP_GRADE, i + 2) : 1)));
+  const earned = () => Math.max(1, ...(hero.run?.lifts || []).map(gradeAt), ...ZONES.map((z, i) => (hero.quests && THREATS.some((t) => hero.quests[z.boss + t]) ? Math.min(TOP_GRADE, i + 2) : 1)));
   if (g) hero.grades = { stim: ok(g.stim), cell: ok(g.cell) }; else { const n = earned(); hero.grades = { stim: n, cell: n }; }
 }

@@ -22,7 +22,7 @@ import { UNIQUE, SET, SET_PIECE, CHIP, PROTOCOL } from '../data/named.js';
 import { RARITY } from '../game/items.js';
 import { makeMonster } from '../game/monsters.js';
 import { blank } from '../game/mapgen.js';
-import { ARENA, DEEPEST, likeness, floorName, zoneOf, inSlums } from '../data/depth.js';
+import { ARENA, DEEPEST, likeness, floorName, zoneOf, inSlums, MIDNIGHT } from '../data/depth.js';
 import { CYCLE } from '../data/office.js';
 import { knownDay } from '../data/daily.js';
 import { cleanDead } from '../game/hero.js';
@@ -31,7 +31,7 @@ import { TALK } from '../data/motes.js';
 import { RHYTHM } from '../data/hewer.js';
 
 /** Raise this when the messages change, so two versions of the game never try to play together. */
-export const VERSION = 19;
+export const VERSION = 20;
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const num = (v, lo = -1e6, hi = 1e6, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 export const int = (v, lo, hi, d = lo) => Math.round(num(v, lo, hi, d));
@@ -86,7 +86,7 @@ export function cleanItem(d) {
   if (d.base === 'relic') { if (!has(RELICS, d.relic)) return null; it.relic = d.relic; }
   if (d.rarity === 'unique') { if (!has(UNIQUE, d.unique)) return null; it.unique = d.unique; }
   if (d.rarity === 'set') { if (!has(SET, d.set) || !has(SET_PIECE, d.piece)) return null; it.set = d.set; it.piece = d.piece; }
-  if (has(PROTOCOL, d.protocol)) it.protocol = d.protocol;
+  if (has(PROTOCOL, d.protocol)) it.protocol = d.protocol; if (d.was) it.was = int(d.was, 0, 6);
   return it;
 }
 
@@ -108,14 +108,14 @@ const PETS = ['drone', 'walker', 'turret', 'flamer', 'pylon', 'mine'], ACTS = ['
 export function packBody(G) {
   const { p, S } = G, a = p.act;
   return neat([p.x, p.y, p.face, p.walk, (p.moving ? 1 : 0) + (p.dead ? 2 : 0) + (p.dash ? 4 : 0), p.life / S.maxLife, p.barrier > 0 ? p.barrier / p.barrierMax : 0, p.hurt, a ? a.t : -1, a ? a.dur : 0, a ? ACTS.indexOf(a.look) : 0, p.rv || 0,
-    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0, t.form || 0]), p.gait || 0, p.lit, p.mole || 0, a ? DEEDS.indexOf(a.id) : 0, p.lift || 0, Math.floor(p.beats || 0), p.hook?.m.id || p.reel?.m?.id || 0]);
+    G.pets.filter((t) => t.life > 0).map((t) => [t.pid, PETS.indexOf(t.kind), t.x, t.y, t.face, t.walk, t.life / t.maxLife, t.shot > 0 ? 1 : 0, t.form || 0]), p.gait || 0, p.lit, p.mole || 0, a ? DEEDS.indexOf(a.id) : 0, p.lift || 0, Math.floor(p.beats || 0), p.hook?.m.id || p.reel?.m?.id || 0, S.knack?.orbit || 0]);
 }
 /** Moves a teammate towards what they last told us. far: they went through a door, so jump there. */
 export function heedBody(a, d, due, far) {
   const p = a.p, x = num(d[0], 0, 200), y = num(d[1], 0, 200), bits = int(d[4], 0, 7), t = num(d[8], -1, 9);
   if (far || Math.hypot(x - p.x, y - p.y) > 3) Object.assign(p, { x, y, face: num(d[2]), walk: num(d[3]) });
   Object.assign(p, { tx: x, ty: y, tface: num(d[2]), twalk: num(d[3]), due, moving: Boolean(bits & 1), dead: Boolean(bits & 2), life: num(d[5], 0, 1), barrier: num(d[6], 0, 1), barrierMax: 1, hurt: num(d[7], 0, 1), rv: num(d[11], 0, 1) });
-  const dur = num(d[9], 0.05, 5, 0.4); const look = ACTS[int(d[10], 0, 2)], id = DEEDS[int(d[16], 0, DEEDS.length - 1)]; p.act = t >= 0 ? { t, dur, fireAt: dur * (look === 'shoot' ? 0.15 : 0.38), look, id } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60); p.lift = num(d[17], 0, 2); p.beats = int(d[18], 0, RHYTHM.most); p.line = int(d[19], 0, 1e9); // a chain, and which monster it is in
+  const dur = num(d[9], 0.05, 5, 0.4); const look = ACTS[int(d[10], 0, 2)], id = DEEDS[int(d[16], 0, DEEDS.length - 1)]; p.act = t >= 0 ? { t, dur, fireAt: dur * (look === 'shoot' ? 0.15 : 0.38), look, id } : null; p.gait = num(d[13], -2, 2); p.lit = num(d[14], 0, 11); p.mole = num(d[15], 0, 60); p.lift = num(d[17], 0, 2); p.beats = int(d[18], 0, RHYTHM.most); p.line = int(d[19], 0, 1e9); p.shards = int(d[20], 0, 6); // a chain, and which monster it is in
   const old = new Map(a.pets.map((q) => [q.pid, q]));
   a.pets = list(d[12], 24).map((e) => {
     const pid = int(e?.[0], 0, 1e9), kind = PETS[int(e?.[1], 0, 5)], px = num(e?.[2], 0, 200), py = num(e?.[3], 0, 200), life = num(e?.[6], 0, 1), q = old.get(pid) || { pid, kind, seat: a.seat, x: px, y: py, r: kind === 'walker' ? 0.42 : 0.3, face: num(e?.[4]), walk: num(e?.[5]), maxLife: 1, form: int(e?.[8], 0, 2), taunt: kind === 'walker' && e?.[8] !== 2, untargetable: kind === 'mine', fly: kind === 'drone', flash: 0 };
@@ -172,7 +172,7 @@ export function unpackFloor(d, old) {
   return L;
 }
 export const packRun = (r) => ({ seed: r.seed, tier: r.tier, rules: knownRules(r.rules), job: knownJob(r.job), lifts: r.lifts.slice(-60), cleared: cleanDead(r.cleared), over: r.over, dig: r.dig, met: r.met, daily: r.daily, clock: neat(r.clock), deaths: r.deaths, finish: r.finish });
-export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, 3), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: cleanDead(d?.cleared), corpses: [],
+export const cleanRun = (d) => ({ seed: int(d?.seed, 0, 2 ** 32, 1), tier: int(d?.tier, 1, MIDNIGHT), rules: knownRules(d?.rules), job: knownJob(d?.job), lifts: list(d?.lifts, 60).map((f) => int(f, 1, DEEPEST)), cleared: cleanDead(d?.cleared), corpses: [],
   over: d?.over === true, dig: int(d?.dig, 0, 1e6), met: int(d?.met, 0, DEEPEST), daily: knownDay(d?.daily), clock: num(d?.clock, 0, 1e6), deaths: int(d?.deaths, 0, 999), finish: int(d?.finish, 0, 1e6) });
 
 // ---------- comparing notes ----------

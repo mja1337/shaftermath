@@ -1,6 +1,8 @@
 // How deep it goes. Floors 1 to 4 are the slums under the Lid, 5 to 8 the flooded waterworks below them, 9 to 12 Head Office, 13 to 16 the real mine, and 17 to 20 the machine it was all dug for. Each zone ends in a room with a boss.
 // Below the last boss is Overtime: floors without end, each harder than the last.
 export const FLOORS = 20;
+/** The Threat Levels, and the last and hardest of them. It was the third until there was one more in between. */
+export const THREATS = [1, 2, 3, 4], MIDNIGHT = THREATS.length;
 /**
  * The zones from the top down. boss: who waits on the last floor, and the name that goes by in saves. who: the same for people.
  * done: the banner when it is dead. news: what the town calls that, see talk.js. below: what its death opens.

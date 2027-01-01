@@ -2,13 +2,13 @@
 import { knownRules } from '../data/rules.js';
 import { knownJob } from '../data/contracts.js';
 import { knownDay } from '../data/daily.js';
-import { ZONES, FIRST } from '../data/depth.js';
+import { ZONES, FIRST, THREATS, MIDNIGHT, nth } from '../data/depth.js';
 import { CLASSES, SKILLS, classSkills, MAX_LEVEL, RESPEC_COST } from '../data/classes.js';
 import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES, PICKS, pairFor, barred } from '../data/bases.js';
-import { SET, UNIQUE, PROTOCOL, CHIPS } from '../data/named.js';
+import { SET, UNIQUE, PROTOCOL, CHIPS, powersOf } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { cleanForms, formOf, skillIn, canPick, FORMS } from '../data/forms.js';
-import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip } from './items.js';
+import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip, keepOld } from './items.js';
 import { makeGrid, autoPlace, findSpot, removeItem } from './grid.js';
 import { STACK, countOf, stow, takeOut } from './tray.js';
 import { clamp, uid, newSeed } from '../core/util.js';
@@ -27,12 +27,12 @@ function plainItem(baseId) {
 export function createHero(name, cls, hardcore = false) {
   const c = CLASSES[cls];
   const hero = {
-    v: 1, zones: ZONES.length, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
+    v: 1, zones: ZONES.length, threats: MIDNIGHT, id: uid(), name, cls, hardcore, dead: false, created: Date.now(), played: 0,
     level: 1, xp: 0, attrPoints: 0, skillPoints: c.startSkills.length, attrs: { ...c.base }, skills: {}, forms: {},
     slots: ['attack', null, null, null, null, null],
     equip: Object.fromEntries(SLOTS.map((s) => [s, null])), inv: makeGrid(10, 4), credits: 60,
     alt: { weapon: null, offhand: null }, set2: false, stims: 4, cells: 3, scans: 3, beacons: 2, grades: { stim: 1, cell: 1 },
-    run: newRun(1), mines: {}, tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
+    spread: 1, run: newRun(1), mines: {}, tierUnlocked: 1, quests: {}, kills: 0, deaths: 0, found: { set: 0, unique: 0, protocol: 0 },
   };
   hero.equip.weapon = plainItem(c.start[0]);
   if (c.start[1]) (pairFor(BASES[c.start[1]].type)?.cls === cls ? hero.equip : hero.alt)[pairFor(BASES[c.start[1]].type)?.cls === cls ? 'offhand' : 'weapon'] = plainItem(c.start[1]);
@@ -67,11 +67,25 @@ export const openLifts = (hero, tier) => ZONES.filter((z, i) => !i || beaten(her
  * Nothing they had won is taken away: Threat Levels stay open, and so does Overtime for those who had reached it, on the shift they are on too.
  */
 export function modernise(hero) {
-  if (hero.zones >= ZONES.length) return; const { run } = hero, end = ZONES[(hero.zones || 1) - 1], over = (f) => (f > end.to ? f + FIRST - end.to - 1 : f); hero.zones = ZONES.length;
+  if (!hero.spread) { const sets = [hero, ...Object.values(hero.mines || {}), hero.run].flatMap((r) => r?.corpses || []), all = [...Object.values(hero.equip), ...Object.values(hero.alt || {}), hero.held, ...hero.inv.items.map((e) => e.it), ...[...sets, ...(hero.away || [])].flatMap((c) => Object.values(c?.items || {}))]; all.forEach(keepOld); hero.spread = 1; } // chips have asked for higher levels since then
+  if (hero.zones >= ZONES.length) return oneMore(hero); const { run } = hero, end = ZONES[(hero.zones || 1) - 1], over = (f) => (f > end.to ? f + FIRST - end.to - 1 : f); hero.zones = ZONES.length;
   if (hero.quests[`${end.boss}3`] || hero.deep > 0 || run.over) hero.quests.over = true;
   for (const r of Object.values(hero.mines || {})) modern(hero, r, end, over);
   const up = (run.corpses || []).filter((c) => c.floor > end.to); for (const c of up) Object.assign(c, { floor: 0, x: 17, y: 13.2 }); // those tunnels have changed, so bodies come up to town
-  modern(hero, run, end, over);
+  modern(hero, run, end, over); oneMore(hero);
+}
+/**
+ * Characters from when there were three Threat Levels. What was Midnight to them is Threat Level 3 now and has not changed, so none of their mines move.
+ * Whoever had beaten it finds the new Midnight open. Overtime began right under it, and becomes a mine of its own for those who had it open.
+ */
+function oneMore(hero) {
+  if (hero.threats >= MIDNIGHT) return; hero.threats = MIDNIGHT; hero.mines ||= {}; if (hero.tierUnlocked > 2) hero.renamed = true; // said once, in town
+  if (hero.tierUnlocked === 3 && beaten(hero, ZONES.length - 1, 3)) hero.tierUnlocked = MIDNIGHT;
+  for (const r of [hero.run, hero.mines[3]]) {
+    if (!r || r.over || r.daily || r.tier !== 3 || !(r.met > 0 || r.lifts?.some(nth))) continue;
+    if (mineOf(hero.run) !== 'over' && !hero.mines.over) hero.mines.over = { ...r, over: true, job: null, rules: [], lifts: [...new Set([FIRST, ...r.lifts.filter(nth)])], corpses: [], cleared: Object.fromEntries(ZONES.map((z) => [z.boss, true])) };
+    r.lifts = r.lifts.filter((f) => !nth(f)); r.met = 0; for (const c of r.corpses || []) if (nth(c.floor)) Object.assign(c, { floor: 0, x: 17, y: 13.2 });
+  }
 }
 function modern(hero, run, end, over) {
   const below = !run.over && [run.met || 0, ...(run.lifts || [])].some((f) => f > end.to);
@@ -81,7 +95,7 @@ function modern(hero, run, end, over) {
 /** The mines that wait for you, from a save. Anything that is not one is dropped, and so is a second copy of the one you are in. */
 export function cleanMines(hero) {
   const all = {}, floor = (f) => Number.isInteger(f) && f > 0;
-  for (const k of [1, 2, 3, 'over']) { const r = hero.mines?.[k]; if (!r || !Number.isFinite(r.seed) || k === mineOf(hero.run) || k > hero.tierUnlocked) continue; all[k] = cleanShift({ ...newRun(k === 'over' ? 3 : k), ...r, tier: k === 'over' ? 3 : k, over: k === 'over', daily: null, rules: knownRules(r.rules), corpses: [], lifts: [...new Set([...(Array.isArray(r.lifts) ? r.lifts : []).filter(floor), ...(k === 'over' ? [FIRST] : openLifts(hero, k))])] }); }
+  for (const k of [...THREATS, 'over']) { const r = hero.mines?.[k]; if (!r || !Number.isFinite(r.seed) || k === mineOf(hero.run) || k > hero.tierUnlocked) continue; all[k] = cleanShift({ ...newRun(k === 'over' ? MIDNIGHT : k), ...r, tier: k !== 'over' ? k : r.tier === 3 ? 3 : MIDNIGHT, over: k === 'over', daily: null, rules: knownRules(r.rules), corpses: [], lifts: [...new Set([...(Array.isArray(r.lifts) ? r.lifts : []).filter(floor), ...(k === 'over' ? [FIRST] : openLifts(hero, k))])] }); }
   hero.mines = all;
 }
 /** Brings a shift from a save up to date, without losing the object others hold on to. */
@@ -276,19 +290,20 @@ export function computeStats(hero, buffs = []) {
     if (baseOf(it).slot === 'weapon') S.dmgPct = 0;
     S.defPct = 0;
     gearArmour += itemArmour(it);
-    procs.push(...itemProcs(it)); if (it.unique && it.known && UNIQUE[it.unique].knack) knacks.push(UNIQUE[it.unique].knack); if (it.protocol && PROTOCOL[it.protocol].knack) knacks.push(PROTOCOL[it.protocol].knack);
+    procs.push(...itemProcs(it)); if (it.unique && it.known) knacks.push(...powersOf(UNIQUE[it.unique])); if (it.protocol) knacks.push(...powersOf(PROTOCOL[it.protocol]));
     if (it.set && it.known) (sets[it.set] ||= new Set()).add(it.piece);
   }
-  for (const id in sets) { for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]); if (sets[id].size >= SET[id].pieces.length && SET[id].knack) knacks.push(SET[id].knack); }
+  for (const id in sets) { for (const n in SET[id].bonus) if (sets[id].size >= n) addStats(S, SET[id].bonus[n]); if (sets[id].size >= SET[id].pieces.length) knacks.push(...powersOf(SET[id])); }
   for (const b of buffs) addStats(S, b);
 
   const bonus = (S.skillAll || 0) + (S[CLASS_SKILL_STAT[hero.cls]] || 0);
-  const skill = (id) => (hero.skills[id] ? hero.skills[id] + (SKILLS[id].own ? 0 : bonus) : 0);
+  const extra = (id) => (SKILLS[id].own ? 0 : bonus + (S[`lv_${id}`] || 0)), skill = (id) => (hero.skills[id] ? hero.skills[id] + extra(id) : 0);
+  const boost = (id) => 1 + (S[`sd_${id}`] || 0) / 100, swift = (id) => 1 + (S[`cd_${id}`] || 0) / 100; // what gear does for one skill alone
   const form = (id) => formOf(hero, id), sk = (id) => skillIn(id, form(id)); let field = 0;
   for (const q of classSkills(hero.cls)) if (q.passive && skill(q.id)) { const s = sk(q.id); addStats(S, s.passive(skill(q.id))); if (s.knack) field += s.knack(skill(q.id))[1]; }
 
   const g = (k) => S[k] || 0;
-  const out = { ...S, procs, skill, form, sk, skillBonus: bonus, knack: null };
+  const out = { ...S, procs, skill, extra, boost, swift, form, sk, skillBonus: bonus, knack: null };
   for (const [id, v] of knacks) (out.knack ||= {})[id] = Math.max(out.knack[id] || 0, v ?? 1); // two of the same do not add up
   if (field) (out.knack ||= {}).plating = (out.knack.plating || 0) + field; // but a field of your own adds to the one an item gives you
   for (const k of ATTRS) out[k] = hero.attrs[k] + g(k) + g('attrs');

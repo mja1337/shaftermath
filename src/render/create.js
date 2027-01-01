@@ -1,7 +1,7 @@
 // Picks a renderer: 3D when the graphics card can do it, the classic 2D one otherwise.
 import { FlatRenderer } from './flat.js';
 import { GLRenderer } from './gl/renderer.js';
-import { settings, saveSettings } from '../core/save.js';
+import { settings, saveSettings, loadHeroes } from '../core/save.js';
 import { handheld } from '../core/touch.js';
 import { firstGo } from './guess.js';
 
@@ -51,7 +51,7 @@ export function createRenderer(canvas, again) {
   if (q === 'classic') mending = null;
   if (q !== 'classic' && support.ok && !mending) {
     flat?.leave(); try {
-      if (solid) { if (solid.quality !== q) solid.setQuality(q); } else { solid = make(); solid.loading.catch(fail); }
+      if (solid) { if (solid.quality !== q) solid.setQuality(q); } else { solid = make(); solid.loading.catch(fail); solid.soon(loadHeroes()[0]); }
       solid.auto = auto; solid.cap = A.cap; if (solid.full !== (settings.pixels === 'full')) { solid.full = settings.pixels === 'full'; solid.targets(); } solid.view.hidden = false; document.body.classList.add('solid'); return solid;
     } catch (e) { again = null; fail(e); document.getElementById('view')?.remove(); solid = null; }
   }

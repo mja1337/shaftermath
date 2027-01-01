@@ -44,7 +44,28 @@ const WEAPON_DRAW = {
   tool: (h, c, g, up) => { const e = [h[0] + 4 + 12 * (1 - up), h[1], h[2] + 16 * up + 2]; limb(h, e, 3, '#a33a22'); for (const s of [-1, 1]) limb([e[0], e[1] + s * 2, e[2]], [e[0] + 4 * (1 - up) + 1, e[1] + s * 4, e[2] + 6 * up + 1], 3.2, c, { d: 2 }); ball(e[0], e[1], e[2], 2, g, { glow: true, d: 3 }); },
   fist: () => {},
 };
-const TIER_METAL = ['#6b7078', '#5f7f9b', '#54586a', '#a9aebf'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff'];
+const TIER_METAL = ['#6b7078', '#5f7f9b', '#54586a', '#a9aebf', '#452c31', '#57b9cf', '#2d3a63'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff', '#ff4a3a', '#8feaf8', '#cfeaff'];
+/** What tiers 5 to 7 add. Tier 5 has horns and molten seams; tier 6 is ice, and crystals of it stand up everywhere; tier 7 has dark discs with a burning rim, and pieces that float clear of the rest. */
+const tierOf = (it) => (it ? +it.base.slice(-1) || 0 : 0), lightOf = (it) => (it.rarity === 'unique' || it.protocol ? '#ffc640' : it.rarity === 'set' ? '#4dff8a' : TIER_GLOW[tierOf(it) - 1]), finest = (it) => (tierOf(it) > 4 ? { t: tierOf(it), c: tierOf(it) === 6 ? shade(lightOf(it), -0.28) : TIER_METAL[tierOf(it) - 1], g: lightOf(it) } : null);
+/** A crystal from a to b, w wide: deep on one side, pale along the other, and sharp at the end. */
+const spike = (q, a, b, w, d = 1) => { const m = a.map((v, i) => v + (b[i] - v) * 0.6), h = [m[0] + 0.5, m[1], m[2] + 0.7]; rod(a, m, w, q.c, { d }); rod(m, b, w * 0.55, q.c, { d }); rod([a[0] + 0.5, a[1], a[2] + 0.7], h, w * 0.4, shade(q.g, 0.35), { d: d + 1 }); rod(h, b, w * 0.26, '#eefcff', { d: d + 1 }); };
+const disc = (f, s, u, r, g, d = 0) => { on(f, s, u, r, g, { glow: true, d: d + 2 }); on(f + 0.5, s, u, r * 0.62, '#0a0c18', { glow: true, d: d + 3 }); };
+/** On the chest and behind it, with the shoulders at height T. */
+function regalia(q, T, lean, b, time) {
+  if (q.t === 5) { for (const s of [-1, 1]) { on(lean, s * 9.4 * b, T + 2.4, 4.6 * b, q.c, { sq: 0.62, d: 1 }); rod([lean, s * 12 * b, T + 3], [lean, s * 14.6 * b, T + 5.4], 3.8, shade(q.c, 0.1), { d: 1 }); rod([lean, s * 14.6 * b, T + 5.4], [lean, s * 14.9 * b, T + 8.6], 2, shade(q.c, 0.3), { d: 1 }); rod([lean + 3, s * 6 * b, T - 2.2], [lean + 3, s * 11.6 * b, T - 2.4], 1.7, q.g, { glow: true, d: 4 }); } for (const f of [7.6, -8.6]) for (const u of [3, 7]) rod([lean + f * b, -2.8, T - u], [lean + f * b, 2.8, T - u], 1.5, q.g, { glow: true, d: 3 }); return; }
+  if (q.t === 6) { for (const s of [-1, 1]) { on(lean, s * 9.6 * b, T + 1.6, 4.8 * b, q.c, { sq: 0.7, d: 1 }); spike(q, [lean, s * 8.6 * b, T + 3], [lean - 1, s * 13 * b, T + 12.5], 6.4); spike(q, [lean, s * 11 * b, T + 1.6], [lean, s * 17.6 * b, T + 6], 4.8); } spike(q, [lean - 6 * b, 3, T], [lean - 9 * b, 5.4, T + 15], 6, -3); on(lean + 8 * b, 0, T - 4, 2.6, shade(q.g, 0.3), { d: 3 }); return; }
+  const at = (i) => { const a = i * 0.314 + time * 0.16; return [-8 * b, Math.sin(a) * 14.5, T + 8 + Math.cos(a) * 14.5]; }; for (let i = 0; i < 20; i++) if (i % 10) rod(at(i), at(i + 1), 1.7, q.g, { glow: true, d: -4 }); // a ring with two gaps in it
+  const y = Math.sin(time * 1.3) * 0.8; for (const s of [-1, 1]) { rod([lean - 2, s * 12.6 * b, T + 7 + y * s], [lean - 4, s * 16 * b, T + 12 + y * s], 3, q.c); rod([lean - 1, s * 12 * b, T + 7.4 + y * s], [lean - 3, s * 15.2 * b, T + 12.4 + y * s], 0.9, q.g, { glow: true, d: 1 }); } disc(lean + 8 * b, 0, T - 4, 3.5, q.g);
+}
+/** On the head. */
+function crown(q, T, lean) {
+  if (q.t === 5) for (const s of [-1, 1]) { rod([lean, s * 4, T + 11.4], [lean + 0.6, s * 7.4, T + 13], 2.7, q.c); rod([lean + 0.6, s * 7.4, T + 13], [lean + 1.6, s * 7.8, T + 17], 1.7, shade(q.c, 0.12)); } else if (q.t === 6) { spike(q, [lean + 0.5, 0, T + 12], [lean - 0.5, -0.6, T + 21], 5.4, 2); spike(q, [lean, 3, T + 12], [lean - 1, 6, T + 17], 3.8, 1); } else { rod([lean + 3, 0, T + 14], [lean - 2, 0, T + 20], 2.4, q.c, { d: 2 }); rod([lean + 3.4, 0, T + 14.4], [lean - 1.6, 0, T + 20.6], 1, q.g, { glow: true, d: 4 }); }
+}
+/** On a weapon held at h. */
+function finish(wt, q, h, up) {
+  const swung = wt === 'blade' || wt === 'hammer' || wt === 'tool' || wt === 'pick', d = 1 - up, go = (k, l = 0) => (swung ? [h[0] + (5 + 14 * d) * k - l * up, h[1], h[2] + (20 * up + 2) * k + l * d] : [h[0] + (wt === 'pistol' ? 9 : wt === 'focus' ? 5 : 16) * k, h[1], h[2] + (wt === 'focus' ? 5 * k : 1) + l]);
+  if (q.t === 5) { rod(go(0.35), go(0.8), 1.5, q.g, { glow: true, d: 3 }); for (const k of wt === 'focus' ? [0.5] : [0.45, 0.85]) rod(go(k), go(k + 0.12, 5), 2, shade(q.c, 0.15), { d: 2 }); } else if (q.t === 6) { spike(q, go(wt === 'focus' ? 0.9 : 0.8), go(wt === 'focus' ? 1.1 : 1.5, wt === 'focus' ? 10 : 0), 3.2, 3); spike(q, go(0.55), go(0.5, 7), 2.4, 3); if (wt !== 'focus') spike(q, go(0.9), go(1.05, 6), 2.2, 3); } else { disc(...go(wt === 'focus' ? 1 : 0.35), wt === 'focus' ? 5 : 2.9, q.g, 3); rod(go(1.14), go(1.42), 2, q.g, { glow: true, d: 3 }); }
+}
 
 /** Any two-legged person. look: colours and build. act: 0..1 attack progress or null. */
 function person(o) {
@@ -59,6 +80,7 @@ function person(o) {
   for (const s of [-1, 1]) ball(lean, s * 8.6 * b, T, 5.1 * b, o.pauldron || o.color);
   ball(lean + 1, 0, T + 8.4, o.head || 5.4, o.headColor || shade(o.color, 0.08), { d: 2 });
   if (o.visor) ball(lean + 4.2, 0, T + 8.2, 3, o.visor, { glow: true, d: 2 });
+  if (o.best?.chest) regalia(o.best.chest, T, lean, b, o.time); if (o.best?.head) crown(o.best.head, T, lean);
   if (o.eyes) for (const s of [-1, 1]) ball(lean + 5, s * 2, T + 9, 1.2, o.eyes, { glow: true, d: 3 });
   if (o.hood) ball(lean - 1.2, 0, T + 9.4, 6.2, o.hood, { d: 0.5 });
   if (o.scarf) { on(lean - 0.9, 0, T + 11.9, 5.3, o.scarf, { sq: 0.62 }); on(lean - 6, 0, T + 10, 1.9, o.scarf); rod([lean - 6, 1, T + 9.4], [lean - 7.8, 1.8, T + 4.4], 1.9, shade(o.scarf, -0.2)); if (o.band) for (const s of [-1, 1]) rod([lean + 3.6, 0, T + 11.8], [lean + 1.6, s * 4.4, T + 11.4], 1.9, o.band, { d: 1 }); }
@@ -75,20 +97,22 @@ function person(o) {
   ball(...hand, 2.7 * b, o.glove || '#2c3036', { d: 1 }); ball(...off, 2.7 * b, o.glove || '#2c3036');
   if (o.shield) { limb([lean + 8, -6 * b, T - 14], [lean + 8, -6 * b, T], 11, o.shield, { d: 3 }); }
   if (wt) WEAPON_DRAW[wt]?.([hand[0] + 1, hand[1], hand[2]], o.metal, wt === 'pick' ? o.hot : o.glow, U); if (o.pair) WEAPON_DRAW[wt]([off[0] + 1, off[1], off[2]], o.pair.metal, o.hot, V);
+  if (o.best?.hand && wt) finish(wt, o.best.hand, [hand[0] + 1, hand[1], hand[2]], U); if (o.best?.off && o.pair) finish(wt, o.best.off, [off[0] + 1, off[1], off[2]], V);
+  if (o.best?.off && o.shield) { if (o.best.off.t === 6) for (const [s, l] of [[-1, 9], [0, 14], [1, 11]]) spike(o.best.off, [lean + 11, -6 * b + s * 4, T - 10], [lean + 11, -6 * b + s * 5.4, T + l - 2], 5, 4 + (s === 0)); else if (o.best.off.t > 6) disc(lean + 13, -6 * b, T - 7, 4.6, o.best.off.g, 3); else { rod([lean + 13, -6 * b, T - 12], [lean + 13, -6 * b, T - 2], 2, o.best.off.g, { glow: true, d: 4 }); for (const s of [-1, 1]) rod([lean + 9, -6 * b + s * 4, T + 4], [lean + 10, -6 * b + s * 7, T + 11], 2.4, o.best.off.c, { d: 3 }); } }
   if (o.lamp) { on(lean + 7 * b, 0, T - 2, 4, '#b98a3e', { d: 1 }); on(lean + 8 * b, 0, T - 2, 2.9, o.lamp, { glow: true, d: 2 }); }
   if (o.coil) { for (const u of [0, 2.4, 4.8]) on(-1, -9 * b, 10 + bob - low + u, 3.6, u === 2.4 ? shade(o.coil, -0.3) : o.coil, { sq: 0.6 }); if (o.hook) { const y = -10 * b, q = o.moving ? Math.sin(w * 2) * 1.6 : 0, z = 8 + bob - low; rod([-1, y, z], [-1 + q, y, z - 3.4], 1.3, o.coil); rod([-1 + q, y, z - 3.4], [2.4 + q, y, z - 5], 1.7, shade(o.coil, 0.25)); rod([2.4 + q, y, z - 5], [3.4 + q, y, z - 2.6], 1.4, shade(o.coil, 0.25)); } }
 }
 
 export function drawHero(ctx, x, y, G) {
-  const p = G.p, c = CLASSES[G.hero.cls], hewer = G.hero.cls === 'miner', eq = G.hero.equip, helm = eq.helm ? +eq.helm.base.slice(-1) : 0, beats = hewer ? Math.floor(p.beats || 0) : 0, w = eq.weapon ? +eq.weapon.base.slice(-1) - 1 : 0, chest = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1;
+  const p = G.p, c = CLASSES[G.hero.cls], hewer = G.hero.cls === 'miner', eq = G.hero.equip, helm = eq.helm ? +eq.helm.base.slice(-1) : 0, beats = hewer ? Math.floor(p.beats || 0) : 0, w = eq.weapon ? +eq.weapon.base.slice(-1) - 1 : 0, chest = eq.chest ? +eq.chest.base.slice(-1) - 1 : -1, best = { chest: finest(eq.chest), head: finest(eq.helm), hand: finest(eq.weapon), off: finest(eq.offhand) }, feet = finest(eq.boots), fists = finest(eq.gloves);
   if (p.barrier > 0) { ctx.fillStyle = rgba('#9be4ff', 0.12 + 0.05 * Math.sin(G.time * 5)); }
   begin(ctx, x, y, p.face, 1.06, p.hurt > 0.12);
   person({
     time: G.time, id: 1, walk: p.walk, moving: p.moving, act: p.act ? Math.min(1, p.act.t / p.act.dur) : null, cast: p.act?.look === 'cast',
-    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16][chest]), plate: chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 || (hewer && chest < 2) ? '#a8714f' : c.color, arm: hewer ? '#a8714f' : null, lean: hewer && p.dash ? 7 : 0, kick: p.act?.id === 'scatter' ? Math.sin(Math.min(1, (p.act.t / p.act.dur) * 1.25) * Math.PI) : 0, low: hewer ? 2.6 : 0, scarf: hewer && helm < 3 ? '#4a5c3c' : null, band: hewer && helm ? '#c2c8cc' : null, hook: !(p.hook || p.line || p.reel || p.act?.id === 'hookline'),
+    color: chest < 0 ? shade(c.color, -0.25) : shade(c.color, [-0.08, 0, 0.06, 0.16, -0.5, -0.36, -0.54][chest]), plate: best.chest?.t === 6 ? best.chest.c : chest >= 1 ? shade(TIER_METAL[chest], 0.05) : null, pauldron: chest < 0 || (hewer && chest < 2) ? '#a8714f' : best.chest?.t === 6 ? best.chest.c : best.chest ? shade(c.color, -0.34) : c.color, arm: hewer ? '#a8714f' : null, lean: hewer && p.dash ? 7 : 0, kick: p.act?.id === 'scatter' ? Math.sin(Math.min(1, (p.act.t / p.act.dur) * 1.25) * Math.PI) : 0, low: hewer ? 2.6 : 0, scarf: hewer && helm < 3 ? '#4a5c3c' : null, band: hewer && helm ? '#c2c8cc' : null, hook: !(p.hook || p.line || p.reel || p.act?.id === 'hookline'),
     robe: G.hero.cls === 'psion', bulk: G.hero.cls === 'marine' ? 1.12 : hewer ? 1.2 : G.hero.cls === 'psion' ? 0.88 : 1, lamp: hewer ? '#ffe9a8' : null, coil: hewer ? '#9aa3a6' : null, hot: beats ? { k: beats / 10, c: ['#8a3a26', '#c2401c', '#f0661e', '#ffae4a'][Math.min(3, Math.floor(beats / 2.8))], hot: ['#d2542a', '#ff7a2a', '#ffc070', '#fff4da'][Math.min(3, Math.floor(beats / 2.8))] } : null, pack: G.hero.cls === 'psion' || hewer ? null : G.hero.cls === 'engineer' ? '#5e4a2c' : '#38485a', packGlow: c.trim,
-    headColor: hewer ? (helm > 2 ? '#7d848a' : '#a8714f') : eq.helm ? shade(c.color, 0.15) : '#a07a5e', visor: eq.helm && !(hewer && helm < 3) ? c.visor : null, eyes: eq.helm && !(hewer && helm < 3) ? null : '#20242a', weapon: eq.weapon ? G.S.weapon.type : null, metal: TIER_METAL[w], glow: G.S.weapon.type === 'focus' ? c.trim : TIER_GLOW[w],
-    shield: eq.offhand?.base.startsWith('shield') ? '#6f7f8f' : null, pair: ['pistol', 'pick'].includes(G.S.weapon.type) && eq.offhand?.base.startsWith(G.S.weapon.type) ? { metal: TIER_METAL[+eq.offhand.base.slice(-1) - 1], side: G.S.weapon.type === 'pick' && !p.act?.fired ? (p.side === 0 ? 1 : 0) : p.side } : null, wave: p.mote && !p.act ? G.time - p.mote.t : undefined,
+    best, ...(feet && { boots: feet.c }), ...(fists && { glove: fists.c }), headColor: best.head?.t === 6 ? best.head.c : best.head ? shade(c.color, -0.45) : hewer ? (helm > 2 ? '#7d848a' : '#a8714f') : eq.helm ? shade(c.color, 0.15) : '#a07a5e', visor: best.head ? best.head.g : eq.helm && !(hewer && helm < 3) ? c.visor : null, eyes: eq.helm && !(hewer && helm < 3) ? null : '#20242a', weapon: eq.weapon ? G.S.weapon.type : null, metal: best.hand?.t === 6 ? best.hand.c : TIER_METAL[w], glow: best.hand ? best.hand.g : G.S.weapon.type === 'focus' ? c.trim : TIER_GLOW[w],
+    shield: eq.offhand?.base.startsWith('shield') ? best.off?.c || '#6f7f8f' : null, pair: ['pistol', 'pick'].includes(G.S.weapon.type) && eq.offhand?.base.startsWith(G.S.weapon.type) ? { metal: TIER_METAL[+eq.offhand.base.slice(-1) - 1], side: G.S.weapon.type === 'pick' && !p.act?.fired ? (p.side === 0 ? 1 : 0) : p.side } : null, wave: p.mote && !p.act ? G.time - p.mote.t : undefined,
   });
   end();
   if (p.barrier > 0) { ctx.beginPath(); ctx.ellipse(x, y - 22, 22, 31, 0, 0, 7); ctx.fillStyle = rgba('#9be4ff', 0.16); ctx.fill(); ctx.strokeStyle = rgba('#dff6ff', 0.6); ctx.lineWidth = 1.5; ctx.stroke(); }

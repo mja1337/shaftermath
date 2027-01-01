@@ -16,7 +16,7 @@ import { PACE, floorLevel, pace } from '../src/data/monsters.js';
 import { HOURS, MOTIONS } from '../src/data/office.js';
 import { PROTOCOLS } from '../src/data/named.js';
 import { BASES } from '../src/data/bases.js';
-import { PICTURES, SHEET, DOTS } from '../src/data/pictures.js';
+import { PICTURES, SHEETS, DOTS } from '../src/data/pictures.js';
 import { Host, Guest } from '../src/net/party.js';
 import { pair } from '../src/net/link.js';
 import * as K from '../src/net/pack.js';
@@ -77,7 +77,7 @@ test('a shrine helps everyone near it, once, for a minute, and follows you betwe
 test('there is always something to do, in short lines, until everything is done', () => {
   const G = start(); assert.match(goalLine(G), /^Kill the Foreman: Take the Mine Lift\. They are on floor 4$/); G.enter(1); assert.match(goalLine(G), /Find the way down: The Foreman is on floor 4/);
   G.enter(4); assert.match(goalLine(G), /Kill the Foreman/); G.run.cleared.foreman = true; assert.match(goalLine(G), /Go down: The way down is open/); G.enter(0); assert.match(goalLine(G), /Kill the Safety Officer/);
-  for (const z of ZONES) G.run.cleared[z.boss] = true; assert.match(goalLine(G), /Threat Level 2 is open: Start it at the Mine Lift/); G.run.tier = 3; assert.match(goalLine(G), /Overtime/);
+  for (const z of ZONES) G.run.cleared[z.boss] = true; assert.match(goalLine(G), /Threat Level 2 is open: Start it at the Mine Lift/); G.run.tier = 3; assert.match(goalLine(G), /Threat Level Midnight is open/); G.run.tier = 4; assert.match(goalLine(G), /Overtime/);
   for (let i = 0; i < 12; i++) { const Q = start(); Q.newShift(1); for (const f of [0, 1, 2, 5, 9, 13]) { Q.run.cleared = Object.fromEntries(ZONES.filter((z) => z.to < f).map((z) => [z.boss, true])); Q.arrive(f, 'lift'); const l = goals(Q); assert.ok(l.length >= 1 && l.length <= 4, goalLine(Q)); assert.equal(new Set(l.map((e) => e.k)).size, l.length); for (const e of l) { assert.ok(e.name && !/undefined|null|NaN/.test(e.name + e.say), goalLine(Q)); assert.ok(e.say.length < 72, e.say); } } }
 });
 test('somebody behind a wall is on the list until they are out', () => {
@@ -109,7 +109,7 @@ test('a hit on a teammate carries the strength the host worked out', () => {
 // ---------- Protocols ----------
 test('every class can finish at least ten Protocols with gear it can wear', () => {
   const OWN = { marine: ['pistol', 'rifle', 'shotgun', 'blade', 'hammer', 'shield'], psion: ['focus', 'relay', 'shield'], engineer: ['tool', 'relay', 'shield'], miner: ['pick', 'blade', 'hammer', 'shield'] };
-  for (const cls of Object.keys(OWN)) { let n = 0; for (const p of PROTOCOLS) { const types = p.types.filter((t) => [...OWN[cls], 'helm', 'chest'].includes(t)); if (types.length) n++; for (const type of types) { const h = createHero('x', cls); h.level = 30; const it = { ...rollItem({ ilvl: 1, type, rarity: 'normal' }), sockets: p.chips.length, chips: [], known: true }; let done = null; for (const c of p.chips) done = socketChip(it, makeChip(c)); assert.ok(done, `${p.name} in a ${type}`); assert.ok(!equipProblem(h, computeStats(h), it), `${cls} cannot wear a ${type}`); } } assert.ok(n >= 10, `${cls} has ${n}`); }
+  for (const cls of Object.keys(OWN)) { let n = 0; for (const p of PROTOCOLS) { const types = p.types.filter((t) => [...OWN[cls], 'helm', 'chest'].includes(t)); if (types.length) n++; for (const type of types) { const h = createHero('x', cls); h.level = 52; const it = { ...rollItem({ ilvl: 1, type, rarity: 'normal' }), sockets: p.chips.length, chips: [], known: true }; let done = null; for (const c of p.chips) done = socketChip(it, makeChip(c)); assert.ok(done, `${p.name} in a ${type}`); assert.ok(!equipProblem(h, computeStats(h), it), `${cls} cannot wear a ${type}`); } } assert.ok(n >= 10, `${cls} has ${n}`); }
 });
 
 // ---------- pictures ----------
@@ -117,6 +117,6 @@ test('there is a picture of everything, and the sheet is the size the list says'
   const tiers = {}; for (const b of Object.values(BASES)) if (!['chip', 'relic'].includes(b.type)) (tiers[b.type] ||= []).push(b);
   for (const [type, l] of Object.entries(tiers)) for (let t = 1; t <= l.length; t++) for (const look of BASES[`${type}${t}`].jewel ? ['.normal', '.magic', '.rare', '.set', '.unique'] : ['', '.s', '.u']) assert.ok(PICTURES[`${type}${t}${look}`], `${type}${t}${look}`);
   for (const k of ['stim', 'cell']) for (let n = 1; n <= TOP_GRADE; n++) assert.ok(PICTURES[k + n]);
-  const f = readFileSync(new URL(`../${SHEET.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(SHEET.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one');
-  for (const [x, y] of Object.values(PICTURES)) assert.ok(x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3500); /* every device takes a picture up to 4096 */ assert.ok(FLOORS === 20);
+  for (const sheet of SHEETS) { const f = readFileSync(new URL(`../${sheet.split('?')[0]}`, import.meta.url)); assert.equal(f.toString('latin1', 8, 12), 'WEBP'); assert.equal(Number(sheet.split('?')[1]), f.length, 'the number after the name is its size, so browsers fetch a new one'); }
+  for (const [key, [x, y, i = 0]] of Object.entries(PICTURES)) assert.ok(SHEETS[i] && i === (/^(chip|stim|cell)/.test(key) ? 0 : /[57](\.|$)/.test(key) ? 1 : /6(\.|$)/.test(key) ? 2 : 0) && x >= 0 && y >= 0 && x + DOTS <= 2540 && y + DOTS <= 3500); /* every device takes a picture up to 4096 */ assert.ok(FLOORS === 20);
 });

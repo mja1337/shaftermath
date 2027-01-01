@@ -29,7 +29,7 @@ test('killing the Regulator opens the next Threat Level, and everything points a
 test('each Threat Level keeps its own mine, and going to and fro changes neither', () => {
   const G = start(), h = G.hero; G.run.lifts = [1, 3, 5, 9, 13, 17, 19]; G.run.job = { id: 'pumps', zone: 0, pay: 'cash', big: false, done: [1, 2, 3] }; win(G); G.enter(0); const one = JSON.stringify(G.run);
   G.changeMine(2); assert.equal(h.run.tier, 2); assert.equal(G.level.floor, 0); assert.deepEqual(h.run.lifts, [1]); assert.deepEqual(h.run.cleared, {}); assert.equal(h.run.job, null, 'no contract'); assert.equal(untried(h), 0); assert.equal(mineOf(h.run), 2); G.run.lifts.push(2, 4); G.enter(4); const seed = G.run.seed, two = JSON.stringify(G.run);
-  G.changeMine(1); assert.equal(JSON.stringify(G.run), one, 'just as it was'); assert.equal(raisePanel(ui(), G), ''); assert.ok(h.mines[2] && !h.mines[1]); const row = acts(clean(liftPanel(ui(), G)), 'mine'); assert.match(row[0].text, /Lift to floor 19/); assert.match(row[1].text, /Lift to floor 4/); G.changeMine(2); assert.equal(JSON.stringify(G.run), two); assert.equal(G.run.seed, seed);
+  G.changeMine(1); assert.equal(JSON.stringify(G.run), one, 'just as it was'); assert.equal(raisePanel(ui(), G), ''); assert.ok(h.mines[2] && !h.mines[1]); const row = acts(clean(liftPanel(ui(), G)), 'mine'); assert.match(row[0].text, /Down to 19$/); assert.match(row[1].text, /Down to 4$/); G.changeMine(2); assert.equal(JSON.stringify(G.run), two); assert.equal(G.run.seed, seed);
   const was = h.run; for (const k of [2, 3, 4, 0, 'over', undefined, NaN]) { G.changeMine(k); assert.equal(h.run, was, `${k}`); }
 });
 
@@ -45,7 +45,7 @@ test('a contract only replaces the mine on its own Threat Level, and a daily shi
 });
 
 test('Overtime waits for you too, with its own button', () => {
-  const G = start({ tierUnlocked: 3 }); G.hero.quests.over = true; G.overShift(); G.run.lifts.push(FIRST + 2); G.changeMine(1); assert.ok(G.hero.mines.over); const row = acts(clean(liftPanel(ui(), G)), 'mine'); assert.match(row[3].text, /^Overtime Lift to Overtime 3$/); G.changeMine('over'); assert.ok(G.run.over); assert.ok(G.run.lifts.includes(FIRST + 2)); clean(liftPanel(ui(), G)); clean(deskPanel(ui({ desk: 'over' }), G));
+  const G = start({ tierUnlocked: 4 }); G.hero.quests.over = true; G.overShift(); G.run.lifts.push(FIRST + 2); G.changeMine(1); assert.ok(G.hero.mines.over); const row = acts(clean(liftPanel(ui(), G)), 'mine'); assert.match(row[4].text, /^Overtime Down to 3$/); G.changeMine('over'); assert.ok(G.run.over); assert.ok(G.run.lifts.includes(FIRST + 2)); clean(liftPanel(ui(), G)); clean(deskPanel(ui({ desk: 'over' }), G));
 });
 
 test('Dot never lets a contract pass for the next Threat Level', () => {

@@ -44,7 +44,7 @@ export class Studio {
   }
   /** A posed character, drawn into the given canvas. */
   portrait(canvas, G, face = 0.35) {
-    const list = [], R = new Rig((...a) => list.push(a)); hero(R, { ...G, p: { ...G.p, x: 0, y: 0, face } }, {}); this.print(canvas, this.shoot(list, [1, 0, 0.2], 0, [0, 0, 0.78], 0.95));
+    const list = [], R = new Rig((...a) => list.push(a), this.r.have); hero(R, { ...G, p: { ...G.p, x: 0, y: 0, face } }, {}); this.print(canvas, this.shoot(list, [1, 0, 0.2], 0, [0, 0, 0.78], 0.95));
   }
   /** Somebody in town, standing where you can see all of them: up close the faces are too rough. */
   sitter(canvas, o, face = 0.35) { const list = []; npc(new Rig((...a) => list.push(a)), { ...o, x: 0, y: 0, face }, 1); this.print(canvas, this.shoot(list, [1, 0, 0.24], 0, [0, 0, 0.82], 0.9)); }

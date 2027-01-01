@@ -51,7 +51,7 @@ export const finished = (job) => Boolean(job) && jobFloors(job).every((f) => job
 
 /**
  * The three contracts on the board, one for each job. The same seed always gives the same three.
- * On Threat Level 2 one of them has a second rule and pays more. On the highest, two do.
+ * On Threat Level 2 one of them has a second rule and pays more. From the third on, two do.
  * @param deep how many zones under the first are open to you. With one, some of the contracts are down there, always at least one and never all of them. With two, there is one for each zone, and with three they are in three different ones.
  * @param past the rules each job came with lately, { job: [rule ids] }, so the same pair does not come straight back
  */
@@ -59,7 +59,7 @@ export function offers(seed, tier = 1, past = {}, deep = 0) {
   const r = new RNG(seed), jobs = r.shuffle(Object.keys(JOBS)), pays = r.shuffle(Object.keys(PAY)); let twists;
   for (let i = 0; i < 200; i++) { twists = r.shuffle(Object.keys(RULES)); if (jobs.every((id, k) => !past[id]?.includes(twists[k]))) break; }
   const where = new RNG(seed ^ 0x5bd1e995), lower = deep ? where.pick([1, 2, 3, 4, 5, 6]) : 0, each = deep > 1 ? where.shuffle(ZONES.map((_, i) => i).slice(0, deep + 1)) : null; // lower has one bit for each contract
-  return jobs.map((id, k) => { const big = k > 3 - tier; return { id, zone: each ? each[k] : (lower >> k) & 1, pay: pays[k], big, rules: big ? [twists[k], twists[k + 2]] : [twists[k]] }; });
+  return jobs.map((id, k) => { const big = k > 3 - Math.min(tier, 3); return { id, zone: each ? each[k] : (lower >> k) & 1, pay: pays[k], big, rules: big ? [twists[k], twists[k + 2]] : [twists[k]] }; });
 }
 /** Notes what a job came with, newest first. Four of the six rules are kept, so there is always something else to offer. */
 export const remember = (past, id, rules) => ({ ...past, [id]: [...knownRules(rules).slice(0, 1), ...(past?.[id] || [])].slice(0, 4) });

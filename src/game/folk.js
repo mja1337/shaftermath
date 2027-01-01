@@ -2,7 +2,7 @@
 import { FOLK, MEALS, due, knownFolk } from '../data/folk.js';
 import { TALK } from '../data/talk.js';
 import { STORY } from '../data/story.js';
-import { ZONES } from '../data/depth.js';
+import { ZONES, THREATS } from '../data/depth.js';
 import { nearestFree, findPath } from './path.js';
 import { burst, flash, float, ring } from './fx.js';
 import { sfx } from '../core/audio.js';
@@ -74,7 +74,7 @@ export function news(h, k, name = '', floor = 0) { const all = h.news ||= []; al
 
 // ---------- the long version, a chapter at a time: see data/story.js ----------
 /** How many zones have opened up below the first, on any Threat Level. */
-export const reached = (h) => { const n = ZONES.findIndex((z) => ![1, 2, 3].some((t) => h.quests?.[z.boss + t])); return n < 0 ? ZONES.length : n; };
+export const reached = (h) => { const n = ZONES.findIndex((z) => !THREATS.some((t) => h.quests?.[z.boss + t])); return n < 0 ? ZONES.length : n; };
 /** The next chapter somebody has for you, or null. */
 export function tale(h, who) { const c = STORY[who]?.[h.tales?.[who] || 0]; return c && c.zone <= reached(h) ? c : null; }
 const named = (s, h) => s.replaceAll('{you}', h.name), sheets = (h, list) => list.flatMap((c) => [...c.pages, ...(c.own?.[h.cls] || [])].map((text) => ({ title: c.title, text: named(text, h) })));

@@ -9,7 +9,7 @@ export const OVER = { quota: 0.6, find: 8, most: 160 };
 /** Who runs the pit on every fifth floor, by whose job it was. */
 export const STAND_IN = { foreman: 'The Acting Foreman', officer: 'The Acting Safety Officer', board: 'The Acting Board', contractor: 'The Acting Contractor', regulator: 'The Acting Regulator' };
 /** Items stop getting better past this level, and only cost more. */
-export const TOP_ITEM = 40;
+export const TOP_ITEM = 76;
 
 /** A floor's own special rules: one at first, two from the fourth floor and three from the eighth. No two floors in a row share one. */
 export function overRules(seed, dig, n) {

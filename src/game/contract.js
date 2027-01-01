@@ -180,8 +180,8 @@ export const HOLD_TEXT = { pumps: { far: 'Stay close' }, cart: { far: 'Stand bes
 /** One of the five best kinds of chip that turn up at this level. */
 export const goodChip = (lvl, r = rng) => makeChip(r.weighted(CHIPS.filter((c) => c.lvl <= lvl + 4).slice(-5)).id);
 /** What a finished contract drops, rolled when it is collected. @param e { pay, big, lvl } */
-export function payDrops(e, r = rng, cls) {
-  const { lvl, big } = e, out = [], item = (rarity) => out.push({ kind: 'item', it: rollItem({ ilvl: lvl + 3, rarity, r, cls }) });
+export function payDrops(e, r = rng, cls, threat = 1) {
+  const { lvl, big } = e, out = [], item = (rarity) => out.push({ kind: 'item', it: rollItem({ ilvl: lvl + 3, threat, rarity, r, cls }) });
   if (e.pay === 'cash') { const n = 3 * (55 + lvl * 24 + lvl ** 1.7 * 3) * (big ? 1.5 : 1) * r.range(0.92, 1.08); for (let i = 0; i < 6; i++) out.push({ kind: 'credits', n: Math.ceil(n / 6) }); }
   if (e.pay === 'gear') for (let i = 0; i < (big ? 5 : 3); i++) { const q = r.next(); item(q < 0.08 ? 'unique' : q < 0.22 ? 'set' : 'rare'); }
   if (e.pay === 'chips') for (let i = 0; i < (big ? 6 : 4); i++) out.push({ kind: 'item', it: goodChip(lvl, r) });

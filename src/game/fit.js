@@ -43,8 +43,8 @@ export function used(hero) { const mine = Object.keys(hero.skills).filter((id) =
 /** Your damage a second in an ordinary fight. The best mix of your skills that your energy and their recharging allow, plain attacks for the rest, and your machines on top. */
 export function damage(hero, S) {
   const w = S.weapon, plain = blow(S) * w.speed * (hero.cls === HEWER && w.melee ? 1 + RHYTHM.faster * BEATS : 1), crit = 1 + (S.crit / 100) * (S.critMult - 1), ids = used(hero); let crew = 0;
-  for (const id of ids) if (CREW[id]) { const l = S.skill(id), f = S.form(id), k = kitOf(id, f), [n, caught, there] = CREW[id](l, f); crew += (n + (S.knack?.crew || 0)) * caught * there * k.rate * machineSd(k.base, l) * S.minionMult * (1 + (S.minionSpeed || 0) / 100); }
-  const list = ids.filter((id) => USE[id] && suits(id, w)).map((id) => { const s = S.sk(id), [dmg, time] = USE[id](S.skill(id), S, crit); return { more: dmg - plain * time, time, cost: s.cost(S.skill(id)), gap: Math.max(time, recharge(s, S)) }; }).filter((u) => u.more > 0);
+  for (const id of ids) if (CREW[id]) { const l = S.skill(id), f = S.form(id), k = kitOf(id, f), [n, caught, there] = CREW[id](l, f); crew += (n + (S.knack?.crew || 0)) * caught * there * k.rate * machineSd(k.base, l) * S.minionMult * S.boost(id) * (1 + (S.minionSpeed || 0) / 100); }
+  const list = ids.filter((id) => USE[id] && suits(id, w)).map((id) => { const s = S.sk(id), [base, time] = USE[id](S.skill(id), S, crit), dmg = base * S.boost(id); return { more: dmg - plain * time, time, cost: s.cost(S.skill(id)), gap: Math.max(time, recharge(s, S)) }; }).filter((u) => u.more > 0);
   const tank = S.energyRegen + S.maxEnergy / FIGHT.secs + (plain * (S.energySteal || 0)) / 200, best = (by) => { let time = 1, energy = tank, sum = plain; for (const u of [...list].sort((a, b) => by(b) - by(a))) { const n = Math.max(0, Math.min(1 / u.gap, time / u.time, u.cost > 0 ? energy / u.cost : 1e9)); time -= n * u.time; energy -= n * u.cost; sum += n * u.more; } return sum; };
   return Math.max(best((u) => u.more / u.time), best((u) => u.more / Math.max(0.1, u.cost))) + crew;
 }
@@ -69,7 +69,7 @@ const pct = (a, b) => Math.round((b / Math.max(1e-6, a) - 1) * 100);
 const ASIDE = [['move', 5], ['mf', 10]];
 
 /** Whether a power does anything for them: some go with one skill, and some only with a Hewer's beats. */
-const useful = (hero, k) => !NEEDS[k] || (hero.cls === HEWER && (!NEEDS[k].length || NEEDS[k].some((id) => hero.skills[id])));
+const useful = (hero, k) => !NEEDS[k] || (NEEDS[k].length ? NEEDS[k].some((id) => hero.skills[id]) : hero.cls === HEWER);
 function against(hero, was, it, slot) {
   const now = rate(wearing(hero, it, slot)), dmg = Math.min(999, pct(was.dmg, now.dmg)), tough = Math.min(999, pct(was.tough, now.tough)), { near } = FIGHT, more = [], less = [], log = (v) => Math.log(Math.max(0.01, v));
   for (const [k, n] of ASIDE) { const v = Math.round((now.S[k] || 0) - (was.S[k] || 0)); if (Math.abs(v) >= n) (v > 0 ? more : less).push([k, v]); }

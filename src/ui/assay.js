@@ -2,10 +2,12 @@
 // And the form that changes your class, because it is the other thing that is used once from the bag.
 import { BASES, TYPE_WEIGHT } from '../data/bases.js';
 import { CLASSES } from '../data/classes.js';
-import { UNIQUES, SETS, SET } from '../data/named.js';
+import { UNIQUES, SETS, SET, powersOf } from '../data/named.js';
 import { fmtKnack } from '../data/knacks.js';
 import { fmtStat, fmtProc, STATS } from '../data/stats.js';
 import { RELICS, firstFloor } from '../data/relics.js';
+import { THREATS, MIDNIGHT } from '../data/depth.js';
+import { TIER_NAMES } from '../data/monsters.js';
 import { CORKER_COLOR, reqLevel } from '../game/items.js';
 import { equipProblem, shed, newPoints } from '../game/hero.js';
 import { knows } from '../game/tray.js';
@@ -19,13 +21,13 @@ const TABS = [['base', 'Gear'], ['unique', 'Uniques'], ['set', 'Sets'], ['corker
 const NAMES = { pistol: 'Pistols', rifle: 'Rifles', shotgun: 'Shotguns', blade: 'Blades', hammer: 'Hammers', focus: 'Psi focuses', tool: 'Engineer tools', pick: 'Picks', shield: 'Shields', relay: 'Relays', helm: 'Helmets', chest: 'Body armour', gloves: 'Gloves', belt: 'Belts', boots: 'Boots', implant: 'Implants', module: 'Modules' };
 const typeOf = (u) => BASES[u.base].type, tiers = (type) => Object.values(BASES).filter((b) => b.type === type).sort((a, b) => a.tier - b.tier);
 /** An item only for looking at: as it would be with nothing rolled on it yet. */
-const show = (base, more = {}) => ({ uid: `book-${base}`, base, ilvl: BASES[base].lvl, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [], ...more });
+export const show = (base, more = {}) => ({ uid: `book-${base}`, base, ilvl: BASES[base].lvl, rarity: 'normal', known: true, stats: {}, sockets: 0, chips: [], ...more });
 
 /** A stat with the least and the most it can be: +15-25% Skill Damage. */
 export function spread(k, [a, b]) { const t = fmtStat(k, b).replace('+-', '-'); return a === b ? t : t.replace(String(Math.abs(b)), `${Math.abs(a)}-${Math.abs(b)}`); }
-const stats = (s) => Object.entries(s).map(([k, v]) => spread(k, Array.isArray(v) ? v : [v, v]));
+export const stats = (s) => Object.entries(s).map(([k, v]) => spread(k, Array.isArray(v) ? v : [v, v]));
 /** From which floor ordinary monsters drop things of this level, on each Threat Level. */
-const from = (h, lvl) => `<div class="from">${[1, 2, 3].map((t) => { const f = firstFloor(lvl, t); return `<span class="${h.tierUnlocked < t ? 'far' : ''}"><i>${t === 3 ? 'Midnight' : `Threat ${t}`}</i>${f === null ? 'never' : f === 1 ? 'any floor' : `floor ${f}`}</span>`; }).join('')}</div>`;
+export const from = (h, lvl, least = 1) => `<div class="from">${THREATS.map((t) => { const f = firstFloor(lvl, t, 20, least); return `<span class="${h.tierUnlocked < t ? 'far' : ''}"><i>${t === MIDNIGHT ? 'Midnight' : `<u>Threat </u>${t}`}</i>${f === null ? 'never' : f === 1 ? 'any floor' : `floor ${f}`}</span>`; }).join('')}</div>`;
 const card = (pic, name, color, sub, lines, foot = '', cls = '') => `<div class="asy ${cls}"><img src="${pic}" alt=""><div><b style="color:${color}">${esc(name)}</b><em>${sub}</em>${lines}</div>${foot}</div>`;
 const small = (list, cls = '') => list.filter(Boolean).map((t) => `<small class="${cls}">${esc(t)}</small>`).join('');
 const needs = (b, lvl) => [lvl > 1 ? `level ${lvl}` : '', ...Object.entries(b.req).map(([k, v]) => `${v} ${STATS[k](0).slice(3)}`)].filter(Boolean).join(', ');
@@ -37,20 +39,20 @@ function worth(b) {
 }
 function baseCards(G, type) {
   const h = G.hero, all = tiers(type), can = all.filter((b) => !equipProblem(h, G.S, show(b.id))), best = can.at(-1);
-  return all.map((b) => { const why = equipProblem(h, G.S, show(b.id)), need = needs(b, b.reqLvl), one = all.length < 2; return card(itemUrl(show(b.id, one ? { rarity: 'rare' } : {})), b.name, one || b !== best ? '#e8e2d0' : '#7dffa8', one ? 'One kind only' : `Tier ${b.tier + 1} of ${all.length}${b === best ? ', the best you can use' : ''}`, `${small(worth(b))}${one ? '<small>What it does is all in its stats, and deeper floors roll better ones</small>' : ''}${need ? `<small class="${why ? 'no' : ''}">Needs ${esc(need)}</small>` : ''}`, from(h, b.lvl), `tier ${b === best && !one ? 'best' : ''}`); }).join('');
+  return all.map((b) => { const why = equipProblem(h, G.S, show(b.id)), need = needs(b, b.reqLvl), one = all.length < 2; return card(itemUrl(show(b.id, one ? { rarity: 'rare' } : {})), b.name, one || b !== best ? '#e8e2d0' : '#7dffa8', one ? 'One kind only' : `Tier ${b.tier + 1} of ${all.length}${b === best ? ', the best you can use' : ''}`, `${small(worth(b))}${one ? '<small>What it does is all in its stats, and deeper floors roll better ones</small>' : ''}${need ? `<small class="${why ? 'no' : ''}">Needs ${esc(need)}</small>` : ''}`, from(h, b.lvl, b.from), `tier ${b === best && !one ? 'best' : ''}`); }).join('');
 }
 function uniqueCard(G, u) {
   const b = BASES[u.base], it = show(u.base, { rarity: 'unique', unique: u.id });
-  return card(itemUrl(it), u.name, u.corker ? CORKER_COLOR : RELICS.unique.color, b.name, `<p>${small([...stats(u.stats), ...(u.procs || []).map(fmtProc)])}${u.knack ? small([fmtKnack(u.knack)], 'knack') : ''}</p>${small([`Needs ${needs(b, reqLevel(it)) || 'nothing'}${u.only ? `. Only a ${CLASSES[u.only].name} finds it` : ''}`], equipProblem(G.hero, G.S, it) ? 'no' : '')}<small class="fl">${esc(u.flavour)}</small>`, from(G.hero, u.lvl));
+  return card(itemUrl(it), u.name, u.corker ? CORKER_COLOR : RELICS.unique.color, b.name, `<p>${small([...stats(u.stats), ...(u.procs || []).map(fmtProc)])}${small(powersOf(u).map(fmtKnack), 'knack')}</p>${small([`Needs ${needs(b, reqLevel(it)) || 'nothing'}${u.only ? `. Only a${u.only === 'engineer' ? 'n' : ''} ${CLASSES[u.only].name} finds it` : ''}`], equipProblem(G.hero, G.S, it) ? 'no' : '')}<small class="fl">${esc(u.flavour)}</small>`, from(G.hero, u.lvl, Math.max(u.from || 1, b.from || 1)));
 }
 function setCards(G, s) {
-  const bonus = [...Object.entries(s.bonus).map(([n, v]) => `${n} worn: ${stats(v).join(', ')}`), ...(s.knack ? [`All ${s.pieces.length}: ${fmtKnack(s.knack)}`] : [])];
-  return `<div class="asy whole"><div><b style="color:${RELICS.set.color}">${esc(s.name)}</b><em>${s.pieces.length} pieces${s.only ? `, only for a ${CLASSES[s.only].name}` : ''}</em>${small(bonus)}</div>${from(G.hero, s.lvl)}</div>${s.pieces.map((p) => { const it = show(p.base, { rarity: 'set', set: s.id, piece: p.id }); return card(itemUrl(it), p.name, RELICS.set.color, BASES[p.base].name, `<p>${small(stats(p.stats))}</p>${small([`Needs ${needs(BASES[p.base], reqLevel(it))}`], equipProblem(G.hero, G.S, it) ? 'no' : '')}`); }).join('')}`;
+  const bonus = [...Object.entries(s.bonus).map(([n, v]) => `${n} worn: ${stats(v).join(', ')}`), ...powersOf(s).map((k) => `All ${s.pieces.length}: ${fmtKnack(k)}`)];
+  return `<div class="asy whole"><div><b style="color:${RELICS.set.color}">${esc(s.name)}</b><em>${s.pieces.length} pieces${s.only ? `, only for a${s.only === 'engineer' ? 'n' : ''} ${CLASSES[s.only].name}` : ''}</em>${small(bonus)}</div>${from(G.hero, s.lvl, Math.max(...s.pieces.map((p) => BASES[p.base].from || 1)))}</div>${s.pieces.map((p) => { const it = show(p.base, { rarity: 'set', set: s.id, piece: p.id }); return card(itemUrl(it), p.name, RELICS.set.color, BASES[p.base].name, `<p>${small(stats(p.stats))}</p>${small([`Needs ${needs(BASES[p.base], reqLevel(it))}`], equipProblem(G.hero, G.S, it) ? 'no' : '')}`); }).join('')}`;
 }
 /** Where the pages that are missing from the book turn up. */
 function missing(id) {
-  const q = RELICS[id], t = [1, 2, 3].find((n) => firstFloor(q.lvl, n)), f = firstFloor(q.lvl, t), rare = { unique: 'They are rare.', set: 'They are very rare.', corker: 'They are so rare that Tolliver is not sure they exist.' }[id];
-  return `<div class="gone"><h3 class="sec">These pages are missing</h3><p>${esc(q.does)}, if you find the ${esc(q.name.split(': ')[1])} pages of the Assay Notes.</p><p>Look from floor ${f} of ${t === 3 ? 'Threat Level Midnight' : `Threat Level ${t}`} down. Bosses, pack leaders and hidden rooms are your best chance. ${rare}</p><p class="note">Use them from your bag, and they count for all your characters.</p></div>`;
+  const q = RELICS[id], t = THREATS.find((n) => firstFloor(q.lvl, n)), f = firstFloor(q.lvl, t), rare = { unique: 'They are rare.', set: 'They are very rare.', corker: 'They are so rare that Tolliver is not sure they exist.' }[id];
+  return `<div class="gone"><h3 class="sec">These pages are missing</h3><p>${esc(q.does)}, if you find the ${esc(q.name.split(': ')[1])} pages of the Assay Notes.</p><p>Look from floor ${f} of ${TIER_NAMES[t]} down. Bosses, pack leaders and hidden rooms are your best chance. ${rare}</p><p class="note">Use them from your bag, and they count for all your characters.</p></div>`;
 }
 export function bookPanel(ui, G) {
   const at = (ui.assay ||= { tab: 'base', base: BASES[G.hero.equip.weapon?.base]?.type || 'helm' }), g = stashFor(G.hero), open = (id) => id === 'base' || knows(g, id);

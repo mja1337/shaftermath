@@ -5,7 +5,7 @@ import { handheld } from './core/touch.js';
 import { Controls } from './ui/controls.js';
 import { UI } from './ui/ui.js';
 import { dress, paintIcons } from './ui/skin.js';
-import { openAlbum, printAlbum } from './render/icons.js';
+import { openAlbum } from './render/icons.js';
 import { initAudio, setVolume, setScore, sleep, tend } from './core/audio.js';
 import { Ears } from './ui/ears.js';
 import { loadHeroes, settings, saveSettings, freshStash } from './core/save.js';
@@ -101,7 +101,7 @@ const ui = new UI(input, {
 const benched = (R) => { bench = null; volume(); layout(); ui.benched(R); };
 /** Called at the start, when the graphics setting changes, and if 3D stops working. */
 function setRenderer() { renderer = createRenderer(canvas, (why) => { setRenderer(); layout(); if (why === 'slow') ui.toast('It runs better in Classic 2D here, so the game has switched to it. Performance in the menu has the other settings', '#9fe8ff'); if (why === 'lost') { fault(new Error(`3D was lost ${document.hidden ? 'in the background' : 'while playing'}, and is being built again`)); setTimeout(() => { if (!renderer.is3d) ui.toast('One moment, 3D is coming back', '#9fe8ff'); }, 1500); } }); controls.r = renderer; const r = renderer; r.near = near; r.moving = settings.moves ?? !matchMedia('(prefers-reduced-motion: reduce)').matches; r.loading?.then(() => { ui.dirty = true; return dress(r.studio); }).then(() => { ui.reskin(); dressed = 0.5; return paintIcons(() => (boot ? 0 : 30)); }).catch((e) => console.warn('Interface pictures unavailable:', e)).then(() => { dressed = 1; }); if (globalThis.shaftermath) expose(); }
-setRenderer(); openAlbum().then(() => { ui.reskin(); return printAlbum(); }).catch((e) => console.warn('Item pictures unavailable:', e));
+setRenderer(); openAlbum(() => ui.reskin()).catch((e) => console.warn('Item pictures unavailable:', e));
 const ears = new Ears(), volume = () => setVolume(settings.volume, settings.muted, settings.music), wake = () => { setScore(settings.score); initAudio(); volume(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake);
 for (const e of ['pointerup', 'touchend']) addEventListener(e, (q) => { if (q.pointerType !== 'mouse') wake(); }, true); // on a phone, sound may only start when the finger lifts

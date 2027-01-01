@@ -28,6 +28,15 @@ export const PREFIXES = [
   ['Capacitive', 'energy', 1, { energy: [6, 14] }, [...J, 'focus', 'tool', 'relay', 'helm', 'belt']], ['Reactor', 'energy', 10, { energy: [18, 36] }, [...J, 'focus', 'tool', 'relay', 'helm'], 7], ['Fusion', 'energy', 21, { energy: [40, 70] }, [...J, 'focus', 'relay'], 4],
   ['Lucky', 'mf', 3, { mf: [6, 14] }, [...J, 'helm', 'boots', 'gloves'], 7], ["Prospector's", 'mf', 13, { mf: [15, 28] }, [...J, 'boots'], 4],
   ['Piercing', 'pierce', 6, { pierce: [15, 30] }, PIERCE, 6], ['Skewering', 'pierce', 17, { pierce: [32, 50] }, PIERCE, 4],
+  // The deepest floors: what makes an item from down there better than one of the same base from further up
+  ['Cataclysmic', 'dmg', 34, { dmgPct: [141, 180] }, W, 3], ['Final', 'dmg', 47, { dmgPct: [181, 230] }, W, 2], ['Unbreakable', 'def', 34, { defPct: [131, 170] }, A, 4], ['Starforged', 'def', 47, { defPct: [171, 220] }, A, 3],
+  ['Coronal', 'elem', 36, { heat: [50, 92] }, W, 4], ['Lightless', 'elem', 37, { cryo: [40, 74] }, W, 4], ['Magnetar', 'elem', 36, { volt: [46, 106] }, W, 4], ['Blighted', 'elem', 24, { toxin: [24, 44] }, W, 5], ['Ruinous', 'elem', 38, { toxin: [50, 90] }, W, 4],
+  ['Symphonic', 'spell', 32, { spell: [39, 54] }, CAST, 4], ['Celestial', 'spell', 47, { spell: [55, 72] }, CAST, 3], ['Swarming', 'minion', 22, { minionDmg: [31, 46], minionLife: [20, 34] }, ['tool', 'relay', 'implant'], 5], ['Sovereign', 'minion', 40, { minionDmg: [47, 66], minionLife: [35, 55] }, ['tool', 'relay', 'implant'], 3],
+  ["Field Marshal's", 'skills', 42, { skillMarine: [3, 3] }, ARMS, 1], ["Prophet's", 'skills', 42, { skillPsion: [3, 3] }, ['focus'], 1], ["Founder's", 'skills', 42, { skillEngineer: [3, 3] }, ['tool'], 1], ["First Miner's", 'skills', 42, { skillMiner: [3, 3] }, ['pick'], 1, HEWER],
+  ['Auroral', 'res', 40, { resAll: [26, 33] }, ['shield', 'chest', 'implant', 'module'], 3], ['Ageless', 'res', 61, { resAll: [34, 41] }, ['shield', 'chest', 'implant', 'module'], 3], ['Stellar', 'energy', 38, { energy: [72, 105] }, [...J, 'focus', 'tool', 'relay', 'helm'], 4],
+  // And what only Threat Level Midnight has
+  ['World-Ending', 'dmg', 62, { dmgPct: [231, 285] }, W, 2], ['Eternal', 'def', 62, { defPct: [221, 275] }, A, 3], ['Infinite', 'spell', 62, { spell: [73, 92] }, CAST, 3], ['Omnipresent', 'minion', 60, { minionDmg: [67, 88], minionLife: [56, 78] }, ['tool', 'relay', 'implant'], 3],
+  ['Hypernova', 'elem', 60, { heat: [95, 160] }, W, 4], ['Sunless', 'elem', 61, { cryo: [76, 128] }, W, 4], ['Quasar', 'elem', 60, { volt: [90, 185] }, W, 4], ['Extinct', 'elem', 61, { toxin: [92, 155] }, W, 4], ['Galactic', 'energy', 59, { energy: [106, 145] }, [...J, 'focus', 'tool', 'relay', 'helm'], 4],
 ].map(mk('prefix'));
 
 export const SUFFIXES = [
@@ -51,6 +60,13 @@ export const SUFFIXES = [
   ['of Greed', 'credits', 1, { cf: [15, 40] }, [...J, 'gloves', 'boots', 'belt'], 7], ['of Beacons', 'light', 1, { light: [1, 2] }, ['helm', 'implant'], 6],
   ['of Spikes', 'thorns', 3, { thorns: [3, 8] }, ['shield', 'chest', 'gloves'], 6], ['of Deflection', 'block', 6, { block: [4, 9] }, ['shield'], 8],
   ['of Absorption', 'dr', 8, { dr: [1, 3] }, ['chest', 'shield', 'helm'], 5], ['of Storage', 'stim', 2, { stimCap: [2, 4] }, ['belt'], 10],
+  ['of Bedrock', 'might', 34, { might: [21, 30] }, ALL, 3], ['of the World', 'might', 47, { might: [31, 42] }, ALL, 2], ['of the Blur', 'reflex', 34, { reflex: [21, 30] }, ALL, 3], ['of Nowhere', 'reflex', 47, { reflex: [31, 42] }, ALL, 2],
+  ['of the Many', 'focus', 34, { focus: [21, 30] }, ALL, 3], ['of the Stars', 'focus', 47, { focus: [31, 42] }, ALL, 2], ['of the Leviathan', 'life', 33, { life: [62, 92] }, [...A, ...J], 5], ['of the Deep', 'life', 46, { life: [94, 135] }, [...A, ...J], 3],
+  ['of Frenzy', 'speed', 34, { ias: [28, 36] }, [...W, 'gloves'], 4], ['of the Stream', 'cast', 34, { fcr: [26, 34] }, ['focus', 'tool', 'implant'], 4], ['of the Executioner', 'crit', 36, { crit: [12, 16] }, [...G, ...M, 'gloves'], 3], ['of Oblivion', 'critd', 36, { critDmg: [48, 80] }, [...G, ...M], 4],
+  ['of the Corona', 'rheat', 34, { resHeat: [36, 46] }, [...A, ...J], 4], ['of Zero', 'rcryo', 34, { resCryo: [36, 46] }, [...A, ...J], 4], ['of the Storm', 'rvolt', 34, { resVolt: [36, 46] }, [...A, ...J], 4], ['of the Sealed Room', 'rtox', 34, { resToxin: [36, 46] }, [...A, ...J], 4],
+  ['of Renewal', 'regen', 34, { lifeRegen: [7, 12] }, ['chest', 'belt', ...J], 4],
+  ['of the End', 'might', 62, { might: [43, 56] }, ALL, 2], ['of No Return', 'reflex', 62, { reflex: [43, 56] }, ALL, 2], ['of Everything', 'focus', 62, { focus: [43, 56] }, ALL, 2], ['of the Abyss', 'life', 61, { life: [137, 185] }, [...A, ...J], 3],
+  ['of the Singularity', 'speed', 60, { ias: [37, 43] }, [...W, 'gloves'], 3], ['of the Second Sun', 'cast', 60, { fcr: [35, 42] }, ['focus', 'tool', 'implant'], 3], ['of Extinction', 'critd', 60, { critDmg: [81, 115] }, [...G, ...M], 3], ['of the Long Sleep', 'regen', 60, { lifeRegen: [13, 20] }, ['chest', 'belt', ...J], 4],
 ].map(mk('suffix'));
 
 export const RARE_FIRST = ['Hive', 'Grim', 'Rust', 'Void', 'Carrion', 'Iron', 'Null', 'Ash', 'Bone', 'Cinder', 'Dread', 'Shard', 'Gore', 'Static', 'Black', 'Hollow', 'Plague', 'Raven', 'Storm', 'Wraith'];

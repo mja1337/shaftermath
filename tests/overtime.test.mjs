@@ -9,7 +9,7 @@ import { generateFloor, FLOORS, ARENA } from '../src/game/mapgen.js';
 import { owing, setQuota, overPay } from '../src/game/overtime.js';
 import { goalLine } from '../src/game/goals.js';
 import { findPath, nearestFree } from '../src/game/path.js';
-import { FIRST, DEEPEST, ZONES, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
+import { FIRST, DEEPEST, ZONES, THREATS, MIDNIGHT, nth, likeness, floorName, bossOf } from '../src/data/depth.js';
 import { OVER, STAND_IN, TOP_ITEM, overRules, rulesOn, sumOn, digSeed } from '../src/data/overtime.js';
 import { dayKey, knownDay, dayName, dailyShift, cleanDaily, beats, clockText, howDone, boast } from '../src/data/daily.js';
 import { floorLevel, MONSTERS, FIT } from '../src/data/monsters.js';
@@ -65,11 +65,11 @@ test('each floor of Overtime has its own rules, more of them deeper down, and be
 });
 
 test('the last shaft opens when the Regulator is dead on Threat Level Midnight, and on no other', () => {
-  for (const tier of [1, 2, 3]) {
-    const G = start(); G.newShift(tier); G.run.lifts.push(17); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /The Regulator has the key/)); assert.equal(G.reachable(FIRST), false);
-    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.regulator, true); assert.equal(door.type, tier === 3 ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === 3); assert.equal(Boolean(G.hero.quests.over), tier === 3);
-    if (tier < 3) { G.interact(door); assert.ok(said(G, /only opens on Threat Level Midnight/)); assert.equal(G.level.floor, FLOORS); continue; }
-    G.interact(door); assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, 'Overtime 1'); assert.ok(G.level.mons.length > 20); assert.ok(G.level.mons.every((m) => m.lvl >= floorLevel(FIRST, 3)));
+  for (const tier of THREATS) {
+    const G = start({ tierUnlocked: MIDNIGHT }); G.newShift(tier); G.run.lifts.push(17); G.enter(FLOORS); safe(G); const door = shaft(G.level, 'sealed')[0]; G.interact(door); assert.ok(said(G, /The Regulator has the key/)); assert.equal(G.reachable(FIRST), false);
+    kill(G, G.level.mons.filter((m) => m.def.boss)); assert.equal(G.run.cleared.regulator, true); assert.equal(door.type, tier === MIDNIGHT ? 'down' : 'sealed'); assert.equal(G.reachable(FIRST), tier === MIDNIGHT); assert.equal(Boolean(G.hero.quests.over), tier === MIDNIGHT);
+    if (tier < MIDNIGHT) { G.interact(door); assert.ok(said(G, /only opens on Threat Level Midnight/)); assert.equal(G.level.floor, FLOORS); continue; }
+    G.interact(door); assert.equal(G.level.floor, FIRST); assert.equal(G.level.name, 'Overtime 1'); assert.ok(G.level.mons.length > 20); assert.ok(G.level.mons.every((m) => m.lvl >= floorLevel(FIRST, tier)));
     G.levels = { 0: G.levels[0] }; G.enter(FLOORS); assert.equal(shaft(G.level, 'down').length, 1, 'still open after a reload');
   }
 });
@@ -142,8 +142,8 @@ test('the daily clock starts at the first step down and stops when the contract 
 
 test('records are compared fairly and read well', () => {
   const b = (tier, secs) => ({ tier, secs, deaths: 0, crew: 1 }); assert.ok(beats(b(1, 900), null)); assert.ok(beats(b(3, 900), b(2, 100))); assert.ok(!beats(b(2, 100), b(3, 900))); assert.ok(beats(b(2, 99), b(2, 100))); assert.ok(!beats(b(2, 100), b(2, 100)));
-  assert.equal(clockText(0), '0:00'); assert.equal(clockText(754.9), '12:34'); assert.equal(clockText(3754), '1:02:34'); assert.equal(howDone(b(1, 5)), 'Threat Level 1, no deaths'); assert.equal(boast({ day: '2026-12-23', best: { secs: 754, deaths: 2, crew: 3, tier: 3 } }), 'Shaftermath daily shift, 23 December: 12:34 (Threat Level Midnight, 2 deaths, 3 players)');
-  assert.equal(cleanDaily({ day: 'x' }), null); assert.deepEqual(cleanDaily({ day: '2026-12-23', paid: 1, best: { secs: 1e9, deaths: -2, crew: 9, tier: 8 } }), { day: '2026-12-23', paid: false, best: { secs: 360000, deaths: 0, crew: 4, tier: 3 } });
+  assert.equal(clockText(0), '0:00'); assert.equal(clockText(754.9), '12:34'); assert.equal(clockText(3754), '1:02:34'); assert.equal(howDone(b(1, 5)), 'Threat Level 1, no deaths'); assert.equal(boast({ day: '2026-12-23', best: { secs: 754, deaths: 2, crew: 3, tier: 4 } }), 'Shaftermath daily shift, 23 December: 12:34 (Threat Level Midnight, 2 deaths, 3 players)');
+  assert.equal(cleanDaily({ day: 'x' }), null); assert.deepEqual(cleanDaily({ day: '2026-12-23', paid: 1, best: { secs: 1e9, deaths: -2, crew: 9, tier: 8 } }), { day: '2026-12-23', paid: false, best: { secs: 360000, deaths: 0, crew: 6, tier: 4 } });
 });
 
 test('co-op: everyone goes down together, the quota is shared, and each is paid and gets the record', () => {

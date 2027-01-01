@@ -2,7 +2,7 @@
 // G.S.knack holds the ones you have on, { id: strength }. G.p.kn is what they keep count of.
 import { K } from '../data/knacks.js';
 import { hurtMonster, afflict, explode, cloud, foesIn, canSee, shoot, chainArc, frostNova } from './combat.js';
-import { beam, burst, flash, float, ring, smoke } from './fx.js';
+import { beam, burst, flash, float, ring, smoke, shardAt, SHARD } from './fx.js';
 import { calm } from './senses.js';
 import { rollItem } from './items.js';
 import { TOP_ITEM } from '../data/overtime.js';
@@ -22,7 +22,7 @@ const TWICE = ['burst', 'grenade', 'rail', 'strike', 'slam', 'ember', 'immolate'
 
 /** How much more your side's hits do to this monster, as a share. */
 export function edge(G, m, o) {
-  const k = G.S.knack; if (!k || o.src === 'env') return 1; const { p } = G, n = mem(G); let v = 0;
+  const k = G.S.knack; if (!k || o.src === 'env' || o.spilt) return 1; const { p } = G, n = mem(G); let v = 0;
   if (k.chill && (m.slow > 0 || m.frozen > 0)) v += k.chill;
   if (k.greed) v += Math.min(k.greed, G.hero.credits / 1000);
   if (k.untouched && G.time - (n.struckAt ?? -99) > K.untouched.t) v += k.untouched;
@@ -43,10 +43,12 @@ export function edge(G, m, o) {
     if (k.prey) { if (n.prey !== m) Object.assign(n, { prey: m, on: 0 }); v += Math.min(K.prey.most, n.on++ * k.prey); }
     if (k.punch && ++n.fifth % K.punch.every === 0) { v += 100; float(G, m.x, m.y - 0.6, 'Punched', '#ffd76a', 13); }
   }
-  return 1 + v / 100;
+  return (1 + v / 100) * (k.midnight ? toll(G, m, o, k.midnight) : 1);
 }
+/** Every twelfth blow of yours, or of your machines, falls at midnight. */
+function toll(G, m, o, v) { if (o.dot || o.proc || (o.src !== 'player' && o.src !== 'pet')) return 1; const n = mem(G); if ((n.tolls = (n.tolls || 0) + 1) % K.midnight.every) return 1; ring(G, m.x, m.y, 1.3, '#cfeaff', 0.35, { thick: true }); flash(G, m.x, m.y, 2, '#9fc8ff', 0.3); float(G, m.x, m.y - 0.7, 'Midnight', '#cfeaff', 17); sfx('midnight', undefined, 0.8, m); return v; }
 /** Damage to a monster that Closing Time will not let live. */
-export const finish = (G, m, total, o) => { const v = G.S.knack?.execute; return v && o.src === 'player' && !m.def.boss && m.life > total && m.life - total < (m.maxLife * v) / 100 ? m.life + 1 : total; };
+export const finish = (G, m, total, o) => { const k = G.S.knack, v = k?.execute; if (v && o.src === 'player' && !m.def.boss && m.life > total && m.life - total < (m.maxLife * v) / 100) return m.life + 1; if (k?.spill) m.over = Math.max(0, total - m.life); return total; };
 
 /** You hit something yourself, not with a proc or a burn. */
 export function onHit(G, m, crit) {
@@ -80,11 +82,29 @@ export function onMachineHit(G, m) { if (G.S.knack?.pressure && !G.level.arena) 
 /** A kill of yours. The blast comes a moment later, so that a crowd goes off one after the other. */
 export function onKill(G, m) {
   const k = G.S.knack; if (!k) return; const n = mem(G);
+  if (k.clock) for (const id in G.p.cds) if (G.p.cds[id] > 0) G.p.cds[id] = Math.max(0, G.p.cds[id] - k.clock);
+  if (k.spread && !G.level.arena) drift(G, m);
+  if (k.spill && m.over > 1 && !G.level.arena) spill(G, m, (m.over * k.spill) / 100);
   if (k.redundancy && !G.level.arena) { const { x, y } = m, d = (m.maxLife * k.redundancy) / 100; G.after(0.14, () => { G.spot = { x, y }; explode(G, x, y, 2.1, { phys: d * 0.6, heat: d * 0.4 }, { proc: true }); }); }
   if (k.streak) { n.streak = G.p.buffs.some((b) => b.id === 'streak') ? Math.min(K.streak.most, n.streak + 1) : 1; const v = n.streak * k.streak; G.buff('streak', K.streak.t, { ias: v, fcr: v, move: v }); }
   if (k.shatter && (m.slow > 0 || m.frozen > 0) && !G.level.arena) { const { x, y } = m; G.after(K.shatter.wait, () => { burst(G, x, y, '#d8f6ff', 14, { glow: true, speed: 3.4 }); frostNova(G, x, y, K.shatter.reach, grand(G, k.shatter), K.shatter.freeze, { proc: true }); }); }
   if (k.scavenge && !G.level.arena && rng.chance(k.scavenge / 100)) G.scatter([{ kind: rng.chance(0.6) ? 'stim' : 'cell', n: 1 }], m.x, m.y);
-  if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, cls: G.hero.cls, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
+  if (k.quota && ++n.kills % k.quota === 0) { G.scatter([{ kind: 'item', it: rollItem({ ilvl: Math.min(TOP_ITEM, m.lvl + 2), mf: G.luck().mf, threat: G.run.tier, cls: G.hero.cls, boost: 3, rarity: rng.chance(0.75) ? undefined : 'rare' }) }], m.x, m.y); G.message('Quota met. There is a little extra in it for you', '#ffd76a'); }
+}
+/** Whatever dies in your gas leaves some of it behind, a little thinner each time. */
+function drift(G, m) {
+  const mine = G.level.areas.filter((a) => a.team === 'p' && a.el === 'toxin' && a.dps > 0), at = mine.filter((a) => (a.gen || 0) < K.spread.gens && Math.hypot(a.x - m.x, a.y - m.y) < a.r + m.r).sort((a, b) => b.dps - a.dps)[0]; if (!at || mine.length >= K.spread.most) return;
+  cloud(G, m.x, m.y, K.spread.r, at.dps * K.spread.share, K.spread.t, 'toxin', { gen: (at.gen || 0) + 1, slow: at.slow, mark: at.mark }); burst(G, m.x, m.y, '#9be564', 6, { as: 'gas' });
+}
+/** What a blow had left over goes on to the nearest monster, and on again if that one dies of it too. */
+function spill(G, m, d) {
+  const { x, y } = m; G.after(K.spill.wait, () => { const q = foesIn(G, x, y, K.spill.reach).filter((t) => !calm(t) && canSee(G, { x, y }, t)).sort((a, b) => dist(a, m) - dist(b, m))[0]; if (!q) return; G.spot = q; beam(G, x, y, q.x, q.y, '#bfe2ff', 0.22, { w: 3 }); hurtMonster(G, q, { phys: d }, { src: 'player', proc: true, spilt: true }); });
+}
+/** Shards that circle you. Each of them cuts what it goes through, and nothing is cut twice by the same one. */
+function circle(G, v) {
+  const { p } = G, at = Array.from({ length: v }, (_, i) => shardAt(G, p, i, v)); for (const m of foesIn(G, p.x, p.y, SHARD.r + K.orbit.near)) {
+    if (calm(m) || G.time - (m.cutAt ?? -9) < K.orbit.gap || !at.some((s) => dist(s, m) < K.orbit.near + (m.r || 0) * 0.5) || !canSee(G, p, m)) continue; m.cutAt = G.time; burst(G, m.x, m.y, '#cfeaff', 4, { glow: true, speed: 2.4 }); hurtMonster(G, m, { phys: grand(G, K.orbit.dmg) }, { src: 'player', proc: true });
+  }
 }
 /** Something hit you. @param was your life before it */
 export function onStruck(G, was) {
@@ -146,6 +166,7 @@ export function tickKnacks(G, dt, x, y) {
   const k = G.S.knack, { p, level: L } = G; if (!k || p.dead || L.town || L.arena) return; const n = mem(G), d = Math.min(1, Math.hypot(p.x - x, p.y - y)); n.still = d > 0.002 ? 0 : n.still + dt; n.burn -= dt; n.going = Math.max(0, Math.min(1, n.going + (d > 0.002 ? dt / K.momentum.up : -dt / K.momentum.down))); if (n.psi > 0 && G.time - n.psiAt > K.pressure.wait) n.psi = Math.max(0, n.psi - dt * K.pressure.cool);
   if (k.trail && (n.far += d) >= K.trail.gap) { n.far = 0; cloud(G, p.x, p.y, K.trail.r, grand(G, K.trail.dps), K.trail.t, 'heat'); }
   if (k.tremor && (n.step += d) >= K.tremor.gap) { n.step = 0; ring(G, p.x, p.y, K.tremor.reach, '#ffcf8a', 0.35); G.shake = Math.max(G.shake, 2); sfx('slam', 0.25, 0.6); for (const m of foesIn(G, p.x, p.y, K.tremor.reach)) if (!calm(m)) hurtMonster(G, m, { phys: might(G, K.tremor.dmg) }, { src: 'player', proc: true, stun: K.tremor.stun }); }
+  if (k.orbit) circle(G, k.orbit);
   if (k.rest && n.still >= 1 && p.life < G.S.maxLife) p.life = Math.min(G.S.maxLife, p.life + (G.S.maxLife * k.rest * dt) / 100);
   if (k.plating) { const most = (G.S.maxLife * k.plating) / 100; if (n.plate === undefined) n.plate = most; else if (n.plate < most && G.time - (n.hurtAt ?? -99) > K.plating.wait) { n.plate = most; ring(G, p.x, p.y, 1.1, '#9fd8ff', 0.5, { thick: true }); float(G, p.x, p.y - 0.6, 'Field up', '#9fd8ff', 13); sfx('charge', undefined, 0.4); } n.plate = Math.min(n.plate, most); }
   if (n.burn > 0 || !(k.surface || k.kneel || k.crowd)) return; n.burn = 0.25; if (k.crowd) n.near = foesIn(G, p.x, p.y, K.crowd.reach).filter((m) => !calm(m)).length;

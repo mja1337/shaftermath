@@ -18,15 +18,15 @@ export const DROP_TABLES = {
 
 export const tableFor = (m) => (m.def.boss ? 'boss' : m.def.unique ? 'cutter' : ['normal', 'champion', 'leader'][m.elite]);
 
-/** @param o what luck they have, cls: whose loot it is, see rollItem, and skip: paperwork they have no more use for. In co-op everybody rolls their own. */
-export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = rng, cls, skip = [] } = {}) {
+/** @param o what luck they have, cls: whose loot it is, and threat: on which Threat Level, see rollItem, and skip: paperwork they have no more use for. In co-op everybody rolls their own. */
+export function rollDrops(table, lvl, { mf = 0, cf = 0, mult = 1, more = 0, r = rng, cls, threat = 1, skip = [] } = {}) {
   const t = DROP_TABLES[table], out = [], ilvl = Math.min(TOP_ITEM, lvl + t.ilvl);
   let n = t.items ? r.int(...t.items) : 0;
   if (t.chance && r.chance(t.chance)) n++;
   n = Math.round(n * mult) + more;
   for (let i = 0; i < n; i++) {
-    let it = i === 0 && t.sure && !r.chance(0.25) ? rollItem({ ilvl, mf, boost: t.boost, r, cls, rarity: r.chance(t.boost / 60) ? undefined : t.sure }) : rollItem({ ilvl, mf, boost: t.boost, r, cls });
-    if (t.min && it.rarity === 'normal' && r.chance(0.7)) it = rollItem({ ilvl, r, cls, rarity: t.min });
+    let it = i === 0 && t.sure && !r.chance(0.25) ? rollItem({ ilvl, threat, mf, boost: t.boost, r, cls, rarity: r.chance(t.boost / 60) ? undefined : t.sure }) : rollItem({ ilvl, threat, mf, boost: t.boost, r, cls });
+    if (t.min && it.rarity === 'normal' && r.chance(0.7)) it = rollItem({ ilvl, threat, r, cls, rarity: t.min });
     out.push({ kind: 'item', it });
   }
   for (let i = 0; i < (t.chips || 1); i++) if (r.chance(t.chip)) out.push({ kind: 'item', it: rollChip(ilvl, r) });

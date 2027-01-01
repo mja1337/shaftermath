@@ -1,5 +1,5 @@
 // Spawning and AI for the swarm, including the bosses.
-import { MONSTERS, FAN, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, heads, LURE, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
+import { MONSTERS, FAN, PITS, ELITE_MODS, ELITE_FIRST, ELITE_LAST, CROWD, heads, LURE, hunters, HEARTY, WALL, FIT, TOUGHER, suits, scale, small, pace, PACE } from '../data/monsters.js';
 import { BOX } from '../data/contracts.js';
 import { nth, likeness, bossOf } from '../data/depth.js';
 import { wetAt, stroke, setTide } from './water.js';
@@ -71,7 +71,7 @@ export function put(L, key, mlvl, x, y, o) {
 }
 export function spawnFloor(L, mlvl) {
   const r = rng, floor = L.floor, rooms = L.rooms.filter((o) => o.role !== 'start' && o.role !== 'boss' && o.role !== 'den' && !o.quiet), table = locals(floor);
-  const tier = mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1, led = [0, 0, 0], queue = snag(L, 'crowd'), more = queue ? MEMOS.crowd.more(queue.rev) : 0; // room for more, now that there are barriers
+  const tier = mlvl > 57 ? 4 : mlvl > 20 ? 3 : mlvl > 9 ? 2 : 1, led = [0, 0, 0], queue = snag(L, 'crowd'), more = queue ? MEMOS.crowd.more(queue.rev) : 0; // room for more, now that there are barriers
   const pack = (o, eliteChance, want = 0) => {
     const lead = eliteChance * L.rules.elites, x0 = r.range(o.x + 1, o.x + o.w - 1), y0 = r.range(o.y + 1, o.y + o.h - 1), key = r.weighted(want ? movers(table) : table).key, d = MONSTERS[key], [x, y] = bedFor(L, d, o, x0, y0, r);
     let n = r.int(...d.pack) + (d.pack[1] > 1 ? more : 0), kin = null;
@@ -82,7 +82,7 @@ export function spawnFloor(L, mlvl) {
       if (m) { m.pack = id; led[2]++; kin = { kin: true, mods: m.mods.filter((k) => ELITE_MODS[k].share).slice(0, 1) }; }
       n = Math.max(n + 1, d.life > 30 ? 2 : 3);
     } else if (d.speed && !d.solo && roll < lead + eliteChance * 1.4) {
-      for (let i = 0; i < 2; i++) { const m = put(L, key, mlvl, ...around(), { elite: 1, mods: mods.slice(0, Math.min(2, tier)) }); if (m) { m.pack = id; led[1]++; } }
+      for (let i = 0; i < 2; i++) { const m = put(L, key, mlvl, ...around(), { elite: 1, mods: mods.slice(0, [0, 1, 2, 2, 3][tier]) }); /* on Midnight even the small ones have three */ if (m) { m.pack = id; led[1]++; } }
       n -= 1;
     }
     for (let i = 0; i < n; i++) { const m = put(L, key, mlvl, ...around(), kin || undefined); if (m) m.pack = id; }
@@ -155,7 +155,7 @@ export function swarm(G, dt) {
 export function pickTarget(G, m) {
   let best = null, bd = Infinity;
   for (const p of G.crew) { const d = dist(m, p) * (p === m.prey && G.crew.length > 1 ? 0.75 : 1); if (d < bd) { bd = d; best = p; } }
-  m.prey = best; m.hunt ??= m.elite === 2 || Boolean(m.def.unique || m.def.boss) || rng.chance(LURE.hunters);
+  m.prey = best; m.hunt ??= m.elite === 2 || Boolean(m.def.unique || m.def.boss) || rng.chance(hunters(m.lvl));
   for (const t of G.allies.length ? [...G.pets, ...G.allies.flatMap((a) => a.pets)] : G.pets) {
     if (t.life <= 0 || t.untargetable || (m.hunt && !t.taunt)) continue;
     const d = dist(m, t) * (t.taunt ? LURE.walker : LURE.machine);

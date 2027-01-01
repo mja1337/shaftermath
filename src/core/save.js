@@ -4,6 +4,7 @@ import { BASES } from '../data/bases.js';
 import { matchProtocol } from '../game/items.js';
 import { sound, soundGrid } from '../game/check.js';
 import { allChips, learn, stacked } from '../game/tray.js';
+import { mergeSeen } from '../game/register.js';
 import { backedUp, device } from './keep.js';
 import { handheld } from './touch.js';
 const K = { heroes: 'shaftermath.heroes', stash: 'shaftermath.stash', settings: 'shaftermath.settings' }, GRAVES = 'shaftermath.graves';
@@ -37,7 +38,7 @@ function tidy(s) {
   const all = ['soft', 'hard'].filter((k) => s?.[k]); if (all.some((k) => !s[k].chips && Object.keys(allChips({ items: [], ...s[k] })).length)) { try { if (localStorage.getItem(BEFORE) === null) localStorage.setItem(BEFORE, JSON.stringify(s)); } catch { return s; } }
   for (const k of all) s[k] = stacked(s[k]); return s;
 }
-let stashes = tidy(read(K.stash, null)) || { soft: makeGrid(10, 10), hard: makeGrid(10, 10) };
+let stashes = tidy(read(K.stash, null)) || { soft: { ...makeGrid(10, 10), spread: 1 }, hard: { ...makeGrid(10, 10), spread: 1 } };
 /** Hardcore characters share their own stash, so gear cannot be passed to them. */
 export const stashFor = (hero) => (hero.hardcore ? stashes.hard : stashes.soft);
 /** The first tab is the stash everybody has. The ones that were bought hang off it, so a save from before there were tabs needs no change. */
@@ -91,9 +92,9 @@ export function importSave(text) {
   write(K.heroes, all);
   // A stash with anything in it is left alone. Tabs that were paid for, here or there, are kept either way.
   for (const k of ['soft', 'hard']) {
-    const mine = stashes[k], read = [mine, d.stash?.[k]].flatMap((g) => (Array.isArray(g?.notes) ? g.notes : [])), theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;
+    const mine = stashes[k], found = { ...(mine.seen && { seen: mine.seen }) }, read = [mine, d.stash?.[k]].flatMap((g) => (Array.isArray(g?.notes) ? g.notes : [])), theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;
     if (![mine, ...had].some((g) => g.items.length) && !Object.keys(mine.chips || {}).length) stashes[k] = { ...theirs, more: got }; const to = (stashes[k].more ||= []); while (to.length < Math.max(had.length, got.length)) to.push(makeGrid(10, 10));
-    for (const id of read) learn(stashes[k], id); // what either of them had read
+    for (const id of read) learn(stashes[k], id); mergeSeen(found, theirs); if (found.seen) stashes[k].seen = found.seen; // what either of them had read, and found
   }
   tidy(stashes); saveStash();
   return n;

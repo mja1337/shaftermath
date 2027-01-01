@@ -8,13 +8,13 @@ export const HARDER = 1;
 export const TOUGHER = Math.sqrt(HARDER);
 const CLIMB = [[0, 1, 3, 5, 7, 9, 11, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27], [0, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]];
 /**
- * Monster level by floor for each Threat Level. The upper two climb evenly. New characters grow fast and then slower, so the first climbs that way too.
+ * Monster level by floor for each Threat Level. All but the first climb evenly, and the upper ones are the second, moved up by LATER. New characters grow fast and then slower, so the first climbs that way too.
  * Checked with npm run bot: heroes should start a Threat Level about nine levels ahead and finish it a few ahead.
  */
-export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + (tier === 3 ? 15 : 0) + (nth(floor) && DEEPER * nth(floor) - 1) : 0);
+export const floorLevel = (floor, tier) => (tier ? CLIMB[Math.min(tier, 2) - 1][Math.min(floor, FLOORS)] + LATER[tier] + (nth(floor) && DEEPER * nth(floor) - 1) : 0);
 /** How many levels each floor of Overtime adds. The first adds one less: players still gain a few levels in the Kettle, but the items they find there no longer improve. */
-const DEEPER = 2;
-/** Past this level, where Threat Level Midnight begins, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
+const DEEPER = 2, LATER = [0, 0, 0, 15, 31];
+/** Past this level, shortly before Threat Level 3 begins, monsters heal no faster. Players stop growing at some point too, and nothing should out-heal them. */
 export const FIT = 33;
 /**
  * How much tougher the swarm gets for each extra player on the same floor: life and damage for ordinary monsters, the same for
@@ -29,14 +29,14 @@ export const heads = (n, less = 1) => { let s = Math.min(n, 3) - 1; for (let i =
 export const FAN = { n: 3, gap: 0.35, rest: 0.25 };
 /**
  * The swarm keeps pace with you, in two ways. What a monster is worth does not change. Check changes with npm run bot and npm run team.
- * Your lead: rest is how many levels you may be ahead of a floor, on each Threat Level, before its monsters start to catch up. More on the upper two, so that whoever goes there early
+ * Your lead: rest is how many levels you may be ahead of a floor, on each Threat Level, before its monsters start to catch up. More on the upper ones, so that whoever goes there early
  * finds them no harder than their level says. dmg, life: the share of every level beyond that which they gain. most: the most levels that ever counts for, so floors you have long outgrown stay easy enough.
  * Your level: gear and skills multiply, so a hero grows faster than levels say. From level `from`, sharp and stout are how much more damage and life monsters have for each level of yours.
  * boss: the share of the extra damage that bosses get, because they hit hard enough already.
  * over: the share of your level that counts in Overtime, which gets harder with every floor as it is.
  * Damage more than life in both, so that fights get more dangerous rather than longer.
  */
-export const PACE = { rest: [0, 2, 4, 4], dmg: 1, life: 0.6, most: 10, from: 18, sharp: 0.03, stout: 0.015, boss: 0.5, over: 0.3 };
+export const PACE = { rest: [0, 2, 4, 4, 4], dmg: 1, life: 0.6, most: 10, from: 18, sharp: 0.03, stout: 0.015, boss: 0.5, over: 0.3 };
 /** How much more life and damage the monsters of a floor have for heroes of some level. lvl: the level of the floor. over: it is in Overtime. */
 export function pace(level, lvl, tier, over = false) {
   const up = Math.max(0, Math.min(PACE.most, level - lvl - PACE.rest[tier])), more = Math.max(0, level - PACE.from) * (over ? PACE.over : 1), a = scale(lvl);
@@ -48,7 +48,9 @@ export function pace(level, lvl, tier, over = false) {
  * hurt: how hard hits land on machines. Check changes with npm run bot.
  */
 export const LURE = { walker: 2.1, machine: 2, hunters: 0.85, hurt: 1.1 };
-export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Level Midnight'];
+/** That share for a monster of this level. Past level 57, where only Midnight goes, machines hold more of them back: nothing else an Engineer has keeps up with how hard they hit there. */
+export const hunters = (lvl) => Math.max(0.5, LURE.hunters - 0.025 * Math.max(0, lvl - 57));
+export const TIER_NAMES = [null, 'Threat Level 1', 'Threat Level 2', 'Threat Level 3', 'Threat Level Midnight'];
 
 /**
  * Fields that need explaining. swims: how fast it is in water and out of it, as a share of its speed. leap: jumps at you. spawns: what keeps coming out of it.

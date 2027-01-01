@@ -2,21 +2,26 @@
 import { makeCanvas, shade, rgba } from './iso.js';
 import { BASES } from '../data/bases.js';
 import { CHIP } from '../data/named.js';
-import { SHEET, DOTS, PICTURES } from '../data/pictures.js';
+import { SHEETS, DOTS, PICTURES } from '../data/pictures.js';
 import { RELICS } from '../data/relics.js';
 
 export const CELL = 40;
-const METAL = ['#8b8d8c', '#6f93b3', '#6a6d7d', '#c3c8da'], TRIM = ['#b06f3a', '#3fc0f0', '#ff8f3c', '#b87bff'];
+const METAL = ['#8b8d8c', '#6f93b3', '#6a6d7d', '#c3c8da', '#3d2b30', '#7fb9c8', '#1c2233'], TRIM = ['#b06f3a', '#3fc0f0', '#ff8f3c', '#b87bff', '#ff4a3a', '#37e6ff', '#cfeaff'];
 const cache = new Map(), urls = new Map();
-/** The photograph of every item, all on one sheet. It arrives after the game has started. */
-let album = null;
-export async function openAlbum() {
-  const r = await fetch(SHEET); if (!r.ok) throw new Error(`No item pictures (${r.status})`);
-  album = await createImageBitmap(await r.blob()); cache.clear(); urls.clear();
+/** The photographs of every item. The first sheet arrives after the game has started, the second once something from the fifth or seventh tier is shown, and the third once something from the sixth is. */
+const albums = [], asked = []; let fresh = null;
+/** then: called whenever there are new pictures. */
+export async function openAlbum(then, i = 0) {
+  if (then) fresh = then; const r = await fetch(SHEETS[i]); if (!r.ok) throw new Error(`No item pictures (${r.status})`);
+  albums[i] = await createImageBitmap(await r.blob()); if (!i) { cache.clear(); urls.clear(); } else for (const key in PICTURES) if (PICTURES[key][2] === i) { cache.delete(key); urls.delete(key); } fresh?.(); await printAlbum(i);
+}
+/** Where an item's photograph is, if its sheet is here. Asking for one is what fetches the second sheet or the third. If that fails, it is tried again half a minute later. */
+function found(key) {
+  const at = PICTURES[key], i = at?.[2] || 0; if (!at || albums[i]) return at; if (i && albums[0] && Date.now() > (asked[i] || 0)) { asked[i] = Date.now() + 30000; openAlbum(null, i).catch((e) => console.warn('More item pictures unavailable:', e)); } return null;
 }
 /** Gets every picture ready for the panels a little at a time, so that opening a full shop never has to wait for them. */
-export async function printAlbum() {
-  const all = [...Object.keys(PICTURES).filter((k) => !/^(chip|stim|cell)/.test(k)).map((k) => { const [base, kind] = k.split('.'); return { base, rarity: { s: 'set', u: 'unique' }[kind] || kind || 'normal' }; }), ...Object.keys(CHIP).map((chip) => ({ base: 'chip', chip, rarity: 'normal' }))];
+async function printAlbum(i) {
+  const all = [...Object.keys(PICTURES).filter((k) => !/^(chip|stim|cell)/.test(k) && (PICTURES[k][2] || 0) === i).map((k) => { const [base, kind] = k.split('.'); return { base, rarity: { s: 'set', u: 'unique' }[kind] || kind || 'normal' }; }), ...(i ? [] : Object.keys(CHIP)).map((chip) => ({ base: 'chip', chip, rarity: 'normal' }))];
   for (const it of all) { const key = fileOf(it), c = paint(it), b = await new Promise((ok) => { c.toBlob(ok); }); if (b && !urls.has(key)) urls.set(key, URL.createObjectURL(b)); }
 }
 /** What an item's photograph is filed under. */
@@ -34,15 +39,15 @@ function disc(g, x, y, r, c, sq = 1) { g.beginPath(); g.ellipse(x, y, r, r * sq,
 const glow = (g, x, y, r, c) => { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, '#ffffff'); l.addColorStop(0.3, c); l.addColorStop(1, rgba(c, 0)); g.fillStyle = l; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 const tilt = (g, W, H, a, fn) => { g.save(); g.translate(W / 2, H / 2); g.rotate(a); fn(); g.restore(); };
 
-// Each draws into a W x H box. m: metal, t: trim, k: tier 0-3
+// Each draws into a W x H box. m: metal, t: trim, k: tier 0-6
 const DRAW = {
   pistol: (g, W, H, m, t, k) => tilt(g, W, H, -0.35, () => { shape(g, [[-6, 2], [6, 2], [2, 24], [-11, 24]], '#3a3330'); rect(g, -25, -12 - k, 50, 14 + k, m); rect(g, 25, -8, 5 + k * 2, 6, shade(m, -0.3)); rect(g, -18, -16 - k, 10, 5, shade(m, -0.2)); g.fillStyle = t; g.fillRect(-8, -7, 24, 3); }),
   rifle: (g, W, H, m, t, k) => tilt(g, W, H, -1.05, () => { shape(g, [[-52, -4], [-28, -7], [-28, 8], [-50, 14]], '#4a3a2c'); rect(g, -30, -9, 46, 16, m); rect(g, 16, -5, 34 + k * 2, 6, shade(m, -0.25)); shape(g, [[-8, 7], [4, 7], [0, 24], [-10, 22]], shade(m, -0.4)); rect(g, -16, -16, 24, 6, shade(m, -0.35)); g.fillStyle = t; g.fillRect(-20, -4, 30, 3); if (k) glow(g, 50 + k * 2, -2, 6 + k, t); }),
   shotgun: (g, W, H, m, t, k) => tilt(g, W, H, -1.05, () => { shape(g, [[-50, -2], [-26, -8], [-26, 8], [-48, 16]], '#5a3d26'); rect(g, -28, -10, 32, 18, m); rect(g, 2, -10, 44, 7, shade(m, -0.15)); rect(g, 2, -2, 44, 7, shade(m, -0.35)); rect(g, 10, -1, 20, 9, '#6b4a2a'); g.fillStyle = t; g.fillRect(-22, -4, 18, 4); if (k > 1) glow(g, 47, -3, 9, t); }),
   blade: (g, W, H, m, t, k) => { const x = W / 2; shape(g, [[x - 5, 78], [x - 6, 22], [x + 1, 6], [x + 7, 24], [x + 5, 78]], k > 1 ? shade(t, 0.15) : m); g.strokeStyle = k ? t : shade(m, 0.4); g.lineWidth = 2; g.beginPath(); g.moveTo(x, 74); g.lineTo(x, 20); g.stroke(); rect(g, x - 11, 77, 22, 6, shade(m, -0.2)); rect(g, x - 4, 83, 8, 24, '#3a2c22'); disc(g, x, 109, 4.5, t); if (k > 1) { g.globalCompositeOperation = 'lighter'; glow(g, x, 45, 26, rgba(t, 0.4).startsWith('rgba') ? t : t); g.globalCompositeOperation = 'source-over'; } },
   hammer: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 4, 34, 8, 80, '#5a4030'); rect(g, x - 5, 82, 10, 22, '#2e2620'); shape(g, [[x - 31, 12], [x + 25, 12], [x + 31, 20], [x + 31, 38], [x + 25, 46], [x - 31, 46]], m); rect(g, x - 31, 9, 13, 40, shade(m, -0.25)); g.fillStyle = t; g.fillRect(x - 10, 26, 28, 5); if (k) glow(g, x + 4, 28, 9 + k * 2, t); },
-  focus: (g, W, H, m, t, k) => { const x = W / 2, c = ['#8fa8c8', '#5cc8ff', '#ff9a5c', '#b87bff'][k]; shape(g, [[x - 8, 52], [x + 8, 52], [x + 5, 74], [x - 5, 74]], shade(m, -0.3)); shape(g, [[x - 13, 46], [x - 4, 54], [x + 4, 54], [x + 13, 46], [x + 9, 58], [x - 9, 58]], m); shape(g, [[x, 6], [x + 11, 26], [x + 6, 50], [x - 6, 50], [x - 11, 26]], c); shape(g, [[x, 6], [x + 3, 28], [x - 6, 50], [x - 11, 26]], shade(c, 0.35)); g.globalCompositeOperation = 'lighter'; glow(g, x, 30, 20, rgba(c, 1) && c); g.globalCompositeOperation = 'source-over'; },
-  tool: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 5, 40, 10, 68, m); rect(g, x - 6, 74, 12, 32, '#3b3128'); g.fillStyle = t; g.fillRect(x - 2, 46, 4, 22); shape(g, [[x - 14, 8], [x - 6, 6], [x - 5, 24], [x + 5, 24], [x + 6, 6], [x + 14, 8], [x + 13, 30], [x + 6, 42], [x - 6, 42], [x - 13, 30]], shade(m, 0.05)); glow(g, x, 16, 10 + k * 2, ['#8df0ff', '#8df0ff', '#ffb35c', '#c79bff'][k]); },
+  focus: (g, W, H, m, t, k) => { const x = W / 2, c = ['#8fa8c8', '#5cc8ff', '#ff9a5c', '#b87bff', '#ff4a3a', '#7fe3f2', '#dff2ff'][k]; shape(g, [[x - 8, 52], [x + 8, 52], [x + 5, 74], [x - 5, 74]], shade(m, -0.3)); shape(g, [[x - 13, 46], [x - 4, 54], [x + 4, 54], [x + 13, 46], [x + 9, 58], [x - 9, 58]], m); shape(g, [[x, 6], [x + 11, 26], [x + 6, 50], [x - 6, 50], [x - 11, 26]], c); shape(g, [[x, 6], [x + 3, 28], [x - 6, 50], [x - 11, 26]], shade(c, 0.35)); g.globalCompositeOperation = 'lighter'; glow(g, x, 30, 20, rgba(c, 1) && c); g.globalCompositeOperation = 'source-over'; },
+  tool: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 5, 40, 10, 68, m); rect(g, x - 6, 74, 12, 32, '#3b3128'); g.fillStyle = t; g.fillRect(x - 2, 46, 4, 22); shape(g, [[x - 14, 8], [x - 6, 6], [x - 5, 24], [x + 5, 24], [x + 6, 6], [x + 14, 8], [x + 13, 30], [x + 6, 42], [x - 6, 42], [x - 13, 30]], shade(m, 0.05)); glow(g, x, 16, 10 + k * 2, ['#8df0ff', '#8df0ff', '#ffb35c', '#c79bff', '#ff5a48', '#37e6ff', '#dff2ff'][k]); },
   pick: (g, W, H, m, t, k) => { const x = W / 2; rect(g, x - 3, 24, 6, 88, k > 1 ? '#23282c' : '#6b4a2c'); rect(g, x - 4.5, 82, 9, 27, '#2e2620'); g.fillStyle = t; for (const y of [88, 95, 102]) g.fillRect(x - 4.5, y, 9, 1.8); shape(g, [[x - 18, 37], [x - 13, 21], [x - 5, 12], [x + 6, 11], [x + 14, 17], [x + 18, 27], [x + 11, 26], [x + 5, 23], [x - 5, 24], [x - 11, 29]], m); rect(g, x - 5.5, 9, 11, 18, shade(m, -0.28)); if (k) glow(g, x, 18, 5 + k * 1.4, t); if (k > 1) glow(g, x - 17, 35, 5 + k, t); },
   shield: (g, W, H, m, t, k) => { shape(g, [[10, 14], [40, 6], [70, 14], [70, 70], [40, 114], [10, 70]], m); shape(g, [[20, 24], [40, 18], [60, 24], [60, 66], [40, 98], [20, 66]], shade(m, -0.25)); rect(g, 26, 34, 28, 12, k ? shade(t, -0.1) : '#20262b'); g.fillStyle = t; g.fillRect(37, 54, 6, 26); if (k > 1) glow(g, 40, 40, 22, t); },
   relay: (g, W, H, m, t, k) => { rect(g, 14, 30, 52, 38, m); rect(g, 21, 37, 26, 20, '#0f2028'); g.strokeStyle = t; g.lineWidth = 2; g.beginPath(); g.moveTo(24, 50); g.lineTo(30, 42); g.lineTo(35, 53); g.lineTo(44, 44); g.stroke(); disc(g, 57, 42, 4, t); disc(g, 57, 55, 4, shade(m, -0.3)); for (const x of [22, 58]) { rect(g, x - 2, 10 - k, 4, 21 + k, shade(m, -0.3)); glow(g, x, 9 - k, 6 + k, t); } },
@@ -60,7 +65,7 @@ export const CHIP_HUE = ['#c9c2b2', '#ff9a5c', '#7fd8ff', '#c9a2ff', '#9be564', 
 export function itemCanvas(it) { const key = fileOf(it); let c = cache.get(key); if (!c) cache.set(key, c = paint(it)); return c; }
 function paint(it) {
   const b = BASES[it.base], hue = it.relic ? RELICS[it.relic].color : { magic: '#6a8cff', rare: '#ffe45c', set: '#3fdc5a', unique: '#ffb040' }[it.rarity] || '#8df0ff';
-  const at = album && PICTURES[pictureOf(it)], k = at ? DOTS / CELL : 2, c = makeCanvas(b.w * CELL * k, b.h * CELL * k);
+  const at = found(pictureOf(it)), album = albums[at?.[2] || 0], k = at ? DOTS / CELL : 2, c = makeCanvas(b.w * CELL * k, b.h * CELL * k);
   const g = c.getContext('2d'); g.scale(k, k);
   const W = b.w * CELL, H = b.h * CELL, pic = at ? album : photo?.(it, it.chip ? CHIP[it.chip].rank - 1 : 0, c.width, c.height);
   if (pic) {
@@ -80,7 +85,7 @@ export function itemUrl(it) { const key = fileOf(it); let u = urls.get(key); if 
 
 /** A stim or an energy cell of some grade, for the HUD. Null until the photographs are here. */
 export function supplyUrl(kind, grade) {
-  const key = kind + grade, at = album && PICTURES[key]; if (!at) return null; let u = urls.get(key);
+  const key = kind + grade, at = found(key), album = albums[0]; if (!at) return null; let u = urls.get(key);
   if (!u) { const c = makeCanvas(DOTS, DOTS); c.getContext('2d').drawImage(album, at[0], at[1], DOTS, DOTS, 0, 0, DOTS, DOTS); urls.set(key, u = c.toDataURL()); } return u;
 }
 

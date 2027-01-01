@@ -2,12 +2,12 @@
 import { mat, mul, apply, place, bone, joint, lin } from './core.js';
 
 const { sin, cos, PI, abs, max, min } = Math, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
-export const TIER = ['#8d9196', '#7396b4', '#6d7288', '#c6cbdc'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff'];
+export const TIER = ['#8d9196', '#7396b4', '#6d7288', '#c6cbdc', '#4a3238', '#22353f', '#2a3350'], TIER_GLOW = ['#ffcf8a', '#5fd0ff', '#ff9a4c', '#c08bff', '#ff4a3a', '#37dcf5', '#9ccfff'];
 const WHITE = [1, 1, 1], lighten = (c, k) => lin(c).map((v) => mix(v, 1, k));
 
-/** Collects parts for one frame. root places the whole creature; flash, rim and frost colour every part of it. who: a player, whom lamp haze must not hide (sent as 4 more frost). fig: their column in the table of figures.js, on Ultra (8 more frost each). */
+/** Collects parts for one frame. have: says whether the models of the best gear are ready to draw, and sends for them if not (see Assets.have); without it they are taken to be. root places the whole creature; flash, rim and frost colour every part of it. who: a player, whom lamp haze must not hide (sent as 4 more frost). fig: their column in the table of figures.js, on Ultra (8 more frost each). */
 export class Rig {
-  constructor(put) { this.put = put; this.flash = 0; this.rim = null; this.frost = 0; this.tint = WHITE; this.glow = WHITE; this.gk = 1; this.dip = 0; this.fig = 0; }
+  constructor(put, have = null) { this.put = put; this.have = have; this.flash = 0; this.rim = null; this.frost = 0; this.tint = WHITE; this.glow = WHITE; this.gk = 1; this.dip = 0; this.fig = 0; }
   start(x, y, z, a, s, o = {}) { this.root = mat(a, x, y, z - this.dip, s); this.flash = o.flash || 0; this.rim = o.rim || null; this.frost = (o.frost || 0) + (o.who ? 4 : 0) + this.fig * 8; this.tint = o.tint || WHITE; this.glow = o.glow || WHITE; this.gk = o.gk ?? 1; }
   add(name, M, o) { this.put(name, mul(this.root, M), o?.tint || this.tint, o?.glow || this.glow, o?.gk ?? this.gk, this.flash, this.rim, this.frost); }
   /** Two-part limb from a to c. */
@@ -46,13 +46,15 @@ function person(R, p, o) {
   o.hand = hand; o.dir = dir;
 }
 
-/** Which model a piece of gear uses: most have a plain one and a fancy one, the Engineer's tools have one each. */
-export const variant = (base) => (base.startsWith('tool') ? +base.slice(-1) : +base.slice(-1) > 2 ? 3 : 1);
+/** Which model a weapon or an off-hand uses: most have a plain one and a fancy one, the Engineer's tools have one each, and tiers 5 to 7 have their own. Those are made late: until they are there, the best old one is drawn. */
+export const modelOf = (base, have) => { const t = +base.slice(-1), type = base.slice(0, -1); if (t > 4 && (!have || have(type === 'pick' ? [base, `${base}Hot`] : [base]))) return base; return type === 'relay' ? type : `${type}${type === 'tool' ? min(t, 4) : t > 2 ? 3 : 1}`; };
 /** Colours for a piece of gear, by tier and rarity. */
 export function gearLook(it, base = it?.base) {
   const k = +base.slice(-1) - 1, s = it?.rarity === 'unique' || it?.protocol, set = it?.rarity === 'set';
   return { tint: lin(s ? '#d6a94e' : set ? '#6fb87e' : TIER[k] || TIER[0]), glow: lin(s ? '#ffcf5a' : set ? '#7dffa0' : TIER_GLOW[k] || TIER_GLOW[0]) };
 }
+/** The model of something carried, and its colours. While the real one is still being made, it looks like tier 4 all over. */
+export const carried = (it, have) => { const n = modelOf(it.base, have); return [n, gearLook(it, +it.base.slice(-1) > 4 && n !== it.base ? `${it.base.slice(0, -1)}4` : it.base)]; };
 const FOLK = { soldier: ['#5a6347', 1.12], medic: ['#c9ced2', 0.94], robed: ['#54486e', 0.92], dealer: ['#6e3f3a', 1], brawler: ['#a8372a', 1.22], surveyor: ['#6a5a48', 0.92], driller: ['#8a5a40', 1.24], cook: ['#7a3340', 1.12], tinker: ['#d9d3c4', 0.9], assayer: ['#cfc6b0', 0.97], clerk: ['#3f6350', 0.94] };
 export function npc(R, o, time) {
   const [c, bulk] = FOLK[o.look], suit = o.look === 'brawler' ? 'soldier' : o.look; R.start(o.x, o.y, 0, o.face, 1.06, { tint: lin(c).map((v) => v * 1.25), glow: lin('#ffd9a0') });

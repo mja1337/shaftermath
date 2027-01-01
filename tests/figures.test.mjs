@@ -39,3 +39,12 @@ test('a figure\'s column and its other marks share one number without getting mi
 test('every other setting draws people exactly as before: all of this sits inside FIGURES', () => {
   const strip = (s) => { let on = 0, out = ''; for (const l of s.split('\n')) { if (l.startsWith('#ifdef FIGURES')) on = 1; else if (on && /^#if/.test(l)) on++; else if (on && l.startsWith('#endif')) { on--; continue; } if (!on) out += `${l}\n`; } return out; }; for (const s of [MODEL_FS, MODEL_VS]) assert.doesNotMatch(strip(s), /\bw[0-3]\b\.|uWho|uEdge|dusty|burnt/); const R = fs.readFileSync(new URL('../src/render/gl/renderer.js', import.meta.url), 'utf8'); assert.match(R, /this\.figures = (this\.\w+ = )*null/);
 });
+test('tiers 5 to 7: a place leaves its marks on people in them as on everybody, and ice is ice in every setting', async () => {
+  const { M } = await import('../src/render/gl/sculpt.js'), { apex } = await import('../src/render/gl/apex.js'), { carve } = await import('../src/render/gl/sculpt.js');
+  // How a corner says what it is made of: 64, 128 or 192 on top of its texture, which the shader takes off again in that order
+  const kind = (t) => (t > 191 ? 'cold' : t > 127 ? 'fine' : t > 63 ? 'kept' : 'plain'); assert.deepEqual([0, 1, 2, 3].map((keep) => kind(M('#888888', 0.5, 0.9, { keep }).tex)), ['plain', 'kept', 'fine', 'cold']); assert.ok(MODEL_VS.indexOf('fL>191.') > 0 && MODEL_VS.indexOf('fL>191.') < MODEL_VS.indexOf('fL>127.') && MODEL_VS.indexOf('fL>127.') < MODEL_VS.indexOf('fL>63.'));
+  const share = (n) => { const v = carve(apex[n][1], apex[n][0] * 2), b = new Uint8Array(v.data.buffer); let cold = 0; for (let i = 0; i < v.verts; i++) cold += b[i * 28 + 23] > 191; return cold / v.verts; };
+  for (const c of ['mar', 'psi', 'engi', 'min']) for (const part of ['Chest', 'Helm', 'Pad', 'Fore']) { assert.equal(share(`${c}${part}5`), 0); assert.ok(share(`${c}${part}6`) > 0.2, `${c}${part}6: ${share(`${c}${part}6`)}`); assert.equal(share(`${c}${part}7`), 0); }
+  const open = []; let ice = null; for (const l of MODEL_FS.split('\n')) { if (/^#if/.test(l)) open.push(l); else if (/^#endif/.test(l)) open.pop(); else if (l.includes('if(clear){')) ice = [...open]; } assert.deepEqual(ice, [], 'the ice is drawn whatever the setting, and in the pictures');
+  assert.ok(MODEL_FS.indexOf('if(clear){') < MODEL_FS.indexOf('burnt='), 'soot, water and dust lie on top of it');
+});

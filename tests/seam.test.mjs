@@ -62,7 +62,7 @@ test('a character from before the Deep Seam loses nothing', () => {
   const c = old({ hero: { tierUnlocked: 2, quests: { foreman1: true, officer1: true, board1: true } }, run: { tier: 2, lifts: [1], cleared: {} } }); assert.equal(c.tierUnlocked, 2); assert.ok(!c.quests.over); assert.deepEqual(c.run.lifts, [1]); const again = JSON.parse(JSON.stringify(c)); modernise(again); assert.deepEqual(again, c, 'only done once');
 });
 test('you are the right level for it on the way down, and there is room to grow into it', () => {
-  assert.equal(MAX_LEVEL, 54); for (let f = 13; f <= 16; f++) { assert.ok(floorLevel(f, 1) >= 19 && floorLevel(f, 1) <= 24); assert.ok(locals(f).length >= 5, `floor ${f}`); } assert.ok(locals(13).every((e) => e.key !== 'pony'), 'the ponies start at the Stables');
+  assert.equal(MAX_LEVEL, 70); for (let f = 13; f <= 16; f++) { assert.ok(floorLevel(f, 1) >= 19 && floorLevel(f, 1) <= 24); assert.ok(locals(f).length >= 5, `floor ${f}`); } assert.ok(locals(13).every((e) => e.key !== 'pony'), 'the ponies start at the Stables');
 });
 
 // ---------- the roof ----------

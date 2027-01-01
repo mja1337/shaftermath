@@ -1,7 +1,8 @@
 // What each skill does. Keys match data/classes.js. ctx: { l: level, S, p, x, y: aim point, dir, target, f: which version (see data/forms.js, 0 before you choose), sk: the skill as that version has it, k: how far it was charged, 0 to 1 }
 import { V, heavyBase, kitOf } from '../data/forms.js';
-import { sd, machineSd, SKILLS, breakPct, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
-import { weaponHit, hurtMonster, foesIn, shoot, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
+import { K } from '../data/knacks.js';
+import { sd, hard, machineSd, SKILLS, breakPct, droneCount, turretCount, PYLON_SLOW, MINE_STUN, LANDING } from '../data/classes.js';
+import { weaponHit, hurtMonster, foesIn, shoot, sooner, lob, area, explode, frostNova, chainArc, cloud, el, alive, hitProps, canSee, pierces } from './combat.js';
 import { burst, ring, flash, swing, beam, smoke, decal } from './fx.js';
 import { nearestFree, moveBody, hasLOS, isRock, clearShot, walkLine, findPath } from './path.js';
 import { RUIN, seep } from './traps.js';
@@ -59,7 +60,11 @@ export function meleeSwing(G, dir, mult = 1, o = {}) {
 
 /** How far apart the canisters of several drones land, in tiles. Close enough that whatever is in the middle is in all of them. */
 const GAS_SPREAD = 0.6;
-const spell = (c, base) => sd(base, c.l) * c.S.spellMult;
+const spell = (c, base) => sd(base, c.l) * c.S.spellMult * (c.b || 1);
+/** What a power of your gear is worth, if you have it. Not in a duel. */
+const gift = (G, id) => (G.level.arena ? 0 : G.S.knack?.[id] || 0);
+/** Longshot: harder for each one it has been through already. */
+const through = (G, n) => 1 + (Math.min(n, K.longshot.most) * gift(G, 'longshot')) / 100;
 
 function summon(G, kind, c, o, max) {
   const at = nearestFree(G.level, c.x, c.y, 0.3) || { x: G.p.x, y: G.p.y };
@@ -76,6 +81,8 @@ function touchDown(G, at, c) {
   for (const m of hit) { const a = Math.atan2(m.y - at.y, m.x - at.x); hurtMonster(G, m, el('phys', dmg), { src: 'pet', stun: LANDING.stun, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.35 } }); }
   ring(G, at.x, at.y, LANDING.r, '#ffd9a0', 0.35, { thick: true, as: 'thud' }); smoke(G, at.x, at.y, 3); G.shake = Math.max(G.shake, 3); sfx('slam', 0.6, 1, at);
 }
+/** A flame that stays on something wears it down, about once a second. */
+const singe = (G, t, x, y, r) => { if (G.time - (t.singed ?? -9) < 0.9) return; t.singed = G.time; hitProps(G, x, y, r, 1, false); };
 const petLife = (c, base) => machineSd(base, c.l) * c.S.minionLifeMult;
 
 export const EFFECT = {
@@ -83,17 +90,18 @@ export const EFFECT = {
 
   // Marine
   burst(G, c) {
-    const k = SKILLS.burst.pct(c.l) / 100, more = c.f === 1 ? { hop: V.hop.share } : {};
+    const k = hard(c.S, 'burst', c.l), more = c.f === 1 ? { hop: V.hop.share } : {};
     for (let i = 0; i < 3; i++) G.after(i * 0.07, () => fireWeapon(G, c.dir + rng.range(-0.05, 0.05), k, more));
   },
   grenade(G, c) {
     const r = 2 + c.l * 0.04, d = spell(c, 14);
     const go = (x, y, k = 1) => explode(G, x, y, r, { heat: d * 0.6 * k, phys: d * 0.4 * k }, { as: 'frag' });
     lob(G, { x: G.p.x, y: G.p.y, x1: c.x, y1: c.y, land: (x, y) => { if (c.f === 2) implode(G, x, y, r, () => go(x, y)); else if (c.f === 1) { go(x, y, V.cluster.main); scatterBombs(G, x, y, r, d * V.cluster.share); } else go(x, y); } });
+    for (let i = 0, n = gift(G, 'grenadier'); i < n; i++) { const a = c.dir + 1.57 + (i / n) * 6.283 + (n % 2 ? 0 : 0.4), x1 = c.x + Math.cos(a) * K.grenadier.out, y1 = c.y + Math.sin(a) * K.grenadier.out, to = hasLOS(G.level, G.p.x, G.p.y, x1, y1) ? { x1, y1 } : { x1: c.x, y1: c.y }; G.after(0.09 * (i + 1), () => lob(G, { x: G.p.x, y: G.p.y, ...to, land: (x, y) => go(x, y, K.grenadier.share) })); }
     sfx('throw');
   },
   rail(G, c) {
-    const k = SKILLS.rail.pct(c.l) / 100, p = G.p, cos = Math.cos(c.dir), sin = Math.sin(c.dir);
+    const k = hard(c.S, 'rail', c.l), p = G.p, cos = Math.cos(c.dir), sin = Math.sin(c.dir);
     flash(G, p.x + cos * 0.5, p.y + sin * 0.5, 1.4, '#a8d8ff', 0.15); if (c.f === 1) { bank(G, c, k); return; }
     let len = 13;
     for (let d = 0.4; d < 13; d += 0.2) if (!hasLOS(G.level, p.x, p.y, p.x + cos * d, p.y + sin * d)) { len = d; break; }
@@ -104,30 +112,30 @@ export const EFFECT = {
       for (let d = 1; d < len; d += 0.6) hitProps(G, p.x + cos * d, p.y + sin * d, 0.2); hitProps(G, x, y, 0.6, 3); G.shake = Math.max(G.shake, 7); sfx('rail'); sfx('slam', 0.5, 1, { x, y }); return;
     }
     beam(G, p.x + cos * 0.5, p.y + sin * 0.5, p.x + cos * len, p.y + sin * len, '#a8d8ff', 0.3, { jag: 0, w: 5, as: 'rail' });
-    for (const m of [...G.level.mons]) {
+    let n = 0; for (const m of [...G.level.mons].sort((a, b) => dist(a, p) - dist(b, p))) {
       if (!alive(m)) continue;
       const dx = m.x - p.x, dy = m.y - p.y, along = dx * cos + dy * sin;
-      if (along > 0 && along < len && Math.abs(-dx * sin + dy * cos) < m.r + 0.35) hurtMonster(G, m, weaponHit(c.S, k * (c.S.weapon.pellets > 1 ? 2.2 : 1)), { src: 'player', weapon: true, stun: 0.25 });
+      if (along > 0 && along < len && Math.abs(-dx * sin + dy * cos) < m.r + 0.35) hurtMonster(G, m, weaponHit(c.S, k * (c.S.weapon.pellets > 1 ? 2.2 : 1) * through(G, n++)), { src: 'player', weapon: true, stun: 0.25 });
     }
     for (let d = 1; d < len; d += 0.6) hitProps(G, p.x + cos * d, p.y + sin * d, 0.2);
     G.shake = Math.max(G.shake, 5); sfx('rail');
   },
   strike(G, c) {
-    const k = SKILLS.strike.pct(c.l) / 100, caught = [], n = c.f === 1 ? meleeSwing(G, c.dir, k * V.full.share, { stun: V.full.stun, color: '#ffd27a', reach: V.full.reach, round: true, look: 'strike' }) : meleeSwing(G, c.dir, k, { stun: 0.6, color: '#ffd27a', reach: 0.1, caught, look: 'strike' });
+    const k = hard(c.S, 'strike', c.l), caught = [], n = c.f === 1 ? meleeSwing(G, c.dir, k * V.full.share, { stun: V.full.stun, color: '#ffd27a', reach: V.full.reach, round: true, look: 'strike' }) : meleeSwing(G, c.dir, k, { stun: 0.6, color: '#ffd27a', reach: 0.1, caught, look: 'strike' });
     if (c.f === 2) wave(G, c, k, caught); if (n || c.f === 2) { sfx('slam', 0.5); G.shake = Math.max(G.shake, 3); }
   },
   charge(G, c) {
     const p = G.p, d = Math.min(7, Math.max(2, Math.hypot(c.x - p.x, c.y - p.y)));
-    if (c.f === 2) { const at = landing(G, c.dir, d) || { x: p.x, y: p.y }; p.dash = { leap: true, x0: p.x, y0: p.y, x1: at.x, y1: at.y, t: V.leap.t, dur: V.leap.t, k: SKILLS.charge.pct(c.l) / 100 }; p.safe = Math.max(p.safe, V.leap.t + 0.05); p.intent = null; p.path = null; burst(G, p.x, p.y, '#ff9a4c', 16, { glow: true, up: 40, speed: 3, as: 'thrust', to: c.dir + Math.PI }); smoke(G, p.x, p.y, 4); sfx('charge'); return; }
-    p.dash = { vx: Math.cos(c.dir) * 17, vy: Math.sin(c.dir) * 17, t: d / 17, hit: new Set(), k: SKILLS.charge.pct(c.l) / 100, trail: c.f === 1 ? 0 : undefined };
+    if (c.f === 2) { const at = landing(G, c.dir, d) || { x: p.x, y: p.y }; p.dash = { leap: true, x0: p.x, y0: p.y, x1: at.x, y1: at.y, t: V.leap.t, dur: V.leap.t, k: hard(c.S, 'charge', c.l) }; p.safe = Math.max(p.safe, V.leap.t + 0.05); p.intent = null; p.path = null; burst(G, p.x, p.y, '#ff9a4c', 16, { glow: true, up: 40, speed: 3, as: 'thrust', to: c.dir + Math.PI }); smoke(G, p.x, p.y, 4); sfx('charge'); return; }
+    p.dash = { vx: Math.cos(c.dir) * 17, vy: Math.sin(c.dir) * 17, t: d / 17, hit: new Set(), k: hard(c.S, 'charge', c.l), trail: c.f === 1 ? 0 : undefined };
     sfx('charge');
   },
   slam(G, c) {
-    const r = 2.5 + 0.06 * c.l, p = G.p, k = SKILLS.slam.pct(c.l) / 100;
+    const r = 2.5 + 0.06 * c.l, p = G.p, k = hard(c.S, 'slam', c.l);
     if (c.f === 2) { fault(G, c, k); G.shake = 8; G.rumble?.(1, 0.5, 220); sfx('slam'); return; }
     if (c.f === 1) { const { x, y } = p; V.after.wider.forEach((w, i) => G.after(V.after.wait * (i + 1), () => { G.spot = { x, y }; ring(G, x, y, r * w, '#ffcf8a', 0.4, { thick: true, as: 'after' }); smoke(G, x, y, 5, '#6b6154'); for (const m of foesIn(G, x, y, r * w)) hurtMonster(G, m, weaponHit(G.S, k * V.after.share), { src: 'player', weapon: true, stun: V.after.stun }); hitProps(G, x, y, r * w, 1); G.shake = Math.max(G.shake, 5); sfx('slam', 0.6, 0.8, { x, y }); })); }
     ring(G, p.x, p.y, r, '#ffcf8a', 0.4, { thick: true, as: 'slam' }); burst(G, p.x, p.y, '#8a7a66', 26, { speed: r * 2, up: 110 }); smoke(G, p.x, p.y, 8, '#6b6154'); decal(G, p.x, p.y, '#15110d', r * 0.5);
-    for (const m of foesIn(G, p.x, p.y, r)) hurtMonster(G, m, weaponHit(c.S, c.f === 1 ? k * V.after.main : k), { src: 'player', weapon: true, stun: 1 });
+    for (const m of foesIn(G, p.x, p.y, r)) { hurtMonster(G, m, weaponHit(c.S, c.f === 1 ? k * V.after.main : k), { src: 'player', weapon: true, stun: 1 }); sooner(p, gift(G, 'landslide'), 'slam', 'charge'); }
     hitProps(G, p.x, p.y, r, 3); G.shake = 9; G.rumble?.(1, 0.5, 220); sfx('slam');
   },
   stims(G, c) { if (c.f !== 2) G.p.life = Math.max(1, G.p.life - c.S.maxLife * (c.f ? V.overdose.cost : 0.06)); G.buff('stims', c.sk.dur(c.l), c.sk.buff(c.l)); flash(G, G.p.x, G.p.y, c.f === 1 ? 1.8 : 1.2, c.f === 1 ? '#ffd060' : c.f === 2 ? '#8dffc0' : '#7dff9a', 0.25, c.f === 1 ? 'overdose' : c.f === 2 ? 'calm' : 'stims'); sfx('stim'); },
@@ -135,12 +143,12 @@ export const EFFECT = {
 
   // Hewer
   twincut(G, c) {
-    const k = SKILLS.twincut.pct(c.l) / 100, deep = c.f === 2 && [], cut = (side) => { meleeSwing(G, c.dir, k * (c.f === 1 ? V.wide.share : 1), { side, look: side ? 'cutB' : 'cut', color: heat(G.p), ...(c.f === 1 && { even: V.wide.arc, reach: V.wide.reach }), ...(deep && side && { caught: deep }) }); if (deep && side) for (const m of deep) wounded(G, m, ((G.S.weapon.min + G.S.weapon.max) / 2) * k); };
+    const k = hard(c.S, 'twincut', c.l), deep = c.f === 2 && [], cut = (side) => { meleeSwing(G, c.dir, k * (c.f === 1 ? V.wide.share : 1), { side, look: side ? 'cutB' : 'cut', color: heat(G.p), ...(c.f === 1 && { even: V.wide.arc, reach: V.wide.reach }), ...(deep && side && { caught: deep }) }); if (deep && side) for (const m of deep) wounded(G, m, ((G.S.weapon.min + G.S.weapon.max) / 2) * k); };
     cut(0); G.after(0.26 / c.S.weapon.speed, () => { if (!G.p.dead && !G.p.reel) cut(1); });
   },
   hookline(G, c) { hookLine(G, c); },
   breakthrough(G, c) {
-    const { p } = G, [n, gone] = spend(G), [base, each] = breakPct(c.l), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
+    const { p } = G, [n, gone] = spend(G), [base, each] = breakPct(c.l).map((v) => v * c.S.boost('breakthrough')), caught = [], full = n >= RHYTHM.most, x = p.x + Math.cos(c.dir) * 1.1, y = p.y + Math.sin(c.dir) * 1.1;
     meleeSwing(G, c.dir, (base + each * gone) / 100, { reach: 0.3, stun: 0.3, look: 'heavy', color: heat({ beats: n }), caught }); p.beats = 0; /* it does not count as a beat of its own */ { const left = Math.min(n, BREAK.leave + perk(G, 'refrain')); if (left) gain(p, left); }
     G.shake = Math.max(G.shake, 2 + n * 0.5); if (n > 3) { burst(G, x, y, '#ffe0a0', 6 + n * 2, { glow: true, speed: 3 + n * 0.4, z: 16, dir: c.dir, spread: 1.1 }); sfx('slam_split', n / 10); G.rumble?.(0.3 + n * 0.05, 0.4, 120); }
     if (c.f === 1 && gone > 1) for (const m of caught) { const back = Math.floor(gone * V.clean.back); if (alive(m)) m.clean = { till: G.time + 1, n: back }; else { gain(p, back); break; } } if (c.f === 2 && gone) rockburst(G, (base + each * gone) / 100, caught); // for a guest the word that it died comes later, see felled in forms.js
@@ -156,7 +164,7 @@ export const EFFECT = {
   ember(G, c) {
     const k = c.k || 0, h = V.held, d = spell(c, 7.7) * (c.f === 1 ? V.split.main : 1 + h.dmg * k), wide = h.r[0] + (h.r[1] - h.r[0]) * k, near = h.splash[0] + (h.splash[1] - h.splash[0]) * k;
     shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir, speed: 12, range: 11, r: 0.22 + 0.2 * k, team: 'p', pierce: pierces(c.S), dmg: () => el('heat', d), look: 'fire', color: '#ff8a3c',
-      onHit: (x, y, hit) => { flash(G, x, y, 1.1 + 1.4 * k, '#ff8a3c', 0.25, 'ember'); burst(G, x, y, '#ffb060', 8 + Math.round(12 * k), { glow: true, speed: 2.5 + 2 * k }); if (k > 0.5) { ring(G, x, y, wide, '#ff8a3c', 0.3, { thick: true, as: 'flame' }); G.shake = Math.max(G.shake, 3 * k); sfx('explode', 0.4 * k, 1, { x, y }); } for (const m of foesIn(G, x, y, wide)) if (m !== hit) hurtMonster(G, m, el('heat', d * near), { src: 'player', proc: true }); hitProps(G, x, y, 0.3 + 0.5 * k, k > 0.5 ? 1 : 0); if (c.f === 1) splinter(G, x, y, c.dir, hit, spell(c, 7.7)); } });
+      onHit: (x, y, hit) => { if (hit) sooner(G.p, gift(G, 'kindling'), 'flare'); flash(G, x, y, 1.1 + 1.4 * k, '#ff8a3c', 0.25, 'ember'); burst(G, x, y, '#ffb060', 8 + Math.round(12 * k), { glow: true, speed: 2.5 + 2 * k }); if (k > 0.5) { ring(G, x, y, wide, '#ff8a3c', 0.3, { thick: true, as: 'flame' }); G.shake = Math.max(G.shake, 3 * k); sfx('explode', 0.4 * k, 1, { x, y }); } for (const m of foesIn(G, x, y, wide)) if (m !== hit) hurtMonster(G, m, el('heat', d * near), { src: 'player', proc: true }); hitProps(G, x, y, 0.3 + 0.5 * k, k > 0.5 ? 1 : 0); if (c.f === 1) splinter(G, x, y, c.dir, hit, spell(c, 7.7)); } });
     sfx('fire');
   },
   immolate(G, c) {
@@ -182,13 +190,14 @@ export const EFFECT = {
   },
   nova(G, c) {
     const [x, y, r] = c.f === 1 ? [c.x, c.y, V.front.r] : [G.p.x, G.p.y, 3.4]; if (c.f === 1) { beam(G, G.p.x, G.p.y, x, y, '#c8f2ff', 0.22, { w: 3, jag: 3, as: 'cold' }); G.spot = { x, y }; } frostNova(G, x, y, r, spell(c, 9), 0.9 + 0.06 * c.l); if (c.f === 2) cloud(G, x, y, r * 0.95, spell(c, 9) * V.black.share, V.black.t, 'cryo');
+    const n = gift(G, 'icicles'), d = sd(4, Math.max(c.l, c.S.skill('shard'))) * c.S.spellMult * c.S.boost('shard'); for (let i = 0; i < n; i++) shoot(G, { x, y, dir: c.dir + (i / n) * 6.283, speed: 13, range: 8, team: 'p', pierce: pierces(c.S), heft: 0.5, dmg: () => el('cryo', d), slow: 2, look: 'ice', color: '#9be4ff' });
   },
   barrier(G, c) { G.p.barrier = G.p.barrierMax = SKILLS.barrier.absorb(c.l) * (c.f === 2 ? V.mirror.share : 1) * (1 + (c.S.spellMult - 1) * 0.5); G.p.barrierT = 30; ring(G, G.p.x, G.p.y, 1.2, '#c8f2ff', 0.4, { as: 'barrier' }); sfx('ice'); },
   spark(G, c) {
-    const n = 3 + Math.floor(c.l / 3), d = spell(c, 4.2);
-    if (c.f === 1) { const few = 2 + Math.floor(c.l / 4), tick = seeker(G); for (let i = 0; i < few; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + (few > 1 ? i / (few - 1) - 0.5 : 0) * 1.1, speed: 8.5, range: 10, team: 'p', pierce: 1 + pierces(c.S), heft: 0.4, dmg: () => el('volt', d * V.seek.share), look: 'spark', color: '#a8c8ff', tick }); sfx('volt', 0.5); return; }
-    if (c.f === 2) { shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir, speed: V.ball.speed, range: V.ball.far, r: 0.4, z: 22, team: 'p', pierce: 99, heft: 0.2, dmg: () => el('volt', d), look: 'ball', color: '#cbb0ff', tick: crackle(G, d * n * V.ball.share) }); sfx('volt', 0.7); return; }
-    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + rng.range(-0.35, 0.35), speed: rng.range(6, 8), range: 9, team: 'p', pierce: pierces(c.S), heft: 0.4, dmg: () => el('volt', d), look: 'spark', color: '#c9a2ff', erratic: true });
+    const n = 3 + Math.floor(c.l / 3), d = spell(c, 4.2), live = gift(G, 'live'), l = Math.max(c.l, c.S.skill('chain')), onHit = live ? (x, y, m) => { if (m && rng.chance(live / 100)) { G.spot = { x, y }; chainArc(G, x, y, 3 + Math.floor(l / 2), sd(14, l) * c.S.spellMult * c.S.boost('chain') * K.live.share, { proc: true }); } } : undefined;
+    if (c.f === 1) { const few = 2 + Math.floor(c.l / 4), tick = seeker(G); for (let i = 0; i < few; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + (few > 1 ? i / (few - 1) - 0.5 : 0) * 1.1, speed: 8.5, range: 10, team: 'p', pierce: 1 + pierces(c.S), heft: 0.4, dmg: () => el('volt', d * V.seek.share), look: 'spark', color: '#a8c8ff', tick, onHit }); sfx('volt', 0.5); return; }
+    if (c.f === 2) { shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir, speed: V.ball.speed, range: V.ball.far, r: 0.4, z: 22, team: 'p', pierce: 99, heft: 0.2, dmg: () => el('volt', d), look: 'ball', color: '#cbb0ff', tick: crackle(G, d * n * V.ball.share), onHit }); sfx('volt', 0.7); return; }
+    for (let i = 0; i < n; i++) shoot(G, { ...muzzle(G, G.p, c.dir), dir: c.dir + rng.range(-0.35, 0.35), speed: rng.range(6, 8), range: 9, team: 'p', pierce: pierces(c.S), heft: 0.4, dmg: () => el('volt', d), look: 'spark', color: '#c9a2ff', erratic: true, onHit });
     sfx('volt', 0.5);
   },
   blink(G, c) {
@@ -204,7 +213,7 @@ export const EFFECT = {
     const near = G.level.mons.filter((m) => alive(m) && !m.hidden && dist(m, { x: c.x, y: c.y }) < 2 && dist(m, G.p) < 10 && canSee(G, G.p, m)).sort((a, b) => dist(a, c) - dist(b, c))[0];
     const q = V.charged, d = spell(c, 14), more = c.f === 1 ? { loop: V.loop.most } : {}, hit = []; if (c.f === 2) more.each = (m) => hit.push(m);
     const n = chainArc(G, G.p.x, G.p.y, 3 + Math.floor(c.l / 2), d * (c.f === 1 ? V.loop.share : c.f === 2 ? q.main : 1), { first: c.target || near, ...more });
-    for (const m of hit) { ring(G, m.x, m.y, m.r + 0.3, '#cbb0ff', q.wait, { as: 'charged' }); G.after(q.wait + rng.range(0, 0.15), () => { const at = { x: m.x, y: m.y }; G.spot = at; ring(G, at.x, at.y, q.r, '#c9a2ff', 0.25, { as: 'static' }); flash(G, at.x, at.y, 1.6, '#c9a2ff', 0.29, 'lit'); burst(G, at.x, at.y, '#cbb0ff', 8, { glow: true, speed: 4 }); sfx('volt', 0.3, 1, at); for (const o of foesIn(G, at.x, at.y, q.r)) hurtMonster(G, o, el('volt', d * q.share), { src: 'player', proc: true, conducted: true }); }); }
+    for (const m of hit) { ring(G, m.x, m.y, m.r + 0.3, '#cbb0ff', q.wait, { as: 'charged' }); G.after(q.wait + rng.range(0, 0.15), () => { const at = { x: m.x, y: m.y }; G.spot = at; ring(G, at.x, at.y, q.r, '#c9a2ff', 0.25, { as: 'static' }); flash(G, at.x, at.y, 1.6, '#c9a2ff', 0.29, 'lit'); burst(G, at.x, at.y, '#cbb0ff', 8, { glow: true, speed: 4 }); sfx('volt', 0.3, 1, at); hitProps(G, at.x, at.y, q.r * 0.7); for (const o of foesIn(G, at.x, at.y, q.r)) hurtMonster(G, o, el('volt', d * q.share), { src: 'player', proc: true, conducted: true }); }); }
     if (!n) { beam(G, G.p.x, G.p.y, G.p.x + Math.cos(c.dir) * 4, G.p.y + Math.sin(c.dir) * 4, '#cbb0ff', 0.18, { as: 'spike' }); sfx('volt'); }
   },
 
@@ -215,8 +224,9 @@ export const EFFECT = {
   flamer: (G, c) => summon(G, 'flamer', c, { life: petLife(c, 45), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
   pylon: (G, c) => summon(G, 'pylon', c, { life: petLife(c, 34), ttl: 25, fixed: true }, crewed(G, turretCount(c.l))),
   mine(G, c) {
-    const lay = (x, y, k, most) => summon(G, 'mine', { ...c, x, y }, { life: 1, ttl: 60, fixed: true, untargetable: true, arm: 0.4, dmg: spell(c, 17) * k }, most), w = V.field;
+    const lay = (x, y, k, most) => summon(G, 'mine', { ...c, x, y }, { life: 1, ttl: 60, fixed: true, untargetable: true, arm: 0.4, dmg: spell(c, 17) * k }, most + more * 6), w = V.field, more = gift(G, 'minefield');
     if (c.f === 2) for (let i = 0; i < w.n; i++) { const a = c.dir + (i / w.n) * 6.283, x = c.x + Math.cos(a) * w.out, y = c.y + Math.sin(a) * w.out; if (hasLOS(G.level, c.x, c.y, x, y)) lay(x, y, w.share, w.most); else lay(c.x, c.y, w.share, w.most); } else lay(c.x, c.y, c.f === 1 ? V.crawl.share : 1, 6);
+    for (let i = 0; i < more; i++) { const a = c.dir + 1.57 + (i / more) * 6.283, x = c.x + Math.cos(a) * K.minefield.out, y = c.y + Math.sin(a) * K.minefield.out, ok = hasLOS(G.level, c.x, c.y, x, y); lay(ok ? x : c.x, ok ? y : c.y, c.f === 1 ? V.crawl.share : c.f === 2 ? w.share : 1, c.f === 2 ? w.most : 6); }
   },
   /** With drones out, each of them drops a canister and you keep your hands free. They share the damage, so more drones cover more ground rather than hit harder. */
   gas(G, c) {
@@ -228,7 +238,7 @@ export const EFFECT = {
   },
   overclock(G, c) {
     if (c.f) for (const t of G.pets) { if (t.life <= 0 || t.kind === 'mine') continue; const at = { x: t.x, y: t.y }; if (c.f === 2) { t.life = Math.min(t.maxLife, t.life + t.maxLife * V.patch.heal(c.l)); t.steel = G.time + V.patch.safe; if (t.ttl) t.ttl += V.patch.more; ring(G, t.x, t.y, 0.8, '#8dffc0', 0.5, { as: 'patch' }); continue; }
-      ring(G, at.x, at.y, V.overload.r, '#c9a2ff', 0.35, { thick: true, as: 'overload' }); flash(G, at.x, at.y, V.overload.r, '#c9a2ff', 0.3, 'lit'); for (const m of foesIn(G, at.x, at.y, V.overload.r)) if (hasLOS(G.level, at.x, at.y, m.x, m.y)) hurtMonster(G, m, el('volt', machineSd(V.overload.base, c.l) * c.S.minionMult), { src: 'pet', proc: true, stun: V.overload.stun }); }
+      ring(G, at.x, at.y, V.overload.r, '#c9a2ff', 0.35, { thick: true, as: 'overload' }); flash(G, at.x, at.y, V.overload.r, '#c9a2ff', 0.3, 'lit'); hitProps(G, at.x, at.y, V.overload.r * 0.8, 2); for (const m of foesIn(G, at.x, at.y, V.overload.r)) if (hasLOS(G.level, at.x, at.y, m.x, m.y)) hurtMonster(G, m, el('volt', machineSd(V.overload.base, c.l) * c.S.minionMult), { src: 'pet', proc: true, stun: V.overload.stun }); }
     if (c.f === 1 && G.pets.length) { sfx('volt', 1); G.shake = Math.max(G.shake, 4); }
     G.buff('overclock', SKILLS.overclock.dur(c.l), SKILLS.overclock.buff(c.l)); for (const t of G.pets) flash(G, t.x, t.y, 1, '#ffb347', 0.25, 'overclock'); flash(G, G.p.x, G.p.y, 1.2, '#ffb347', 0.25, 'overclock'); sfx('stim'); },
 };
@@ -286,17 +296,17 @@ export function updatePets(G, dt) {
     if (t.kind === 'turret' && !t.fixed) stroll(G, t, foe, dt); if (t.kind === 'drone' && f === 2 && !L.arena) shootDown(G, t, dt, haste); if (t.kind === 'flamer' && f === 1 && foe) t.face += dt * 7;
     if (t.kind === 'drone') hover(G, t, crew.indexOf(t) / Math.max(1, crew.length), foe, dt);
     if (!foe || t.cd > 0) return;
-    const dmg = machineSd(t.kind === 'turret' && f === 2 ? heavyBase(t.l, S) : d.base, t.l) * S.minionMult, dst = dist(foe, t);
+    const dmg = machineSd(t.kind === 'turret' && f === 2 ? heavyBase(t.l, S) : d.base, t.l) * S.minionMult * S.boost(t.kind), dst = dist(foe, t);
     if (dst > d.range + (f && t.kind === 'walker' ? foe.r : 0)) return;
     t.cd = 1 / d.rate; t.shot = 0.08; G.noise(MACHINE_NOISE[t.kind], t);
     if (t.kind === 'turret' && f === 2) { const to = Math.atan2(foe.y - t.y, foe.x - t.x), x = t.x + Math.cos(to) * 0.6, y = t.y + Math.sin(to) * 0.6; t.shot = 0.14; shoot(G, { x, y, dir: to, speed: 24, range: d.range + 2, r: 0.24, team: 'p', src: 'pet', pierce: d.pierce, heft: 2, dmg: () => el('phys', dmg), color: '#ffe2a0', z: 20, onHit: (u, v, m) => { if (m) shove(G, m, { stun: d.stun, knock: { x: Math.cos(to), y: Math.sin(to), d: d.back } }); } }); flash(G, x, y, 1.5, '#ffd070', 0.1, 'cannon'); burst(G, x, y, '#ffcf7a', 7, { dir: to, spread: 0.5, speed: 6, life: 0.2, glow: true, up: 10, z: 20 }); sfx('shot_rifle', 1, 0.7, t); }
-    else if (t.kind === 'walker' && f === 1) { ring(G, t.x, t.y, d.r, '#ffcf8a', 0.3, { thick: true, as: 'stamp' }); smoke(G, t.x, t.y, 3, '#6b6154'); t.shot = 0.14; G.shake = Math.max(G.shake, 2); sfx('slam', 0.4, 1, t); for (const m of foesIn(G, t.x, t.y, d.r)) { const a = Math.atan2(m.y - t.y, m.x - t.x); hurtMonster(G, m, el('phys', dmg), { src: 'pet', stun: d.stun, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.2 } }); } hitProps(G, t.x, t.y, d.r * 0.7, 1); }
-    else if (t.kind === 'flamer' && f === 1) { for (const m of foesIn(G, t.x, t.y, d.range)) if (hasLOS(L, t.x, t.y, m.x, m.y)) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); ignite(G, t.x, t.y, d.range * 0.6); for (const a of [0, 2.09, 4.19]) burst(G, t.x + Math.cos(t.face + a) * 0.3, t.y + Math.sin(t.face + a) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 2, { dir: t.face + a, spread: 0.5, speed: 6.2, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
+    else if (t.kind === 'walker' && f === 1) { ring(G, t.x, t.y, d.r, '#ffcf8a', 0.3, { thick: true, as: 'stamp' }); smoke(G, t.x, t.y, 3, '#6b6154'); t.shot = 0.14; G.shake = Math.max(G.shake, 2); sfx('slam', 0.4, 1, t); for (const m of foesIn(G, t.x, t.y, d.r)) { const a = Math.atan2(m.y - t.y, m.x - t.x); hurtMonster(G, m, el('phys', dmg), { src: 'pet', stun: d.stun, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.2 } }); } hitProps(G, t.x, t.y, d.r * 0.7, 1); for (let i = 1; i <= gift(G, 'salvo'); i++) G.after(0.22 * i, () => { if (t.life <= 0) return; G.spot = t; ring(G, t.x, t.y, d.r, '#ffcf8a', 0.25, { thick: true, as: 'stamp' }); t.shot = 0.14; sfx('slam', 0.3, 1, t); for (const m of foesIn(G, t.x, t.y, d.r)) hurtMonster(G, m, el('phys', dmg * K.salvo.share), { src: 'pet' }); }); }
+    else if (t.kind === 'flamer' && f === 1) { for (const m of foesIn(G, t.x, t.y, d.range)) if (hasLOS(L, t.x, t.y, m.x, m.y)) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); ignite(G, t.x, t.y, d.range * 0.6); singe(G, t, t.x, t.y, d.range * 0.6); for (const a of [0, 2.09, 4.19]) burst(G, t.x + Math.cos(t.face + a) * 0.3, t.y + Math.sin(t.face + a) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 2, { dir: t.face + a, spread: 0.5, speed: 6.2, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
     else if (t.kind === 'flamer' && f === 2) { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#ff8a3c', z: 16, land: (x, y) => { cloud(G, x, y, d.r, dmg, d.t, 'heat', { by: 'pet' }); flash(G, x, y, 1.4, '#ff8a3c', 0.25, 'ignite'); ignite(G, x, y, d.r); } }); sfx('flame'); }
-    else if (t.kind === 'pylon' && f === 2) { const c = V.capacitor; beam(G, t.x, t.y, foe.x, foe.y, '#e6d4ff', 0.3, { z: 40, w: 5, as: 'bolt' }); flash(G, foe.x, foe.y, 1.9, '#c9a2ff', 0.3, 'lit'); hurtMonster(G, foe, el('volt', dmg), { src: 'pet', stun: c.stun, slow: PYLON_SLOW }); for (const m of foesIn(G, foe.x, foe.y, c.r)) if (m !== foe) hurtMonster(G, m, el('volt', dmg * c.share), { src: 'pet', proc: true, conducted: true }); sfx('volt', 1, 0.8, t); }
+    else if (t.kind === 'pylon' && f === 2) { const c = V.capacitor; beam(G, t.x, t.y, foe.x, foe.y, '#e6d4ff', 0.3, { z: 40, w: 5, as: 'bolt' }); flash(G, foe.x, foe.y, 1.9, '#c9a2ff', 0.3, 'lit'); hurtMonster(G, foe, el('volt', dmg), { src: 'pet', stun: c.stun, slow: PYLON_SLOW }); for (const m of foesIn(G, foe.x, foe.y, c.r)) if (m !== foe) hurtMonster(G, m, el('volt', dmg * c.share), { src: 'pet', proc: true, conducted: true }); hitProps(G, foe.x, foe.y, c.r * 0.6); sfx('volt', 1, 0.8, t); }
     else if (t.kind === 'drone' || t.kind === 'turret') { const to = Math.atan2(foe.y - t.y, foe.x - t.x); shoot(G, { x: t.x + Math.cos(to) * 0.3, y: t.y + Math.sin(to) * 0.3, dir: to + rng.range(-0.04, 0.04), speed: 17, range: d.range + 2, team: 'p', src: 'pet', heft: 0.3, dmg: () => el('phys', dmg), color: '#9dffe0', z: t.fly ? 26 : 14 }); sfx('shot_drone'); }
-    else if (t.kind === 'walker') { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, d.r || 1.6, { heat: dmg }, { src: 'pet', as: 'shell' }) }); sfx('throw'); }
-    else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); ignite(G, t.x + Math.cos(t.face) * 1.5, t.y + Math.sin(t.face) * 1.5, 0.8); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
+    else if (t.kind === 'walker') { lob(G, { x: t.x, y: t.y, x1: foe.x, y1: foe.y, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, d.r || 1.6, { heat: dmg }, { src: 'pet', as: 'shell' }) }); sfx('throw'); for (let i = 1, n = gift(G, 'salvo'); i <= n; i++) G.after(0.14 * i, () => { if (t.life <= 0) return; const a = t.face + i * 2.4; G.spot = t; lob(G, { x: t.x, y: t.y, x1: foe.x + Math.cos(a) * K.salvo.out, y1: foe.y + Math.sin(a) * K.salvo.out, color: '#d8a24a', z: 26, land: (x, y) => explode(G, x, y, d.r || 1.6, { heat: dmg * K.salvo.share }, { src: 'pet', as: 'shell' }) }); }); }
+    else if (t.kind === 'flamer') { for (const m of foesIn(G, t.x, t.y, d.range)) if (Math.abs(angleDiff(t.face, Math.atan2(m.y - t.y, m.x - t.x))) < 0.6) hurtMonster(G, m, el('heat', dmg), { src: 'pet', dot: true }); ignite(G, t.x + Math.cos(t.face) * 1.5, t.y + Math.sin(t.face) * 1.5, 0.8); singe(G, t, t.x + Math.cos(t.face) * 1.5, t.y + Math.sin(t.face) * 1.5, 0.8); burst(G, t.x + Math.cos(t.face) * 0.3, t.y + Math.sin(t.face) * 0.3, rng.pick(['#ff8a3c', '#ffd060', '#ff5a2c']), 4, { dir: t.face, spread: 0.7, speed: 6.5, life: 0.45, g: 20, up: 14, size: 4.5, glow: true, z: 12 }); if (rng.chance(0.2)) sfx('flame'); }
     else if (t.kind === 'pylon') { const hit = foesIn(G, t.x, t.y, d.range).filter((m) => !calm(m) && hasLOS(L, t.x, t.y, m.x, m.y)).slice(0, d.most || 4); for (const m of hit) { beam(G, t.x, t.y, m.x, m.y, '#cbb0ff', 0.2, { z: 40, as: 'spike' }); hurtMonster(G, m, el('volt', dmg), { src: 'pet', slow: PYLON_SLOW }); } sfx('volt', 0.4); }
   });
   for (const t of G.pets) if (t.life <= 0 && !t.done) { t.done = true; burst(G, t.x, t.y, '#ffc46b', 12, { glow: true }); smoke(G, t.x, t.y, 3); sfx('petdie'); onWreck(G, t); if (!(t.ttl && t.t > t.ttl)) wrecked(G, t); }
@@ -311,7 +321,7 @@ function bank(G, c, k) {
     const x0 = x, y0 = y, hit = new Set(), share = leg ? V.bank.share : 1; let i = 0;
     for (; left > 0; left -= 0.1, i++) {
       const nx = x + vx, ny = y + vy; if (isRock(L, nx, ny)) { const a = isRock(L, nx, y), b = isRock(L, x, ny); if (a || !b) vx = -vx; if (b || !a) vy = -vy; G.scar(x, y, 3); burst(G, x, y, '#a8d8ff', 8, { glow: true, speed: 4 }); break; }
-      x = nx; y = ny; for (const m of L.mons) if (alive(m) && !m.hidden && !hit.has(m) && Math.hypot(m.x - x, m.y - y) < m.r + 0.3) { hit.add(m); hurtMonster(G, m, weaponHit(c.S, k * one * share), { src: 'player', weapon: true, stun: 0.25 }); } if (i % 6 === 0) hitProps(G, x, y, 0.2);
+      x = nx; y = ny; for (const m of L.mons) if (alive(m) && !m.hidden && !hit.has(m) && Math.hypot(m.x - x, m.y - y) < m.r + 0.3) { hurtMonster(G, m, weaponHit(c.S, k * one * share * through(G, hit.size)), { src: 'player', weapon: true, stun: 0.25 }); hit.add(m); } if (i % 6 === 0) hitProps(G, x, y, 0.2);
     }
     beam(G, x0, y0, x, y, '#a8d8ff', 0.3 + leg * 0.05, { jag: 0, w: 5 - leg, as: 'rail' }); left = Math.max(left, leg < V.bank.turns ? 7 : 0);
   }

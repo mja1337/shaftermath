@@ -3,7 +3,7 @@
 import { V, kitOf, plateDmg } from '../data/forms.js';
 import { K } from '../data/knacks.js';
 import { SKILLS, sd, machineSd, droneCount } from '../data/classes.js';
-import { alive, canSee, cloud, el, explode, foesIn, frostNova, hitProps, hurtMonster, lob, shoot, weaponHit, afflict } from './combat.js';
+import { alive, canSee, cloud, el, explode, foesIn, frostNova, hitProps, hurtMonster, lob, shoot, sooner, weaponHit, afflict } from './combat.js';
 import { beam, burst, chips, flash, float, ring, smoke, decal } from './fx.js';
 import { hasLOS, isFree, moveBody } from './path.js';
 import { crewed } from './knacks.js';
@@ -67,7 +67,7 @@ export function wave(G, c, k, caught) {
   crack(G, c.dir, 0.9, V.wave.far, V.wave.wide, 0.05, (m) => { if (!caught.includes(m)) hurtMonster(G, m, weaponHit(c.S, k * V.wave.share), { src: 'player', weapon: true, stun: 0.3 }); }, (x, y) => { ring(G, x, y, 0.75, '#ffd27a', 0.22, { as: 'ripple' }); smoke(G, x, y, 1, '#8a7a66'); burst(G, x, y, '#ffd27a', 3, { up: 70, speed: 1.2, glow: true, z: 2 }); });
 }
 export function fault(G, c, k) {
-  crack(G, c.dir, 0.4, V.fault.far, V.fault.wide, 0.035, (m) => hurtMonster(G, m, weaponHit(c.S, k * V.fault.share), { src: 'player', weapon: true, stun: 1 }), (x, y) => { decal(G, x, y, '#0c0a08', 0.75); burst(G, x, y, '#ff9a4c', 5, { up: 130, speed: 1, glow: true, z: 2, as: 'fault', to: c.dir }); burst(G, x, y, '#8a7a66', 4, { up: 150, speed: 1.6, z: 2 }); smoke(G, x, y, 1, '#6b6154'); G.shake = Math.max(G.shake, 5); });
+  crack(G, c.dir, 0.4, V.fault.far, V.fault.wide, 0.035, (m) => { hurtMonster(G, m, weaponHit(c.S, k * V.fault.share), { src: 'player', weapon: true, stun: 1 }); if (!G.level.arena) sooner(G.p, G.S.knack?.landslide, 'slam', 'charge'); }, (x, y) => { decal(G, x, y, '#0c0a08', 0.75); burst(G, x, y, '#ff9a4c', 5, { up: 130, speed: 1, glow: true, z: 2, as: 'fault', to: c.dir }); burst(G, x, y, '#8a7a66', 4, { up: 150, speed: 1.6, z: 2 }); smoke(G, x, y, 1, '#6b6154'); G.shake = Math.max(G.shake, 5); });
 }
 /** The furthest open floor you can see that way, up to d tiles off. Never inside rock or in a room you have not seen. */
 export function landing(G, dir, d) { const { p, level: L } = G; for (let k = d; k > 0.5; k -= 0.25) { const x = p.x + Math.cos(dir) * k, y = p.y + Math.sin(dir) * k; if (isFree(L, x, y, 0.32) && L.explored[(y | 0) * L.w + (x | 0)] && hasLOS(L, p.x, p.y, x, y)) return { x, y }; } return null; }
@@ -103,7 +103,7 @@ export function fallen(G, m) { felled(G, m); const w = m.wild; if (!w || w.till 
 
 // ---------- when something hits you ----------
 /** Burst Shell: the shell is gone, whether it was broken or ran out. */
-export function shellGone(G) { const { p, S } = G; if (S.form('barrier') !== 1 || p.dead) return; frostNova(G, p.x, p.y, V.shell.r, spell(S, V.shell.base, S.skill('barrier')), V.shell.freeze, { proc: true }); }
+export function shellGone(G) { const { p, S } = G; if (S.form('barrier') !== 1 || p.dead) return; frostNova(G, p.x, p.y, V.shell.r, spell(S, V.shell.base, S.skill('barrier')), V.shell.freeze, { proc: true }); hitProps(G, p.x, p.y, V.shell.r * 0.8); }
 /** Mirror Ice: sends a shot back where it came from. */
 export function mirrored(G, m) {
   const { p, S } = G; if (S.form('barrier') !== 2 || !Number.isFinite(m?.x)) return; const a = Math.atan2(m.y - p.y, m.x - p.x), d = spell(S, V.mirror.base, S.skill('barrier')); shoot(G, { x: p.x + Math.cos(a) * 0.4, y: p.y + Math.sin(a) * 0.4, dir: a, speed: 16, range: 12, team: 'p', dmg: () => el('cryo', d), look: 'ice', color: '#c8f2ff' }); flash(G, p.x + Math.cos(a) * 0.5, p.y + Math.sin(a) * 0.5, 0.9, '#c8f2ff', 0.15); sfx('ice', 0.4);
@@ -111,7 +111,7 @@ export function mirrored(G, m) {
 /** Reactive Plates: a plate blows outwards. */
 export function struck(G) {
   const { p, S } = G; if (S.form('plating') !== 1 || G.level.arena || p.dead || G.time - (p.plateAt ?? -9) < V.react.wait) return; p.plateAt = G.time; const k = plateDmg(S.skill('plating')) / 100, r = V.react.r;
-  ring(G, p.x, p.y, r, '#ffcf8a', 0.3, { thick: true, as: 'plates' }); burst(G, p.x, p.y, '#dfe6ea', 12, { speed: r * 2.4, up: 60, life: 0.35 }); sfx('shell', undefined, 0.9); for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, k), { src: 'player', proc: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
+  ring(G, p.x, p.y, r, '#ffcf8a', 0.3, { thick: true, as: 'plates' }); burst(G, p.x, p.y, '#dfe6ea', 12, { speed: r * 2.4, up: 60, life: 0.35 }); sfx('shell', undefined, 0.9); hitProps(G, p.x, p.y, r * 0.8); for (const m of foesIn(G, p.x, p.y, r)) { const a = Math.atan2(m.y - p.y, m.x - p.x); hurtMonster(G, m, weaponHit(S, k), { src: 'player', proc: true, knock: { x: Math.cos(a), y: Math.sin(a), d: 0.3 } }); }
 }
 
 // ---------- the Hewer ----------
@@ -124,7 +124,7 @@ export function runOn(G, dir, k, hand, caught) {
   crack(G, dir, 1, K.crack.far, K.crack.wide, 0.03, (m) => { if (!caught.includes(m)) hurtMonster(G, m, weaponHit(G.S, k, hand), { src: 'player', weapon: true, proc: true }); }, (x, y) => { burst(G, x, y, '#ffd08a', 1, { up: 90, speed: 1, glow: true, z: 2 }); burst(G, x, y, '#8a7a66', 1, { up: 110, speed: 1.4, z: 2 }); }, true);
 }
 /** Zip Line: you are there. */
-export function arrive(G) { const { p } = G, r = V.zip.r; ring(G, p.x, p.y, r, '#cfd6c0', 0.3, { thick: true }); burst(G, p.x, p.y, '#8a7a66', 14, { speed: r * 2, up: 70 }); sfx('slam', 0.5, 1.2); G.shake = Math.max(G.shake, 4); for (const m of foesIn(G, p.x, p.y, r)) shove(G, m, { stun: V.zip.stun }); }
+export function arrive(G) { const { p } = G, r = V.zip.r; ring(G, p.x, p.y, r, '#cfd6c0', 0.3, { thick: true }); burst(G, p.x, p.y, '#8a7a66', 14, { speed: r * 2, up: 70 }); sfx('slam', 0.5, 1.2); G.shake = Math.max(G.shake, 4); hitProps(G, p.x, p.y, r * 0.8); for (const m of foesIn(G, p.x, p.y, r)) shove(G, m, { stun: V.zip.stun }); }
 /** Rockburst: what goes into the ground. caught: whoever the blow itself hit. */
 export function rockburst(G, k, caught) {
   const { p, S } = G, r = V.rock.r; ring(G, p.x, p.y, r, '#ffcf8a', 0.35, { thick: true, as: 'ripple' }); chips(G, p.x, p.y, 'stone', 10); smoke(G, p.x, p.y, 4, '#8a7a66'); hitProps(G, p.x, p.y, r, 1);

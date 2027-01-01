@@ -39,6 +39,14 @@ export function tickGlory(G, p, dt) {
   while (p.riseT <= 0 && G.fx.length < MAX) { p.riseT += 0.028; const a = R() * TAU, d = 0.3 + R() * 0.28; G.fx.push({ k: 'p', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: 1 + R() * 12, vx: Math.cos(a + 1.6) * 0.35, vy: Math.sin(a + 1.6) * 0.35, vz: 46 + R() * 44, g: 12, t: 0, life: 0.5 + R() * 0.45, color: R() < 0.3 ? '#fff6d8' : '#ffd65c', size: 1.5 + R() * 1.5, glow: true }); }
   if ((p.riseN = (p.riseN || 0) + 1) % 14 === 0) flash(G, p.x, p.y, 0.9, '#c9963c', 0.36); G.wire = wire;
 }
+/** Where the shards of midnight are that circle somebody: n of them, all the same way apart. Everybody works it out from the same clock. */
+export const shardAt = (G, p, i, n) => { const a = G.time * SHARD.turn + (i / n) * TAU; return { x: p.x + Math.cos(a) * SHARD.r, y: p.y + Math.sin(a) * SHARD.r, a }; };
+export const SHARD = { r: 2.1, turn: 2.6 };
+/** They are only light: a bright point, and what it leaves behind. */
+export function tickShards(G, p, dt) {
+  if (!(p.shards > 0) || p.dead || G.level.town || G.level.arena) return; p.shardT = (p.shardT || 0) - dt; if (p.shardT > 0) return; p.shardT = 0.026;
+  for (let i = 0; i < p.shards && G.fx.length < MAX * 0.8; i++) { const { x, y, a } = shardAt(G, p, i, p.shards); for (const [c, s, l] of [['#ffffff', 3, 0.07], ['#9fd0ff', 2.2, 0.26]]) G.fx.push({ k: 'p', x, y, z: 15 + Math.sin(a * 2 + i) * 3, vx: 0, vy: 0, vz: 0, g: 0, t: 0, life: l, color: c, size: s, glow: true }); }
+}
 /** What scenery is made of: the colour of its dust and splinters. */
 export const STUFF = { stone: '#8d7f6e', metal: '#8f969c', wood: '#a8834f', bone: '#c9b8a0', glass: '#bfe8ff', flesh: '#b0503c' };
 const STUFFS = Object.keys(STUFF);

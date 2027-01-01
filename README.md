@@ -16,6 +16,12 @@ Mouse and keyboard: click to move and attack, or walk with **WASD** and attack w
 
 **Every skill comes in two versions.** Put five points into one and you choose how it works from then on. Burst Fire can jump from enemy to enemy, or speed up while you stand your ground. A Sentry Turret can get up and walk beside you, or become one heavy gun. You can change your mind in town at any time, for nothing.
 
+**Keep killing and you run faster.** The count at the top of the screen goes up with every kill on your floor and has names for how far you get, up to 30% faster at a hundred. It keeps counting after that. Eight seconds without a kill ends it, or dying.
+
+**Seven tiers of everything.** Threat Level 2 brings a fifth tier of weapons and armour, Threat Level 3 a sixth, and Threat Level Midnight a seventh, each with uniques and sets of its own. Some uniques, sets and Protocols are made for one or two skills, so what you find can decide how you play.
+
+**The Asset Register** in the menu keeps every unique, set piece, One of a Kind and Protocol you have ever had, for all your characters together, and how far you are from 100%.
+
 **L** puts your lamp out. You see less, but so do they: monsters notice light and noise, and the first hit on one that has not noticed you does extra damage. Mine lamps give you away too, so shoot them out.
 
 The floor can hurt you: spikes, live cables, steam and worse. It hurts monsters just as well, so lead them over it. Engineers can also walk up to a trap and switch it off. A Hewer can dig away a fallen roof in the same way, for the same experience, but not one they pulled down themselves.
@@ -40,7 +46,7 @@ Under that is the **Deep Seam**, the real mine, where the night shift is still d
 
 At the bottom is the **Kettle**, which every green pipe in the town leads to. The pressure climbs all the time. The higher it is, the faster the monsters and the better the loot. When the whistle goes you have four seconds to get off the grating before the steam comes up. A relief valve lets some out, along the wall and over anyone standing there.
 
-Beat the Regulator and the next **Threat Level** opens: the same floors, tougher, with better loot. Start it at the Mine Lift. Each Threat Level has a mine of its own that stays as you left it, so you can go to and fro.
+Beat the Regulator and the next **Threat Level** opens: the same floors, tougher, with better loot. There are four, the last is called Midnight, and the highest level a character can reach is 70. Start it at the Mine Lift. Each Threat Level has a mine of its own that stays as you left it, so you can go to and fro.
 
 Beat the Regulator on Threat Level Midnight and the deep shaft opens. Below it is **Overtime**, floors without end, each harder than the last. Kill enough of a floor to open the way down. It is over when you die, and your deepest floor is your record.
 

@@ -3,7 +3,6 @@ import { sfx } from '../core/audio.js';
 import { TOUCH } from '../core/touch.js';
 import { settings, saveSettings, stashFor } from '../core/save.js';
 import { countOf } from '../game/tray.js';
-import { CHIPS } from '../data/named.js';
 import { baseOf, itemPrice, makeChip, sellPrice } from '../game/items.js';
 import { findSpot, removeItem } from '../game/grid.js';
 import { equipProblem, filledBy, skillLock, spareEmpty } from '../game/hero.js';
@@ -99,7 +98,7 @@ export class Thumbs {
   sheet(left, bag) {
     const { ui } = this, h = ui.G.hero, tab = (act, k, name, on, dot) => `<button data-act="t-${act}" data-k="${k}" class="${on ? 'on' : ''}">${name}${dot ? '<i></i>' : ''}</button>`;
     if (ui.left !== this.was) { this.was = ui.left; this.side = 'left'; this.sel = this.got = this.sold = null; } const inBag = bag && (!left || this.side === 'bag'), own = !ui.tale && (!left || ui.left === 'char' || ui.left === 'skills');
-    const nav = own ? tab('go', 'bag', 'Bag', inBag) + tab('go', 'char', 'Character', ui.left === 'char', h.attrPoints) + tab('go', 'skills', 'Skills', ui.left === 'skills', h.skillPoints || picksOf(h).length) : left && bag ? tab('side', 'left', NAME[ui.left], !inBag) + tab('side', 'bag', ui.left === 'quartermaster' ? 'Sell' : 'Your bag', inBag) : '';
+    const nav = own ? tab('go', 'bag', 'Bag', inBag) + tab('go', 'char', 'Character', ui.left === 'char', h.attrPoints) + tab('go', 'skills', 'Skills', ui.left === 'skills', h.skillPoints || picksOf(h).length) : left && bag ? tab('side', 'left', NAME[ui.left] || 'Back', !inBag) + tab('side', 'bag', ui.left === 'quartermaster' ? 'Sell' : 'Your bag', inBag) : '';
     const voss = this.list = ui.left === 'quartermaster' && !ui.tale; if (voss) left = left.includes('data-act="retell"') ? withStory(buyList(ui, ui.G)) : buyList(ui, ui.G);
     this.two = Boolean(inBag || ((DETAIL.includes(ui.left) || left?.includes('data-act="keep"')) && !ui.tale)); let html = !inBag ? left : voss ? sellList(ui, ui.G) : bag; if (nav) html = html.replace(/<h2>.*?<\/h2>/, `<nav class="flip">${nav}</nav>`);
     return PAID.includes(ui.left) && !ui.tale && (voss || !inBag) ? withPurse(html, h) : html;
@@ -142,10 +141,10 @@ export class Thumbs {
     else if (it) {
       if (ui.left === 'quartermaster') put('sell', `Sell for ${sellPrice(it).toLocaleString()}`, { cls: 'primary' }); if (ui.left === 'stash') put('stash', 'Stash', { cls: 'primary' });
       if (!it.known) put('scan', `Scan (${h.scans} left)`, { cls: acts.length ? '' : 'primary', off: h.scans < 1 }); else if (it.relic) put('use', 'Use it', { cls: acts.length ? '' : 'primary' }); else if (it.chip) { if (!this.list) put('fit', 'Put in a socket', { cls: acts.length ? '' : 'primary' }); } else put('wear', 'Equip', { cls: acts.length ? '' : 'primary', off: Boolean(equipProblem(h, G.S, it)) }); if (!this.list) put('drop', 'Drop');
-    } else if (d?.act === 'chip') { const n = countOf(stashFor(h), d.id), to = CHIPS[CHIPS.findIndex((c) => c.id === d.id) + 1]; put('chipout', n && !findSpot(h.inv, makeChip(d.id)) ? 'No room in your bag' : 'Put one in bag', { cls: 'primary', off: !n || !findSpot(h.inv, makeChip(d.id)) }); if (to) put('chipfuse', `Fuse 3 into ${to.id}`, { off: n < 3 }); } else if (d?.act === 'learn') { const s = SKILLS[d.id], wait = canPick(h, d.id); if (wait) put('form', 'Choose a version', { cls: 'primary' }); put('learn', 'Learn', { cls: wait ? '' : 'primary', off: wait || Boolean(skillLock(h, d.id)) }); if (formOf(h, d.id)) put('form', G.level.town ? 'Change version' : 'Versions'); if (s.type !== 'passive') put('bind', 'Choose a button', { off: !h.skills[d.id] }); }
+    } else if (d?.act === 'chip') { const n = countOf(stashFor(h), d.id); put('chipout', n && !findSpot(h.inv, makeChip(d.id)) ? 'No room in your bag' : 'Put one in bag', { cls: 'primary', off: !n || !findSpot(h.inv, makeChip(d.id)) }); } else if (d?.act === 'learn') { const s = SKILLS[d.id], wait = canPick(h, d.id); if (wait) put('form', 'Choose a version', { cls: 'primary' }); put('learn', 'Learn', { cls: wait ? '' : 'primary', off: wait || Boolean(skillLock(h, d.id)) }); if (formOf(h, d.id)) put('form', G.level.town ? 'Change version' : 'Versions'); if (s.type !== 'passive') put('bind', 'Choose a button', { off: !h.skills[d.id] }); }
     if (this.list && !it && this.got) { const it = this.got, on = !h.inv.items.some((e) => e.it === it); html = `<p class="note got">${on ? 'You are wearing it now.' : 'It is in your bag.'}</p>${itemTip(G, it, { worn: on })}`; if (!on && it.known && !it.chip && !equipProblem(h, G.S, it)) put('don', 'Equip it now', { cls: 'primary' }); } // straight from the counter
     if (this.list && this.side === 'bag' && ui.shop.items.some((e) => e.it === this.sold)) put('undo', 'Undo last sale');
-    if (worn && it) put('unpick', 'What you wear'); const was = tip.querySelector('.cards'), top = was && this.last === this.sel ? was.scrollTop : 0; this.last = this.sel; tip.innerHTML = `<div class="cards">${html || `<p class="note">${ui.left === 'skills' ? 'Tap a skill to read about it, learn it, or choose its button.' : ui.left === 'stash' && ui.tab < 0 && this.side === 'left' ? 'Tap a chip to see what it does, take one out, or fuse three.' : 'Tap an item to see what it is and what you can do with it.'}</p>`}</div><div class="acts">${acts.join('')}</div>`; tip.firstChild.scrollTop = top;
+    if (worn && it) put('unpick', 'What you wear'); const was = tip.querySelector('.cards'), top = was && this.last === this.sel ? was.scrollTop : 0; this.last = this.sel; tip.innerHTML = `<div class="cards">${html || `<p class="note">${ui.left === 'skills' ? 'Tap a skill to read about it, learn it, or choose its button.' : ui.left === 'stash' && ui.tab < 0 && this.side === 'left' ? 'Tap a chip to see what it does, or to take one out.' : 'Tap an item to see what it is and what you can do with it.'}</p>`}</div><div class="acts">${acts.join('')}</div>`; tip.firstChild.scrollTop = top;
     tip.classList.remove('snug', 'tight', 'split', 'versus'); if (this.short) for (const c of ['snug', 'tight']) if (tip.firstChild.scrollHeight > tip.firstChild.clientHeight + 2) tip.classList.add(c); // smaller print, rather than something out of sight
     if (it !== this.weighed) { this.weighed = it; this.versus = false; } tip.classList.toggle('versus', Boolean(this.versus)); const split = this.short && tip.querySelector('.worns') && (this.versus || tip.firstChild.scrollHeight > tip.firstChild.clientHeight + 2); tip.classList.toggle('split', Boolean(split)); // both do not fit, so it is one or the other
     if (split) tip.lastChild.insertAdjacentHTML('beforeend', btn('t-versus', this.versus ? 'Back to this one' : 'Compare'));
@@ -175,7 +174,6 @@ export class Thumbs {
       case 'stash': { const next = this.after(it); ui.quick('inv', h.inv, it); if (!h.inv.items.some((e) => e.it === it)) this.sel = next; break; }
       case 'take': { const next = this.after(it), from = ui.stash; ui.quick('stash', from, it); if (!from.items.some((e) => e.it === it)) this.sel = next; break; }
       case 'chipout': ui.clickChip(this.sel.chip, true); break;
-      case 'chipfuse': ui.run('trayfuse', { id: this.sel.chip }); break;
       case 'wear': ui.wear(h.inv, it); if (this.short && !h.inv.items.some((e) => e.it === it)) this.sel = null; break; // on a phone, back to everything you wear
       case 'scan': ui.scan(it); break;
       case 'fit': removeItem(h.inv, it); h.held = it; this.sel = null; sfx('pickup'); break;

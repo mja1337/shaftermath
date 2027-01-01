@@ -2,9 +2,10 @@ import { baseOf, itemLines, sellPrice, openTo, enough } from '../game/items.js';
 import { setPieces, rivalsOf } from '../game/hero.js';
 import { fitFor, beats, wasted } from '../game/fit.js';
 import { settings } from '../core/save.js';
+import { placesOf } from './pieces.js';
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const linesHtml = (lines) => lines.map(({ t, c }) => (c?.startsWith?.('#') ? `<div style="color:${c}">${esc(t) || '&nbsp;'}</div>` : `<div class="t-${c || 'plain'}">${esc(t) || '&nbsp;'}</div>`)).join('');
-const ctxFor = (G) => ({ cls: G.hero.cls, level: G.hero.level, attrs: G.S, setPieces: (id) => setPieces(G.hero, id) });
+const ctxFor = (G) => ({ cls: G.hero.cls, level: G.hero.level, attrs: G.S, setPieces: (id) => setPieces(G.hero, id), places: (id) => placesOf(G.hero, id) });
 
 /** Fit Check is on unless you ask for the classic cards. */
 export const advised = () => settings.advice !== 'classic';

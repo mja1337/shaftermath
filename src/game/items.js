@@ -3,7 +3,7 @@ import { BASES, TYPE_WEIGHT, WEAPON_TYPES, PICKS, pairFor, barred } from '../dat
 import { PREFIXES, SUFFIXES, RARE_FIRST, RARE_LAST } from '../data/affixes.js';
 import { fmtKnack } from '../data/knacks.js';
 import { RELICS } from '../data/relics.js';
-import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL } from '../data/named.js';
+import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL, powersOf } from '../data/named.js';
 import { STATS, ELEMENTS, ELEMENT_COLOR, addStats, fmtStat, fmtProc } from '../data/stats.js';
 import { rng, uid } from '../core/util.js';
 
@@ -18,6 +18,9 @@ export const RARITY = {
 export const CORKER_COLOR = '#ff86e6';
 export const isCorker = (it) => Boolean(it?.unique && UNIQUE[it.unique]?.corker);
 export const PROTOCOL_COLOR = '#ff9d5c';
+/** Epic Protocols: nothing in the game is better. */
+export const EPIC_COLOR = '#58f5e6';
+export const isEpic = (it) => Boolean(it?.protocol && PROTOCOL[it.protocol]?.epic);
 export const CHIP_COLOR = '#ffa24d';
 const SOCKETED_COLOR = '#9aa3ad';
 
@@ -32,12 +35,17 @@ export const baseOf = (it) => BASES[it.base];
 const rollRange = ([a, b], r) => r.int(a, b);
 const rollStats = (stats, r) => Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, rollRange(v, r)]));
 
-function pickBase(ilvl, r, type, cls) {
-  const pool = Object.values(BASES).filter((b) => !['chip', 'relic'].includes(b.type) && b.lvl <= ilvl && (type ? b.type === type : !barred(cls, b.type)));
+/** Whether something turns up on a Threat Level at all, whatever its level: q is a base, a unique or a set. */
+export const turnsUp = (q, threat) => (q.from || 1) <= threat && (!q.base || (BASES[q.base].from || 1) <= threat);
+
+/** Uniques and sets from far above turn up less the deeper you are: half as often for every twelve levels past the first fifteen. */
+const fresh = (ilvl) => (q) => q.w * 2 ** (-Math.max(0, ilvl - q.lvl - 15) / 12);
+function pickBase(ilvl, r, type, cls, threat) {
+  const pool = Object.values(BASES).filter((b) => !['chip', 'relic'].includes(b.type) && b.lvl <= ilvl && turnsUp(b, threat) && (type ? b.type === type : !barred(cls, b.type)));
   // Higher tiers are favoured once unlocked, but old junk still turns up.
   const best = {};
   for (const b of pool) best[b.type] = Math.max(best[b.type] ?? 0, b.tier);
-  return r.weighted(pool, (b) => TYPE_WEIGHT[b.type] * [6, 3, 1, 0.5][best[b.type] - b.tier]);
+  return r.weighted(pool, (b) => TYPE_WEIGHT[b.type] * [6, 3, 1, 0.5, 0.25, 0.12, 0.06][best[b.type] - b.tier]);
 }
 
 function rollRarity(ilvl, mf, r, boost) {
@@ -105,21 +113,21 @@ function enchant(it, base, r, cls) {
 
 /**
  * Pull the lever.
- * @param o ilvl, mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice), cls (whose it will be: nothing turns up that their class cannot use, nor what only another class finds)
+ * @param o ilvl, threat (the Threat Level it is found on: the last three tiers wait for the upper ones), mf (Rare Tech %), type or rarity to force, boost (multiplies the top-tier odds), r (dice), cls (whose it will be: nothing turns up that their class cannot use, nor what only another class finds)
  */
-export function rollItem({ ilvl, mf = 0, type, rarity, boost = 1, r = rng, cls }) {
-  const base = pickBase(ilvl, r, type, cls), ours = (id, only) => (type ? BASES[id].type === type : !barred(cls, BASES[id].type)) && (!only || only === cls);
+export function rollItem({ ilvl, threat = 1, mf = 0, type, rarity, boost = 1, r = rng, cls }) {
+  const base = pickBase(ilvl, r, type, cls, threat), ours = (id, only) => (type ? BASES[id].type === type : !barred(cls, BASES[id].type)) && (!only || only === cls);
   let q = rarity || rollRarity(ilvl, mf, r, boost);
   if (q === 'normal' && base.jewel) q = 'magic';
 
   if (q === 'unique') {
-    const all = UNIQUES.filter((u) => u.lvl <= ilvl && ours(u.base, u.only)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
-    if (pool.length) return makeUnique(r.weighted(pool).id, ilvl, r);
+    const all = UNIQUES.filter((u) => u.lvl <= ilvl && turnsUp(u, threat) && ours(u.base, u.only)), top = all.filter((u) => u.corker), pool = top.length && r.chance(1 / CORKER) ? top : all.filter((u) => !u.corker);
+    if (pool.length) return makeUnique(r.weighted(pool, fresh(ilvl)).id, ilvl, r);
     q = 'rare';
   }
   if (q === 'set') {
-    const pool = SETS.filter((s) => s.lvl <= ilvl).flatMap((s) => s.pieces.map((p) => ({ ...p, w: s.w, only: s.only }))).filter((p) => ours(p.base, p.only));
-    if (pool.length) return makeSetPiece(r.weighted(pool).id, ilvl, r);
+    const pool = SETS.filter((s) => s.lvl <= ilvl && turnsUp(s, threat)).flatMap((s) => s.pieces.map((p) => ({ ...p, lvl: s.lvl, w: s.w, only: s.only }))).filter((p) => turnsUp(p, threat) && ours(p.base, p.only));
+    if (pool.length) return makeSetPiece(r.weighted(pool, fresh(ilvl)).id, ilvl, r);
     q = 'rare';
   }
 
@@ -203,12 +211,16 @@ export function weaponDamage(it) {
 }
 export const itemArmour = (it) => Math.round((it.armour || 0) * (1 + (itemStats(it).defPct || 0) / 100));
 
+export const chipLevel = (id) => Math.max(1, Math.round(CHIP[id].lvl * 0.9));
+/** What chips asked for before their levels were spread out. Items that had chips in them by then still ask for that, so nobody has to take anything off. */
+const ONCE = { VEX: 1, ORN: 1, KAI: 2, RHO: 2, SYN: 3, DAX: 5, NUL: 6, QIN: 9, ZET: 11, IRO: 14, PYR: 18, OMN: 21 };
+export function keepOld(it) { if (it?.chips?.length && it.was === undefined) it.was = it.chips.length; }
 export function reqLevel(it) {
   let l = baseOf(it).reqLvl;
   if (it.unique) l = Math.max(l, Math.round(UNIQUE[it.unique].lvl * 0.85));
   if (it.set) l = Math.max(l, Math.round(SET[it.set].lvl * 0.85));
-  for (const c of it.chips) l = Math.max(l, Math.round(CHIP[c].lvl * 0.8));
-  if (it.chip) l = Math.round(CHIP[it.chip].lvl * 0.8) || 1;
+  it.chips.forEach((c, i) => { l = Math.max(l, i < (it.was || 0) ? ONCE[c] : chipLevel(c)); });
+  if (it.chip) l = chipLevel(it.chip);
   return Math.max(1, l);
 }
 
@@ -216,7 +228,7 @@ export function reqLevel(it) {
 
 export function itemColor(it) {
   if (it.chip) return CHIP_COLOR; if (it.relic) return RELICS[it.relic].color;
-  if (it.protocol) return PROTOCOL_COLOR;
+  if (it.protocol) return isEpic(it) ? EPIC_COLOR : PROTOCOL_COLOR;
   if (isCorker(it)) return CORKER_COLOR;
   if (it.rarity === 'normal' && it.sockets) return SOCKETED_COLOR;
   return RARITY[it.rarity].color;
@@ -259,7 +271,7 @@ export function itemLines(it, ctx = {}) {
   if (it.relic) { const q = RELICS[it.relic]; add(q.kind, 'dim'); add(q.does, 'stat'); add('Used up when you use it.', 'dim'); add(q.flavour, 'flavour'); return L; }
   if (it.known && (it.name || it.unique || it.set || it.protocol) && it.rarity !== 'magic') add(b.name, itemColor(it));
   if (it.protocol) add(it.chips.join(' · '), CHIP_COLOR);
-  if (isCorker(it)) add('One of a Kind', CORKER_COLOR);
+  if (isCorker(it)) add('One of a Kind', CORKER_COLOR); if (isEpic(it)) add('Epic Protocol', EPIC_COLOR);
   add(b.kind, 'dim');
   if (it.dmg) {
     const [lo, hi] = weaponDamage(it);
@@ -275,16 +287,16 @@ export function itemLines(it, ctx = {}) {
   const s = itemStats(it);
   for (const k of Object.keys(STATS)) if (s[k]) add(fmtStat(k, s[k]).replace('+-', '-'), 'stat', k);
   for (const p of itemProcs(it)) add(fmtProc(p), 'stat');
-  if (it.unique && UNIQUE[it.unique].knack) add(fmtKnack(UNIQUE[it.unique].knack), 'knack');
-  if (it.protocol && PROTOCOL[it.protocol].knack) add(fmtKnack(PROTOCOL[it.protocol].knack), 'knack');
+  if (it.unique) for (const k of powersOf(UNIQUE[it.unique])) add(fmtKnack(k), 'knack');
+  if (it.protocol) for (const k of powersOf(PROTOCOL[it.protocol])) add(fmtKnack(k), 'knack');
   if (it.sockets) add(`Socketed (${it.sockets})${it.chips.length && !it.protocol ? `: ${it.chips.join(' · ')}` : ''}`, 'stat');
   if (it.set) {
     const set = SET[it.set], have = ctx.setPieces?.(it.set) || [];
     add('');
-    add(set.name, RARITY.set.color);
-    for (const p of set.pieces) add(p.name, have.includes(p.id) ? RARITY.set.color : 'off');
+    const at = ctx.places?.(it.set) || {}, n = Object.keys(at).length; add(n > 1 ? `${set.name}: you have ${n} of ${set.pieces.length}` : set.name, RARITY.set.color);
+    for (const p of set.pieces) { const q = at[p.id]; add(q ? `${p.name}, ${q.at}` : p.name, have.includes(p.id) ? RARITY.set.color : q ? 'kin' : 'off'); }
     for (const n in set.bonus) add(`(${n}) ${Object.entries(set.bonus[n]).map(([k, v]) => fmtStat(k, v)).join(', ')}`, have.length >= n ? RARITY.set.color : 'off');
-    if (set.knack) add(`(${set.pieces.length}) ${fmtKnack(set.knack)}`, have.length >= set.pieces.length ? 'knack' : 'off');
+    for (const k of powersOf(set)) add(`(${set.pieces.length}) ${fmtKnack(k)}`, have.length >= set.pieces.length ? 'knack' : 'off');
   }
   if (it.unique) add(UNIQUE[it.unique].flavour, 'flavour');
   return L;

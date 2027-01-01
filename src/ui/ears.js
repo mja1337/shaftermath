@@ -2,7 +2,7 @@
 // everyone hears their own surroundings.
 import { ear, mood, setRoom, setMuffle, sfx, heard, loops } from '../core/audio.js';
 import { hasLOS } from '../game/path.js';
-import { FIRST, nth } from '../data/depth.js';
+import { FIRST, nth, MIDNIGHT } from '../data/depth.js';
 import { clamp, lerp } from '../core/util.js';
 import { pulse, HAZARDS } from '../game/traps.js';
 import { BUGS } from '../game/monsters.js';
@@ -77,7 +77,7 @@ export class Ears {
   arrive(G, L) {
     this.level = L; this.distant = 2.5; this.vocal = 1; setRoom(L.town ? 'town' : L.like > 2 && L.zone !== 2 ? 'pit' : 'mine'); this.quiet();
     // At Threat Level Midnight the clock strikes as you go down: all twelve on the first floor, once on the others. The same again when Overtime starts
-    this.tolls = !L.town && !L.arena && G.run.tier === 3 ? (L.floor === 1 || L.floor === FIRST ? 12 : 1) : 0; this.toll = 1.6;
+    this.tolls = !L.town && !L.arena && G.run.tier === MIDNIGHT ? (L.floor === 1 || L.floor === FIRST ? 12 : 1) : 0; this.toll = 1.6;
   }
   quiet() { for (const k of LOOPS) loops(k, 0); }
 

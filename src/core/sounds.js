@@ -143,6 +143,9 @@ export const SOUNDS = {
   protocol: [200, (k) => { k.tone(82, 82, 2, 0.4); k.tone(41, 82, 1.2, 0.3, 'sawtooth', 0, 0.4); k.chime([330, 440, 554, 659, 880, 1108, 1318], 0.9, 0.11, 'sawtooth', 0.07); k.noise(400, 7000, 0.7, 0.14, 'bandpass', 2, 0, 0.45); }, { ...LOOT, duck: 0.75, hold: 1.4 }],
   level: [200, (k) => { k.chime([523, 659, 784, 1046, 1318], 0.8, 0.16, 'triangle', 0.1); k.tone(131, 262, 1, 0.26); k.tone(65, 65, 1.2, 0.3); k.noise(700, 6000, 0.8, 0.12, 'bandpass', 1.5, 0, 0.4); }, { ...LOOT, duck: 0.65, hold: 1 }],
   portal: [200, (k) => { k.metal(110, 2, 3, 0.9, 0.24, 0, 440, 0.2); k.noise(400, 4200, 0.8, 0.24, 'bandpass', 3, 0, 0.25); k.tone(55, 110, 0.9, 0.3, 'sine', 0, 0.2); k.metal(880, 1.5, 1, 0.8, 0.07, 0.35); }, { wet: 2.4 }],
+  // A kill count that reached the next pace, v is which one; and a blow that fell at midnight
+  pace: [200, (k, v = 0) => { const f = 392 * 2 ** (Math.min(v, 9) / 12 * 1.5); k.chime([f, f * 1.5], 0.3, 0.1, 'triangle', 0.07); k.tone(f / 4, f / 2, 0.35, 0.16, 'sawtooth', 0, 0.05); k.noise(500, 3200, 0.28, 0.1, 'bandpass', 1.4, 0, 0.1); }, { ...LOOT, duck: 0.25, hold: 0.2 }],
+  midnight: [160, (k) => { k.metal(196, 2.76, 1.6, 1.5, 0.24); k.metal(98, 1.5, 1, 1.9, 0.2); k.tone(49, 46, 0.9, 0.34); k.noise(3800, 900, 0.1, 0.16); }, { wet: 2.2, duck: 0.35, hold: 0.15 }],
   // Contract jobs. v is how far along it is
   pump_start: [300, (k) => { k.metal(190, 1.67, 3, 0.3, 0.26); k.tone(34, 62, 1.3, 0.34, 'sawtooth', 0.12, 0.5); k.noise(300, 900, 1.2, 0.26, 'bandpass', 2, 0.1, 0.5); for (let i = 0; i < 4; i++) k.metal(260 + i * 30, 1.6, 2, 0.08, 0.12, 0.3 + i * 0.26); }, { wet: 2 }],
   pump: [200, (k, v = 0) => { k.tone(58 + v * 26, 36, 0.24, 0.42); k.noise(420 + v * 300, 160, 0.2, 0.3, 'lowpass', 1); k.metal(210 + v * 70, 1.67, 2.4, 0.12, 0.12, 0.02); k.noise(1500, 3200 + v * 1500, 0.26, 0.1, 'bandpass', 2, 0.3, 0.06); }, { vary: 0.03, wet: 1.8 }],

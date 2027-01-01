@@ -16,4 +16,4 @@ const FLOOR = 13.4;
 export const relicChance = (id, table, lvl) => (lvl >= RELICS[id].lvl && FROM[table] ? FROM[table] / (FLOOR * RELICS[id].floors) : 0);
 
 /** The first floor on a Threat Level where an ordinary monster is of this level, or null if there is none. */
-export function firstFloor(lvl, tier, last = 20) { for (let f = 1; f <= last; f++) if (floorLevel(f, tier) >= lvl) return f; return null; }
+export function firstFloor(lvl, tier, last = 20, from = 1) { if (tier < from) return null; for (let f = 1; f <= last; f++) if (floorLevel(f, tier) >= lvl) return f; return null; }

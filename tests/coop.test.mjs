@@ -155,6 +155,14 @@ test('a beacon that was open when you died is still open, alone and with a frien
   G.hero.beacons = 2; G.openBeacon(); run(both, 0.3); G.p.safe = 0; hurtPlayer(G, { phys: 1e6 }, null); run(both, 0.2); G.respawn(); run(both, 0.3); H.newShift(1); run(both, 0.4); assert.ok(!door(G), 'a new shift closes them all');
 });
 
+test('what you break because a friend\'s game says you were hit is broken for everyone', () => {
+  const H = hosting(), G = join(H), B = join(H, 'psion', 'Other'), all = [H, G, B]; for (const q of all) q.enter(1); run(all, 0.3); wild(H, false); safe(H, B);
+  Object.assign(G.hero, { skills: { ...G.hero.skills, plating: 10 }, forms: { ...G.hero.forms, plating: 1 } }); G.refresh(); assert.equal(G.S.form('plating'), 1);
+  const L = H.level, o = L.objs.find((q) => q.breakable && !L.mons.some((m) => Math.hypot(m.x - q.x, m.y - q.y) < 4)) || L.objs.find((q) => q.breakable); Object.assign(G.p, { x: o.x + 0.5, y: o.y, safe: 0 });
+  const mine = G.level.objs.find((q) => q.i === o.i), m = L.mons[0]; H.party.wire('blast', G.p.x, G.p.y, 0.5, { phys: 1 }, m.id); run(all, 0.5);
+  assert.ok(mine.gone, 'the plates blew outwards and took the crate with them'); for (const q of [H, B]) assert.ok(!q.level.objs.some((x) => x.i === o.i), `${q.hero.name} still sees it`);
+});
+
 test('chests and crates open for everyone, and each player gets their own drops', () => {
   const H = hosting(), G = join(H); while (!H.floorAt(1).objs.some((o) => o.type === 'chest')) { H.newShift(1); run([H, G], 0.2); } H.enter(1); G.enter(1); run([H, G], 0.3); safe(H, G); wild(H, false); const c = G.level.objs.find((o) => o.type === 'chest'); G.interact(c); run([H, G], 0.2);
   assert.ok(H.level.objs.find((o) => o.i === c.i).open); assert.ok(G.level.items.length > 0 && H.level.items.length > 0); const uids = (X) => X.level.items.filter((g) => g.it).map((g) => g.it.uid); assert.ok(!uids(H).some((u) => uids(G).includes(u)));

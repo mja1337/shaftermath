@@ -37,6 +37,8 @@ export function weaponHit(S, mult = 1, hand = S.weapon) {
   return d;
 }
 
+/** Takes some seconds off what is recharging. */
+export const sooner = (p, s, ...ids) => { if (s > 0) for (const id of ids) if (p.cds?.[id] > 0) p.cds[id] = Math.max(0, p.cds[id] - s); };
 /** How many enemies or pieces of scenery one shot goes through. Every one is a fresh roll of your chance to pierce. */
 export function pierces(S) { let n = 0; while (S.pierce && n < 9 && rng.chance(S.pierce / 100)) n++; return n; }
 
@@ -73,7 +75,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
     if (m.caught === undefined) { m.caught = G.time; float(G, m.x, m.y - 0.5, 'Ambush', '#9fdcff', 13); } if (G.time - m.caught < 0.12) total *= AMBUSH + (S.knack?.ambush || 0) / 100;
   }
   let crit = false;
-  if (o.src === 'player' && !o.dot && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
+  if (o.src === 'player' && !o.dot && !o.spilt && rng.chance(S.crit / 100)) { crit = true; total *= S.critMult; }
   total = finish(G, m, total, o); if (G.auth) m.life -= total;
   m.flash = 0.1;
   if (tells(G, m, o)) m.wake = true;
@@ -163,14 +165,14 @@ export function explode(G, x, y, r, dmg, o = {}) {
   // Walls caught in the blast lose a few stones
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + rng.range(0, 1); for (let d = 0.4; d < r; d += 0.3) if (isRock(G.level, x + Math.cos(a) * d, y + Math.sin(a) * d)) { G.scar(x + Math.cos(a) * (d - 0.3), y + Math.sin(a) * (d - 0.3), 3); break; } }
 }
-/** Breaks crates, sets off barrels, and wears down other scenery by k hits. */
-export function hitProps(G, x, y, r, k = 1) {
-  for (const o of [...G.level.objs]) if ((o.breakable || (k && SCENERY[o.type])) && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.dent(o, k);
+/** Breaks crates, sets off barrels, and wears down other scenery by k hits. Every skill that hits an area does this, just like a swing. prop: whether it touches pit props too, which brings the roof down */
+export function hitProps(G, x, y, r, k = 1, prop = true) {
+  for (const o of [...G.level.objs]) if ((o.breakable || (k && SCENERY[o.type])) && (prop || o.type !== 'timber') && !o.gone && Math.hypot(o.x - x, o.y - y) < r + 0.4) G.dent(o, k);
 }
 export function frostNova(G, x, y, r, dmg, freeze, o = {}) {
   ring(G, x, y, r, '#9be4ff', 0.45, { thick: true, as: 'nova' }); burst(G, x, y, '#c8f2ff', 24, { speed: r * 2.4, up: 30, g: 60, glow: true });
   sfx('ice');
-  for (const m of foesIn(G, x, y, r)) hurtMonster(G, m, el('cryo', dmg), { src: 'player', freeze, slow: 2.5 + freeze, ...o });
+  for (const m of foesIn(G, x, y, r)) hurtMonster(G, m, el('cryo', dmg), { src: 'player', freeze, slow: 2.5 + freeze, ...o }); if (!o.proc) hitProps(G, x, y, r, 2);
 }
 export function chainArc(G, x, y, jumps, dmg, o = {}) {
   let from = { x, y }; const hit = new Map();
@@ -179,7 +181,7 @@ export function chainArc(G, x, y, jumps, dmg, o = {}) {
     if (!next) next = G.level.mons.filter((m) => alive(m) && !m.hidden && !hit.has(m) && dist(m, from) < (i ? 4.5 : 5.5) && canSee(G, from, m)).sort((a, b) => dist(a, from) - dist(b, from))[0]; if (!next && o.loop) next = [...hit.keys()].filter((m) => alive(m) && hit.get(m) < o.loop && dist(m, from) < 4.5 && canSee(G, from, m)).sort((a, b) => hit.get(a) - hit.get(b) || dist(b, from) - dist(a, from))[0]; // round again
     if (!next) break;
     beam(G, from.x, from.y, next.x, next.y, '#cbb0ff', 0.22, { w: 2.5, as: 'chain' });
-    hit.set(next, (hit.get(next) || 0) + 1); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined }); o.each?.(next);
+    hit.set(next, (hit.get(next) || 0) + 1); hurtMonster(G, next, el('volt', dmg * 0.94 ** i), { src: o.src || 'player', proc: true, conducted: i > 0, ...o, first: undefined }); o.each?.(next); if (!o.proc) hitProps(G, next.x, next.y, 0.7);
     from = next; next = null;
   }
   if (hit.size) sfx('volt');

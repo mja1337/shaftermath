@@ -1,6 +1,6 @@
 // Title screen, character creation, pause menu, controls list and the death screen.
 import { CLASSES, classSkills } from '../data/classes.js';
-import { loadHeroes, settings, canSave, damaged } from '../core/save.js';
+import { loadHeroes, settings, canSave, damaged, stashFor } from '../core/save.js';
 import { GRAPHICS, support } from '../render/create.js';
 import { glyph } from '../render/icons.js';
 import { esc } from './tooltip.js';
@@ -17,6 +17,7 @@ import { qrPicture } from '../core/qr.js';
 import { report } from '../net/trace.js';
 import { seeing } from './eye.js';
 import { NAME } from '../game/tray.js';
+import { counts } from '../game/register.js';
 
 const NAMES = ['Rook', 'Tamsin', 'Brandt', 'Ilse', 'Kovac', 'Mercer', 'Odell', 'Pike', 'Sabine', 'Teague', 'Vance', 'Wren', 'Ash', 'Cole', 'Dara', 'Finn'];
 export const randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)];
@@ -136,7 +137,7 @@ export function perfScreen(ui) {
 export const benchScreen = (ui) => `<div class="modal small"><h2>Benchmark</h2><p>${ui.benchAt?.what || ''}</p><div class="run"><i style="width:${Math.round((ui.benchAt?.at || 0) * 100)}%"></i></div>${b('benchstop', 'Stop', 'wide')}</div>`;
 export function pauseScreen(ui) {
   const v = Math.round(settings.volume * 10), { G } = ui, n = G.party?.size || 0, quit = G.guest ? ['Leave the game', 'Your character is saved. You can join again while the game is open.'] : n > 1 ? ['Save and quit to title', 'The game does not stop while this is open. Quitting ends it for your friends too.'] : ['Save and quit to title', 'Leaving the mine puts you back in town. The layout is kept.'];
-  return `<div class="modal small pause"><h2>${n ? 'Menu' : 'Paused'}</h2>${b('resume', 'Resume', 'primary wide')}${G.hero.lesson ? b('skiplesson', G.hero.lesson.off ? 'Carry on with the tutorial' : 'Skip the tutorial', 'wide') : ''}${ui.touch && document.fullscreenEnabled ? b('t-full', document.fullscreenElement ? 'Leave full screen' : 'Full screen', 'wide') : ''}${G.guest ? '' : b('friends', n ? `Friends: ${count(n)}` : 'Play with friends', 'wide')}${b('controls', 'Controls', 'wide')}<div class="stepper"><span>Sound</span>${b('vol', '−', '', 'data-d="-1" aria-label="Quieter"')}<b>${settings.muted ? 'Off' : v}</b>${b('vol', '+', '', 'data-d="1" aria-label="Louder"')}</div><div class="stepper"><span>Music</span>${b('music', '−', '', 'data-d="-1" aria-label="Quieter music"')}<b>${settings.music ? Math.round(settings.music * 10) : 'Off'}</b>${b('music', '+', '', 'data-d="1" aria-label="Louder music"')}</div>${b('score', `Soundtrack: ${settings.score === 'heavy' ? 'Heavy' : 'Baroque'}`, 'wide')}${graphicsRow()}${b('perf', 'Performance', 'wide')}${b('advice', `Item advice: ${settings.advice === 'classic' ? 'Classic' : 'Fit Check'}`, 'wide')}${b('numbers', `Damage numbers: ${settings.numbers ? 'On' : 'Off'}`, 'wide')}${ui.G?.party ? b('chat', `Chat: ${settings.chat === false ? 'Off' : 'On'}`, 'wide') : ''}${b('saves', 'Saves', 'wide')}${b('report', 'Copy a report', 'wide')}${b('quit', quit[0], 'wide')}<p class="note center">${quit[1]}</p></div>`;
+  return `<div class="modal small pause"><h2>${n ? 'Menu' : 'Paused'}</h2>${b('resume', 'Resume', 'primary wide')}${G.hero.lesson ? b('skiplesson', G.hero.lesson.off ? 'Carry on with the tutorial' : 'Skip the tutorial', 'wide') : ''}${ui.touch && document.fullscreenEnabled ? b('t-full', document.fullscreenElement ? 'Leave full screen' : 'Full screen', 'wide') : ''}${G.guest ? '' : b('friends', n ? `Friends: ${count(n)}` : 'Play with friends', 'wide')}${b('register', `Asset Register: ${counts(stashFor(G.hero)).total.pct}%`, 'wide')}${b('controls', 'Controls', 'wide')}<div class="stepper"><span>Sound</span>${b('vol', '−', '', 'data-d="-1" aria-label="Quieter"')}<b>${settings.muted ? 'Off' : v}</b>${b('vol', '+', '', 'data-d="1" aria-label="Louder"')}</div><div class="stepper"><span>Music</span>${b('music', '−', '', 'data-d="-1" aria-label="Quieter music"')}<b>${settings.music ? Math.round(settings.music * 10) : 'Off'}</b>${b('music', '+', '', 'data-d="1" aria-label="Louder music"')}</div>${b('score', `Soundtrack: ${settings.score === 'heavy' ? 'Heavy' : 'Baroque'}`, 'wide')}${graphicsRow()}${b('perf', 'Performance', 'wide')}${b('advice', `Item advice: ${settings.advice === 'classic' ? 'Classic' : 'Fit Check'}`, 'wide')}${b('numbers', `Damage numbers: ${settings.numbers ? 'On' : 'Off'}`, 'wide')}${ui.G?.party ? b('chat', `Chat: ${settings.chat === false ? 'Off' : 'On'}`, 'wide') : ''}${b('saves', 'Saves', 'wide')}${b('report', 'Copy a report', 'wide')}${b('quit', quit[0], 'wide')}<p class="note center">${quit[1]}</p></div>`;
 }
 /** How many teammates could still come and help. */
 export const standing = (G) => team(G).filter((a) => !a.p.dead).length;

@@ -3,7 +3,8 @@
 import { M } from './sculpt.js';
 
 const steel = M('#a9adb2', 0.34, 1), mid = M('#6b7076', 0.42, 1), dark = M('#33373d', 0.5, 1), gun = M('#1f2226', 0.42, 1), rubber = M('#131517', 0.78, 0, { keep: 1 }), brass = M('#b98a3e', 0.32, 1), copper = M('#a8623a', 0.38, 1);
-const cloth = (c) => M(c, 0.95, 0, { tex: 'cloth' }), paint = (c, r = 0.5) => M(c, r, 0.1, { keep: 1 }), skin = (c) => M(c, 0.52, 0, { tex: 'skin' });
+export const cloth = (c) => M(c, 0.95, 0, { tex: 'cloth' });
+const paint = (c, r = 0.5) => M(c, r, 0.1, { keep: 1 }), skin = (c) => M(c, 0.52, 0, { tex: 'skin' });
 const suit = cloth('#1c1f24'), suitL = cloth('#2c3138'), leather = cloth('#4d3421'), leatherD = cloth('#2f2016'), white = paint('#d8d8d0', 0.55), hazard = paint('#e0a020'), GRIME = M('#1b1612', 0.92);
 // The wearer's colour: painted plate, the same in a darker shade, bare metal with a tint, and cloth
 const A = M('#e8e8e8', 0.46, 0.12, { tint: 1, keep: 1 }), B = M('#747474', 0.52, 0.15, { tint: 1, keep: 1 }), D = M('#454545', 0.55, 0.2, { tint: 1, keep: 1 }), TM = M('#ececec', 0.3, 1, { tint: 1 }), TC = M('#d4d4d4', 0.95, 0, { tint: 1, tex: 'cloth' }), TCD = M('#7e7e7e', 0.95, 0, { tint: 1, tex: 'cloth' }), TCX = M('#474747', 0.95, 0, { tint: 1, tex: 'cloth' });
@@ -17,9 +18,9 @@ const chestLamp = (C, x, z, r, m) => { C.can([x, 0, z], [x + 0.04, 0, z], r, m, 
 /** The Hewer's scarf, tied round the head with the ends hanging at the back. Under a steel band it keeps its own colour: on golden gear it would look like a yellow helmet. */
 const scarf = (C, k = 1, a = TC, b = TCD) => { C.egg([-0.01, 0, 0.114], [0.067 * k, 0.061 * k, 0.052 * k], a, { k: 0.004 }).ring([0.002, 0, 0.108], 0.061 * k, 0.0098, b, { rot: [0, 0.12, 0] }).ball([-0.074, 0, 0.1], 0.0185, b).box([-0.092, 0.016, 0.058], [0.0065, 0.0125, 0.042], a, { r: 0.004, rot: [0.3, 0.24, 0] }).box([-0.09, -0.018, 0.064], [0.0065, 0.0115, 0.036], b, { r: 0.004, rot: [-0.34, 0.34, 0] }); };
 /** A closed hand around a grip, at the end of a lower arm. */
-const fist = (C, m, k = 1, back) => { C.egg([0.004, 0, -0.176], [0.034 * k, 0.029 * k, 0.034 * k], m); C.rows(4, (i) => C.rod([0.018 - i * 0.012, 0.014 * k, -0.192 - 0.003 * k], [0.024 - i * 0.012, -0.013, -0.21 - 0.004 * k], 0.0092 * k, m)).rod([0.026, 0.012, -0.168], [0.034, -0.017, -0.192], 0.0098 * k, m); if (back) C.box([0.034 * k, 0, -0.172], [0.009, 0.022 * k, 0.022 * k], back, { r: 0.006 }); };
+export const fist = (C, m, k = 1, back) => { C.egg([0.004, 0, -0.176], [0.034 * k, 0.029 * k, 0.034 * k], m); C.rows(4, (i) => C.rod([0.018 - i * 0.012, 0.014 * k, -0.192 - 0.003 * k], [0.024 - i * 0.012, -0.013, -0.21 - 0.004 * k], 0.0092 * k, m)).rod([0.026, 0.012, -0.168], [0.034, -0.017, -0.192], 0.0098 * k, m); if (back) C.box([0.034 * k, 0, -0.172], [0.009, 0.022 * k, 0.022 * k], back, { r: 0.006 }); };
 /** An open hand, for people who throw things with their mind. */
-const palm = (C, m) => { C.egg([0.002, 0, -0.172], [0.021, 0.025, 0.029], m); C.rows(4, (i) => C.rod([0.004, -0.018 + i * 0.012, -0.19], [-0.012, -0.024 + i * 0.016, -0.232 + abs(i - 1.4) * 0.006], 0.0066, m)).rod([0.004, 0.022, -0.17], [-0.016, 0.04, -0.194], 0.0072, m); };
+export const palm = (C, m) => { C.egg([0.002, 0, -0.172], [0.021, 0.025, 0.029], m); C.rows(4, (i) => C.rod([0.004, -0.018 + i * 0.012, -0.19], [-0.012, -0.024 + i * 0.016, -0.232 + abs(i - 1.4) * 0.006], 0.0066, m)).rod([0.004, 0.022, -0.17], [-0.016, 0.04, -0.194], 0.0072, m); };
 const face = (C, s, hair, z = 0) => { // enough of a face to read from above: brow, nose, jaw, ears
   C.egg([0, 0, 0.088 + z], [0.062, 0.053, 0.072], s).egg([0.02, 0, 0.05 + z], [0.043, 0.039, 0.035], s, { k: 0.03 }).rod([-0.006, 0, 0.04 + z], [-0.014, 0, -0.03 + z], 0.036, s, { k: 0.02 });
   C.egg([0.064, 0, 0.078 + z], [0.013, 0.0095, 0.018], s, { k: 0.012 }).ball([0.055, 0.021, 0.092 + z], 0.0085, rubber, { m: 1 }).box([0.058, 0.021, 0.107 + z], [0.008, 0.014, 0.0042], hair, { m: 1, r: 0.003 }).egg([0, 0.055, 0.082 + z], [0.013, 0.009, 0.019], s, { m: 1 });

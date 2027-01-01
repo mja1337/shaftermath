@@ -4,6 +4,7 @@ import { EFFECT } from './skills.js';
 import { V } from '../data/forms.js';
 import { arrive, cover, fly, rush } from './forms.js';
 import { again, onSpend, onTheHouse } from './knacks.js';
+import { hurry } from './spree.js';
 import { findPath, moveBody, nearestFree, isFree, hasLOS, clearShot } from './path.js';
 import { weaponHit, hurtMonster, foesIn, alive, hitProps, cloud } from './combat.js';
 import { loudness } from './senses.js';
@@ -63,7 +64,7 @@ export function tryUse(G, slot, aim) {
   const act = p.act = { id, slot, charge: sk.hold ? sk.hold / S.castMult : 0, k: 0, set: sk.setup ? { ...(nearestFree(G.level, x, y, 0.3) || { x, y }) } : null, t: 0, dur, fireAt: sk.setup ? dur - 0.02 : dur * (sk.weaponSpeed && S.weapon.ranged ? 0.15 : 0.38), look: id === 'attack' || sk.weaponSpeed || sk.needs ? (S.weapon.melee ? 'swing' : 'shoot') : 'cast', fire: () => { // aimed again from where you are now, because you may have moved since pressing
     if (sk.setup) { if (p.energy < cost) return G.warn('Not enough energy'); pay(); }
     if (act.aim) { x = act.aim.x; y = act.aim.y; } if (act.k > 0) { act.k = Math.min(act.k, p.energy / Math.max(1, cost * V.held.cost)); p.energy -= act.k * cost * V.held.cost; }
-    const now = act.aim ? p.face : Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, p, x, y, dir: now, target, f, sk, slot, k: act.k }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
+    const now = act.aim ? p.face : Math.hypot(x - p.x, y - p.y) > 1 ? Math.atan2(y - p.y, x - p.x) : dir; const go = () => EFFECT[id](G, { l, S: G.S, b: G.S.boost(id), p, x, y, dir: now, target, f, sk, slot, k: act.k }); go(); again(G, id, go); G.noise(loudness(id, G.S), p);
   } };
   return 'ok';
 }
@@ -78,7 +79,7 @@ const standNear = (L, p, o) => {
 };
 
 /** Walking speed right now. Cold takes a third off it, and water a quarter, unless you are on a Double Shift. */
-export const pace = (G) => G.S.moveSpeed * (onShift(G.p) ? 1 : (G.p.chill > 0 ? 0.65 : 1) * (!G.S.wade && wetAt(G.level, G.p.x, G.p.y) ? WADE.slow : 1));
+export const pace = (G) => G.S.moveSpeed * (1 + hurry(G) / 100) * (onShift(G.p) ? 1 : (G.p.chill > 0 ? 0.65 : 1) * (!G.S.wade && wetAt(G.level, G.p.x, G.p.y) ? WADE.slow : 1));
 
 function follow(G, dt, gx, gy, repath) {
   const p = G.p;

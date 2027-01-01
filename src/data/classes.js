@@ -1,4 +1,5 @@
 // Classes and their skill trees. What a skill does when used lives in game/skills.js under the same id.
+import { STATS } from './stats.js';
 import { BRACE, BREAK, BRING, HOOK, pctOf, RHYTHM, SCATTER, SHIFT, SHOULDER, TOUGH, windMost } from './hewer.js';
 
 /** Skill damage curve: roughly doubles every few points so points stay worthwhile. */
@@ -42,7 +43,7 @@ const S = {};
 /** How long you stand there putting a machine together before it is any use, in seconds. Cast speed shortens it. s: your stats. */
 export const setupTime = (sk, s) => (sk?.setup ? sk.setup / (s?.castMult || 1) : 0);
 /** How long a skill takes to recharge, in seconds. Those that hit hardest take longest, and the plain ones none at all. Cast speed shortens it, at half its strength, and with a certain shrine there is no waiting at all. s: your stats. */
-export const recharge = (sk, s) => (sk?.cd && !s?.ready ? sk.cd / (1 + ((s?.castMult || 1) - 1) / 2) : 0);
+export const recharge = (sk, s) => (sk?.cd && !s?.ready ? sk.cd / (1 + ((s?.castMult || 1) - 1) / 2) / (s?.swift?.(sk.id) || 1) : 0);
 /** aim: 'dir' fires towards the cursor, 'point' lands on it, 'self' ignores it, 'melee' walks into reach first. */
 const skill = (cls, branch, tier, id, name, o) => { S[id] = { id, name, cls, branch, tier, lvl: [1, 4, 8][tier], req: null, max: 20, aim: 'dir', time: 0.45, cost: () => 0, ...o }; };
 
@@ -146,6 +147,10 @@ skill('miner', 2, 2, 'bringdown', 'Bring It Down', { req: 'shoulder', aim: 'poin
 S.attack = { id: 'attack', name: 'Attack', cls: null, aim: 'weapon', cost: () => 0, icon: 'attack', weaponSpeed: true, desc: 'Use your equipped weapon.', info: () => [] };
 
 export const SKILLS = S;
+/** How hard a skill that goes by your weapon hits, as a multiple of one blow, with what your gear adds to that skill. s: your stats */
+export const hard = (s, id, l) => (S[id].pct(l) / 100) * (s.boost?.(id) || 1);
+// What gear can do for one skill alone: levels, damage and recharging. They are stats like any other: lv_mine, sd_mine, cd_mine
+for (const { id, name, own, type, cls, cd } of Object.values(S)) { if (!cls || own) continue; STATS[`lv_${id}`] = (v) => `+${v} to ${name}`; if (type !== 'passive') STATS[`sd_${id}`] = (v) => `+${v}% ${name} Damage`; if (cd) STATS[`cd_${id}`] = (v) => `${name} Recharges ${v}% Faster`; }
 export const classSkills = (cls) => Object.values(S).filter((s) => s.cls === cls);
-export const MAX_LEVEL = 54;
+export const MAX_LEVEL = 70;
 export const RESPEC_COST = (lvl) => 100 * lvl;

@@ -2,7 +2,7 @@
 import { RULES } from '../data/rules.js';
 import { jobText, PAY, BIG, finished, jobFloors, jobDesc } from '../data/contracts.js';
 import { TIER_NAMES, floorLevel } from '../data/monsters.js';
-import { FLOOR_NAMES, FLOORS, ZONES, FIRST, nth, floorLabel, floorName } from '../data/depth.js';
+import { FLOOR_NAMES, FLOORS, ZONES, FIRST, nth, floorLabel, floorName, THREATS, MIDNIGHT } from '../data/depth.js';
 import { OVER, rulesOn } from '../data/overtime.js';
 import { dayKey, dayName, dailyShift, clockText, howDone } from '../data/daily.js';
 import { mineOf, untried, minesLifts } from '../game/hero.js';
@@ -25,18 +25,20 @@ export function nextStop(G) {
   return { floor: lifts.at(-1), why: '' };
 }
 /** Whether there is nothing left to go down for on this shift. */
-export const worked = (run) => (run.daily ? Boolean(run.finish) : !run.over && run.tier < 3 && Boolean(run.cleared[ZONES.at(-1).boss]));
+export const worked = (run) => (run.daily ? Boolean(run.finish) : !run.over && run.tier < MIDNIGHT && Boolean(run.cleared[ZONES.at(-1).boss]));
 
 // ---------- Threat Levels ----------
 const num = (k) => (k === 'over' ? 'Overtime' : TIER_NAMES[k].replace('Threat Level ', '')), mineName = (k) => (k === 'over' ? 'Overtime' : TIER_NAMES[k]);
 /** What changing mines would do to others, or to a daily shift. If there is anything, it has to be pressed twice. */
 export const leaving = (G) => [G.party?.size > 1 && 'brings everyone back to town', G.run.daily && !G.run.finish && 'ends the daily shift'].filter(Boolean);
 const sure = (ui, G, k) => ui.confirm === `mine${k}` && `Press again. It ${and(leaving(G))}`;
+/** Why a Threat Level is not open yet. Only the next one says what to do about it. */
+const shut = (h, t) => (t > h.tierUnlocked + 1 ? 'Locked' : `Beat ${ZONES.at(-1).who.replace('The', 'the')}`);
 /** Your mines, one for each Threat Level, to go to and fro between. Nothing until there is a second one. */
 function mineRow(ui, G) {
   const h = G.hero, at = mineOf(h.run); if (G.guest) return ''; if (h.tierUnlocked < 2) return at === 1 ? '' : btn('mine', `<b>Back to your own mine</b><small>${sure(ui, G, 1) || 'Just as you left it'}</small>`, { d: { k: 1 }, cls: 'go' });
-  const all = [1, 2, 3, ...(at === 'over' || h.mines.over ? ['over'] : [])], ask = all.map((k) => sure(ui, G, k)).find(Boolean), fresh = untried(h);
-  const note = (k) => (k > h.tierUnlocked ? `Beat ${ZONES.at(-1).who.replace('The', 'the')}` : k === fresh ? 'New' : `Lift to ${lower(Math.max(...minesLifts(h, k)))}`);
+  const all = [...THREATS, ...(at === 'over' || h.mines.over ? ['over'] : [])], ask = all.map((k) => sure(ui, G, k)).find(Boolean), fresh = untried(h);
+  const note = (k) => (k > h.tierUnlocked ? shut(h, k) : k === fresh ? 'New' : `Down to ${Math.max(...minesLifts(h, k)) - (k === 'over' ? FLOORS : 0)}`);
   return `<div class="tiers mines"><span>Threat Level</span>${all.map((k) => btn('mine', `${num(k)}<small>${note(k)}</small>`, { d: { k }, off: k > h.tierUnlocked, cls: k === at ? 'sel' : '' })).join('')}</div>${ask ? `<div class="note warn">${ask}.</div>` : ''}`;
 }
 /** The way up to a Threat Level that you have just opened. */
@@ -44,7 +46,7 @@ const raise = (ui, G, t, small) => btn('mine', `<b>Start ${TIER_NAMES[t]}</b><sm
 /** Shown once, when you are back in town after opening it. */
 export function raisePanel(ui, G) {
   const t = untried(G.hero); if (!t) return '';
-  return panel('left raise', `${TIER_NAMES[t - 1]} cleared`, `<p class="say">${ZONES.at(-1).who} is dead, and ${TIER_NAMES[t]} is open.</p><dl class="facts"><dt>New</dt><dd>A mine of its own, from floor 1. Monsters are level ${floorLevel(1, t)} to ${floorLevel(FLOORS, t) + 1}, and drop better gear</dd><dt>Yours</dt><dd>Level, skills, gear, stash and credits all come with you</dd><dt>Kept</dt><dd>${TIER_NAMES[t - 1]} stays as you leave it, with every lift you found. Change between them at the Mine Lift whenever you like</dd></dl>${raise(ui, G, t, 'You start right here in town, at the lift')}${btn('close', 'Not yet', { cls: 'wide' })}`);
+  return panel('left raise', `${TIER_NAMES[t - 1]} cleared`, `<p class="say">${ZONES.at(-1).who} is dead, and ${TIER_NAMES[t]} is open.</p><dl class="facts">${G.hero.renamed ? `<dt>Changed</dt><dd>What was called Midnight until now is ${TIER_NAMES[3]}. This one is new, and harder</dd>` : ''}<dt>New</dt><dd>A mine of its own, from floor 1. Monsters are level ${floorLevel(1, t)} to ${floorLevel(FLOORS, t) + 1}, and drop better gear</dd><dt>Yours</dt><dd>Level, skills, gear, stash and credits all come with you</dd><dt>Kept</dt><dd>${TIER_NAMES[t - 1]} stays as you leave it, with every lift you found. Change between them at the Mine Lift whenever you like</dd></dl>${raise(ui, G, t, 'You start right here in town, at the lift')}${btn('close', 'Not yet', { cls: 'wide' })}`);
 }
 
 /** The shift you are on, in one line. Nothing if there is nothing special about it. */
@@ -111,6 +113,6 @@ export function deskPanel(ui, G) {
   if (at === 'book') return panel('left desk', 'Dot', `${owed || `<p class="say">${ui.dot || ui.line}</p>`}${bar}<div class="scroll choice book">${T.body}</div>`, sub);
   const next = at === 'over' ? 0 : untried(h), up = next && !owed ? `<div class="offer open"><div><b>${TIER_NAMES[next]} is open</b><small>${sure(ui, G, next) || 'You do not need a contract to start it'}</small></div>${btn('mine', `Start ${TIER_NAMES[next].replace('Threat ', '')}`, { d: { k: next }, cls: 'primary' })}</div>` : '';
   // Nobody needs to hear about Threat Levels until there is one to choose
-  const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}, tougher as you level up</small></span>${[1, 2, 3].map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? `<small>Beat ${ZONES.at(-1).who.replace('The', 'the')}</small>` : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
+  const levels = h.tierUnlocked < 2 || at === 'over' ? '' : `<div class="tiers"><span>Threat Level<small>Monsters ${floorLevel(1, tier)} to ${floorLevel(at === 'daily' ? ZONES[0].to : FLOORS, tier) + 1}, tougher as you level up</small></span>${THREATS.map((t) => btn('tier', `${TIER_NAMES[t].replace('Threat Level ', '')}${t > h.tierUnlocked ? `<small>${shut(h, t)}</small>` : ''}`, { d: { t }, off: t > h.tierUnlocked, cls: t === tier ? 'sel' : '' })).join('')}</div>`;
   return panel('left desk', 'Dot', `${owed || up || say}${bar}${levels}<div class="scroll choice">${T.body}</div>${warning(G, at, tier)}<div class="row">${btn('newshift', T.start, { d: T.plain ? {} : { first: 1 }, cls: 'primary' })}${T.plain ? btn('plainshift', next && tier === next ? `Start Level ${num(next)}, no contract` : 'New mine, no contract') : ''}</div>`, sub);
 }

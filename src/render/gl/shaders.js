@@ -132,8 +132,8 @@ ${PREV_IN}
 flat out int fW; // whose part this is: their column in the table that figures.js fills in
 #endif
 uniform sampler2D uVis; uniform vec2 uLevel; uniform mat4 uStudio;
-out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec3 vA; flat out vec4 fT; flat out vec4 fR; flat out vec4 fG; flat out vec3 r0; flat out vec3 r1; flat out vec3 r2; flat out float fV; flat out float fL; flat out float fK;
-void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; vN=vec3(aN,1.-abs(aN.x)-abs(aN.y)); if(vN.z<0.) vN.xy=(1.-abs(vN.yx))*vec2(vN.x<0.?-1.:1.,vN.y<0.?-1.:1.); vN=normalize(vN); r0=i0.xyz; r1=i1.xyz; r2=i2.xyz; vC=vec4(pow(aC.rgb,vec3(2.2)),aC.a); vM=aM; fL=floor(aM.w*255.+.5); fK=1.; if(fL>63.){ fL-=64.; fK=.3; } vA=aA.xyz; fT=iT; fR=iR; fG=iG;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec4 vA; flat out vec4 fT; flat out vec4 fR; flat out vec4 fG; flat out vec3 r0; flat out vec3 r1; flat out vec3 r2; flat out float fV; flat out float fL; flat out float fK;
+void main(){ vec4 p=vec4(aP,1.); vP=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vO=aP; vN=vec3(aN,1.-abs(aN.x)-abs(aN.y)); if(vN.z<0.) vN.xy=(1.-abs(vN.yx))*vec2(vN.x<0.?-1.:1.,vN.y<0.?-1.:1.); vN=normalize(vN); r0=i0.xyz; r1=i1.xyz; r2=i2.xyz; vC=vec4(pow(aC.rgb,vec3(2.2)),aC.a); vM=aM; fL=floor(aM.w*255.+.5); fK=1.; if(fL>191.){ fL-=192.; fK=.02; } else if(fL>127.){ fL-=128.; fK=.05; } else if(fL>63.){ fL-=64.; fK=.3; } vA=aA; fT=iT; fR=iR; fG=iG;
 #ifdef FIGURES
   float q=floor(iR.a*.125+.001); fR.a=iR.a-q*8.; fW=int(q+.5);
 #endif
@@ -149,8 +149,9 @@ out vec4 oC; uniform vec3 uEye,uKey; uniform float uOld; // old: the interface, 
 #else
 ${GOUT}
 in vec2 vMv;
+#define uEye VC
 #endif
-in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec3 vA; flat in vec4 fT; flat in vec4 fR; flat in vec4 fG; flat in vec3 r0; flat in vec3 r1; flat in vec3 r2; flat in float fV; flat in float fL; flat in float fK; uniform sampler3D uNoise;
+in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec4 vA; flat in vec4 fT; flat in vec4 fR; flat in vec4 fG; flat in vec3 r0; flat in vec3 r1; flat in vec3 r2; flat in float fV; flat in float fL; flat in float fK; uniform sampler3D uNoise;
 #ifdef FIGURES
 uniform sampler2D uWho; flat in int fW; vec4 w0,w1,w2,w3; // the light behind them and their soot; where it comes from and how bright it is; how high they are wet, how much, their dust, and who; the colour of the dust and what still glows
 // How far a bump of this noise leans, for folds and dents. l: the size of a step
@@ -159,6 +160,13 @@ vec3 lean(vec3 p,float l){ float h=texture(uNoise,p).x; return (vec3(texture(uNo
 void main(){
   if(fV<.02) discard; vec3 on=normalize(vN); vec4 a; vec3 b; vec2 rm; tri(fL,vO*2.1,on,a,b,rm);
   bool shell=fL==16.,meat=fL==17.,horn=fL==18.,organic=fL==12.||fL==4.||fL==8.||(fL>15.&&fL<25.); vec3 nz=texture(uNoise,vO*1.7+fL).xyz; vec3 base=vC.rgb*mix(vec3(1),fT.rgb,vC.a); vec3 alb=base*min(a.rgb*a.rgb*2.,vec3(1.6)); float rough=sat(mix(vM.x,rm.x,.45)),metal=vM.y,ao=vA.x; float glow=vM.z;
+  bool fine=fK<.1; if(fine){ base=vC.rgb+fT.rgb*vC.a; alb=base*(.55+.9*a.r)*(1.+1.5*smoothstep(.5,1.,vA.y)*(1.-glow)); rough=sat(mix(vM.x,rm.x,.15)); } // tiers 5 to 7: colour is laid over the metal and not mixed into it, so there is no pale seam between them, and the edges are polished
+  bool cold=fK<.03,clear=cold&&metal<.5; vec3 cool=vec3(0);
+  if(clear){ // ice: the colour of its light, deep where you look into a face, pale at the rims, in the cracks inside and where snow lies on it. What it is painted with only says how pale it is
+    vec3 w3=normalize(vec3(dot(r0,on),dot(r1,on),dot(r2,on))),see=r0*uEye.x+r1*uEye.y+r2*uEye.z,q=(vO-see*.03)*13.; float nv=abs(dot(w3,uEye)),rim=smoothstep(.08,.95,vA.y),c1=abs(fract(dot(q,vec3(.8,.5,.33))+nz.y*.8)-.5)*2.,c2=abs(fract(dot(q,vec3(-.45,.8,.4))*.7+nz.x)-.5)*2.,cloud=texture(uNoise,(vO-see*.06)*2.6).y;
+    float sky=dot(reflect(-uEye,w3),vec3(-.28,.35,.894)),p=sat(vC.r*.5+.4*rim+.5*smoothstep(.1,1.,sky)-.22*smoothstep(.3,-.7,sky)+.11*(smoothstep(.86,1.,c1)+smoothstep(.9,1.,c2))+(cloud-.5)*1.1);
+    vec3 g=mix(fG.rgb,vec3(dot(fG.rgb,vec3(.3,.45,.25))),.1); alb=p<.4?mix(g*g*.08+g*.015,g*(.24+.2*g),p/.4):mix(g*(.24+.2*g),mix(g,vec3(1),.72)*.8,(p-.4)/.6); cool=(alb*1.15+g*g*.14)*glow; glow=0.; rough=.14+.2*rim; metal=.3; ao=.85; }
+  else if(cold){ float w=smoothstep(.72,1.,vA.y+(nz.x-.5)*.5)*(.3+.7*sat(dot(r2,on)/max(length(r2),1e-3)*1.5)); alb=mix(alb,vec3(.34,.45,.5),w*.6); metal*=1.-w*.7; rough=mix(rough,.8,w); } // steel in the cold: frost along its edges, most of it where snow would lie
   // bare metal shows on the edges, dirt gathers in the creases
   float wear=smoothstep(.34,.72,vA.y+(a.a-.5)*.55+(nz.x-.5)*.5)*(1.-glow)*fK; 
 #ifdef STUDIO
@@ -172,7 +180,7 @@ void main(){
     if(shell||horn){ float rub=smoothstep(.25,.8,vA.y+(a.a-.5)*.4+(nz.x-.5)*.35); alb=mix(alb,min(alb*2.1+vec3(.03,.026,.022),vec3(.75)),rub*.62); rough=mix(rough,.46,rub*.5); }
   }
   float grime=sat((1.-ao)*1.1+vA.z*.35)*(organic?.35:.6)*(.6+.8*nz.y); alb=mix(alb,alb*vec3(.22,.17,.13),grime*(1.-glow)); rough=mix(rough,.9,grime*.5);
-  vec3 n=on+b*(organic?.8:fL==11.?.55:.4); bool who=fR.a>3.;
+  vec3 n=on+(clear?(nz-.5)*.16:b*(organic?.8:fL==11.?.55:.4)); bool who=fR.a>3.;
 #ifdef FIGURES
   w0=texelFetch(uWho,ivec2(fW,0),0); w1=texelFetch(uWho,ivec2(fW,1),0); w2=texelFetch(uWho,ivec2(fW,2),0); w3=texelFetch(uWho,ivec2(fW,3),0); bool fig=fW>0,cloth=fL==11.; float shine=fL==14.?1.:fL==10.?.42:fL==16.?.4:organic?.2:0.,dusty=0.,id=abs(w2.w),damp=0.,burnt=0.,hot=0.,fuzz=0.;
   if(fig){ who=who||w2.w<0.;
@@ -191,7 +199,9 @@ void main(){
 #endif
   float fz=who?fR.a-4.:fR.a; if(fz>.01){ float ice=sat(fz*1.3-.35*nz.z); alb=mix(alb,vec3(.42,.66,.8)*(.7+.5*nz.x),ice*.85); rough=mix(rough,.1,ice); metal*=1.-ice; n+=(nz-.5)*.6*ice; }
   vec3 N=normalize(vec3(dot(r0,n),dot(r1,n),dot(r2,n))); float fr=pow(1.-sat(dot(N,VC)),2.5);
-  vec3 gc=mix(vC.rgb,fG.rgb,vC.a); float face=sat(dot(N,VC)); float body=organic?.2*(.1+1.3*face*face)*(1.-.7*smoothstep(.48,.76,a.a))*(.5+nz.y):1.; if(organic){ gc=mix(gc*gc*.9,gc*1.05+vec3(.05,.04,.015)*face*face,face); alb=mix(alb,gc*(.1+.4*a.a),sat(glow*2.2)); } vec3 em=gc*glow*6.*fG.a*(.75+.5*nz.x)*body+fR.rgb*fr*(.75+.5*nz.y)+vec3(1.,.85,.7)*fT.a*(1.6+3.*fr)+vec3(.25,.6,.9)*fz*fr*1.2;
+  vec3 gc=fine?fG.rgb:mix(vC.rgb,fG.rgb,vC.a); float face=sat(dot(N,VC)); float body=organic?.2*(.1+1.3*face*face)*(1.-.7*smoothstep(.48,.76,a.a))*(.5+nz.y):1.; if(organic){ gc=mix(gc*gc*.9,gc*1.05+vec3(.05,.04,.015)*face*face,face); alb=mix(alb,gc*(.1+.4*a.a),sat(glow*2.2)); } vec3 em=gc*glow*6.*fG.a*(.75+.5*nz.x)*body+fR.rgb*fr*(.75+.5*nz.y)+vec3(1.,.85,.7)*fT.a*(1.6+3.*fr)+vec3(.25,.6,.9)*fz*fr*1.2;
+  // their light is hottest along the middle and dies towards the edge, where it is nearly dark
+  em+=cool*6.*fG.a; if(fine&&!cold){ float h=smoothstep(.25,.97,abs(dot(normalize(vec3(dot(r0,on),dot(r1,on),dot(r2,on))),VC))),w=1.+.9*sat(1.-3.*dot(gc,vec3(.2,.7,.1))); em+=((gc*(.06+.94*h)+gc.r*vec3(0,.17,.01)*h*h)*glow*w+gc*pow(vA.w,5.)*.1*w)*6.*fG.a-gc*glow*6.*fG.a*(.75+.5*nz.x)*body; }
 #ifdef FIGURES
   if(fig){ vec3 S=normalize(vec3(dot(r0,on),dot(r1,on),dot(r2,on))); float turn=1.-sat(dot(S,VC)),side=sat(dot(S,w1.xyz)*.8+.3); // the edge itself: thin, only on the side the light comes from, and on paint in the colour of the paint, or a blue marine turns white
     em+=w0.rgb*(fL==10.?.35+alb*1.3:vec3(1.))*smoothstep(.56,.93,turn)*side*(.5+.5*ao)*(1.+.8*damp)*(1.-.6*burnt)*1.5; em+=w0.rgb*alb*fuzz*turn*turn*side*1.4*(1.-damp);
@@ -199,7 +209,7 @@ void main(){
     if(hot>.01) { float q=burnt*(1.-burnt)*4.,s=texture(uNoise,vO*9.+id).x; em+=vec3(1.,.17,.02)*q*q*hot*hot*smoothstep(.64,.78,s)*2.2; } }
 #endif
 #ifdef STUDIO
-  vec3 V=uEye,c=gc*gc*glow*2.6+gc*glow*.55; fr=pow(1.-sat(dot(N,V)),2.5);
+  vec3 V=uEye,c=gc*gc*glow*2.6+gc*glow*.55+cool*1.6; if(fine&&!cold){ float h=smoothstep(.25,.97,abs(dot(normalize(vec3(dot(r0,on),dot(r1,on),dot(r2,on))),V))); c=(gc*(.05+.95*h)+gc.r*vec3(0,.17,.01)*h*h)*glow*1.5+gc*pow(vA.w,5.)*.17; } fr=pow(1.-sat(dot(N,V)),2.5);
   c+=brdf(alb,rough,metal,N,V,normalize(uKey),.1)*vec3(1.,.93,.82)*5.*(.35+.65*ao); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.9,.4,.15)),.2)*mix(vec3(.45,.65,1.)*4.,vec3(1.,.72,.45)*1.7,uOld); c+=brdf(alb,rough,metal,N,V,normalize(vec3(.1,-.9,.5)),.2)*vec3(1.,.8,.6)*2.;
   vec3 f0=mix(vec3(.04),alb,metal); c+=(alb*(1.-metal)*vec3(.34,.38,.46)+envir(reflect(-V,N),rough,mix(vec3(.55,.6,.7),vec3(.46,.39,.3),uOld),mix(vec3(.75,.7,.62),vec3(.62,.5,.36),uOld))*(f0+(1.-f0)*fr*.6*(1.-rough)))*ao; c+=mix(vec3(.3,.5,.75)*.25,vec3(.5,.36,.2)*.08,uOld)*fr;
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); oC=vec4(pow(sat(c),vec3(1./2.2)),1.);
