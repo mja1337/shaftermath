@@ -23,10 +23,10 @@ export const EPIC_COLOR = '#58f5e6';
 export const isEpic = (it) => Boolean(it?.protocol && PROTOCOL[it.protocol]?.epic);
 export const CHIP_COLOR = '#ffa24d';
 const SOCKETED_COLOR = '#9aa3ad';
-/** Chips that already get a beam, so the quiet cue matches them by default. */
+/** Chips that already get a beam. The Chips filter marks these when it is on. */
 export const BEAM_CHIPS = ['IRO', 'PYR', 'OMN'];
-/** Default pickup-cue toggles. Rare, Magic and Upgrades stay off so the mark stays scarce. */
-export const LOOT_CUE = { unique: true, set: true, corker: true, sockets: true, relics: true, rare: false, magic: false, upgrades: false };
+/** Default pickup-cue toggles. Every filter starts off, so ground loot looks as it did before the cue. */
+export const LOOT_CUE = { unique: false, set: false, corker: false, sockets: false, relics: false, rare: false, magic: false, upgrades: false };
 
 /**
  * Whether a ground item gets the quiet pickup mark.
