@@ -69,6 +69,9 @@ export class OnlineLobby {
     }
   }
 
+  /** No-op for online room codes (the Worker does not maintain a LAN lobby listing yet). */
+  tell() {}
+
   close() {
     const ws = this.ws; this.open = false; this.ws = null;
     if (ws && ws.readyState < 2) ws.close(1000, 'Host closed room');

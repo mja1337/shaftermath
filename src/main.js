@@ -166,7 +166,7 @@ function step(now) {
   const ruled = performance.now(); if (G) { renderer.mapMode = ui.touch ? settings.map || 1 : settings.map === 1 && ui.noMap ? 0 : settings.map; renderer.draw(G, dt, { focus: ui.busy && ui.pad ? null : controls.focus, eyed: controls.eyed, showNumbers: settings.numbers }); } else renderer.idle(dt);
   ui.lesson.update(dt, G, (x, y, z) => renderer.toPage(x, y, z)); const done = performance.now(); renderer.script = done - began; perf.frame(ms, ruled - began, done - ruled, renderer, G);
   if (boot) loading();
-  if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell(about()); }
+  if (lobby && G && (tellT -= dt) <= 0) { tellT = 1; lobby.tell?.(about()); }
   if (G && (markT -= dt) <= 0) { markT = 4; mark(); } if ((lampT -= dt) <= 0) { lampT = 2; if (handheld()) awake(Boolean(G?.party || ui.reply || (ui.invite && ui.screen === 'friends'))); }
   if (G && !G.duel && (asideT -= dt) <= 0) { asideT = 30; setAside(); }
 }
@@ -187,7 +187,7 @@ requestAnimationFrame(frame);
 new Worker(new URL('./core/beat.js', import.meta.url), { type: 'module' }).onmessage = () => {
   const now = performance.now(), gap = (now - last) / 1000; if (!G?.party || gap < 0.12) return; last = now;
   for (let left = Math.min(gap, 0.5); left > 0.001 && G; left -= 1 / 30) G.update(Math.min(left, 1 / 30), controls.none(G));
-  if (lobby && G && (tellT -= gap) <= 0) { tellT = 1; lobby.tell(about()); }
+  if (lobby && G && (tellT -= gap) <= 0) { tellT = 1; lobby.tell?.(about()); }
 };
 
 addEventListener('error', (e) => fault(e.error || e.message)); addEventListener('unhandledrejection', (e) => fault(e.reason));

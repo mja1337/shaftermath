@@ -46,7 +46,7 @@ import * as K from './pack.js';
 /** Seconds between position updates, how long a move between two of them takes, and how long a silent player is kept. */
 /** Everybody's number: the host is 0. */
 const PLACES = Array.from({ length: SEATS }, (_, i) => i);
-const TICK = 0.05, GLIDE = 0.065, SILENT = 12, LAST = 1.5; // LAST: seconds with everybody down before a Hardcore team is lost
+const TICK = 0.05, GLIDE = 0.065, SILENT = 300, LAST = 1.5; // SILENT: seconds a player may be away (e.g. phone backgrounded) before removal; LAST: seconds with everybody down before a Hardcore team is lost
 /** Seconds between looks at whether everyone sees the same floor, how many looks in a row have to find the same difference, and how soon a floor may be sent again. */
 const LOOK = 4, SURE = 3, MEND = 20;
 /** Seconds between lines in the log about how the connection is doing. */
