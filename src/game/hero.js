@@ -8,7 +8,7 @@ import { BASES, SLOTS, MELEE_TYPES, GUN_TYPES, PICKS, pairFor, barred } from '..
 import { SET, UNIQUE, PROTOCOL, CHIPS, powersOf } from '../data/named.js';
 import { addStats } from '../data/stats.js';
 import { cleanForms, formOf, skillIn, canPick, FORMS } from '../data/forms.js';
-import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip, keepOld } from './items.js';
+import { itemStats, itemProcs, itemArmour, weaponDamage, reqLevel, baseOf, makeChip, keepOld, worthCue as itemCue, LOOT_CUE } from './items.js';
 import { makeGrid, autoPlace, findSpot, removeItem } from './grid.js';
 import { STACK, countOf, stow, takeOut } from './tray.js';
 import { clamp, uid, newSeed } from '../core/util.js';
@@ -260,6 +260,12 @@ export function placeFor(hero, S, it) {
 export function dull(hero, S, it) {
   if (it.chip || it.relic || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
   if (barred(hero.cls, baseOf(it).type) || (slot === 'offhand' && pairs(it))) return true; if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
+}
+/** Quiet pickup mark: filters from settings.loot when those toggles exist, otherwise the plan defaults. */
+export function worthCue(hero, S, it, filters) {
+  if (itemCue(it, filters)) return true;
+  const f = filters && typeof filters === 'object' ? { ...LOOT_CUE, ...filters } : LOOT_CUE;
+  return Boolean(f.upgrades && it && !it.chip && !it.relic && hero && S && !dull(hero, S, it));
 }
 
 /** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */

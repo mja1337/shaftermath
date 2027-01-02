@@ -23,6 +23,28 @@ export const EPIC_COLOR = '#58f5e6';
 export const isEpic = (it) => Boolean(it?.protocol && PROTOCOL[it.protocol]?.epic);
 export const CHIP_COLOR = '#ffa24d';
 const SOCKETED_COLOR = '#9aa3ad';
+/** Chips that already get a beam, so the quiet cue matches them by default. */
+export const BEAM_CHIPS = ['IRO', 'PYR', 'OMN'];
+/** Default pickup-cue toggles. Rare, Magic and Upgrades stay off so the mark stays scarce. */
+export const LOOT_CUE = { unique: true, set: true, corker: true, sockets: true, relics: true, rare: false, magic: false, upgrades: false };
+
+/**
+ * Whether a ground item gets the quiet pickup mark.
+ * filters: settings.loot when those toggles exist; otherwise the defaults above.
+ * Upgrades are decided next to dull(), because they need the wearer.
+ */
+export function worthCue(it, filters) {
+  if (!it) return false;
+  const f = filters && typeof filters === 'object' ? { ...LOOT_CUE, ...filters } : LOOT_CUE;
+  if (it.relic || it.chip) return Boolean(f.relics) && (Boolean(it.relic) || BEAM_CHIPS.includes(it.chip));
+  if (isCorker(it)) return Boolean(f.corker);
+  if (it.rarity === 'unique') return Boolean(f.unique);
+  if (it.rarity === 'set') return Boolean(f.set);
+  if (it.rarity === 'rare') return Boolean(f.rare);
+  if (it.rarity === 'magic') return Boolean(f.magic);
+  if (it.rarity === 'normal' && it.sockets) return Boolean(f.sockets);
+  return false;
+}
 
 // One-in-N odds for each item, before Rare Tech bonuses. These are the slot machine's reels.
 export const ODDS = { unique: 320, set: 240, rare: 18, magic: 3.4 };

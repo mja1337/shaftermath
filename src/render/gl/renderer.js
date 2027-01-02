@@ -38,6 +38,8 @@ import { brightness, working } from '../../game/office.js';
 import { isRock } from '../../game/path.js';
 import { ELITE_MODS } from '../../data/monsters.js';
 import { RELICS } from '../../data/relics.js';
+import { worthCue } from '../../game/hero.js';
+import { settings } from '../../core/save.js';
 import { liftOn, nth } from '../../data/depth.js';
 import { power } from '../../game/memos.js';
 import { warded } from '../../game/combat.js';
@@ -312,8 +314,10 @@ export class GLRenderer extends Renderer {
 
   drop(g, t) {
     const k = clamp(g.t / 0.4, 0, 1), x = lerp(g.x0, g.x, k), y = lerp(g.y0, g.y, k), z = Math.sin(k * Math.PI) * 0.95 + 0.02, spin = k < 1 ? k * 9 : 0, a = hash(g.x * 7 + g.y) * 6.28;
-    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it, 0, this.have), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
+    const G = this.game, cue = g.kind === 'item' && g.it && G && worthCue(G.hero, G.S, g.it, settings.loot);
+    this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it, 0, this.have), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : cue ? lin(g.color).map((v) => v * 0.38) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
     const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
+    if (cue && !g.beam && k === 1 && g.t > 0.4) this.fx.shape(7, g.x, g.y, 0.034, 0.68, g.it.rarity === 'normal' && g.it.sockets ? [0.78, 0.84, 0.88] : c, 0.34);
     if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3); this.beam(g, c, q, t); if (g.corker) this.pillar(g, c, q, t); }
   }
   /** Credits catch the light: a little gold on the floor, and now and then a star on one of the coins, so they can be seen in passing. Each pile has its own moment. */
@@ -404,7 +408,7 @@ export class GLRenderer extends Renderer {
     this.eased(G); this.balance(); for (let i = 0; i < this.times; i++) this.paint(G, i ? 0 : dt, ui, E, seen); // more than once only in the benchmark
   }
   paint(G, dt, ui, E, seen) {
-    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom, haze = mistOf(L), lungs = haze && this.bounce?.ready && this.air?.ready && this.shape?.ready ? this.air : null; fx.air = Boolean(lungs); const fine = this.fights?.ready && !L.town && G !== this.demo ? this.fights : null; if (fx.fights !== fine) { fx.fights = fine; fine?.reset(); } if (fine) fine.fx = fx; const folk = this.folk = this.figures?.ready ? this.figures : null; folk?.begin(L, dt, fx); fx.folk = folk; this.dt = dt; for (const l of this.inst.values()) { l.n = 0; l.fig = false; } fx.begin(); this.tick++; this.tris = 0; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.bubbles = [];
+    const { gl, x, fx, Q } = this, L = G.level, p = G.p, V = L.view, T = this.T, t = G.time, Z = this.zoom, haze = mistOf(L), lungs = haze && this.bounce?.ready && this.air?.ready && this.shape?.ready ? this.air : null; fx.air = Boolean(lungs); const fine = this.fights?.ready && !L.town && G !== this.demo ? this.fights : null; if (fx.fights !== fine) { fx.fights = fine; fine?.reset(); } if (fine) fine.fx = fx; const folk = this.folk = this.figures?.ready ? this.figures : null; folk?.begin(L, dt, fx); fx.folk = folk; this.dt = dt; for (const l of this.inst.values()) { l.n = 0; l.fig = false; } fx.begin(); this.tick++; this.tris = 0; this.own(); this.sea = E.sea; this.now = t; this.floor = L; this.game = G; this.bubbles = [];
     // The camera moves in whole pixels, so nothing that stands still is ever smeared by walking. The rest of the way is made up at the very end. You move with it, or you would be the one who is smeared
     const sx = (U * Z * 2) / this.w, sy = (U * Z * 2) / this.h, J = this.J, out = J[0], gx = 2 / (out.w * sx), gy = 2 / (out.h * sy), ex = this.cam.x / U, ey = -this.cam.y / U, cx = Math.round(ex / gx) * gx, cy = Math.round(ey / gy) * gy, rest = [(ex - cx) * sx * 0.5, (ey - cy) * sy * 0.5]; this.hero = p; this.slide = [(cx - ex) * 0.70711 - (cy - ey) * 1.41421, (ex - cx) * 0.70711 - (cy - ey) * 1.41421];
     const halfW = this.w / 2 / Z / 32, halfH = this.h / 2 / Z / 16, near = (o, m = 2) => Math.abs(o.x - o.y - (p.x - p.y)) < halfW + m && Math.abs(o.x + o.y - (p.x + p.y)) < halfH + m + 3;
