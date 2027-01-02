@@ -54,7 +54,7 @@ const fewer = (lights) => {
   } for (const l of out) { delete l.k; l.r *= 0.88; } return out;
 };
 /** zone: 1 is the waterworks and 2 Head Office, where each kind of floor stands for something else. 3 is the Deep Seam, which is mostly rock with something growing in it, and 4 the Kettle, where every wall is built and wiped down daily. fine: on Ultra the tops of built walls are a mesh of their own, made piece by piece (dress.js), in place of the plain lids. */
-export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, slum, seed, objs, no = 0, fine = false }, step) {
+export async function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, slum, seed, objs, no = 0, fine = false }, step) {
   const deep = zone === 1, office = zone === 2, seam = zone === 3, kettle = zone === 4, busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
   const at = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? tiles[y * w + x] : 0), K = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? kind[y * w + x] : 0), L = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? look[y * w + x] : 0), W = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? wall[y * w + x] : 0);
   const floorM = new Mesh(), wallM = new Mesh(), topM = fine ? new Mesh() : null, extras = [], lights = [], lid = (...a) => { if (!fine) wallM.box(...a); }, dress = fine && dresser({ m: topM, at, W, L, hash, seed });
@@ -398,7 +398,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, sl
     if (slum && !town) for (let y = max(1, cy); y < min(h - 1, cy + CH); y++) for (let x = max(1, cx); x < min(w - 1, cx + CH); x++) for (const d of [0, 1]) { // from one wall to the wall across the street
       if (at(x, y) || W(x, y) !== 1) continue; let n = 0; while (n < 5 && at(x + (d ? 0 : n + 1), y + (d ? n + 1 : 0))) n++; if (n < 2 || n > 4 || hash(x + d * 9, y, seed + 81) > (K(x + (d ? 0 : 1), y + (d ? 1 : 0)) === 16 ? 0.3 : 0.12)) continue; const q = d ? [x + 0.5, y + n + 1.3] : [x + n + 1.3, y + 0.5]; if (hash(x, y, seed + 82) < 0.85) cable([x + (d ? 0.5 : 1.02), y + (d ? 1.02 : 0.5), 1.42], [...q, 1.5], 0.24, n - 1);
     }
-    floorM.close(); wallM.close(); topM?.close(); step?.(0.02 + 0.9 * (++chunksDone / chunks));
+    floorM.close(); wallM.close(); topM?.close(); if (step) { step(0.02 + 0.9 * (++chunksDone / chunks)); await new Promise((ok) => setTimeout(ok, 0)); }
   }
   // Small debris: never in the way, mostly along the walls
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
