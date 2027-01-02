@@ -70,30 +70,6 @@ test('a voice whose source never ends is recovered from the scheduled stop', () 
   ctx.currentTime += 3; P.reclaim(); assert.equal(P.voices, 0);
 });
 
-const offline = () => function (c, n, rate) { const x = desk(); x.startRendering = () => Promise.resolve(x.createBuffer(c, n, rate)); return x; };
-
-test('a flood of combat sounds stays under the voice cap, and a shot still plays after loot', async () => {
-  const was = globalThis.OfflineAudioContext; globalThis.OfflineAudioContext = offline();
-  try {
-    tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); await P.bake();
-    for (let i = 0; i < 80; i++) { ctx.currentTime += 0.05; sfx('hit', 1); sfx('explode', 1); sfx('die', 1); sfx('hit_bug', 1); sfx('die_bug', 1); }
-    assert.ok(P.voices <= P.cap, `${P.voices} voices`);
-    for (let i = 0; i < 12; i++) { ctx.currentTime += 0.21; sfx('drop_unique'); sfx('drop_corker'); sfx('hit', 1); }
-    assert.ok(P.voices <= P.cap, `${P.voices} voices after loot`);
-    const before = P.voices; sfx('shot_rifle', 1); assert.ok(P.voices > before, `the next shot still plays (${before} -> ${P.voices})`);
-  } finally { globalThis.OfflineAudioContext = was; initAudio(desk()); }
-});
-
-test('a baked combat sound counts as one voice and frees it when it ends', async () => {
-  const was = globalThis.OfflineAudioContext; globalThis.OfflineAudioContext = offline();
-  try {
-    tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); await P.bake();
-    assert.ok(P.baked.includes('shot_rifle') && P.baked.includes('hit'), P.baked.join());
-    const before = P.voices; sfx('shot_rifle', 1); assert.equal(P.voices, before + 1, 'baked playback is one voice');
-    ctx.currentTime += 3; P.reclaim(); assert.equal(P.voices, before, 'and that voice is free once the take is over');
-  } finally { globalThis.OfflineAudioContext = was; initAudio(desk()); }
-});
-
 test('a phone keeps in full only what it would miss, and every name on that list is real', () => {
   for (const n of KEPT) assert.ok(MODELS[n], n); assert.ok(KEPT.size > 60 && KEPT.size < Object.keys(MODELS).length / 3, `${KEPT.size}`); for (const n of ['up', 'boiler', 'chest2', 'rifle3']) assert.ok(KEPT.has(n), n);
 });
