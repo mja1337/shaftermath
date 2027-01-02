@@ -174,7 +174,18 @@ export class Game {
     if (L.memos?.length && !L.noticed) { L.noticed = true; this.message(`Changed by your accidents: ${L.memos.map((m) => `${MEMOS[m.id].short}${m.cert ? '' : `, but ${MEMOS[m.id].but}`}`).join(' · ')}`, '#ffcf8a'); }
     if (L.town && !this.hero.lesson && !this.hero.kills && !Object.keys(this.hero.tales || {}).length) this.message('Everyone here remembers the night it happened. Go and say hello', '#ffe9b0');
     this.party?.arrived();
-    this.save();
+    this.hold?.(L); this.pendingSave = true; this.drawn = false; this.holdSave = 0;
+  }
+  /** Starts the mesh of a floor the player is standing next to a way into. */
+  ahead() {
+    if (!this.mesh || this.p.dead) return; const L = this.level, p = this.p, near = (o) => Math.hypot(o.x - p.x, o.y - p.y) < 3.2;
+    const warm = (f) => { if (f == null || f === L.floor || f < 0) return; if (this.guest && !this.levels[f]) return; if (f && !this.reachable(f)) return; this.mesh(this.levels[f] || this.floorAt(f)); };
+    for (const o of L.objs) {
+      if (!near(o)) continue;
+      if (o.type === 'down') warm(L.floor + 1); else if (o.type === 'up') warm(L.floor - 1);
+      else if (o.type === 'lift' && liftOn(this.run, o)) warm(L.town ? [...this.run.lifts].sort((a, b) => a - b).at(-1) : 0);
+      else if (o.type === 'portal') warm(L.town ? this.portals[o.seat]?.floor : 0);
+    }
   }
   /** Your own bodies on this floor. */
   layBodies() {
@@ -611,7 +622,7 @@ export class Game {
     rouse(this, o); this.message('The wall gives way. There is a hidden room behind it.', '#ffe45c'); this.rumble(0.8, 0.5, 260);
   }
   /** During a duel the save keeps the supplies you came in with, so closing the page then loses nothing. */
-  save() { this.sinceSave = 0; const D = this.duel; this.ui.save?.(D ? { ...this.hero, ...D.kit, held: this.hero.held || D.bag[0] || null } : this.hero); }
+  save() { this.sinceSave = 0; this.pendingSave = false; const D = this.duel; this.ui.save?.(D ? { ...this.hero, ...D.kit, held: this.hero.held || D.bag[0] || null } : this.hero); }
 
   // ---------- the clock ----------
   update(dt, ctl) {
@@ -641,7 +652,8 @@ export class Game {
     this.updateItems(dt);
     p.shards = this.S.knack?.orbit || 0; tickSpree(this, dt);
     tickGlory(this, p, dt); tickShards(this, p, dt); tickTalk(this, p); if (this.party) for (const a of this.party.team.values()) { tickGlory(this, a.p, dt); if (a.floor === L.floor) tickShards(this, a.p, dt); tickTalk(this, a.p); } updateFx(this, dt); knocking(this, dt);
-    this.party?.tick(dt);
+    this.party?.tick(dt); this.ahead();
+    if (this.pendingSave && (this.drawn || (this.holdSave = (this.holdSave || 0) + 1) > 1)) this.save();
     if (this.sinceSave > 20 && !this.p.dead) this.save();
   }
 

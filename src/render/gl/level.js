@@ -54,7 +54,7 @@ const fewer = (lights) => {
   } for (const l of out) { delete l.k; l.r *= 0.88; } return out;
 };
 /** zone: 1 is the waterworks and 2 Head Office, where each kind of floor stands for something else. 3 is the Deep Seam, which is mostly rock with something growing in it, and 4 the Kettle, where every wall is built and wiped down daily. fine: on Ultra the tops of built walls are a mesh of their own, made piece by piece (dress.js), in place of the plain lids. */
-export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, slum, seed, objs, no = 0, fine = false }) {
+export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, slum, seed, objs, no = 0, fine = false }, step) {
   const deep = zone === 1, office = zone === 2, seam = zone === 3, kettle = zone === 4, busy = new Set(objs.map((o) => `${floor(o[0])},${floor(o[1])}`));
   const at = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? tiles[y * w + x] : 0), K = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? kind[y * w + x] : 0), L = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? look[y * w + x] : 0), W = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? wall[y * w + x] : 0);
   const floorM = new Mesh(), wallM = new Mesh(), topM = fine ? new Mesh() : null, extras = [], lights = [], lid = (...a) => { if (!fine) wallM.box(...a); }, dress = fine && dresser({ m: topM, at, W, L, hash, seed });
@@ -385,6 +385,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, sl
     for (let q = 1; q < 8 && tall === 6; q++) for (let s = -1; s <= 2; s++) if (at(x - q + max(0, s), y - q + max(0, -s + 1)) || at(x - q, y - q + s) || at(x - q + s, y - q)) { tall = q * 0.72 + 0.2; break; }
     if (tall < 3 || legs.some((l) => hypot(l[0] - x, l[1] - y) < 13)) continue; legs.push([x, y, min(5.4, tall)]); for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) taken.add(g(x + a, y + b));
   }
+  const cols = Math.ceil((w + P * 2) / CH), rows = Math.ceil((h + P * 2) / CH), chunks = cols * rows; let chunksDone = 0; step?.(0.02);
   for (let cy = -P; cy < h + P; cy += CH) for (let cx = -P; cx < w + P; cx += CH) {
     floorM.open(cx, cy); wallM.open(cx, cy); topM?.open(cx, cy); buildFloor(cx, cy); buildRock(cx, cy);
     for (let y = max(0, cy); y < min(h, cy + CH); y++) for (let x = max(0, cx); x < min(w, cx + CH); x++) {
@@ -397,7 +398,7 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, sl
     if (slum && !town) for (let y = max(1, cy); y < min(h - 1, cy + CH); y++) for (let x = max(1, cx); x < min(w - 1, cx + CH); x++) for (const d of [0, 1]) { // from one wall to the wall across the street
       if (at(x, y) || W(x, y) !== 1) continue; let n = 0; while (n < 5 && at(x + (d ? 0 : n + 1), y + (d ? n + 1 : 0))) n++; if (n < 2 || n > 4 || hash(x + d * 9, y, seed + 81) > (K(x + (d ? 0 : 1), y + (d ? 1 : 0)) === 16 ? 0.3 : 0.12)) continue; const q = d ? [x + 0.5, y + n + 1.3] : [x + n + 1.3, y + 0.5]; if (hash(x, y, seed + 82) < 0.85) cable([x + (d ? 0.5 : 1.02), y + (d ? 1.02 : 0.5), 1.42], [...q, 1.5], 0.24, n - 1);
     }
-    floorM.close(); wallM.close(); topM?.close();
+    floorM.close(); wallM.close(); topM?.close(); step?.(0.02 + 0.9 * (++chunksDone / chunks));
   }
   // Small debris: never in the way, mostly along the walls
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -413,5 +414,5 @@ export function buildLevel({ w, h, tiles, kind, wall, look, rail, town, zone, sl
       extras.push({ m: type, p: [x + 0.15 + a * 0.7, y + 0.15 + hash(x + i, y, 55) * 0.7, 0], yaw: a * 6.28, s, glow: deep ? '#5fffd8' : k === 3 ? '#ff8a5c' : '#7dffb0' });
     }
   }
-  return { marks, floor: floorM.done(), wall: wallM.done(), top: topM?.done(), extras, lights: slum ? fewer(lights) : lights };
+  step?.(1); return { marks, floor: floorM.done(), wall: wallM.done(), top: topM?.done(), extras, lights: slum ? fewer(lights) : lights };
 }

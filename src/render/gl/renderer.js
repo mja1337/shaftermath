@@ -116,7 +116,7 @@ export class GLRenderer extends Renderer {
   idle(dt) {
     if (!this.demo) { const level = buildTown(); level.seen.fill(1); level.explored.fill(1); this.demo = { level, p: { x: 15, y: 15, dead: true, hurt: 0, face: 0, act: null, moving: false }, time: 0, shake: 0, fx: [], pets: [], floats: [], S: { lightRadius: 0 }, hero: { cls: 'marine', equip: {} } }; }
     const G = this.demo, { ctx } = this; G.time += dt; G.p.x = 14.5 + Math.cos(G.time * 0.07) * 3; G.p.y = 14 + Math.sin(G.time * 0.05) * 2.5; this.cam.x = isoX(G.p.x, G.p.y); this.cam.y = isoY(G.p.x, G.p.y) - 18; this.zoom = this.wide; this.push = 1; this.lean.x = this.lean.y = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.lost ||= this.gl.isContextLost(); const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? 1 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
+    this.lost ||= this.gl.isContextLost(); const E = !this.lost && this.geometry(G.level); if (!E || !this.ready) { super.idle(); if (!this.lost) this.wait(this.ready ? this.levels.get(G.level)?.progress || 0 : this.progress, 0.965); return; } this.scene(G, dt, {}, E, () => 1); this.shown++;
   }
   /** Draws more or fewer pixels, whichever keeps the game at 60 frames a second. In Auto, what is drawn may change as well once there are no pixels left to save, and if not even Low at its smallest can do it, Classic 2D takes over. */
   balance() {
@@ -179,22 +179,24 @@ export class GLRenderer extends Renderer {
   }
   /** Whether a level gets walls and floors with a real shape: on Ultra, and only down the mine. The town has the least time to spare. */
   shapely(L) { return Boolean(this.Q.bounce && this.air && !L.town && !L.arena); }
-  /** The level's geometry. Built in the background, so the first call for a level returns nothing. */
-  geometry(L) {
+  /** The level's geometry. Built in the background, so the first call for a level returns nothing. here: this is the floor being drawn, so it stays at the front of the cache. */
+  geometry(L, here = true) {
     const fine = this.shapely(L); let e = this.levels.get(L); if (e) { if (e.ready && e.fine !== fine && !e.again) { e.again = true; this.assets.level({ ...e.plan, fine }).then((r) => { if (this.levels.get(L) !== e) return; const n = uploadLevel(this.x, r); e.free(); Object.assign(e, { floor: n.floor, wall: n.wall, top: n.top, fine, again: false }); }).catch((err) => { console.error(err); }); } // another setting: the old shape stays up until the new one is made
-      if (this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
+      if (here && this.lastL !== L) { this.levels.delete(L); this.levels.set(L, e); this.lastL = L; } return e.ready ? e : null; }
     // Hidden rooms are built open, with a boulder in the doorway, so nothing has to be rebuilt when the wall comes down
     const open = { ...L, tiles: L.tiles.slice(), view: null }; for (const o of L.objs) if (o.type === 'crack') open.tiles[(o.y | 0) * L.w + (o.x | 0)] = 1; this.prepare(open); const V = open.view;
-    if (!L.view) this.prepare(L); e = { ready: false, stains: new WeakSet() }; this.levels.set(L, e); e.fine = fine; if (fine && this.surf && this.shape.ready) this.shape.set(placeOf(L), this.surf); // now, while there is nothing to see yet
-    this.assets.level(e.plan = { fine, w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, no: L.town || L.arena ? 0 : L.floor || 0, objs: L.objs.map((o) => [o.x, o.y]) }).then((r) => {
-      if (this.levels.get(L) !== e) return; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * (this.phone ? 16 : 32)); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.water = x.texture(L.w, L.h, 'rg8'); e.waterData = new Uint8Array(L.w * L.h * 2); e.sea = Boolean(L.water?.some((v) => v)); e.strips = x.texture(L.w, L.h, 'r8'); e.drips = e.extras.filter((d) => d.drip).map((d) => d.drip); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.ready = true;
+    if (!L.view) this.prepare(L); e = { ready: false, progress: 0, stains: new WeakSet() }; this.levels.set(L, e); e.fine = fine; if (here) this.lastL = L; if (fine && this.surf && this.shape.ready) this.shape.set(placeOf(L), this.surf); // now, while there is nothing to see yet
+    this.assets.level(e.plan = { fine, w: L.w, h: L.h, tiles: open.tiles, kind: L.kind, wall: V.wall, look: V.look, rail: V.rail, town: Boolean(L.town), zone: L.zone, slum: Boolean(L.slum), seed: (L.floor || 0) * 3 + 1, no: L.town || L.arena ? 0 : L.floor || 0, objs: L.objs.map((o) => [o.x, o.y]) }, (p) => { if (this.levels.get(L) === e && !e.ready) e.progress = Math.min(0.92, p * 0.92); }).then((r) => {
+      if (this.levels.get(L) !== e) return; e.progress = 0.96; Object.assign(e, uploadLevel(this.x, r)); const { x, gl } = this, px = Math.min(2048, L.w * (this.phone ? 16 : 32)); e.blood = x.target(px, Math.round((px * L.h) / L.w), ['rgba8']); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      e.vis = x.texture(L.w, L.h, 'r8'); e.visData = new Uint8Array(L.w * L.h); e.water = x.texture(L.w, L.h, 'rg8'); e.waterData = new Uint8Array(L.w * L.h * 2); e.sea = Boolean(L.water?.some((v) => v)); e.strips = x.texture(L.w, L.h, 'r8'); e.drips = e.extras.filter((d) => d.drip).map((d) => d.drip); e.lights.forEach((l) => { l.rgb = lin(l.c); }); e.stat = new Set(); e.progress = 1; e.ready = true;
       e.decor = e.extras.filter((d) => d.m).map((d) => ({ ...d, M: d.pitch ? mul(place(...d.p, 0, d.yaw), place(0, 0, 0, d.pitch, 0, 0, d.s)) : mat(d.yaw, ...d.p, d.s), glow: lin(d.glow) })); e.smoke = e.extras.filter((d) => d.smoke).map((d) => d.smoke);
     }).catch((err) => { console.error(err); e.failed = true; this.onLost?.(); });
-    for (const [k, v] of this.levels) if (k !== L && this.levels.size > (this.phone ? 2 : 4)) { // a phone's browser closes the page if it holds too much, and a floor is soon built again
+    for (const [k, v] of this.levels) if (k !== L && k !== this.lastL && this.levels.size > (this.phone ? 3 : 4)) { // a phone keeps town, this floor and the one before, so going back up does not rebuild
       if (v.ready) { v.free(); this.x.free(v.blood); this.gl.deleteTexture(v.vis.tex); this.gl.deleteTexture(v.water.tex); this.gl.deleteTexture(v.strips.tex); } this.levels.delete(k); }
     return null;
   }
+  /** Starts the mesh of a floor the player is about to enter, without treating it as the floor underfoot. */
+  warm(L) { if (L && !this.lost) this.geometry(L, false); }
 
   props(G, E, seen, near) {
     const L = G.level, t = G.time, cut = L.fuse > 0 || L.surge > 0; let pw = 1; const put = (n, M, tint, glow, gk = 1) => this.put(n, M, tint, glow, gk * pw); // pw: what is left of the power, for whatever runs on it
@@ -377,11 +379,12 @@ export class GLRenderer extends Renderer {
 
   // ---------- one frame ----------
   draw(G, dt, ui) {
+    G.mesh = (level) => this.warm(level); G.hold = (level) => { if (!this.lost) this.geometry(level); };
     if (this.lost ||= this.gl.isContextLost()) return; const { ctx } = this, L = G.level, p = G.p, E = this.ready && this.geometry(L); if (!L.view || L.view.stale) this.prepare(L); this.follow(dt, L); this.move(G, dt); const sh = G.shake;
     this.cam.x = isoX(p.x, p.y) + (sh ? (Math.random() - 0.5) * sh : 0); this.cam.y = isoY(p.x, p.y) - 18 + (sh ? (Math.random() - 0.5) * sh : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? 1 : this.progress); return; }
-    const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)]; this.scene(G, dt, ui, E, seen); this.overlay(G, ui, seen); this.petBars(G, seen); if (this.mapMode && !L.town) this.drawMap(G);
+    if (!E) { ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); this.wait(this.ready ? this.levels.get(L)?.progress || 0 : this.progress); G.drawn = true; return; }
+    const seen = (e) => L.seen[(e.y | 0) * L.w + (e.x | 0)]; this.scene(G, dt, ui, E, seen); this.overlay(G, ui, seen); this.petBars(G, seen); if (this.mapMode && !L.town) this.drawMap(G); G.drawn = true;
   }
   wait(k, at = 0.5) { const { ctx } = this, w = 260, x = this.canvas.width / 2, y = this.canvas.height * at, d = this.dpr; ctx.fillStyle = '#1b2127'; ctx.fillRect(x - (w * d) / 2, y, w * d, 4 * d); ctx.fillStyle = '#ffb347'; ctx.fillRect(x - (w * d) / 2, y, w * d * k, 4 * d); ctx.fillStyle = '#9fb0ba'; ctx.font = `${14 * d}px "DIN Alternate", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('Lighting the lamps', x, y - 14 * d); }
   petBars(G, seen) { const { ctx } = this; for (const t of [...G.pets, ...G.allies.flatMap((a) => a.pets.filter(seen))]) if ((t.maxLife > 1 || t.seat !== undefined) && !t.untargetable && t.life < t.maxLife) { const q = this.toPage(t.x, t.y, t.kind === 'walker' ? 52 : 46); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(q.x - 15, q.y, 30, 4); ctx.fillStyle = '#5fe0b0'; ctx.fillRect(q.x - 14, q.y + 1, 28 * Math.max(0, t.life / t.maxLife), 2); } for (const t of G.pets) t.shot = Math.max(0, (t.shot || 0) - 0.016); }
