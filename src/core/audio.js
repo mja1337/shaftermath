@@ -91,7 +91,7 @@ export function setMuffle(k) { if (ctx) glide(B.muffle.frequency, 20000 * 0.035 
 // Each piece plays into the sound being built, `cur`, which holds its pitch, loudness and place, and when it starts: just ahead, because Safari's clock moves on while a sound is being put together, and would cut off how it begins.
 /** No two plays are quite alike: each piece of a sound is a little louder or softer, longer or shorter. Menus always sound the same. */
 const env = (g, t, a, d, v) => { if (cur.loose) { v *= 1 + rnd(-1, 1) * cur.loose; d *= 1 + rnd(-0.6, 0.6) * cur.loose; } g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
-const run = (n, t, end, off) => { cur.end = Math.max(cur.end, end); if (!baking) { voices++; hold(n, end); } n.start(t, off); n.stop(end); };
+const run = (n, t, end, off) => { cur.end = Math.max(cur.end, end); if (!baking) { if (!cur.mine && voices >= most()[0]) return; voices++; hold(n, end); } n.start(t, off); n.stop(end); };
 const kit = {
   rnd,
   /** A note that slides from f0 to f1. */
@@ -137,16 +137,16 @@ export function sfx(name, v, level = 1, at = tap.at?.() || null) {
   const s = SOUNDS[name]; if (!s) return; reclaim();
   const [gap, make, o = {}] = s, now = ctx.currentTime * 1000; if (now - (last[name] ?? -1e9) < gap) return;
   const h = at && !o.ui ? heard(at) : null, loud = level * (h ? h.gain : 1), [cap, faint] = most(), kept = mine(name) || loot(name);
-  if (dropFirst(name, o, h) && voices > faint) return;
-  if (mine(name) ? voices > cap * 2 : voices > cap) return;
-  if (!kept && loud < (voices > faint ? 0.3 : 0.02)) return;
+  if (dropFirst(name, o, h) && voices >= faint) return;
+  if (mine(name) ? voices >= cap * 2 : voices >= cap) return;
+  if (!kept && loud < (voices >= faint ? 0.3 : 0.02)) return;
   const rested = o.ui ? 0.5 : clamp((now - (last[name] ?? -1e9) - 150) / 700, 0, 1); last[name] = now;
   const out = gain(loud * (o.vol ?? 1) * (0.88 + rested * 0.24)); // the first shot of a burst is the hard one
   let end = out;
   if (h && h.cut < 15000) { const f = filter('lowpass', h.cut, 0.4); end.connect(f); end = f; }
   if (h && Math.abs(h.pan) > 0.04) { const p = ctx.createStereoPanner(); p.pan.value = h.pan; end.connect(p); end = p; }
   const send = o.wet !== 0 && gain((h ? h.wet : 0.14) * (o.wet ?? 1), B.echo); end.connect(o.ui ? B.ui : o.amb ? B.amb : B.fx); if (send) end.connect(send);
-  cur = { out, at: ctx.currentTime + 0.004, end: 0, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05), loose: o.ui || o.vary === 0 ? 0 : 0.2 }; if (!playTake(name, v)) make(kit, v); until(cur.end + 0.05, end, ...(send ? [send] : [])); cur = null;
+  cur = { out, at: ctx.currentTime + 0.004, end: 0, pitch: 1 + rnd(-1, 1) * (o.vary ?? 0.05), loose: o.ui || o.vary === 0 ? 0 : 0.2, mine: mine(name) }; if (!playTake(name, v)) make(kit, v); until(cur.end + 0.05, end, ...(send ? [send] : [])); cur = null;
   if (o.duck && loud > 0.3) duck(o.duck * Math.min(1, loud), o.hold ?? 0.12);
 }
 /** What the score should be doing. See Score.set. */

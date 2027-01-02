@@ -40,17 +40,17 @@ test('what is low gets overtones for small speakers, and full volume is not a sh
 const offline = () => function (c, n, rate) { const x = desk(); x.startRendering = () => Promise.resolve(x.createBuffer(c, n, rate)); return x; };
 
 test('no more sounds at once than there is room for, not even the big ones', () => {
-  tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); for (let i = 0; i < 4000; i++) { ctx.currentTime += 0.05; for (const n of ['explode', 'shot', 'hit', 'level', 'death', 'bell']) sfx(n, 1); } assert.ok(P.voices > 0 && P.voices <= P.cap * 2 + 32, `${P.voices}`);
+  tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); for (let i = 0; i < 4000; i++) { ctx.currentTime += 0.05; for (const n of ['explode', 'shot', 'hit', 'level', 'death', 'bell']) sfx(n, 1); } assert.ok(P.voices > 0 && P.voices <= P.cap * 2, `${P.voices}`);
 });
 
 test('a flood of combat sounds stays under the voice cap, and a shot still plays after loot', async () => {
   const was = globalThis.OfflineAudioContext; globalThis.OfflineAudioContext = offline();
   try {
     tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); await P.bake();
-    for (let i = 0; i < 80; i++) { ctx.currentTime += 0.05; sfx('hit', 1); sfx('explode', 1); sfx('die', 1); sfx('shot_pistol', 1); sfx('swing', 1); }
+    for (let i = 0; i < 80; i++) { ctx.currentTime += 0.05; sfx('hit', 1); sfx('explode', 1); sfx('die', 1); sfx('hit_bug', 1); sfx('die_bug', 1); }
     assert.ok(P.voices <= P.cap, `${P.voices} voices`);
     for (let i = 0; i < 12; i++) { ctx.currentTime += 0.21; sfx('drop_unique'); sfx('drop_corker'); sfx('hit', 1); }
-    assert.ok(P.voices <= P.cap + 32, `${P.voices} voices after loot`);
+    assert.ok(P.voices <= P.cap, `${P.voices} voices after loot`);
     const before = P.voices; sfx('shot_rifle', 1); assert.ok(P.voices > before, `the next shot still plays (${before} -> ${P.voices})`);
   } finally { globalThis.OfflineAudioContext = was; initAudio(desk()); }
 });
