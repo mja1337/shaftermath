@@ -261,7 +261,7 @@ export function dull(hero, S, it) {
   if (it.chip || it.relic || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
   if (barred(hero.cls, baseOf(it).type) || (slot === 'offhand' && pairs(it))) return true; if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
 }
-/** Quiet pickup mark: filters from settings.loot when those toggles exist, otherwise the plan defaults. */
+/** Quiet pickup mark: filters from settings.loot when those toggles exist, otherwise every filter off. */
 export function worthCue(hero, S, it, filters) {
   if (itemCue(it, filters)) return true;
   const f = filters && typeof filters === 'object' ? { ...LOOT_CUE, ...filters } : LOOT_CUE;

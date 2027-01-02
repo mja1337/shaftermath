@@ -8,30 +8,39 @@ import { createHero, computeStats, worthCue as lootCue } from '../src/game/hero.
 import { settings } from '../src/core/save.js';
 
 const plain = (sockets) => ({ ...rollItem({ ilvl: 12, type: 'helm', rarity: 'normal', r: new RNG(3) }), sockets, chips: [], protocol: undefined, rarity: 'normal' });
+const ON = { unique: true, set: true, corker: true, sockets: true, relics: true, rare: true, magic: true, upgrades: true };
 
-test('the quiet cue marks socketed whites, uniques, sets, relics and beamed chips, and leaves plain whites unmarked', () => {
+test('with every filter off, ground loot gets no quiet cue', () => {
   const corker = UNIQUES.find((u) => u.corker), unique = UNIQUES.find((u) => !u.corker), piece = SETS[0].pieces[0].id;
   assert.equal(worthCue(plain(0)), false);
-  assert.equal(worthCue(plain(2)), true);
+  assert.equal(worthCue(plain(2)), false);
   assert.equal(worthCue({ ...plain(0), rarity: 'magic' }), false);
   assert.equal(worthCue({ ...plain(0), rarity: 'rare' }), false);
-  assert.equal(worthCue(makeUnique(unique.id)), true);
-  assert.equal(worthCue(makeUnique(corker.id)), true);
-  assert.equal(worthCue(makeSetPiece(piece)), true);
-  assert.equal(worthCue(makeRelic(Object.keys(RELICS)[0])), true);
-  assert.equal(worthCue(makeChip('IRO')), true);
+  assert.equal(worthCue(makeUnique(unique.id)), false);
+  assert.equal(worthCue(makeUnique(corker.id)), false);
+  assert.equal(worthCue(makeSetPiece(piece)), false);
+  assert.equal(worthCue(makeRelic(Object.keys(RELICS)[0])), false);
+  assert.equal(worthCue(makeChip('IRO')), false);
   assert.equal(worthCue(makeChip('VEX')), false);
-  assert.deepEqual(LOOT_CUE, { unique: true, set: true, corker: true, sockets: true, relics: true, rare: false, magic: false, upgrades: false });
+  assert.deepEqual(LOOT_CUE, { unique: false, set: false, corker: false, sockets: false, relics: false, rare: false, magic: false, upgrades: false });
 });
 
-test('saved loot toggles override the defaults, and missing settings keep the cue on', () => {
+test('turning a filter on marks that loot, and missing settings keep every filter off', () => {
   const sock = plain(3), white = plain(0), hero = createHero('T', 'marine'), S = computeStats(hero);
-  assert.equal(lootCue(hero, S, sock, settings.loot), true);
+  const corker = UNIQUES.find((u) => u.corker), unique = UNIQUES.find((u) => !u.corker), piece = SETS[0].pieces[0].id;
+  assert.equal(lootCue(hero, S, sock, settings.loot), false);
   assert.equal(lootCue(hero, S, white, settings.loot), false);
-  assert.equal(worthCue(sock, { sockets: false }), false);
-  assert.equal(worthCue(makeUnique(UNIQUES.find((u) => !u.corker).id), { unique: false }), false);
+  assert.equal(worthCue(sock, { sockets: true }), true);
+  assert.equal(worthCue(makeUnique(unique.id), { unique: true }), true);
+  assert.equal(worthCue(makeUnique(corker.id), { corker: true }), true);
+  assert.equal(worthCue(makeSetPiece(piece), { set: true }), true);
+  assert.equal(worthCue(makeRelic(Object.keys(RELICS)[0]), { relics: true }), true);
+  assert.equal(worthCue(makeChip('IRO'), { relics: true }), true);
+  assert.equal(worthCue(makeChip('VEX'), ON), false);
+  assert.equal(worthCue({ ...plain(0), rarity: 'rare' }, { rare: true }), true);
+  assert.equal(worthCue({ ...plain(0), rarity: 'magic' }, { magic: true }), true);
   const was = settings.loot;
-  settings.loot = { sockets: false };
-  try { assert.equal(lootCue(hero, S, sock, settings.loot), false); assert.equal(lootCue(hero, S, makeChip('IRO'), settings.loot), true); }
-  finally { if (was === undefined) delete settings.loot; else settings.loot = was; }
+  settings.loot = { sockets: true };
+  try { assert.equal(lootCue(hero, S, sock, settings.loot), true); assert.equal(lootCue(hero, S, makeChip('IRO'), settings.loot), false); }
+  finally { settings.loot = was; }
 });

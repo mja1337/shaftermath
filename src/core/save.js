@@ -54,7 +54,7 @@ export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.s
 globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
 
 export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', code: '', ...read(K.settings, {}) };
-/** Pickup-cue toggles. Missing keys keep the plan defaults: Rare, Magic and Upgrades start off. */
+/** Pickup-cue toggles. Missing keys keep the defaults: every filter starts off. */
 settings.loot = { ...LOOT_CUE, ...(settings.loot && typeof settings.loot === 'object' ? settings.loot : {}) };
 export const saveSettings = () => write(K.settings, settings);
 
