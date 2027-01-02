@@ -31,7 +31,7 @@ const input = new Input(canvas); let renderer = null;
 const calls = new Map(), tabs = new BroadcastChannel('shaftermath'), hangUp = () => { for (const i of calls.values()) i.close(); calls.clear(); }; let heard = null, elsewhere = false;
 tabs.onmessage = ({ data }) => { if (data?.said) heard?.(data.said); else if (data?.ask === 'open') { if (G) tabs.postMessage({ open: true }); } else if (data?.open) elsewhere = true; else if (typeof data?.reply === 'string') { let id = ''; try { id = JSON.parse(data.reply).id; } catch { return; } if (calls.has(id)) { tabs.postMessage({ said: 'taken' }); ui.answered(data.reply); } else if (G && !G.guest) tabs.postMessage({ said: 'spent' }); } };
 const controls = new Controls(input, null);
-let G = null, lobby = null, knock = null, bench = null;
+let G = null, lobby = null, knock = null, bench = null, lastOnline = '';
 const perf = new Perf();
 /** The mouse wheel looks closer, except over a panel, where it scrolls. A trackpad says a pinch is the wheel with Ctrl held down, in small steps. */
 const near = new Near(settings.near); let nearT = 0;
@@ -94,8 +94,19 @@ const ui = new UI(input, {
   /** Joins an online room by code. */
   async joinOnline(id, code, wanted) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone');
-    const { link, welcome } = await joinOnline(code, hero); if (!wanted()) { link.close(); return; }
+    const clean = String(code || '').trim().toUpperCase();
+    const { link, welcome } = await joinOnline(clean, hero); if (!wanted()) { link.close(); return; }
+    lastOnline = settings.roomCode = clean; saveSettings(); ui.rejoinCode = null;
     start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
+  },
+  /** Rejoins the last online room directly from town after a disconnect. */
+  async rejoin(id, code) {
+    const game = G, hero = alive(id); if (!hero) throw new Error('That character is gone');
+    const clean = String(code || '').trim().toUpperCase();
+    const { link, welcome } = await joinOnline(clean, hero); if (G !== game) { link.close(); return; }
+    lastOnline = settings.roomCode = clean; saveSettings(); ui.rejoinCode = null; ui.screen = null; ui.dirty = true;
+    start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
+    ui.toast(`Rejoined room ${clean}`, '#9fe8ff');
   },
   /** Joins the open game on this network. wanted() is false once the player has given up waiting. */
   async join(id, wanted) {
@@ -104,7 +115,11 @@ const ui = new UI(input, {
     start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
   },
   /** The host has gone. Carry on in your own town, with everything you had. */
-  alone(why) { const { hero } = G; if (G.p.dead) G.revive(); G.save(); start(hero); ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', why === 'lost' ? 'You are in your own town. To go back in: Menu, Save and quit, Join a friend' : 'You are back in your own town', '#ffcf8a'); },
+  alone(why) {
+    const { hero } = G, canRejoin = why === 'lost' && lastOnline; if (G.p.dead) G.revive(); G.save();
+    ui.rejoinCode = canRejoin ? lastOnline : null; start(hero);
+    ui.banner({ removed: 'The host removed you', lost: 'Lost the connection' }[why] || 'The game has ended', canRejoin ? `You are in your own town. Open Menu to rejoin room ${lastOnline}` : why === 'lost' ? 'You are in your own town. To go back in: Menu, Save and quit, Join a friend' : 'You are back in your own town', '#ffcf8a');
+  },
   graphics() { setRenderer(); layout(); }, layout() { if (renderer) layout(); },
   /** Plays the benchmark, while your own game waits. */
   bench() { if (G?.party || bench || !renderer.T) return; setVolume(0, true); bench = new Bench(renderer, (what, at) => { ui.benchAt = { what, at }; ui.dirty = true; }, benched); },

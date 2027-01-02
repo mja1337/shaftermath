@@ -591,7 +591,8 @@ export class UI {
       case 'lighter': settings.graphics = 'low'; saveSettings(); this.cut = null; this.hooks.graphics?.(); this.toast('Graphics are on Low now', '#9fe8ff'); click(); break;
       case 'copypage': copy(page()).then((ok) => this.toast(ok ? 'Copied. Open Safari and paste it at the top' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'copyinvite': copy(this.joining.url).then((ok) => this.toast(ok ? 'Copied. Open the game from your Home Screen' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
-      case 'joinin': if (this.joining?.spent) this.joining = null; this.problem = ''; this.byLink = false; this.roomCode ??= ''; this.screen = 'joinin'; if (!this.touch) setTimeout(() => $('room-code')?.select()); click(); break;
+      case 'joinin': if (this.joining?.spent) this.joining = null; this.problem = ''; this.byLink = false; this.roomCode ||= settings.roomCode || ''; this.screen = 'joinin'; if (!this.touch) setTimeout(() => $('room-code')?.select()); click(); break;
+      case 'rejoin': if (this.rejoining || !this.rejoinCode || !G) break; this.rejoining = true; G.save(); click(); this.hooks.rejoin(G.hero.id, this.rejoinCode).catch((e) => { this.toast(e?.message || 'Could not rejoin that room', '#ff9a8a'); }).finally(() => { this.rejoining = false; this.dirty = true; }); break;
       case 'joinonline': { const code = String(this.roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); this.problem = ''; if (!/^[A-Z0-9]{4,8}$/.test(code)) { this.problem = 'Enter a 4 to 8 character room code'; click(); break; } this.roomCode = code; this.joining = { name: `Room ${code}`, players: 1, hardcore: false, online: true, code }; this.screen = 'join'; click(); break; }
       case 'bylink': this.problem = ''; this.byLink = !this.byLink; click(); break;
       case 'knock': this.knock(); click(); break;
@@ -603,14 +604,14 @@ export class UI {
       case 'notnow': this.arrived = null; this.screen = this.joining ? 'join' : 'title'; click(); break;
       case 'report': copy(this.hooks.report()).then((ok) => this.toast(ok ? 'Copied. Add what went wrong and send it' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'import': $('file').click(); break;
-      case 'quit': this.leaveGame(); click(); break;
+      case 'quit': this.rejoinCode = null; this.leaveGame(); click(); break;
       case 'giveup': if (h.hardcore && this.confirm !== 'giveup') { this.confirm = 'giveup'; click(); break; } this.confirm = null; if (h.hardcore) this.leaveGame(); else { this.screen = null; G.respawn(); } break;
       case 'friends': this.problem = ''; this.friendsMode = null; this.screen = 'friends'; this.lookT = 0; click(); break;
       case 'friendsonline': this.problem = ''; this.friendsMode = 'online'; click(); break;
       case 'friendslocal': this.problem = ''; this.friendsMode = 'local'; click(); break;
       case 'friendsroot': this.problem = ''; this.friendsMode = null; click(); break;
       case 'friendsback': if (this.friendsMode && !this.hosting && !this.invite) { this.friendsMode = null; this.problem = ''; click(); break; } this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
-      case 'onlinehost': this.problem = ''; this.hosting = {}; click(); this.hooks.onlineHost().then((l) => { this.hosting = l; }, (e) => { this.hosting = null; this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
+      case 'onlinehost': this.problem = ''; this.rejoinCode = null; this.hosting = {}; click(); this.hooks.onlineHost().then((l) => { this.hosting = l; }, (e) => { this.hosting = null; this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
       case 'copycode': copy(this.hosting?.code || '').then((ok) => this.toast(ok ? 'Copied room code' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; this.helper = false; }, (e) => { this.hosting = null; this.helper = Boolean(e.helper); this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
       case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; this.friendsMode = null; click(); break;
