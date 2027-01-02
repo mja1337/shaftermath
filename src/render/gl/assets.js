@@ -3,17 +3,17 @@ import { MODELS, UI_MODELS, YOURS } from './models.js';
 
 class Pool {
   constructor(most) {
-    this.n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 4) - 2)); this.idle = []; this.queue = []; this.jobs = new Map(); this.id = 0; this.all = [];
+    this.n = Math.max(most <= 2 ? most : 1, Math.min(most, (navigator.hardwareConcurrency || 4) - 2)); this.idle = []; this.queue = []; this.jobs = new Map(); this.id = 0; this.all = [];
     for (let i = 0; i < this.n; i++) {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      w.onmessage = ({ data }) => { const j = this.jobs.get(data.id); this.jobs.delete(data.id); this.idle.push(w); this.next(); if (data.error) j.no(new Error(data.error)); else j.ok(data.r); };
+      w.onmessage = ({ data }) => { const j = this.jobs.get(data.id); if (!j) return; if (data.p !== undefined && data.r === undefined && !data.error) { j.step?.(data.p); return; } this.jobs.delete(data.id); this.idle.push(w); this.next(); if (data.error) j.no(new Error(data.error)); else j.ok(data.r); };
       w.onerror = (e) => { for (const j of this.jobs.values()) j.no(new Error(e.message || 'Worker failed to start')); this.jobs.clear(); for (const j of this.queue) j.no(new Error('Worker failed to start')); this.queue = []; };
       this.idle.push(w); this.all.push(w);
     }
   }
-  run(msg, first) { return new Promise((ok, no) => { const j = { msg: { ...msg, id: ++this.id }, ok, no }; if (first) this.queue.unshift(j); else this.queue.push(j); this.next(); }); }
-  /** Once every model is made, one worker is plenty for the floors to come. Each of the others would hold on to a good deal of memory for nothing. */
-  rest() { while (this.idle.length > 1) { const w = this.idle.pop(); w.terminate(); this.all.splice(this.all.indexOf(w), 1); } }
+  run(msg, first, step) { return new Promise((ok, no) => { const j = { msg: { ...msg, id: ++this.id }, ok, no, step }; if (first) this.queue.unshift(j); else this.queue.push(j); this.next(); }); }
+  /** Once every model is made, two workers stay on a phone, so a late gear sculpt cannot hold up the next floor. */
+  rest() { while (this.idle.length > 2) { const w = this.idle.pop(); w.terminate(); this.all.splice(this.all.indexOf(w), 1); } }
   next() { while (this.idle.length && this.queue.length) { const j = this.queue.shift(), w = this.idle.pop(); this.jobs.set(j.msg.id, j); w.postMessage(j.msg); } }
 }
 
@@ -60,7 +60,7 @@ export class Assets {
     const shadow = gl.createVertexArray(); gl.bindVertexArray(shadow); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); for (let i = 5; i < 8; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bindVertexArray(null);
     return { vao, shadow, vb, ib, count: r.index.length, type: r.index instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT };
   }
-  level(data) { return this.pool.run({ level: data }, true); }
+  level(data, step) { return this.pool.run({ level: data }, true, step); }
 }
 /** Level geometry on the card, in chunks that can be skipped when off screen. */
 export function uploadLevel(x, r) {

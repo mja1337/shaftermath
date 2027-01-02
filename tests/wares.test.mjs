@@ -27,6 +27,6 @@ test('Low waits only for the simple models, and a higher setting gets the rest l
   const simple = [...A.rough]; assert.ok(simple.length > n - 20); await A.finish(); assert.equal(A.rough.size, 0); assert.equal(full(asked), n); assert.ok(A.m[simple[0]].hi !== A.m[simple[0]].lo);
 });
 test('a higher setting picked while Low is still loading is not forgotten', async () => { const { asked, A } = bench(false), done = A.load(null, true); A.finish(); await done; await A.ui; await new Promise((ok) => setTimeout(ok, 20)); assert.equal(A.rough.size, 0); assert.equal(full(asked), n); });
-test('the other settings load what they always did, and a phone lets its extra workers go', async () => {
-  const { asked, A } = bench(false); await A.load(); await A.ui; assert.equal(asked.length, 2 * n + ui); assert.equal(A.rough.size, 0); const phone = bench(true); await phone.A.load(); await phone.A.ui; await new Promise((ok) => setTimeout(ok, 5)); assert.equal(phone.A.pool.all.length, 1); assert.equal(full(phone.asked), 0);
+test('the other settings load what they always did, and a phone keeps two workers', async () => {
+  const { asked, A } = bench(false); await A.load(); await A.ui; assert.equal(asked.length, 2 * n + ui); assert.equal(A.rough.size, 0); const phone = bench(true); await phone.A.load(); await phone.A.ui; await new Promise((ok) => setTimeout(ok, 5)); assert.equal(phone.A.pool.all.length, 2); assert.equal(full(phone.asked), 0);
 });
