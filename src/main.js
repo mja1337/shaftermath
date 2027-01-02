@@ -11,6 +11,7 @@ import { Ears } from './ui/ears.js';
 import { loadHeroes, settings, saveSettings, freshStash } from './core/save.js';
 import { Host, Guest } from './net/party.js';
 import { Lobby, HELPER, greet, joinGame } from './net/lobby.js';
+import { OnlineLobby, joinOnline } from './net/online.js';
 import { Knock } from './net/knock.js';
 import { machine } from './net/journal.js';
 import { Invitation, answer } from './net/invite.js';
@@ -49,6 +50,12 @@ const ui = new UI(input, {
   report: () => tell(G, { renderer, perf, deaths: ui.deaths, input: input.device }) + (traces.length ? `\n\nConnections\n${trails()}` : ''),
   play(id) { hold(); const hero = alive(id); if (hero) start(hero); else { ui.toast('That character is gone', '#ff9a8a'); ui.dirty = true; } },
   quit() { G?.party?.close(); lobby?.close(); lobby = null; G = null; hangUp(); expose(); },
+  /** Opens your game online via Cloudflare signaling + TURN. */
+  async onlineHost() {
+    const game = G, l = new OnlineLobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The online room closed', '#ffcf8a'); });
+    await l.start(); if (G !== game) { l.close(); throw new Error('You left the game'); }
+    lobby = l; l.online = true; G.party ||= new Host(G); return l;
+  },
   /** Opens your game to the network. */
   async host() {
     const game = G, l = new Lobby((link) => { if (G === game && game.party) game.party.knock(link); else link.close(); }, () => { ui.toast('The local server stopped, so nobody new can join', '#ffcf8a'); }, ui.found?.off ? HELPER : '');
@@ -82,6 +89,12 @@ const ui = new UI(input, {
   async enter(id, line, wanted) {
     const hero = alive(id); if (!hero) throw new Error('That character is gone'); if (line.closed) throw new Error('That game is closed');
     const { link, welcome } = await greet(line, hero); if (!wanted()) { link.close(); return; }
+    start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
+  },
+  /** Joins an online room by code. */
+  async joinOnline(id, code, wanted) {
+    const hero = alive(id); if (!hero) throw new Error('That character is gone');
+    const { link, welcome } = await joinOnline(code, hero); if (!wanted()) { link.close(); return; }
     start(hero, (g) => new Guest(g, link, welcome)); G.party?.tell('about', machine(quality()));
   },
   /** Joins the open game on this network. wanted() is false once the player has given up waiting. */

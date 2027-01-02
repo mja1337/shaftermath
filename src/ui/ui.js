@@ -78,7 +78,7 @@ const alt2 = (pad) => (pad ? cap('X') : 'Right click');
 const WITH_BAG = ['quartermaster', 'stash', 'archivist', 'broker', 'fabricator'];
 
 /** What somebody can type in, on a menu. */
-const BOXES = ['hero-name', 'digits', 'paste', 'address', 'tab-name'];
+const BOXES = ['hero-name', 'digits', 'room-code', 'paste', 'address', 'tab-name'];
 /** Seconds left on a boost. One that comes from where you stand is renewed all the time, so a number would only flicker. */
 const left = (b) => (b.dur < 2 ? '' : Math.ceil(b.t));
 /** Whether a code made from this says where this device is. Once the camera has been allowed it does, with the camera off as well. */
@@ -101,8 +101,8 @@ export class UI {
     // A name somebody else made up is out of the way as soon as you go to type your own, and comes back if you do not
     const named = (e, on) => { const c = this.create; if (e.target.id !== 'hero-name' || !c) return; c.typing = on; if (!c.own.trim()) { c.own = ''; e.target.value = on ? '' : c.name; } };
     root.addEventListener('focusin', (e) => named(e, true)); root.addEventListener('focusout', (e) => named(e, false));
-    root.addEventListener('keydown', (e) => { if (e.target.id === 'hero-name' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } if (e.target.id === 'tab-name' && e.key === 'Enter') { e.preventDefault(); this.run('tabsave'); } if (e.target.id === 'digits' && e.key === 'Enter' && !this.knocking) { e.preventDefault(); this.run('knock'); } });
-    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.own = e.target.value; if (e.target.id === 'digits') this.digits = e.target.value; if (e.target.id === 'tab-name' && this.naming) this.naming.text = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) { const v = e.target.value; e.target.value = ''; this.arrive(v); } if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; for (const s of this.invite.slots) if (s.i) { s.sent = false; this.seal(s); } } });
+    root.addEventListener('keydown', (e) => { if (e.target.id === 'hero-name' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } if (e.target.id === 'tab-name' && e.key === 'Enter') { e.preventDefault(); this.run('tabsave'); } if (e.target.id === 'digits' && e.key === 'Enter' && !this.knocking) { e.preventDefault(); this.run('knock'); } if (e.target.id === 'room-code' && e.key === 'Enter') { e.preventDefault(); this.run('joinonline'); } });
+    root.addEventListener('input', (e) => { if (e.target.id === 'hero-name' && this.create) this.create.own = e.target.value; if (e.target.id === 'digits') this.digits = e.target.value; if (e.target.id === 'room-code') this.roomCode = e.target.value.toUpperCase(); if (e.target.id === 'tab-name' && this.naming) this.naming.text = e.target.value; if (e.target.id === 'paste' && e.target.value.trim().length > 12) { const v = e.target.value; e.target.value = ''; this.arrive(v); } if (e.target.id === 'address' && this.invite) { this.invite.address = e.target.value; for (const s of this.invite.slots) if (s.i) { s.sent = false; this.seal(s); } } });
     $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const n = importSave(await f.text()); if (n && this.screen === 'saves') this.run('savesback'); this.toast(n ? `Imported ${n} character${n > 1 ? 's' : ''}` : 'Nothing newer in that file', '#9fe8ff'); } catch { this.toast('That file is not a Shaftermath save', '#ff9a8a'); } this.dirty = true; });
     input.onDevice = (d) => { const was = document.body.dataset.device; document.body.dataset.device = d; this.dirty = true; if (d === 'mouse') this.navKey = null; if (d === 'touch') { this.navKey = null; this.thumbs.build(); } if (d === 'touch' || was === 'touch') { this.hud = {}; this.hooks.layout(); } };
     input.onPad = (on, g) => { this.toast(on ? 'Controller connected' : 'Controller disconnected', '#9fe8ff'); if (on && g.mapping !== 'standard') this.toast('This browser does not know this controller’s layout. Try Chrome, Edge or Safari.', '#ffcf8a'); };
@@ -591,7 +591,8 @@ export class UI {
       case 'lighter': settings.graphics = 'low'; saveSettings(); this.cut = null; this.hooks.graphics?.(); this.toast('Graphics are on Low now', '#9fe8ff'); click(); break;
       case 'copypage': copy(page()).then((ok) => this.toast(ok ? 'Copied. Open Safari and paste it at the top' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'copyinvite': copy(this.joining.url).then((ok) => this.toast(ok ? 'Copied. Open the game from your Home Screen' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
-      case 'joinin': if (this.joining?.spent) this.joining = null; this.problem = ''; this.byLink = false; this.digits ??= settings.code; this.screen = 'joinin'; this.hooks.ready(); if (!this.touch) setTimeout(() => $('digits')?.select()); click(); break;
+      case 'joinin': if (this.joining?.spent) this.joining = null; this.problem = ''; this.byLink = false; this.roomCode ??= ''; this.screen = 'joinin'; if (!this.touch) setTimeout(() => $('room-code')?.select()); click(); break;
+      case 'joinonline': { const code = String(this.roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); this.problem = ''; if (!/^[A-Z0-9]{4,8}$/.test(code)) { this.problem = 'Enter a 4 to 8 character room code'; click(); break; } this.roomCode = code; this.joining = { name: `Room ${code}`, players: 1, hardcore: false, online: true, code }; this.screen = 'join'; click(); break; }
       case 'bylink': this.problem = ''; this.byLink = !this.byLink; click(); break;
       case 'knock': this.knock(); click(); break;
       case 'unknock': this.knocking = false; this.hooks.away(); this.hooks.ready(); click(); break;
@@ -604,10 +605,15 @@ export class UI {
       case 'import': $('file').click(); break;
       case 'quit': this.leaveGame(); click(); break;
       case 'giveup': if (h.hardcore && this.confirm !== 'giveup') { this.confirm = 'giveup'; click(); break; } this.confirm = null; if (h.hardcore) this.leaveGame(); else { this.screen = null; G.respawn(); } break;
-      case 'friends': this.problem = ''; this.screen = 'friends'; this.lookT = 0; click(); break;
-      case 'friendsback': this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
+      case 'friends': this.problem = ''; this.friendsMode = null; this.screen = 'friends'; this.lookT = 0; click(); break;
+      case 'friendsonline': this.problem = ''; this.friendsMode = 'online'; click(); break;
+      case 'friendslocal': this.problem = ''; this.friendsMode = 'local'; click(); break;
+      case 'friendsroot': this.problem = ''; this.friendsMode = null; click(); break;
+      case 'friendsback': if (this.friendsMode && !this.hosting && !this.invite) { this.friendsMode = null; this.problem = ''; click(); break; } this.screen = this.hosting || G.party ? null : 'pause'; this.problem = ''; click(); break;
+      case 'onlinehost': this.problem = ''; this.hosting = {}; click(); this.hooks.onlineHost().then((l) => { this.hosting = l; }, (e) => { this.hosting = null; this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
+      case 'copycode': copy(this.hosting?.code || '').then((ok) => this.toast(ok ? 'Copied room code' : 'The browser would not copy it', ok ? '#9fe8ff' : '#ff9a8a')); click(); break;
       case 'host': this.problem = ''; this.hosting = {}; click(); this.hooks.host().then((l) => { this.hosting = l; this.helper = false; }, (e) => { this.hosting = null; this.helper = Boolean(e.helper); this.problem = e.message; }).finally(() => { this.navKey = null; this.dirty = true; }); break;
-      case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; click(); break;
+      case 'unhost': this.hooks.unhost(); this.hosting = null; this.invite = null; this.friendsMode = null; click(); break;
       case 'invite': this.problem = ''; this.invite ||= { slots: Array.from({ length: SEATS - 1 }, (_, i) => ({ n: i + 1 })) }; click(); break;
       case 'nohelp': this.invite.help = !this.invite.help; click(); break;
       case 'again': this.invite.last = null; this.problem = ''; this.els.modal.firstElementChild?.scrollTo?.(0, 0); click(); break;
@@ -642,7 +648,7 @@ export class UI {
       case 'start': { const c = this.create, hero = createHero(c.own.trim() || c.name, c.cls, c.hardcore); if (c.lesson) begin(hero); else taught(); saveHero(hero); sfx('lift'); if (this.joining) this.connect(hero.id); else this.hooks.play(hero.id); break; }
       default: return;
     }
-    if (['create', 'back', 'register', 'registerback', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsback', 'perf', 'perfback', 'loot', 'lootback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'joinin', 'iphone', 'lighter', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
+    if (['create', 'back', 'register', 'registerback', 'controls', 'controlsback', 'quit', 'resume', 'friends', 'friendsonline', 'friendslocal', 'friendsroot', 'friendsback', 'onlinehost', 'perf', 'perfback', 'loot', 'lootback', 'bench', 'benchstop', 'unhost', 'joinlist', 'title', 'joinin', 'joinonline', 'iphone', 'lighter', 'join', 'joincancel', 'saves', 'savesback', 'takein', 'notnow'].includes(d.act)) this.navKey = null;
     this.dirty = true;
   }
 
@@ -708,7 +714,8 @@ export class UI {
   connect(id) {
     const attempt = this.attempt = {}; this.joining.trace = null; this.problem = ''; this.reply = null; this.screen = 'connecting';
     const wanted = () => this.attempt === attempt, by = this.joining.by, no = (e) => { if (!wanted()) return; this.problem = by && !/full/.test(e.message) ? `${e.message.replace(/\.$/, '')}. ${this.anew()}` : e.message.replace(/\.$/, ''); this.joining.trace = e.trace || this.reply?.trace || null; if (by) this.joining.spent = true; this.reply = null; this.screen = 'join'; this.navKey = null; this.dirty = true; };
-    if (this.joining.line) this.hooks.enter(id, this.joining.line, wanted).catch((e) => { if (!wanted()) return; this.joining.line.close(); this.joining = null; this.run('joinin'); this.problem = e.message.replace(/\.$/, ''); this.navKey = null; this.dirty = true; });
+    if (this.joining.online) this.hooks.joinOnline(id, this.joining.code, wanted).catch(no);
+    else if (this.joining.line) this.hooks.enter(id, this.joining.line, wanted).catch((e) => { if (!wanted()) return; this.joining.line.close(); this.joining = null; this.run('joinin'); this.problem = e.message.replace(/\.$/, ''); this.navKey = null; this.dirty = true; });
     else if (by) this.hooks.answer(id, by, wanted, (a) => { this.reply = { url: page() + a.code, close: a.close, trace: this.follow(a.trace) }; this.screen = 'reply'; this.navKey = null; this.dirty = true; }).catch(no); else this.hooks.join(id, wanted).catch(no);
   }
 

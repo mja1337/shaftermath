@@ -9,7 +9,7 @@ const G = (more) => ({ hero: { name: 'Ada' }, party: null, ...more }), has = (ht
 const slots = (more) => [1, 2, 3, 4, 5].map((n) => ({ n, url: 'https://example.org/#join=abc', i: {}, ...more })), ui = (more) => ({ G: G(), touch: false, problem: '', found: { off: true }, ...more });
 
 test('anybody who runs a game can ask friends in, on a phone too, and a guest cannot', () => {
-  for (const touch of [false, true]) { assert.ok(has(pauseScreen(ui({ touch })), 'friends'), touch ? 'a phone' : 'a computer'); assert.ok(!has(pauseScreen(ui({ touch, G: G({ guest: true, party: { size: 2 } }) })), 'friends')); assert.ok(has(friendsScreen(ui({ touch })), 'invite')); }
+  for (const touch of [false, true]) { assert.ok(has(pauseScreen(ui({ touch })), 'friends'), touch ? 'a phone' : 'a computer'); assert.ok(!has(pauseScreen(ui({ touch, G: G({ guest: true, party: { size: 2 } }) })), 'friends')); const root = friendsScreen(ui({ touch })); assert.ok(has(root, 'friendsonline') && has(root, 'friendslocal')); assert.ok(has(friendsScreen(ui({ touch, friendsMode: 'local' })), 'invite')); assert.ok(!has(friendsScreen(ui({ touch, friendsMode: 'local' })), 'host')); }
 });
 test('there is no code to scan until it says where this device is, unless the host goes on without a camera', () => {
   const at = (invite, more) => friendsScreen(ui({ touch: true, invite, ...more })), code = (html) => html.includes('<svg class="qr"') || /class="qr"/.test(html);
