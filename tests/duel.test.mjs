@@ -32,7 +32,8 @@ test('a duel: challenge, accept, fight, and home again with nothing lost', () =>
   strike(H, 1, { phys: 500 }); run(all, 0.3); assert.equal(G.p.life, G.S.maxLife, 'no hits before the bell'); run(all, DUEL.count + 0.6); assert.equal(H.duel.phase, 'fight');
   strike(H, 1, { phys: 1e6 }); run(all, 0.2); assert.ok(G.p.life > G.S.maxLife * 0.7 && G.p.life < G.S.maxLife, 'one hit takes a quarter at most'); G.hero.stims = 1; G.save(); assert.equal(G.ui.log.hero.stims, 4);
   for (let i = 0; i < 4; i++) { strike(H, 1, { phys: 1e6 }); run(all, 0.1); } assert.ok(G.p.dead); run(all, 0.3); assert.equal(H.duel.winner, 0); assert.equal(G.duel.winner, 0); assert.equal(G.wins[0], 1);
-  run(all, DUEL.rest + 0.5); for (const X of all) { assert.ok(X.level.town); assert.equal(X.duel, null); assert.ok(!X.p.dead); assert.equal(X.p.life, X.S.maxLife); }
+  run(all, DUEL.rest + 0.5); for (const X of all) { assert.ok(X.level.town); assert.equal(X.duel, null); assert.ok(!X.p.dead); assert.equal(X.p.life, X.S.maxLife); assert.equal(X.party?.size, 2); }
+  assert.ok(H.allies.some((a) => a.hero.name === 'Ash') && G.guest && G.allies.some((a) => a.hero.name === 'Host'));
   assert.equal(G.hero.stims, 4); assert.equal(G.hero.credits, credits); assert.equal(JSON.stringify(G.hero.equip), worn); assert.equal(G.hero.dead, false); assert.equal(G.hero.deaths, 0); assert.equal(G.ui.log.died, 0); assert.equal(G.bodies.length, 0);
 });
 
@@ -40,13 +41,13 @@ test('two guests can duel while the host stays out of it, and hits only land ins
   const H = hosting(), A = join(H, 'Ash'), B = join(H, 'Bo', 'engineer'), all = [H, A, B]; duel(all, A, [2]); assert.ok(H.level.town && !H.duel); assert.ok(H.ui.log.said.some((t) => /Ash and Bo are dueling/.test(t))); run(all, DUEL.count + 0.8);
   const o = A.level.objs.find((q) => q.type === 'rock'); A.live(true); A.breakProp(o); A.live(false); run(all, 0.3); assert.equal(B.level.objs.find((q) => q.i === o.i).type, 'rubble');
   B.p.safe = 0; B.S.block = 0; strike(A, 2, { phys: 300, cryo: 300 }); run(all, 0.2); assert.ok(B.p.life < B.S.maxLife); assert.ok(B.p.chill > 0); A.party.smack(0, 0, { phys: 1e6 }, 0, false); run(all, 0.2); assert.equal(H.p.life, H.S.maxLife);
-  A.openBeacon(); assert.ok(!A.p.dead); A.openBeacon(); assert.ok(A.p.dead); run(all, 0.3); assert.equal(B.duel.winner, 2); run(all, DUEL.rest + 0.5); assert.ok(A.level.town && B.level.town);
+  A.openBeacon(); assert.ok(!A.p.dead); A.openBeacon(); assert.ok(A.p.dead); run(all, 0.3); assert.equal(B.duel.winner, 2); run(all, DUEL.rest + 0.5); assert.ok(A.level.town && B.level.town); assert.equal(H.party.size, 3); assert.ok(A.guest && B.guest && A.party.size === 3 && B.party.size === 3);
   B.party.smack(1, 0, { phys: 1e6 }, 0, false); run(all, 0.2); assert.equal(A.p.life, A.S.maxLife, 'no fighting outside the arena');
 });
 
 test('three can fight, and it goes on until one is left', () => {
   const H = hosting(), A = join(H, 'Ash'), B = join(H, 'Bo'), all = [H, A, B]; duel(all, B, [0, 1]); run(all, DUEL.count + 0.8); for (const X of all) assert.equal(X.level.mons.length, 2);
-  H.openBeacon(); H.openBeacon(); run(all, 0.3); assert.equal(A.duel.phase, 'fight'); assert.ok(A.duel.out.has(0)); B.party.link.close(); run([H, A], 0.5); assert.equal(A.duel.winner, 1); run([H, A], DUEL.rest + 0.5); assert.ok(H.level.town && !H.p.dead && A.level.town);
+  H.openBeacon(); H.openBeacon(); run(all, 0.3); assert.equal(A.duel.phase, 'fight'); assert.ok(A.duel.out.has(0)); B.party.link.close(); run([H, A], 0.5); assert.equal(A.duel.winner, 1); run([H, A], DUEL.rest + 0.5); assert.ok(H.level.town && !H.p.dead && A.level.town); assert.ok(H.party && A.guest && A.party.size === 2);
 });
 
 test('saying no, not answering, and calling it off all leave everyone where they were', () => {

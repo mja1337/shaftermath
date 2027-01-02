@@ -347,7 +347,7 @@ export class Host extends Party {
         a.link.fast({ n: this.n, f: a.sub, b: [mine, ...[...this.team.values()].filter((o) => o !== a && o.body).map((o) => [o.seat, o.floor, o.body])], m: seen.get(a.sub) || [], t: this.timeOn(a.sub), p: this.steamOn(a.sub), c: G.run.daily ? K.neat(G.run.clock) : undefined });
       }
     }
-    for (const a of this.team.values()) if (a.q.length) { a.link.send(a.q); a.q = []; }
+    for (const a of this.team.values()) if (a.q.length && a.link.send(a.q) !== false) a.q = [];
   }
   /** The office clock on a floor, for those who fell behind. */
   timeOn(floor) { const c = floor && floor !== ARENA ? this.view(floor).level.clock : -1; return c >= 0 ? K.neat(c) : undefined; }
@@ -473,7 +473,7 @@ export class Guest extends Party {
     const { G } = this; this.quiet += dt; this.glide(dt); this.settle(); this.leaving();
     const look = this.newLook(dt); if (look) this.q.push(['look', look]);
     if ((this.clock += dt) >= TICK) { this.clock %= TICK; if (!this.going) this.link.fast({ f: G.level.floor, b: K.packBody(G) }); }
-    if (this.q.length) { this.link.send(this.q); this.q = []; }
+    if (this.q.length && this.link.send(this.q) !== false) this.q = [];
   }
   close() { giveBack(this.G); this.over = true; this.link.send([['bye']]); setTimeout(() => this.link.close(), 400); }
 }

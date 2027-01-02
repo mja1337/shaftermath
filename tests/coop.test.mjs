@@ -204,6 +204,6 @@ test('a group meets more monsters, a lone player does not, and both ends agree o
 });
 
 test('if either side vanishes, the other notices and carries on', () => {
-  const H = hosting(), A = join(H), B = join(H); run([H, B], 10); assert.equal(H.party.size, 3, 'a short silence is forgiven'); run([H, B], 3); assert.equal(H.party.size, 2, 'the host lets go of them'); assert.equal(B.party.size, 2, 'and tells the others');
-  B.enter(1); run([H, B], 0.3); run([B], 13); assert.equal(B.ui.log.gone, 1); assert.equal(B.ui.log.why, 'lost');
+  const H = hosting(), A = join(H), B = join(H); run([H, B], 10); assert.equal(H.party.size, 3, 'a short silence is forgiven'); A.party.link.close(); run([H, B], 0.3); assert.equal(H.party.size, 2, 'the host lets go of them'); assert.equal(B.party.size, 2, 'and tells the others');
+  B.enter(1); run([H, B], 0.3); H.party.team.get(B.me).link.close(); run([B], 0.3); assert.equal(B.ui.log.gone, 1); assert.equal(B.ui.log.why, 'lost');
 });

@@ -15,7 +15,7 @@ export class Link {
     };
     this.b.onmessage = (e) => { if (typeof e.data === 'string' && e.data.length < LIMIT) this.take(e.data, true); };
     this.a.onclose = () => { this.closed = true; };
-    let up = false; pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || (pc.connectionState === 'failed' && (now || up))) this.closed = true; }; // until then, one side has been trying alone and gives up now and again
+    let up = false; pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || (pc.connectionState === 'failed' && (now || up))) { if (this.recover) this.recover(); else this.closed = true; } }; // until then, one side has been trying alone and gives up now and again. Online play sets recover, and tries the line again before giving up
     this.open = new Promise((ok, no) => { this.a.onopen = () => { up = true; ok(this); }; this.late = (ms = 20000) => { const t = setTimeout(() => no(new Error('No answer')), ms), off = () => clearTimeout(t); this.open.then(off, off); }; this.off = no; }); this.open.catch(() => {}); if (now) this.late();
   }
   take(s, fast) {
@@ -28,8 +28,8 @@ export class Link {
   weigh(list, s) { if (s.length < HUGE) return false; const [kind, size] = list.map((m) => [m[0], JSON.stringify(m).length]).sort((a, b) => b[1] - a[1])[0]; this.heavy?.(kind, size); return s.length > LIMIT * 0.9; }
   /** @param list messages, each [kind, ...data] */
   send(list) {
-    if (this.closed || this.a.readyState !== 'open') return;
-    const s = JSON.stringify(list); if (this.weigh(list, s)) return; this.sent += s.length; for (let i = 0; i < s.length; i += PART) this.a.send((i + PART < s.length ? '+' : '.') + s.slice(i, i + PART));
+    if (this.closed || this.a.readyState !== 'open') return false;
+    const s = JSON.stringify(list); if (this.weigh(list, s)) return true; this.sent += s.length; for (let i = 0; i < s.length; i += PART) this.a.send((i + PART < s.length ? '+' : '.') + s.slice(i, i + PART)); return true;
   }
   fast(d) { if (this.closed || this.b.readyState !== 'open' || this.b.bufferedAmount >= 60000) return; const s = JSON.stringify(d); this.sent += s.length; this.b.send(s); }
   /** From now on the other side should answer within seconds. A browser gives up on an address after 15, so there is time for a second go. */
