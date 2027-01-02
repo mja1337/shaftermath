@@ -25,11 +25,14 @@ export const damaged = ['heroes', 'stash'].filter((k) => { let text; try { text 
 /** Whether this browser is keeping saves. If not, the title screen says so before anyone makes a character. */
 export const canSave = () => works;
 
-export const loadHeroes = () => Object.values(read(K.heroes, {})).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-export function saveHero(hero) { const all = read(K.heroes, {}); hero.savedAt = Date.now(); all[hero.id] = hero; if (hero.hardcore) bury(hero.id, hero.dead); return write(K.heroes, all); }
+let heroesCache = null;
+const readHeroes = () => (heroesCache ??= read(K.heroes, {}));
+const writeHeroes = (all) => { heroesCache = all; return write(K.heroes, all); };
+export const loadHeroes = () => Object.values(readHeroes()).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+export function saveHero(hero) { const all = readHeroes(); hero.savedAt = Date.now(); all[hero.id] = hero; if (hero.hardcore) bury(hero.id, hero.dead); return writeHeroes(all); }
 /** Hardcore characters who died. Going back to an earlier copy does not bring them back. */
 const bury = (id, dead) => { const l = read(GRAVES, []); if (l.includes(id) !== Boolean(dead)) write(GRAVES, dead ? [...l, id].slice(-60) : l.filter((q) => q !== id)); }; // a teammate may still get them up
-export function deleteHero(id) { const all = read(K.heroes, {}); delete all[id]; write(K.heroes, all); }
+export function deleteHero(id) { const all = readHeroes(); delete all[id]; writeHeroes(all); }
 
 /** The stash as it was before chips had a tab of their own. */
 export const BEFORE = 'shaftermath.stash.before';
@@ -51,7 +54,7 @@ export function buyTab(hero) { const price = tabPrice(hero); if (price === null 
 export const saveStash = () => write(K.stash, stashes);
 /** Another tab has put something in the stash, or taken it out. Without this, the next thing done here would undo that. */
 export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.soft) && soundGrid(s?.hard)) stashes = tidy(s); }
-globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
+globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); if (e.key === K.heroes) heroesCache = null; });
 
 export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', code: '', ...read(K.settings, {}) };
 /** Pickup-cue toggles. Missing keys keep the defaults: upgrades, Register finds, and Protocol bases. */
@@ -73,8 +76,8 @@ export async function exportSave() {
 export function snapshot() { try { const heroes = unsaved.get(K.heroes) ?? localStorage.getItem(K.heroes), stash = unsaved.get(K.stash) ?? localStorage.getItem(K.stash), text = `{"game":"shaftermath","v":1,"heroes":${heroes ?? '{}'},"stash":${stash ?? 'null'}}`; JSON.parse(text); return text; } catch { return null; } }
 /** Puts the characters and the stash back as they were in such a copy. Characters made since then stay, and Hardcore ones who have died stay dead. Returns how many went back. */
 export function goBack(text) {
-  const d = parse(text); if (d?.game !== 'shaftermath' || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save'); const all = read(K.heroes, {}), gone = new Set(read(GRAVES, [])); let n = 0;
-  for (const h of Object.values(d.heroes)) if (sound(h) && !(h.hardcore && !h.dead && (gone.has(h.id) || all[h.id]?.dead))) { all[h.id] = h; n++; } write(K.heroes, all);
+  const d = parse(text); if (d?.game !== 'shaftermath' || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save'); const all = readHeroes(), gone = new Set(read(GRAVES, [])); let n = 0;
+  for (const h of Object.values(d.heroes)) if (sound(h) && !(h.hardcore && !h.dead && (gone.has(h.id) || all[h.id]?.dead))) { all[h.id] = h; n++; } writeHeroes(all);
   for (const k of ['soft', 'hard']) if (soundGrid(d.stash?.[k])) stashes[k] = { ...d.stash[k], more: (Array.isArray(d.stash[k].more) ? d.stash[k].more : []).filter(soundGrid).slice(0, TAB_PRICES.length) }; tidy(stashes); saveStash(); damaged.length = 0; return n;
 }
 /** What goes into a link: one character with all they wear and carry. The stash stays where it is. */
@@ -82,16 +85,16 @@ export const forLink = (hero) => ({ game: 'shaftermath', v: 1, hero });
 /** The character in such a link, once it has been looked over. */
 export function fromLink(json) { const d = parse(json); if (d?.game !== 'shaftermath' || !sound(d.hero)) throw new Error('That is not a character this version of the game can read'); d.hero.name = d.hero.name.trim().slice(0, 14) || 'Someone'; return d.hero; }
 /** How an arriving character compares with the one here: 'new', 'newer', or 'older' if the one here has been played since, or is the same. */
-export const against = (h, all = read(K.heroes, {})) => (!Object.hasOwn(all, h.id) ? 'new' : (h.savedAt || 0) > (all[h.id].savedAt || 0) ? 'newer' : 'older');
+export const against = (h, all = readHeroes()) => (!Object.hasOwn(all, h.id) ? 'new' : (h.savedAt || 0) > (all[h.id].savedAt || 0) ? 'newer' : 'older');
 /** Lets an arriving character in, unless the copy here is as new. It keeps the time it was last played, so the newest copy wins wherever it goes next. */
-export function takeIn(h) { const all = read(K.heroes, {}); if (against(h, all) === 'older') return false; all[h.id] = h; write(K.heroes, all); return true; }
+export function takeIn(h) { const all = readHeroes(); if (against(h, all) === 'older') return false; all[h.id] = h; writeHeroes(all); return true; }
 /** Adds the characters in a save file. A character already here is replaced only if the file's copy is newer. */
 export function importSave(text) {
   const d = parse(text);
   if (![OLD, 'shaftermath'].includes(d?.game) || !d.heroes || typeof d.heroes !== 'object') throw new Error('Not a Shaftermath save');
-  const all = read(K.heroes, {}); let n = 0;
+  const all = readHeroes(); let n = 0;
   for (const id in d.heroes) { const h = d.heroes[id]; if (sound(h) && against(h, all) !== 'older') { all[h.id] = h; n++; } }
-  write(K.heroes, all);
+  writeHeroes(all);
   // A stash with anything in it is left alone. Tabs that were paid for, here or there, are kept either way.
   for (const k of ['soft', 'hard']) {
     const mine = stashes[k], found = { ...(mine.seen && { seen: mine.seen }) }, read = [mine, d.stash?.[k]].flatMap((g) => (Array.isArray(g?.notes) ? g.notes : [])), theirs = d.stash?.[k], had = mine.more || [], got = Array.isArray(theirs?.more) ? theirs.more.filter((g) => Array.isArray(g?.items)).slice(0, TAB_PRICES.length) : []; if (!soundGrid(theirs)) continue;

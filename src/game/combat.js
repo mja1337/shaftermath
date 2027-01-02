@@ -43,11 +43,11 @@ export const sooner = (p, s, ...ids) => { if (s > 0) for (const id of ids) if (p
 export function pierces(S) { let n = 0; while (S.pierce && n < 9 && rng.chance(S.pierce / 100)) n++; return n; }
 
 export const alive = (m) => m.life > 0;
-export const foesIn = (G, x, y, r) => G.level.mons.filter((m) => alive(m) && !m.hidden && Math.hypot(m.x - x, m.y - y) < r + m.r);
+export const foesIn = (G, x, y, r) => G.level.mons.filter((m) => { if (!alive(m) || m.hidden) return false; const dx = m.x - x, dy = m.y - y, rr = r + m.r; return dx * dx + dy * dy < rr * rr; });
 export const canSee = (G, a, b) => hasLOS(G.level, a.x, a.y, b.x, b.y);
 
 /** True while a Warding monster stands close enough to protect this one. */
-export const warded = (G, m) => G.level.mons.some((o) => o !== m && o.mods.includes('warding') && alive(o) && dist(o, m) < ELITE_MODS.warding.aura);
+export const warded = (G, m) => { const list = G.level.warders; if (list) return list.length > 0 && list.some((o) => o !== m && alive(o) && dist(o, m) < ELITE_MODS.warding.aura); return G.level.mons.some((o) => o !== m && o.mods.includes('warding') && alive(o) && dist(o, m) < ELITE_MODS.warding.aura); };
 
 /** Whether a hit lands on the front of something with a shell. A blast counts from where it went off, anything else from where you stand. Stunned or frozen, it cannot cover itself. */
 const shelled = (G, m, o) => { if (!m.def?.guard || isLoose(G, m) || o.dot || o.over || o.src === 'env' || calm(m) || m.stun > 0 || m.frozen > 0) return false; const x = o.knock ? m.x - o.knock.x : G.p.x, y = o.knock ? m.y - o.knock.y : G.p.y; return Math.abs(angleDiff(m.face, Math.atan2(y - m.y, x - m.x))) < 1.15; };
@@ -80,7 +80,7 @@ export function hurtMonster(G, m, dmg, o = {}) {
   m.flash = 0.1;
   if (tells(G, m, o)) m.wake = true;
   if (!o.dot || rng.chance(0.25)) {
-    float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12);
+    if (crit || o.dot || !(G.time - (m._floatT ?? -1) < 0.08)) { m._floatT = G.time; float(G, m.x, m.y, String(Math.max(1, Math.round(o.dot ? total * 4 : total))), crit ? '#ffe45c' : top === 'phys' ? '#fff' : ELEMENT_COLOR[top], crit ? 18 : 12); }
     burst(G, m.x, m.y, m.def.machine ? '#ffc46b' : m.def.blood, crit ? 9 : 4, { z: 18 * m.def.size, speed: 2.4, glow: m.def.machine });
   }
   const blow = { stun: o.stun, freeze: o.freeze, slow: o.slow || (dmg.cryo ? 1 : 0), knock: o.knock, pull: o.pull };

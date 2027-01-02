@@ -632,8 +632,9 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 26); this.loud = Math.max(0, this.loud - dt * 9);
     if (this.lastHit && ((this.lastHit.t -= dt) <= 0 || !alive(this.lastHit.m))) this.lastHit = null;
     this.live(true); this.spot = p;
-    for (const t of this.timers) if ((t.t -= dt) <= 0 && t.level === this.level) t.fn();
-    this.timers = this.timers.filter((t) => t.t > 0);
+    let fired = false;
+    for (const t of this.timers) if ((t.t -= dt) <= 0) { fired = true; if (t.level === this.level) t.fn(); }
+    if (fired) this.timers = this.timers.filter((t) => t.t > 0);
 
     const { x: x0, y: y0 } = p; updatePlayer(this, ctl, dt);
     if (this.level !== L) { this.live(false); return; } // walked through a door
@@ -643,6 +644,7 @@ export class Game {
     if (L.swell !== L.tide) swell(L, dt); updatePets(this, dt); let step = false;
     if (L.arena) { /* only the stand-ins are here, and they follow the players */ } else if (this.auth) { swarm(this, dt); step = tickJob(this, dt); } else { tickClock(this, dt); tickFit(this, dt); tickKettle(this, dt); tickRoof(this, dt); glideMonsters(L, dt); glideJob(L, dt); }
     for (const m of L.mons) if (m.loose) gape(this, m, dt);
+    L.warders = L.mons.some((m) => m.mods.includes('warding')) ? L.mons.filter((m) => m.mods.includes('warding') && alive(m)) : [];
     flicker(L, this.time, dt); tickMotion(this, dt); tickTraining(this, dt); muttering(this, dt); p.stamped = Math.max(0, (p.stamped || 0) - dt);
     this.spot = p; trapsOnUs(this, dt); tickSelf(this, dt);
     this.updateProjectiles(dt);
@@ -681,10 +683,10 @@ export class Game {
         }
         if (isRock(L, b.x, b.y)) { b.life = 0; if (b.team === 'p') this.scar(b.x - b.vx * 0.014, b.y - b.vy * 0.014); burst(this, b.x - b.vx * 0.01, b.y - b.vy * 0.01, b.color, 3, { glow: true, speed: 1.6 }); b.onHit?.(b.x - b.vx * 0.02, b.y - b.vy * 0.02, null); break; }
         if (b.team === 'x') { // a teammate's shot: they work out the damage, this is only the picture
-          if (L.arena && !p.dead && b.life > 0 && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r && b.pierce-- <= 0) b.life = 0;
-          const m = L.mons.find((q) => alive(q) && !q.hidden && !b.hits.has(q) && Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r); if (m) { b.hits.add(m); if (b.pierce-- <= 0) b.life = 0; }
+          if (L.arena && !p.dead && b.life > 0) { const dx = p.x - b.x, dy = p.y - b.y, rr = p.r + b.r; if (dx * dx + dy * dy < rr * rr && b.pierce-- <= 0) b.life = 0; }
+          const m = L.mons.find((q) => { if (!alive(q) || q.hidden || b.hits.has(q)) return false; const dx = q.x - b.x, dy = q.y - b.y, rr = q.r + b.r; return dx * dx + dy * dy < rr * rr; }); if (m) { b.hits.add(m); if (b.pierce-- <= 0) b.life = 0; }
         } else if (b.team === 'p') {
-          const m = L.mons.find((o) => alive(o) && !o.hidden && !b.hits.has(o) && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r);
+          const m = L.mons.find((o) => { if (!alive(o) || o.hidden || b.hits.has(o)) return false; const dx = o.x - b.x, dy = o.y - b.y, rr = o.r + b.r; return dx * dx + dy * dy < rr * rr; });
           if (m) {
             b.hits.add(m);
             const n = Math.hypot(b.vx, b.vy);
@@ -693,9 +695,10 @@ export class Game {
             if (b.pierce-- <= 0) { b.life = 0; if (b.hop) hop(this, b, m); else bounce(this, b, m); }
           }
         } else {
-          if (!p.dead && Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r) { const was = p.life; hurtPlayer(this, stung(this, b), b.src, { shot: true }); b.life = 0; if (b.look === 'anchor' && p.life < was && !p.dead) { p.reel = { x: b.x0, y: b.y0, t: 0.7 }; sfx('chain'); } if (b.src?.def?.fines && p.life < was && !p.dead) fined(this, b.src); } else {
-            const t = this.pets.find((o) => o.life > 0 && !o.untargetable && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r);
-            if (t) { hurtPet(this, t, b.dmg); b.life = 0; } else if (this.allies.some((a) => !a.p.dead && Math.hypot(a.p.x - b.x, a.p.y - b.y) < a.p.r + b.r)) b.life = 0;
+          const pdx = p.x - b.x, pdy = p.y - b.y, prr = p.r + b.r;
+          if (!p.dead && pdx * pdx + pdy * pdy < prr * prr) { const was = p.life; hurtPlayer(this, stung(this, b), b.src, { shot: true }); b.life = 0; if (b.look === 'anchor' && p.life < was && !p.dead) { p.reel = { x: b.x0, y: b.y0, t: 0.7 }; sfx('chain'); } if (b.src?.def?.fines && p.life < was && !p.dead) fined(this, b.src); } else {
+            const t = this.pets.find((o) => { if (o.life <= 0 || o.untargetable) return false; const dx = o.x - b.x, dy = o.y - b.y, rr = o.r + b.r; return dx * dx + dy * dy < rr * rr; });
+            if (t) { hurtPet(this, t, b.dmg); b.life = 0; } else if (this.allies.some((a) => { if (a.p.dead) return false; const dx = a.p.x - b.x, dy = a.p.y - b.y, rr = a.p.r + b.r; return dx * dx + dy * dy < rr * rr; })) b.life = 0;
           }
           if (b.life <= 0) burst(this, b.x, b.y, b.color, 5, { glow: true });
         }
@@ -725,14 +728,15 @@ export class Game {
   }
   updateItems(dt) {
     const L = this.level, p = this.p;
+    const fighting = !L.town && L.mons.some((m) => alive(m) && !m.hidden && dist(p, m) < 10);
     for (const g of L.items) {
       const was = g.t; g.t += dt;
       if (was < 0.4 && g.t >= 0.4) { if (g.sound) sfx(g.sound, undefined, 1, g); if (g.beam) { flash(this, g.x, g.y, 3, g.color, 0.7); ring(this, g.x, g.y, 1.6, g.color, 0.6, { thick: true }); this.rumble(0.3, 0.8, 260); } if (g.corker && !g.sid && !g.told) { g.told = true; this.rumble(1, 1, 700); this.message('Something one of a kind has dropped', CORKER_COLOR); } }
       if (g.kind !== 'item' && g.t > 0.45 && !p.dead && !g.sink && dist(p, g) < 1.15) this.pickUp(g);
-      // A supply you have no room for waits a few seconds, in case you use one, then dissolves into the floor
+      // A supply you have no room for waits a few seconds out of combat, in case you use one, then dissolves into the floor
       if (g.gone || g.kind === 'item' || g.t < 0.45) continue; if (g.sink) { g.sink += dt / 0.9; g.gone = g.sink >= 1; continue; }
       if (!g.told && this.fullOf(g) && !p.dead && dist(p, g) < 1.15) { g.told = true; float(this, g.x, g.y, `${MANY[g.kind]} full`, g.color, 12); }
-      g.spare = this.fullOf(g) ? (g.spare || 0) + (dist(p, g) < 9 ? dt : 0) : 0; if (g.spare > 4) { g.sink = 0.001; sfx('dissolve', undefined, 1, g); }
+      g.spare = this.fullOf(g) ? (g.spare || 0) + (!fighting && dist(p, g) < 9 ? dt : 0) : 0; if (g.spare > 4) { g.sink = 0.001; sfx('dissolve', undefined, 1, g); }
     }
     if (L.items.some((g) => g.gone)) L.items = L.items.filter((g) => !g.gone);
   }

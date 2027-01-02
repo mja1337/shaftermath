@@ -121,13 +121,13 @@ addEventListener('beforeunload', (e) => { if (!G) return; keep(); if (!leaving) 
 addEventListener('pagehide', () => { leaving = true; if (G?.down && !G.hero.hardcore) { G.payDeath(G.down.lost); G.save(); } else keep(); G?.party?.close(); mark(false); });
 addEventListener('pageshow', (e) => { if (e.persisted && G) { leaving = true; location.reload(); } }); // the browser kept the page and brought it back, but everybody else has gone
 
-let last = performance.now(), trips = 0;
+let last = performance.now(), trips = 0, clean = 0;
 /** One mistake in one frame must not stop the game, so the next frame always comes. */
 function frame(now) {
-  try { step(now); trips = 0; } catch (e) { stumble(e); }
+  try { step(now); if (trips && ++clean >= 60) { trips = 0; clean = 0; } } catch (e) { clean = 0; stumble(e); }
   input.clear(); requestAnimationFrame(frame);
 }
-/** Logs the first of a run of errors. After half a second of nothing else, it tries Classic 2D, and then asks for a reload. */
+/** Logs the first of a run of errors. After thirty errors without a clean second, it tries Classic 2D, and then asks for a reload. */
 function stumble(e) {
   if (!trips++) { console.error(e); fault(e); G?.party?.oops(e); }
   if (trips === 30 && renderer.onLost) { G?.save(); renderer.onLost(e); ui.toast('The 3D picture stopped working, so this is Classic 2D. Reload the page to try 3D again', '#ffcf8a'); }
