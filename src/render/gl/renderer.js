@@ -317,7 +317,7 @@ export class GLRenderer extends Renderer {
     const G = this.game, cue = g.kind === 'item' && g.it && G && worthCue(G.hero, G.S, g.it, settings.loot);
     this.own(g); if (g.kind === 'item') { const it = g.it, [n, o] = itemModel(it, 0, this.have), long = /pistol|rifle|shotgun|blade|hammer|tool|focus|^pick/.test(n); this.put(n, mul(mat(long ? 0.7 + (a - 3) * 0.25 : 0.785, x, y, z + (long ? 0.05 : 0.14)), long ? place(-0.1, 0, 0, spin, 0, 1.45, 1.35) : place(0, 0, 0, spin - 0.5, 0, 0, 1.25)), o.tint, o.glow, 1.2, 0, g.beam ? lin(g.color).map((v) => v * 0.7) : cue ? lin(g.color).map((v) => v * 0.38) : null); } else if (g.kind === 'credits') { this.put('coins', mat(a, x, y, z, 1.3), COINS, WHITE, 1, 0, GILDED); if (k === 1) this.glint(g, t); } else { const s = g.sink || 0; this.put('stim', mul(mat(a, x, y, z + (k < 1 ? 0 : 0.035) - s * 0.12), place(0, 0, 0, k < 1 ? spin : 1.45, 0, 0, 1.25 * (1 - s * 0.75))), lin(g.color), lin(g.color), 1 + s * 5); if (s) this.dissolve(g, s); } this.own();
     const c = lin(g.color || '#ffd76a'); if (k === 1 && g.kind === 'item') this.fx.shape(7, g.x, g.y, 0.03, 0.42, c, 0.32);
-    if (cue && !g.beam && k === 1 && g.t > 0.4) this.fx.shape(7, g.x, g.y, 0.032, 0.62, c, 0.2);
+    if (cue && !g.beam && k === 1 && g.t > 0.4) this.fx.shape(7, g.x, g.y, 0.034, 0.68, g.it.rarity === 'normal' && g.it.sockets ? [0.78, 0.84, 0.88] : c, 0.34);
     if (g.beam && g.t > 0.4) { const q = Math.min(1, (g.t - 0.4) * 3); this.beam(g, c, q, t); if (g.corker) this.pillar(g, c, q, t); }
   }
   /** Credits catch the light: a little gold on the floor, and now and then a star on one of the coins, so they can be seen in passing. Each pile has its own moment. */
