@@ -262,24 +262,12 @@ export function dull(hero, S, it) {
   if (it.chip || it.relic || it.rarity !== 'normal' || it.sockets || placeFor(hero, S, it)) return false; const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
   if (barred(hero.cls, baseOf(it).type) || (slot === 'offhand' && pairs(it))) return true; if (slot !== 'weapon') return !cur || itemArmour(it) <= itemArmour(cur); const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; }; return Boolean(cur) && hit(it) <= Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
 }
-/** A plain white that fills an empty place, or beats what is there on armour or weapon damage. Sockets alone do not count. */
-function whiteUpgrade(hero, S, it) {
-  if (!hero || !S || !it || it.chip || it.relic || it.rarity !== 'normal' || !it.known) return false;
-  if (placeFor(hero, S, it)) return true;
-  const slot = slotFor(hero, it), cur = hero.equip[filledBy(hero, slot)];
-  if (!cur || barred(hero.cls, baseOf(it).type) || (slot === 'offhand' && pairs(it))) return false;
-  if (slot !== 'weapon') return itemArmour(it) > itemArmour(cur);
-  const hit = (i) => { const [a, b] = weaponDamage(i); return (a + b) * baseOf(i).speed; };
-  return hit(it) > Math.min(hit(cur), holdsTwo(hero) ? hit(hero.equip.offhand) : Infinity);
-}
 /** Quiet pickup mark: upgrades, Register finds, and Protocol bases. Missing filters keep the defaults, which start on. */
 export function worthCue(hero, S, it, filters, stash) {
   if (!it) return false;
   if (itemCue(it, filters, stash, hero?.cls)) return true;
   const f = lootFilters(filters);
-  if (!f.upgrades || it.chip || it.relic || !hero) return false;
-  if (it.known && beats(hero, it)) return true;
-  return whiteUpgrade(hero, S, it);
+  return Boolean(f.upgrades && hero && it.known && !it.chip && !it.relic && beats(hero, it));
 }
 
 /** Equip straight from a grid, swapping the old item back into it. If it cannot finish, nothing moves. */
