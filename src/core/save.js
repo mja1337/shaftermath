@@ -1,7 +1,7 @@
 // Characters, shared stash and settings, kept in this browser.
 import { makeGrid } from '../game/grid.js';
 import { BASES } from '../data/bases.js';
-import { matchProtocol, LOOT_CUE } from '../game/items.js';
+import { matchProtocol, lootFilters } from '../game/items.js';
 import { sound, soundGrid } from '../game/check.js';
 import { allChips, learn, stacked } from '../game/tray.js';
 import { mergeSeen } from '../game/register.js';
@@ -54,8 +54,8 @@ export function freshStash() { const s = read(K.stash, null); if (soundGrid(s?.s
 globalThis.addEventListener?.('storage', (e) => { if (e.key === K.stash) freshStash(); });
 
 export const settings = { volume: 0.5, music: 0.6, muted: false, score: 'heavy', numbers: true, map: 1, graphics: 'auto', pixels: 'auto', sizes: {}, perf: false, near: 1, moves: null, buttons: 'auto', chat: true, advice: 'fit', code: '', ...read(K.settings, {}) };
-/** Pickup-cue toggles. Missing keys keep the defaults: every filter starts off. */
-settings.loot = { ...LOOT_CUE, ...(settings.loot && typeof settings.loot === 'object' ? settings.loot : {}) };
+/** Pickup-cue toggles. Missing keys keep the defaults: upgrades, Register finds, and Protocol bases. */
+settings.loot = lootFilters(settings.loot);
 export const saveSettings = () => write(K.settings, settings);
 
 /** Year first, so the files sort in order. No colons: Windows does not allow them in names. */

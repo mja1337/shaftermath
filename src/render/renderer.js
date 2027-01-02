@@ -28,7 +28,7 @@ import { isRock } from '../game/path.js';
 import { jobHue, progress, HOLD_TEXT } from '../game/contract.js';
 import { tale } from '../game/folk.js';
 import { dull, worthCue } from '../game/hero.js';
-import { settings } from '../core/save.js';
+import { settings, stashFor } from '../core/save.js';
 import { clamp, lerp, dist } from '../core/util.js';
 import { mapIcon, SIGN_OF, MAP_NAMES } from './mapicons.js';
 
@@ -360,7 +360,7 @@ export class Renderer {
     // Loot labels, nudged apart so none overlap
     this.labels = [];
     const small = (g) => g !== ui.focus && Boolean(g.it) && dull(G.hero, G.S, g.it); // what you have no use for keeps a small, dim name, so the rest stands out
-    const cue = (g) => Boolean(g.it) && worthCue(G.hero, G.S, g.it, settings.loot);
+    const cue = (g) => Boolean(g.it) && worthCue(G.hero, G.S, g.it, settings.loot, stashFor(G.hero));
     for (const g of L.items) if (g.kind === 'item' && g.t > 0.4 && seen(g) && cue(g)) { const q = this.toPage(g.x, g.y, 0), rx = 22 * Z, ry = 11 * Z, hue = g.it?.rarity === 'normal' && g.it.sockets ? '#d5dde4' : (g.color || '#c5ced6'); ctx.globalAlpha = 0.58; ctx.strokeStyle = hue; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, rx * 0.7, ry * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
     ctx.globalAlpha = 1;
     const bait = L.mons.filter((m) => m.hidden && m.def.lurks && seen(m)).map((m) => ({ x: m.x, y: m.y, t: 9, kind: 'item', beam: true, color: BAIT, label: 'Unattended Item' }));

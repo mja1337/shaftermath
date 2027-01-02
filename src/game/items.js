@@ -6,6 +6,7 @@ import { RELICS } from '../data/relics.js';
 import { UNIQUES, UNIQUE, SETS, SET, SET_PIECE, CHIPS, CHIP, PROTOCOLS, PROTOCOL, powersOf } from '../data/named.js';
 import { STATS, ELEMENTS, ELEMENT_COLOR, addStats, fmtStat, fmtProc } from '../data/stats.js';
 import { rng, uid } from '../core/util.js';
+import { entered } from './register.js';
 
 export const RARITY = {
   normal: { name: 'Normal', color: '#e6e6e6', rank: 0 },
@@ -23,27 +24,36 @@ export const EPIC_COLOR = '#58f5e6';
 export const isEpic = (it) => Boolean(it?.protocol && PROTOCOL[it.protocol]?.epic);
 export const CHIP_COLOR = '#ffa24d';
 const SOCKETED_COLOR = '#9aa3ad';
-/** Chips that already get a beam. The Chips filter marks these when it is on. */
-export const BEAM_CHIPS = ['IRO', 'PYR', 'OMN'];
-/** Default pickup-cue toggles. Every filter starts off, so ground loot looks as it did before the cue. */
-export const LOOT_CUE = { unique: false, set: false, corker: false, sockets: false, relics: false, rare: false, magic: false, upgrades: false };
+/** Default pickup-cue toggles. All three start on, so the ground marks loot worth taking. */
+export const LOOT_CUE = { upgrades: true, register: true, bases: true };
+/** Keep only the three current keys. Leftover rarity toggles from an older save are ignored. */
+export function lootFilters(filters) {
+  const src = filters && typeof filters === 'object' ? filters : {};
+  return { upgrades: src.upgrades ?? LOOT_CUE.upgrades, register: src.register ?? LOOT_CUE.register, bases: src.bases ?? LOOT_CUE.bases };
+}
+/** Which Register part a drop belongs to, even before it is scanned. */
+export function registerFind(it) {
+  if (!it) return null;
+  if (it.unique && UNIQUE[it.unique]) return [UNIQUE[it.unique].corker ? 'corker' : 'unique', it.unique];
+  if (it.set && SET_PIECE[it.piece]) return ['set', it.piece];
+  return it.protocol && PROTOCOL[it.protocol] ? ['proto', it.protocol] : null;
+}
+const registerCue = (it, stash) => { const q = registerFind(it); return Boolean(q && !entered(stash, q[0], q[1])); };
+/** A plain white whose sockets can still run a Protocol that is not in the Register. */
+export function protocolBase(it, stash, cls) {
+  if (!it || it.chip || it.relic || it.rarity !== 'normal' || !it.sockets || it.protocol) return false;
+  if (cls && barred(cls, baseOf(it).type)) return false;
+  return openTo({ ...it, known: true, chips: it.chips || [] }).some((p) => !entered(stash, 'proto', p.id));
+}
 
 /**
- * Whether a ground item gets the quiet pickup mark.
- * filters: settings.loot when those toggles exist; otherwise the defaults above.
- * Upgrades are decided next to dull(), because they need the wearer.
+ * Whether a ground item gets the quiet pickup mark for a Register find or a Protocol base.
+ * Upgrades need the wearer, see worthCue() in hero.js.
  */
-export function worthCue(it, filters) {
+export function worthCue(it, filters, stash, cls) {
   if (!it) return false;
-  const f = filters && typeof filters === 'object' ? { ...LOOT_CUE, ...filters } : LOOT_CUE;
-  if (it.relic || it.chip) return Boolean(f.relics) && (Boolean(it.relic) || BEAM_CHIPS.includes(it.chip));
-  if (isCorker(it)) return Boolean(f.corker);
-  if (it.rarity === 'unique') return Boolean(f.unique);
-  if (it.rarity === 'set') return Boolean(f.set);
-  if (it.rarity === 'rare') return Boolean(f.rare);
-  if (it.rarity === 'magic') return Boolean(f.magic);
-  if (it.rarity === 'normal' && it.sockets) return Boolean(f.sockets);
-  return false;
+  const f = lootFilters(filters);
+  return Boolean((f.register && registerCue(it, stash)) || (f.bases && protocolBase(it, stash, cls)));
 }
 
 // One-in-N odds for each item, before Rare Tech bonuses. These are the slot machine's reels.

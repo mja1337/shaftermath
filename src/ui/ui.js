@@ -9,7 +9,7 @@ import { savesScreen, arriveScreen } from './saves.js';
 import { homeScreen } from './iphone.js';
 import { support } from '../render/create.js';
 import { handheld } from '../core/touch.js';
-import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR, LOOT_CUE } from '../game/items.js';
+import { baseOf, itemPrice, sellPrice, itemName, itemColor, rollItem, socketChip, canSocket, makeChip, RARITY, canReroll, rerollPrice, reroll, canDrill, drillPrice, drill, isCorker, CORKER_COLOR, LOOT_CUE, lootFilters } from '../game/items.js';
 import { speak, news, hear, retell, chapters } from '../game/folk.js';
 import { mealPrice, surveyPrice } from '../data/folk.js';
 import { openCrate } from '../game/gamble.js';
@@ -572,7 +572,7 @@ export class UI {
       case 'perfback': this.screen = this.perfBack; click(); break;
       case 'loot': this.lootBack = this.screen; this.screen = 'loot'; click(); break;
       case 'lootback': this.screen = this.lootBack || 'pause'; click(); break;
-      case 'lootcue': { const k = d.k, f = settings.loot && typeof settings.loot === 'object' ? settings.loot : (settings.loot = { ...LOOT_CUE }); if (Object.hasOwn(LOOT_CUE, k)) { f[k] = !(f[k] ?? LOOT_CUE[k]); saveSettings(); } click(); break; }
+      case 'lootcue': { const k = d.k, f = (settings.loot = lootFilters(settings.loot)); if (Object.hasOwn(LOOT_CUE, k)) { f[k] = !f[k]; saveSettings(); } click(); break; }
       case 'perfshow': settings.perf = !settings.perf; saveSettings(); click(); break;
       case 'moves': settings.moves = !(settings.moves ?? !CALM.matches); saveSettings(); this.hooks.graphics?.(); click(); break;
       case 'pixels': settings.pixels = settings.pixels === 'full' ? 'auto' : 'full'; saveSettings(); this.hooks.graphics?.(); click(); break;
