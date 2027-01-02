@@ -2,8 +2,9 @@
 // Options: ui = not in the world, amb = goes with the ambience, wet = how much echo, vary = pitch change per play,
 // duck/hold = push the music down, vol = overall level.
 // Weapon sounds take v from 0 (starter gear) to 1 (the best), so a better gun sounds like one.
+import { handheld } from './touch.js';
 
-const UI = { ui: true, vary: 0, wet: 0 }, LOOT = { ui: true, vary: 0, wet: 1.6 }, FAR = { amb: true, wet: 3.2, vary: 0.2 };
+const UI = { ui: true, vary: 0, wet: 0 }, LOOT = { ui: true, vary: 0, wet: 1.6 }, FAR = { amb: true, wet: 3.2, vary: 0.2 }, pocket = handheld();
 
 export const SOUNDS = {
   // ---------- your weapons: a crack, a body, a tail, and the machinery ----------
@@ -138,8 +139,8 @@ export const SOUNDS = {
   drop_magic: [50, (k) => k.chime([880, 1174], 0.2, 0.09), LOOT], drop_rare: [80, (k) => { k.chime([784, 988, 1318], 0.34, 0.12); k.tone(196, 196, 0.4, 0.12); }, LOOT],
   drop_chip: [80, (k) => { k.chime([1318, 1318, 1760], 0.2, 0.08, 'square', 0.07); k.metal(660, 2, 1.5, 0.3, 0.08, 0.14); }, LOOT],
   drop_set: [200, (k) => { k.chime([523, 659, 784, 1046, 1318], 0.6, 0.14, 'triangle', 0.08); k.tone(130, 130, 1.1, 0.24); k.tone(196, 196, 1, 0.12, 'triangle', 0.1); }, { ...LOOT, duck: 0.6, hold: 0.8 }],
-  drop_corker: [200, (k) => { k.tone(73, 73, 2.8, 0.4); k.tone(37, 37, 2.6, 0.34); k.tone(147, 294, 1.5, 0.14, 'triangle', 0, 0.5); k.chime([294, 370, 440, 587, 740, 880, 1175, 1480], 1.2, 0.16, 'triangle', 0.1); k.chime([1175, 1480, 1760, 2349], 0.9, 0.07, 'sine', 0.13); k.metal(147, 1.41, 1, 3, 0.18); k.metal(294, 2.76, 0.7, 2.4, 0.1, 0.8); k.noise(4000, 12000, 2, 0.08, 'highpass', 1, 0.5, 0.5); }, { ...LOOT, duck: 0.9, hold: 2.4 }],
-  drop_unique: [200, (k) => { k.tone(98, 98, 1.8, 0.36); k.tone(49, 49, 1.6, 0.3); k.chime([392, 523, 659, 784, 1046, 1568], 0.9, 0.15, 'triangle', 0.09); k.metal(196, 1.41, 1, 2, 0.14); k.noise(5000, 11000, 1.1, 0.07, 'highpass', 1, 0.3, 0.3); }, { ...LOOT, duck: 0.75, hold: 1.3 }],
+  drop_corker: [200, (k) => { if (pocket) { k.tone(73, 73, 0.9, 0.4); k.tone(147, 294, 0.6, 0.14, 'triangle', 0, 0.2); k.chime([294, 587, 880, 1480], 0.45, 0.16, 'triangle', 0.08); k.metal(147, 1.41, 1, 0.8, 0.18); return; } k.tone(73, 73, 2.8, 0.4); k.tone(37, 37, 2.6, 0.34); k.tone(147, 294, 1.5, 0.14, 'triangle', 0, 0.5); k.chime([294, 370, 440, 587, 740, 880, 1175, 1480], 1.2, 0.16, 'triangle', 0.1); k.chime([1175, 1480, 1760, 2349], 0.9, 0.07, 'sine', 0.13); k.metal(147, 1.41, 1, 3, 0.18); k.metal(294, 2.76, 0.7, 2.4, 0.1, 0.8); k.noise(4000, 12000, 2, 0.08, 'highpass', 1, 0.5, 0.5); }, { ...LOOT, duck: 0.9, hold: 2.4 }],
+  drop_unique: [200, (k) => { if (pocket) { k.tone(98, 98, 0.7, 0.36); k.chime([392, 659, 1046], 0.4, 0.15, 'triangle', 0.08); k.metal(196, 1.41, 1, 0.7, 0.14); return; } k.tone(98, 98, 1.8, 0.36); k.tone(49, 49, 1.6, 0.3); k.chime([392, 523, 659, 784, 1046, 1568], 0.9, 0.15, 'triangle', 0.09); k.metal(196, 1.41, 1, 2, 0.14); k.noise(5000, 11000, 1.1, 0.07, 'highpass', 1, 0.3, 0.3); }, { ...LOOT, duck: 0.75, hold: 1.3 }],
   protocol: [200, (k) => { k.tone(82, 82, 2, 0.4); k.tone(41, 82, 1.2, 0.3, 'sawtooth', 0, 0.4); k.chime([330, 440, 554, 659, 880, 1108, 1318], 0.9, 0.11, 'sawtooth', 0.07); k.noise(400, 7000, 0.7, 0.14, 'bandpass', 2, 0, 0.45); }, { ...LOOT, duck: 0.75, hold: 1.4 }],
   level: [200, (k) => { k.chime([523, 659, 784, 1046, 1318], 0.8, 0.16, 'triangle', 0.1); k.tone(131, 262, 1, 0.26); k.tone(65, 65, 1.2, 0.3); k.noise(700, 6000, 0.8, 0.12, 'bandpass', 1.5, 0, 0.4); }, { ...LOOT, duck: 0.65, hold: 1 }],
   portal: [200, (k) => { k.metal(110, 2, 3, 0.9, 0.24, 0, 440, 0.2); k.noise(400, 4200, 0.8, 0.24, 'bandpass', 3, 0, 0.25); k.tone(55, 110, 0.9, 0.3, 'sine', 0, 0.2); k.metal(880, 1.5, 1, 0.8, 0.07, 0.35); }, { wet: 2.4 }],

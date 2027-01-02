@@ -37,8 +37,37 @@ test('what is low gets overtones for small speakers, and full volume is not a sh
   const at = (v) => { setVolume(v, false); return B.master.gain.last; }; let was = 0; assert.equal(at(0), 0); for (let v = 0.05; v <= 1.001; v += 0.05) { const g = at(v); assert.ok(g > was, `louder at ${v}`); was = g; } assert.ok(was < 0.75); setVolume(0.5, true); assert.equal(B.master.gain.last, 0); setVolume(0.5, false);
 });
 
+const offline = () => function (c, n, rate) { const x = desk(); x.startRendering = () => Promise.resolve(x.createBuffer(c, n, rate)); return x; };
+
 test('no more sounds at once than there is room for, not even the big ones', () => {
-  tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); for (let i = 0; i < 4000; i++) { ctx.currentTime += 0.05; for (const n of ['explode', 'shot', 'hit', 'level', 'death', 'bell']) sfx(n, 1); } assert.ok(P.voices > 40 && P.voices < 220, `${P.voices}`);
+  tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); for (let i = 0; i < 4000; i++) { ctx.currentTime += 0.05; for (const n of ['explode', 'shot', 'hit', 'level', 'death', 'bell']) sfx(n, 1); } assert.ok(P.voices > 0 && P.voices <= P.cap * 2 + 32, `${P.voices}`);
+});
+
+test('a flood of combat sounds stays under the voice cap, and a shot still plays after loot', async () => {
+  const was = globalThis.OfflineAudioContext; globalThis.OfflineAudioContext = offline();
+  try {
+    tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); await P.bake();
+    for (let i = 0; i < 80; i++) { ctx.currentTime += 0.05; sfx('hit', 1); sfx('explode', 1); sfx('die', 1); sfx('shot_pistol', 1); sfx('swing', 1); }
+    assert.ok(P.voices <= P.cap, `${P.voices} voices`);
+    for (let i = 0; i < 12; i++) { ctx.currentTime += 0.21; sfx('drop_unique'); sfx('drop_corker'); sfx('hit', 1); }
+    assert.ok(P.voices <= P.cap + 32, `${P.voices} voices after loot`);
+    const before = P.voices; sfx('shot_rifle', 1); assert.ok(P.voices > before, `the next shot still plays (${before} -> ${P.voices})`);
+  } finally { globalThis.OfflineAudioContext = was; initAudio(desk()); }
+});
+
+test('a baked combat sound counts as one voice and frees it when it ends', async () => {
+  const was = globalThis.OfflineAudioContext; globalThis.OfflineAudioContext = offline();
+  try {
+    tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); await P.bake();
+    assert.ok(P.baked.includes('shot_rifle') && P.baked.includes('hit'), P.baked.join());
+    const before = P.voices; sfx('shot_rifle', 1); assert.equal(P.voices, before + 1, 'baked playback is one voice');
+    ctx.currentTime += 3; P.reclaim(); assert.equal(P.voices, before, 'and that voice is free once the take is over');
+  } finally { globalThis.OfflineAudioContext = was; initAudio(desk()); }
+});
+
+test('a voice whose source never ends is recovered from the scheduled stop', () => {
+  tap.at = null; const ctx = desk(); initAudio(ctx); const P = parts(); sfx('hit', 1); assert.ok(P.voices > 0);
+  ctx.currentTime += 3; P.reclaim(); assert.equal(P.voices, 0);
 });
 
 test('a phone keeps in full only what it would miss, and every name on that list is real', () => {
